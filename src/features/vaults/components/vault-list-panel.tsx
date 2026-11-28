@@ -15,6 +15,8 @@ import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from './vault-presentation'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { useMemberVaultList, type MemberVaultListItem } from '../sync/member-vault-list'
+import { isAgentTestsVaultName } from '../agent-tests/agent-tests-vault-name'
+import { CreateAgentTestsVaultButton } from '../agent-tests/create-agent-tests-vault-button'
 
 export interface VaultListPanelProps {
   selectedVaultId?: string
@@ -34,6 +36,8 @@ export function VaultListPanel({ selectedVaultId }: VaultListPanelProps) {
   const totalEntries = list.reduce((sum, vault) => sum + vault.entryCount, 0)
 
   const canCreateMore = list.length === 0 || (permissions & PERMISSION_MULTIPLE_VAULTS) !== 0
+  const showAgentTestsAction = vaults.status === 'ready' && list.length > 0 && !search
+    && !list.some((vault) => isAgentTestsVaultName(vault.name))
 
   const handleCreateClick = () => {
     if (canCreateMore) setCreateOpen(true)
@@ -100,6 +104,7 @@ export function VaultListPanel({ selectedVaultId }: VaultListPanelProps) {
                   {t('vault.list.emptySearch')}
                 </p>
               )}
+              {showAgentTestsAction ? <CreateAgentTestsVaultButton className="mt-2 self-start" /> : null}
             </div>
           </ScrollArea>
         </>

@@ -14,6 +14,8 @@ import { VaultListPanel } from './components/vault-list-panel'
 import { SearchBar } from '../../shared/components/search-bar'
 import { PERMISSION_MULTIPLE_VAULTS } from './types'
 import { useMemberVaultList, type MemberVaultListItem } from './sync/member-vault-list'
+import { isAgentTestsVaultName } from './agent-tests/agent-tests-vault-name'
+import { CreateAgentTestsVaultButton } from './agent-tests/create-agent-tests-vault-button'
 
 export interface VaultListPageProps {
   initialIntent?: 'import'
@@ -35,6 +37,8 @@ export function VaultListPage({ initialIntent }: VaultListPageProps) {
   const totalEntries = list.reduce((sum, vault) => sum + vault.entryCount, 0)
   const canCreateMore =
     list.length === 0 || (permissions & PERMISSION_MULTIPLE_VAULTS) !== 0
+  const showAgentTestsAction = vaults.status === 'ready' && list.length > 0 && !search
+    && !list.some((vault) => isAgentTestsVaultName(vault.name))
 
   useEffect(() => {
     if (
@@ -156,6 +160,7 @@ export function VaultListPage({ initialIntent }: VaultListPageProps) {
               <VaultListCard key={vault.id} vault={vault} onClick={() => goToVault(vault.id)} />
             ))}
           </div>
+          {showAgentTestsAction ? <CreateAgentTestsVaultButton className="mt-6" /> : null}
         </Body>
       </div>
 
