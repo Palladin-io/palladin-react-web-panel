@@ -18,6 +18,7 @@ import { ACCOUNT_QUERY_KEY, getAccount, setupAccount } from '../../../shared/api
 import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'
 import { createDefaultVaultSafe } from '../../../shared/lib/create-default-vault-safe'
+import { seedAgentTestsVault } from '../../vaults'
 
 export interface CompleteSetupInput {
   masterPassword: string
@@ -90,7 +91,8 @@ export function useCompleteSetup() {
 
       const privateKey = useAuthStore.getState().privateKey
       if (privateKey) {
-        await createDefaultVaultSafe(privateKey, i18n.t('vault.defaultName'))
+        const result = await createDefaultVaultSafe(privateKey, i18n.t('vault.defaultName'))
+        if (result === 'created') void seedAgentTestsVault(privateKey)
       }
     },
     onSuccess: () => {
