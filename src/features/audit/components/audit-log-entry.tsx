@@ -153,7 +153,7 @@ export function AuditLogEntry({
               <Icon
                 name="expand_more"
                 size={11}
-                className={`transition-transform duration-200 ${reasonOpen ? 'rotate-180' : ''}`}
+                className={`transition-transform duration-200 motion-reduce:transition-none ${reasonOpen ? 'rotate-180' : ''}`}
               />
             </button>
           ) : null}
@@ -161,7 +161,7 @@ export function AuditLogEntry({
         {reason ? (
           <div
             id={reasonId}
-            className="grid transition-all duration-200 ease-out"
+            className="grid transition-all duration-200 ease-out motion-reduce:transition-none"
             style={{ gridTemplateRows: reasonOpen ? '1fr' : '0fr', opacity: reasonOpen ? 1 : 0 }}
             aria-hidden={!reasonOpen}
           >
