@@ -7,6 +7,7 @@ const probe = vi.hoisted(() => ({
   listVaults: vi.fn(),
   createEntry: vi.fn(),
   createPayload: vi.fn(),
+  freshSync: vi.fn(),
 }))
 
 vi.mock('../../auth', () => ({
@@ -25,6 +26,7 @@ vi.mock('../../../shared/crypto/create-vault-protocol', () => ({
 }))
 vi.mock('../sync/member-sync-api', () => ({ listEncryptedVaults: probe.listVaults }))
 vi.mock('../use-create-entry', () => ({ createEncryptedEntry: probe.createEntry }))
+vi.mock('../sync/await-fresh-member-sync', () => ({ awaitFreshMemberSync: probe.freshSync }))
 
 import { isTotpField, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types'
 import { AGENT_TEST_LOGIN_URL, AGENT_TEST_USERNAME, agentTestTotpSecret, isValidAgentTestPassword } from '../../../shared/crypto/agent-test'
@@ -67,6 +69,7 @@ describe('ensureAgentTestsVault', () => {
     probe.createVault.mockResolvedValue(undefined)
     probe.listVaults.mockResolvedValue([])
     probe.createEntry.mockResolvedValue({ id: 'entry' })
+    probe.freshSync.mockResolvedValue(true)
   })
 
   it('creates the English-named Vault and both Entries when none exists', async () => {
@@ -126,6 +129,44 @@ describe('ensureAgentTestsVault', () => {
     probe.createVault.mockResolvedValue(undefined)
     probe.createEntry.mockRejectedValueOnce(new Error('boom'))
     await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
+  })
+
+  it('writes nothing when a fresh successful sync is unavailable', async () => {
+    probe.freshSync.mockResolvedValue(false)
+
+    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
+    expect(probe.issueChallenge).not.toHaveBeenCalled()
+    expect(probe.createVault).not.toHaveBeenCalled()
+    expect(probe.createEntry).not.toHaveBeenCalled()
+  })
+
+  it('decides from the state published by the fresh sync, not the earlier cache', async () => {
+    probe.freshSync.mockImplementation(async () => {
+      seedStore(vault('agent-tests', 'Agent Tests', [entry('e1', 'Test login', 'credential')]))
+      return true
+    })
+
+    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'ready', vaultId: 'agent-tests' })
+    expect(probe.createVault).not.toHaveBeenCalled()
+    expect(createdLabels()).toEqual(['Test API key'])
+  })
+
+  it('repairs on retry after the Vault was created but an Entry failed', async () => {
+    probe.createEntry
+      .mockResolvedValueOnce({ id: 'login' })
+      .mockRejectedValueOnce(new Error('network'))
+    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
+    expect(probe.createVault).toHaveBeenCalledTimes(1)
+
+    probe.freshSync.mockImplementation(async () => {
+      seedStore(vault('vault-1', 'Agent Tests', [entry('e1', 'Test login', 'credential')]))
+      return true
+    })
+    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'ready', vaultId: 'vault-1' })
+
+    expect(probe.createVault).toHaveBeenCalledTimes(1)
+    expect(createdLabels()).toEqual(['Test login', 'Test API key', 'Test API key'])
+    expect(probe.createEntry.mock.calls[2][0].vaultId).toBe('vault-1')
   })
 
   it('does nothing for a stale private key', async () => {

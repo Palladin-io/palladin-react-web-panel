@@ -15,6 +15,7 @@ import { createVault, issueVaultCreationChallenge } from '../api/vault-api'
 import { defaultIconFor } from '../components/entry-presentation'
 import { newTotpField, withCustomFields } from '../entry-blob'
 import { listEncryptedVaults } from '../sync/member-sync-api'
+import { awaitFreshMemberSync } from '../sync/await-fresh-member-sync'
 import { useMemberSyncStore, type DecryptedMemberVault } from '../sync/member-sync-store'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, normalizeEntryType, type CustomField, type EntryType } from '../types'
 import { createEncryptedEntry, type CreateEntryInput } from '../use-create-entry'
@@ -115,7 +116,8 @@ let inFlight: Promise<AgentTestsVaultResult> | null = null
 
 /**
  * Idempotently ensures the synthetic Agent Tests Vault (spec: brain/Plans/2026-11-28-agent-tests-vault.md)
- * and its two Entries: creates the Vault when none exists, otherwise only the missing Entries.
+ * and its two Entries: creates the Vault when none exists, otherwise only the missing Entries. The
+ * decision is made only after a fresh, fully successful member sync; otherwise it fails without writing.
  * Concurrent calls share one run. It bypasses the MULTIPLE_VAULTS UI gate and never throws.
  */
 export function ensureAgentTestsVault(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
@@ -125,6 +127,9 @@ export function ensureAgentTestsVault(privateKey: Uint8Array): Promise<AgentTest
 
 async function runEnsure(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
   try {
+    if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
+    // Deciding from cached or partial sync state could duplicate the Vault or its Entries.
+    if (!(await awaitFreshMemberSync())) return { status: 'failed' }
     if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
     const existing = findAgentTestsVault()
     const vaultId = existing?.vaultId ?? await createAgentTestsVault(privateKey)
