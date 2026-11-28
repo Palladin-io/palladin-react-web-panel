@@ -170,12 +170,13 @@ export function AuditLogEntry({
             aria-hidden={!reasonOpen}
           >
             <div className="overflow-hidden">
-              <div className="mt-2 rounded-lg border border-[var(--cv-border)] bg-[var(--cv-bg-subtle)] p-3">
-                <p className="mb-1 text-meta font-semibold text-[var(--cv-t3)]">
+              {/* Same labelled row as the reason on Inbox grant cards. */}
+              <p className="flex gap-3 pt-2 text-meta leading-relaxed">
+                <span className="shrink-0 font-medium text-[var(--cv-t3)]">
                   {t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
-                </p>
-                <p className="whitespace-pre-wrap break-words text-ui text-[var(--cv-t2)]">{reason}</p>
-              </div>
+                </span>
+                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[var(--cv-t2)]">{reason}</span>
+              </p>
             </div>
           </div>
         ) : null}
