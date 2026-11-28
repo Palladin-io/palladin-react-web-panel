@@ -24,6 +24,8 @@ export interface AuditAgentNames {
   memberNameById: Record<string, string>
   /** Resolve a human/system actor without trusting the audit row. */
   resolveActorName: (item: AuditLogItem) => string | undefined
+  /** Member whose account a failed sign-in targeted (`metadata.targetUserId`). */
+  resolveTargetUserName: (item: AuditLogItem) => string | undefined
   /** Distinct human actors present in `items`, labelled locally. */
   userOptions: AuditFilterOption[]
 }
@@ -40,7 +42,10 @@ export function useAuditAgentNames(
   const agents = useAgentNames(enabled)
   const accessToken = useAuthStore((state) => state.accessToken)
   const memberIds = useMemo(
-    () => items.flatMap((item) => item.actorType === 'user' && item.userId ? [item.userId] : []),
+    () => items.flatMap((item) => [
+      ...(item.actorType === 'user' && item.userId ? [item.userId] : []),
+      ...(item.metadata.targetUserId ? [item.metadata.targetUserId] : []),
+    ]),
     [items],
   )
   const members = useOrganizationMemberDirectory(
@@ -114,11 +119,17 @@ export function useAuditAgentNames(
     return item.userId ? memberNameById[item.userId] ?? shortenKey(item.userId) : undefined
   }, [agentNameById, memberNameById, t])
 
+  const resolveTargetUserName = useCallback((item: AuditLogItem) => {
+    const id = item.metadata.targetUserId
+    return id ? memberNameById[id] ?? shortenKey(id) : undefined
+  }, [memberNameById])
+
   return {
     agentNameById,
     memberNameById,
     resolveAgentName,
     resolveActorName,
+    resolveTargetUserName,
     agentOptions,
     userOptions,
   }

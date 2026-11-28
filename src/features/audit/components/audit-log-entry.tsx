@@ -4,7 +4,6 @@ import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Icon } from '../../../shared/components/icon'
-import { InfoZone } from '../../../shared/components/info-zone'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
@@ -18,6 +17,8 @@ export interface AuditLogEntryProps {
   agentName?: string
   /** Human/system actor resolved from local structural state. */
   actorName?: string
+  /** Member whose account a failed sign-in targeted, resolved locally. */
+  targetUserName?: string
   /** Entry display label resolved from the unlocked client-side member index. */
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
@@ -49,6 +50,7 @@ export function AuditLogEntry({
   item,
   agentName,
   actorName,
+  targetUserName,
   entryName,
   entryAvailable,
   entryLogin,
@@ -89,7 +91,7 @@ export function AuditLogEntry({
         : actorName ?? (item.userId ? shortenKey(item.userId) : t('audit.unknownUser')),
     entry,
     member: item.metadata.memberName ?? t('audit.unknownUser'),
-    object: resolveObject(
+    object: item.eventType === 'auth.login-failed' ? targetUserName ?? t('audit.unknownUser') : resolveObject(
       item,
       t,
       item.entryId ? entry : undefined,
@@ -100,6 +102,7 @@ export function AuditLogEntry({
 
   const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
   const chips = buildChips(item, t, slots, {
+    targetUserName,
     entryName: showEntry ? entryName : undefined,
     entryAvailable,
     showEntry,
@@ -133,44 +136,46 @@ export function AuditLogEntry({
             {formatAuditTime(item.createdAt)}
           </time>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((chip, i) => (
-            <MetadataBadge key={i} color={chip.color}>
-              {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
-              {chip.full ? (
-                <Tooltip content={chip.full} always>
-                  <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                    <span aria-hidden="true">{chip.text}</span>
-                    <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                  </span>
-                </Tooltip>
-              ) : chip.text}
-            </MetadataBadge>
-          ))}
-          {reason ? (
-            <button
-              type="button"
-              aria-expanded={detailsOpen}
-              aria-controls={detailsId}
-              aria-label={t('audit.reason.short')}
-              onClick={toggleDetails}
-              className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
-                detailsOpen ? 'border-[var(--cv-t2)]' : ''
-              }`}
-            >
-              <Icon name="chat" size={11} />
-              {/* Wide lists preview the reason itself; narrow ones show only the word. */}
-              <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
-              <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
-                {reason}
-              </span>
-              <Icon
-                name="expand_more"
-                size={11}
-                className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-          ) : null}
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            {chips.map((chip, i) => (
+              <MetadataBadge key={i} color={chip.color}>
+                {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
+                {chip.full ? (
+                  <Tooltip content={chip.full} always>
+                    <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+                      <span aria-hidden="true">{chip.text}</span>
+                      <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+                    </span>
+                  </Tooltip>
+                ) : chip.text}
+              </MetadataBadge>
+            ))}
+            {reason ? (
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                aria-label={t('audit.reason.short')}
+                onClick={toggleDetails}
+                className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
+                  detailsOpen ? 'border-[var(--cv-t2)]' : ''
+                }`}
+              >
+                <Icon name="chat" size={11} />
+                {/* Wide lists preview the reason itself; narrow ones show only the word. */}
+                <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
+                <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
+                  {reason}
+                </span>
+                <Icon
+                  name="expand_more"
+                  size={11}
+                  className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+            ) : null}
+          </div>
           {hasDetails ? (
             <button
               type="button"
@@ -178,7 +183,7 @@ export function AuditLogEntry({
               aria-controls={detailsId}
               aria-label={t('audit.details')}
               onClick={toggleDetails}
-              className="ml-auto flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
+              className="flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
             >
               <Icon
                 name="expand_more"
@@ -196,31 +201,48 @@ export function AuditLogEntry({
             aria-hidden={!detailsOpen}
             inert={!detailsOpen}
           >
-            <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
-              {reason ? (
-                <InfoZone
-                  className="mt-2"
-                  title={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
-                >
-                  <p className="whitespace-pre-wrap break-words text-[var(--cv-t2)]">{reason}</p>
-                </InfoZone>
-              ) : null}
-              {connection.length > 0 ? (
-                <div className={`flex flex-col gap-1 ${reason ? '' : 'pt-2'}`}>
-                  {/* Same labelled row as the details on Inbox grant cards. */}
-                  {connection.map((row) => (
-                    <p key={row.label} className="flex gap-3 text-meta leading-relaxed">
-                      <span className="shrink-0 font-medium text-[var(--cv-t3)]">{row.label}</span>
-                      <span className="min-w-0 flex-1 break-all font-mono text-[var(--cv-t2)]">{row.value}</span>
-                    </p>
-                  ))}
-                </div>
-              ) : null}
+            <div className="min-h-0 overflow-hidden">
+              <AuditDetailsZone
+                title={reason
+                  ? t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')
+                  : undefined}
+              >
+                {reason ? <p className="whitespace-pre-wrap break-words">{reason}</p> : null}
+                {connection.length > 0 ? (
+                  <dl className="flex flex-col gap-1">
+                    {connection.map((row) => (
+                      <div key={row.label} className="flex gap-3">
+                        <dt className="shrink-0 font-medium text-[var(--cv-t3)]">{row.label}</dt>
+                        <dd className="min-w-0 flex-1 break-all font-mono">{row.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+              </AuditDetailsZone>
             </div>
           </div>
         ) : null}
       </div>
     </div>
+  )
+}
+
+/** Neutral sibling of DangerZone's geometry: one zone holds every detail of the row. */
+function AuditDetailsZone({ title, children }: { title?: string; children: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <section className="mt-2.5 rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)] p-4">
+      <p className="flex flex-wrap items-center gap-2 text-ui font-semibold">
+        <span className="text-[var(--cv-t1)]">{t('audit.details')}</span>
+        {title ? (
+          <>
+            <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
+            <span className="text-[var(--cv-t2)]">{title}</span>
+          </>
+        ) : null}
+      </p>
+      <div className="mt-3 flex flex-col gap-3 text-meta leading-relaxed text-[var(--cv-t1)]">{children}</div>
+    </section>
   )
 }
 
@@ -253,7 +275,7 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
 
 const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'color'>> = {
   agent: { icon: 'smart_toy', color: 'var(--cv-script)' },
-  user: { icon: 'person', color: 'var(--cv-premium)' },
+  user: { icon: 'person' },
   system: { icon: 'settings' },
   externalRecipient: { icon: 'link' },
 }
@@ -262,13 +284,13 @@ function named(value: string, presentation: Pick<Chip, 'icon' | 'color'>): Chip 
   return { ...presentation, ...fitted(value) }
 }
 
-// Who carries an accent (agent violet, human amber) and what (entry blue);
-// how and where (login, vault, scope, method, type-specific) stay neutral.
+// Only the agent (violet) and the entry (blue) carry an accent; everything else stays neutral.
 function buildChips(
   item: AuditLogItem,
   t: TFunction,
   slots: SentenceSlots,
   options: {
+    targetUserName?: string
     entryName?: string
     entryAvailable?: boolean
     showEntry: boolean
@@ -283,6 +305,10 @@ function buildChips(
 
   if (item.agentId && item.actorType !== 'agent') {
     chips.push(named(slots.agent, ACTOR_PRESENTATION.agent))
+  }
+
+  if (options.targetUserName) {
+    chips.push(named(options.targetUserName, ACTOR_PRESENTATION.user))
   }
 
   const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
@@ -406,6 +432,7 @@ const VAULT_WIDE_SENTENCES = new Set([
 ])
 
 function sentenceKey(item: AuditLogItem): string {
+  if (item.eventType === 'auth.login-failed' && !item.metadata.targetUserId) return 'loginFailedUnknownTarget'
   const base = SENTENCE_KEY[item.eventType] ?? 'unknown'
   const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId))
   return VAULT_WIDE_SENTENCES.has(item.eventType) && vaultWide ? `${base}Full` : base

@@ -2340,7 +2340,6 @@
   "audit.chip.exportedEntries_other": "{{count}} wpisu",
   "audit.chip.exportFull": "Pełny eksport",
   "audit.chip.exportFiltered": "Eksport z filtrami",
-  "common.infoZone": "Informacja",
   "audit.details": "Szczegóły",
   "audit.ipAddress": "Adres IP",
   "audit.host": "Host",
