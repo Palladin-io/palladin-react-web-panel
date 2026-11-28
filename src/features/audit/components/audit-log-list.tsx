@@ -63,7 +63,7 @@ export function AuditLogList({
 
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+      <div className="@container overflow-hidden rounded-2xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
         {items.map((item, i) => (
           <AuditLogEntry
             key={item.id}
@@ -84,6 +84,7 @@ export function AuditLogList({
             showVault={showVault}
             withDivider={i > 0}
             allowDenormalizedNames={allowDenormalizedNames}
+            reason={presentation.resolveReason(item)}
           />
         ))}
       </div>

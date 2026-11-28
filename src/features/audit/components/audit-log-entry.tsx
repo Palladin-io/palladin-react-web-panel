@@ -32,6 +32,8 @@ export interface AuditLogEntryProps {
   withDivider?: boolean
   /** Transitional legacy fallback; opaque canonical surfaces disable it. */
   allowDenormalizedNames?: boolean
+  /** Agent's request reason, decrypted client-side for the grant behind this event. */
+  reason?: string
 }
 
 /**
@@ -53,6 +55,7 @@ export function AuditLogEntry({
   showVault = false,
   withDivider = false,
   allowDenormalizedNames = false,
+  reason,
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
   const cfg = auditEventConfig(item.eventType)
@@ -86,11 +89,9 @@ export function AuditLogEntry({
   }
 
   const primary = buildPrimary(item.eventType, t, slots)
-  const chips = buildChips(item, t, cfg.labelKey, cfg.color, {
-    showEntry,
-    entryName: entryName ?? (item.entryId ? shortenKey(item.entryId) : undefined),
+  const chips = buildChips(item, t, {
     entryAvailable,
-    entryLogin,
+    entryLogin: showEntry ? entryLogin : undefined,
     vaultName: showVault ? vaultName : undefined,
   })
 
@@ -107,36 +108,55 @@ export function AuditLogEntry({
       >
         <Icon name={cfg.icon} size={16} style={{ color: cfg.color }} />
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <p className="min-w-0 text-ui font-normal leading-snug text-[var(--cv-t2)]">
-            {primary}
-          </p>
-          <time
-            className="shrink-0 text-micro tabular-nums text-[var(--cv-t3)]"
-            dateTime={item.createdAt}
-            title={formatAbsolute(item.createdAt)}
-          >
-            {formatAuditTime(item.createdAt)}
-          </time>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((chip, i) => (
-            <MetadataBadge key={i} color={chip.color}>
-              {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
-              {chip.full ? (
-                <Tooltip content={chip.full} always>
-                  <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                    <span aria-hidden="true">{chip.text}</span>
-                    <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                  </span>
-                </Tooltip>
-              ) : chip.text}
-            </MetadataBadge>
-          ))}
-        </div>
+      <p className="min-w-0 flex-1 truncate text-ui font-normal leading-snug text-[var(--cv-t2)]">
+        {primary}
+      </p>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {chips.map((chip, i) => (
+          <MetadataBadge key={i} color={chip.color} className={chip.hideWhenNarrow ? '@max-[23rem]:hidden' : ''}>
+            {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
+            {chip.full ? (
+              <Tooltip content={chip.full} always>
+                <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+                  <span aria-hidden="true">{chip.text}</span>
+                  <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+                </span>
+              </Tooltip>
+            ) : (
+              <span className={chip.iconOnlyWhenNarrow ? '@max-[23rem]:sr-only' : undefined}>{chip.text}</span>
+            )}
+          </MetadataBadge>
+        ))}
+        {reason ? <ReasonBadge eventType={item.eventType} reason={reason} /> : null}
       </div>
+      <time
+        className="shrink-0 text-micro tabular-nums text-[var(--cv-t3)]"
+        dateTime={item.createdAt}
+        title={formatAbsolute(item.createdAt)}
+      >
+        {formatAuditTime(item.createdAt)}
+      </time>
     </div>
+  )
+}
+
+/**
+ * The reason chip adapts to the list width (container query on AuditLogList):
+ * a teaser on wide lists, the word "Reason" on medium ones and only the icon on
+ * narrow ones. The full text is always one hover/focus away.
+ */
+function ReasonBadge({ eventType, reason }: { eventType: string; reason: string }) {
+  const { t } = useTranslation()
+  const label = t(eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')
+  return (
+    <Tooltip content={`${label}: ${reason}`} always className="min-w-0">
+      <MetadataBadge tabIndex={0} className="max-w-[13rem] focus-visible:outline focus-visible:outline-1">
+        <Icon name="chat" size={11} />
+        <span className="hidden min-w-0 truncate @min-[32rem]:inline">{reason}</span>
+        <span className="hidden @min-[23rem]:inline @min-[32rem]:hidden">{t('audit.reason.short')}</span>
+        <span className="sr-only">{`${label}: ${reason}`}</span>
+      </MetadataBadge>
+    </Tooltip>
   )
 }
 
@@ -148,6 +168,8 @@ interface Chip {
   /** Full accessible chip text when it differs from `full` (e.g. a "current" suffix). */
   fullLabel?: string
   color?: string
+  hideWhenNarrow?: boolean
+  iconOnlyWhenNarrow?: boolean
 }
 
 function fitted(value: string): Pick<Chip, 'text' | 'full'> {
@@ -158,54 +180,45 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
 function buildChips(
   item: AuditLogItem,
   t: TFunction,
-  typeLabelKey: string,
-  typeColor: string,
-  options: { showEntry: boolean; entryName?: string; entryAvailable?: boolean; entryLogin?: AuditEntryLogin; vaultName?: string },
+  options: { entryAvailable?: boolean; entryLogin?: AuditEntryLogin; vaultName?: string },
 ): Chip[] {
-  const chips: Chip[] = [
-    { text: t(typeLabelKey), color: typeColor },
-  ]
+  const chips: Chip[] = []
 
-  if (options.showEntry && item.entryId && options.entryName) {
+  if (item.entryId && options.entryAvailable !== false && options.entryLogin) {
+    const login = fitted(options.entryLogin.login)
     chips.push({
-      icon: 'article',
-      ...(options.entryAvailable === false
-        ? { text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) }
-        : fitted(options.entryName)),
+      icon: 'person',
+      hideWhenNarrow: true,
+      text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
+      ...(login.full ? {
+        full: options.entryLogin.login,
+        fullLabel: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: options.entryLogin.login }),
+      } : {}),
     })
-    if (options.entryLogin) {
-      const login = fitted(options.entryLogin.login)
-      chips.push({
-        icon: 'person',
-        text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
-        ...(login.full ? {
-          full: options.entryLogin.login,
-          fullLabel: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: options.entryLogin.login }),
-        } : {}),
-      })
-    }
   }
 
   // Vault chip — only in the global log, where rows span vaults; resolved name
   // passed by the caller, skipped when unknown (never a raw id).
   if (options.vaultName && item.vaultId) {
-    chips.push({ icon: 'shield', text: options.vaultName })
+    chips.push({ icon: 'shield', text: options.vaultName, hideWhenNarrow: true })
   }
 
-  const grantType = item.metadata.grantType?.toLowerCase()
-  if (grantType === 'full' || grantType === 'granular') {
-    chips.push({
-      icon: 'tune',
-      text: t(grantType === 'full' ? 'audit.chip.full' : 'audit.chip.granular'),
-    })
+  if (item.metadata.grantType?.toLowerCase() === 'full') {
+    chips.push({ icon: 'vault', text: t('audit.chip.full'), iconOnlyWhenNarrow: true })
   }
 
-  const method = item.metadata.method
+  const method = METHOD_PRESENTATION[item.metadata.method?.toLowerCase() ?? '']
   if (method) {
-    chips.push({ icon: 'bolt', text: method })
+    chips.push({ icon: method.icon, text: t(method.labelKey), iconOnlyWhenNarrow: true })
   }
 
   return chips
+}
+
+const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = {
+  get: { icon: 'visibility', labelKey: 'audit.method.get' },
+  exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
+  inject: { icon: 'input', labelKey: 'audit.method.inject' },
 }
 
 interface SentenceSlots {
