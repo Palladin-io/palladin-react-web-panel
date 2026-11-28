@@ -143,6 +143,7 @@ export function AuditLogEntry({
               type="button"
               aria-expanded={reasonOpen}
               aria-controls={reasonId}
+              aria-label={t('audit.reason.short')}
               onClick={() => setReasonOpen((open) => !open)}
               className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
                 reasonOpen ? 'border-[var(--cv-t2)]' : ''
