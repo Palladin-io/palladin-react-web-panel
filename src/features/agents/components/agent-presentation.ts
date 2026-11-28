@@ -91,12 +91,11 @@ export function agentGlyphColor(iconKey: string, iconColor: string | null | unde
  * to the `smart_toy` glyph.
  */
 export function agentInitials(name: string | null): string {
-  const trimmed = name?.trim() ?? ''
-  if (trimmed.length === 0) return ''
-  return trimmed
+  return (name ?? '')
     .split(/\s+/)
+    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '')
+    .filter(Boolean)
     .slice(0, 2)
-    .map((word) => word[0] ?? '')
     .join('')
     .toUpperCase()
 }

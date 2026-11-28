@@ -78,7 +78,7 @@ export function EntryIconButton({
         className="grid h-9 w-9 place-items-center rounded-[0.625rem] border border-[var(--cv-input-border)]
           transition-colors hover:border-[var(--cv-t1)] disabled:cursor-not-allowed disabled:opacity-40"
       >
-        <EntryIcon icon={icon} type={type} color={color} className="grid h-8 w-8 place-items-center rounded-lg" />
+        <EntryIcon icon={icon} type={type} color={color} />
       </button>
       {open && coords
         ? createPortal(
