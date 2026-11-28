@@ -1586,7 +1586,7 @@
   "audit.sentence.userSignedUp": "{{actor}} zarejestrował się",
   "audit.sentence.accountSetupCompleted": "{{actor}} ukończył konfigurację konta",
   "audit.sentence.accountRecoveryCompleted": "{{actor}} ukończył odzyskiwanie konta",
-  "audit.sentence.loginFailed": "Nieudana próba logowania",
+  "audit.sentence.loginFailed": "Nieudana próba logowania na konto {{object}}",
   "audit.legend.desc.apikeyCreated": "Utworzono klucz API organizacji.",
   "audit.legend.desc.apikeyActivated": "Klucz API został aktywowany i może uwierzytelniać żądania.",
   "audit.legend.desc.apikeyRevoked": "Klucz API został odwołany i nie może już być używany.",
@@ -2350,5 +2350,6 @@
   "audit.sentence.grantDeniedFull": "Prośba agenta {{agent}} o dostęp do całego sejfu {{object}} odrzucona",
   "audit.sentence.grantRevokedFull": "Dostęp agenta {{agent}} do całego sejfu {{object}} odebrany",
   "audit.sentence.grantConsumedFull": "Dostęp agenta {{agent}} do całego sejfu {{object}} wykorzystany",
-  "audit.sentence.grantExpiredFull": "Dostęp agenta {{agent}} do całego sejfu {{object}} wygasł"
+  "audit.sentence.grantExpiredFull": "Dostęp agenta {{agent}} do całego sejfu {{object}} wygasł",
+  "audit.sentence.loginFailedUnknownTarget": "Nieudana próba logowania"
 }

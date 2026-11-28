@@ -1537,7 +1537,7 @@
   "audit.sentence.userSignedUp": "{{actor}} signed up",
   "audit.sentence.accountSetupCompleted": "{{actor}} completed account setup",
   "audit.sentence.accountRecoveryCompleted": "{{actor}} completed account recovery",
-  "audit.sentence.loginFailed": "Failed login attempt",
+  "audit.sentence.loginFailed": "Failed sign-in to {{object}}'s account",
   "audit.legend.desc.apikeyCreated": "An organization API key was created.",
   "audit.legend.desc.apikeyActivated": "An API key was activated and can authenticate requests.",
   "audit.legend.desc.apikeyRevoked": "An API key was revoked and can no longer be used.",
@@ -2287,5 +2287,6 @@
   "audit.sentence.grantDeniedFull": "{{agent}} request for the whole vault {{object}} denied",
   "audit.sentence.grantRevokedFull": "{{agent}} access to the whole vault {{object}} revoked",
   "audit.sentence.grantConsumedFull": "{{agent}} grant for the whole vault {{object}} consumed",
-  "audit.sentence.grantExpiredFull": "{{agent}} access to the whole vault {{object}} expired"
+  "audit.sentence.grantExpiredFull": "{{agent}} access to the whole vault {{object}} expired",
+  "audit.sentence.loginFailedUnknownTarget": "Failed sign-in attempt"
 }
