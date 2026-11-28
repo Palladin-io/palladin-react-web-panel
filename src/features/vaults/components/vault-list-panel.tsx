@@ -15,7 +15,7 @@ import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from './vault-presentation'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { useMemberVaultList, type MemberVaultListItem } from '../sync/member-vault-list'
-import { isAgentTestsVaultName } from '../agent-tests/agent-tests-vault-name'
+import { AGENT_TESTS_VAULT_NAME } from '../agent-tests/seed-agent-tests-vault'
 import { CreateAgentTestsVaultButton } from '../agent-tests/create-agent-tests-vault-button'
 
 export interface VaultListPanelProps {
@@ -37,7 +37,7 @@ export function VaultListPanel({ selectedVaultId }: VaultListPanelProps) {
 
   const canCreateMore = list.length === 0 || (permissions & PERMISSION_MULTIPLE_VAULTS) !== 0
   const showAgentTestsAction = vaults.status === 'ready' && list.length > 0 && !search
-    && !list.some((vault) => isAgentTestsVaultName(vault.name))
+    && !list.some((vault) => vault.name === AGENT_TESTS_VAULT_NAME)
 
   const handleCreateClick = () => {
     if (canCreateMore) setCreateOpen(true)
