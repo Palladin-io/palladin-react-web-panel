@@ -291,7 +291,10 @@ function buildChips(
   }
 
   if (item.eventType === 'audit.export.requested') {
-    chips.push({ icon: 'download', text: t('audit.chip.auditExport') })
+    chips.push({
+      icon: 'download',
+      text: t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull'),
+    })
   }
 
   return chips

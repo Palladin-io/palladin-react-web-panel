@@ -2338,5 +2338,6 @@
   "audit.chip.exportedEntries_few": "{{count}} wpisy",
   "audit.chip.exportedEntries_many": "{{count}} wpisów",
   "audit.chip.exportedEntries_other": "{{count}} wpisu",
-  "audit.chip.auditExport": "Dziennik audytu"
+  "audit.chip.exportFull": "Pełny eksport",
+  "audit.chip.exportFiltered": "Eksport z filtrami"
 }

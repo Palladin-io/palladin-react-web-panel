@@ -2275,5 +2275,6 @@
   "audit.legend.category.agentSubmissions": "Agent submissions",
   "audit.chip.exportedEntries_one": "{{count}} entry",
   "audit.chip.exportedEntries_other": "{{count}} entries",
-  "audit.chip.auditExport": "Audit log"
+  "audit.chip.exportFull": "Full export",
+  "audit.chip.exportFiltered": "Filtered export"
 }
