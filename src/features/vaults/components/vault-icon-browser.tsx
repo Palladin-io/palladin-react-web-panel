@@ -185,18 +185,14 @@ function IconColorBrowserBody({
               const reference = (publicAssetReference ?? vaultPublicAssetReference)(asset)
               const selected = reference === localIcon
               return (
-                <button
+                <IconChoiceTile
                   key={asset.id}
-                  type="button"
-                  title={asset.name}
-                  aria-label={asset.name}
-                  aria-pressed={selected}
+                  layout="fill"
+                  selected={selected}
+                  label={asset.name}
                   onClick={() => setLocalIcon(reference)}
-                  className="flex h-10 items-center justify-center rounded-xl border transition-colors hover:bg-[var(--cv-card-hover)]"
-                  style={{ borderColor: selected ? 'var(--cv-primary)' : 'transparent' }}
-                >
-                  <img src={asset.url} alt="" className="h-5 w-5 rounded object-contain" />
-                </button>
+                  image={<img src={asset.url} alt="" className="h-full w-full object-cover" />}
+                />
               )
             })}
           </div>

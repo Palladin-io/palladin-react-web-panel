@@ -37,6 +37,7 @@ export function IconChoiceTile({
       disabled={disabled}
       aria-pressed={selected}
       aria-label={label}
+      title={image ? label : undefined}
       className={`flex ${size} items-center justify-center overflow-hidden rounded-lg border-solid
         transition-colors outline-offset-2 hover:bg-[var(--cv-card-hover)]
         aria-pressed:outline-2 aria-pressed:outline-[var(--cv-t1)]
