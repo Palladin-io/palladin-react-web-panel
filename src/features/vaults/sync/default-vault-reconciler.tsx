@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { createDefaultVaultSafe } from '../../../shared/lib/create-default-vault-safe'
 import i18n from '../../../shared/lib/i18n'
-import { seedAgentTestsVault } from '../agent-tests/seed-agent-tests-vault'
+import { ensureAgentTestsVault } from '../agent-tests/ensure-agent-tests-vault'
 import { useMemberSyncStore } from './member-sync-store'
 
 const RETRY_DELAYS_MS = [0, 250, 750] as const
@@ -43,7 +43,7 @@ export function DefaultVaultReconciler({ enabled, memberPrivateKey }: DefaultVau
         if (cancelled) break
         const result = await createDefaultVaultSafe(memberPrivateKey, i18n.t('vault.defaultName'))
         if (result === 'created') {
-          void seedAgentTestsVault(memberPrivateKey)
+          void ensureAgentTestsVault(memberPrivateKey)
           if (!cancelled) useMemberSyncStore.getState().retry()
           return
         }
