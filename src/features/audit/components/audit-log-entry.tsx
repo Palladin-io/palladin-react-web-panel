@@ -113,7 +113,7 @@ export function AuditLogEntry({
       </p>
       <div className="flex shrink-0 items-center gap-1.5">
         {chips.map((chip, i) => (
-          <MetadataBadge key={i} color={chip.color} className={chip.hideWhenNarrow ? '@max-[23rem]:hidden' : ''}>
+          <MetadataBadge key={i} color={chip.color} className={chip.hideWhenNarrow ? '@max-[56rem]:hidden' : ''}>
             {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
             {chip.full ? (
               <Tooltip content={chip.full} always>
@@ -123,7 +123,7 @@ export function AuditLogEntry({
                 </span>
               </Tooltip>
             ) : (
-              <span className={chip.iconOnlyWhenNarrow ? '@max-[23rem]:sr-only' : undefined}>{chip.text}</span>
+              <span className={chip.iconOnlyWhenNarrow ? '@max-[56rem]:sr-only' : undefined}>{chip.text}</span>
             )}
           </MetadataBadge>
         ))}
@@ -141,8 +141,9 @@ export function AuditLogEntry({
 }
 
 /**
- * The reason chip adapts to the list width (container query on AuditLogList):
- * a teaser on wide lists, the word "Reason" on medium ones and only the icon on
+ * The sentence keeps priority over chips. On lists narrower than 56rem the
+ * login/vault chips hide and method chips become icons; the reason shows a
+ * teaser on wide lists, the word "Reason" on medium ones and only the icon on
  * narrow ones. The full text is always one hover/focus away.
  */
 function ReasonBadge({ eventType, reason }: { eventType: string; reason: string }) {
@@ -152,8 +153,8 @@ function ReasonBadge({ eventType, reason }: { eventType: string; reason: string 
     <Tooltip content={`${label}: ${reason}`} always className="min-w-0">
       <MetadataBadge tabIndex={0} className="max-w-[13rem] focus-visible:outline focus-visible:outline-1">
         <Icon name="chat" size={11} />
-        <span className="hidden min-w-0 truncate @min-[32rem]:inline">{reason}</span>
-        <span className="hidden @min-[23rem]:inline @min-[32rem]:hidden">{t('audit.reason.short')}</span>
+        <span className="hidden min-w-0 truncate @min-[56rem]:inline">{reason}</span>
+        <span className="hidden @min-[40rem]:inline @min-[56rem]:hidden">{t('audit.reason.short')}</span>
         <span className="sr-only">{`${label}: ${reason}`}</span>
       </MetadataBadge>
     </Tooltip>
