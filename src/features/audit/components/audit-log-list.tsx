@@ -63,7 +63,7 @@ export function AuditLogList({
 
   return (
     <>
-      <div className="@container overflow-hidden rounded-2xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+      <div className="overflow-hidden rounded-2xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
         {items.map((item, i) => (
           <AuditLogEntry
             key={item.id}

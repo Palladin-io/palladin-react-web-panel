@@ -1,5 +1,6 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { Fragment, type ReactNode } from 'react'
+import { METADATA_BADGE_CLASSES } from '../../../shared/lib/styles'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Icon } from '../../../shared/components/icon'
@@ -58,6 +59,8 @@ export function AuditLogEntry({
   reason,
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
+  const [reasonOpen, setReasonOpen] = useState(false)
+  const reasonId = useId()
   const cfg = auditEventConfig(item.eventType)
   const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
@@ -97,7 +100,7 @@ export function AuditLogEntry({
 
   return (
     <div
-      className={`flex items-center gap-2.5 px-4 py-3.5 ${
+      className={`flex items-start gap-2.5 px-4 py-3.5 ${
         withDivider ? 'border-t border-[var(--cv-divider)]' : ''
       }`}
       style={{ borderLeft: `3px solid ${cfg.color}` }}
@@ -108,56 +111,72 @@ export function AuditLogEntry({
       >
         <Icon name={cfg.icon} size={16} style={{ color: cfg.color }} />
       </div>
-      <p className="min-w-0 flex-1 truncate text-ui font-normal leading-snug text-[var(--cv-t2)]">
-        {primary}
-      </p>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {chips.map((chip, i) => (
-          <MetadataBadge key={i} color={chip.color} className={chip.hideWhenNarrow ? '@max-[56rem]:hidden' : ''}>
-            {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
-            {chip.full ? (
-              <Tooltip content={chip.full} always>
-                <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                  <span aria-hidden="true">{chip.text}</span>
-                  <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                </span>
-              </Tooltip>
-            ) : (
-              <span className={chip.iconOnlyWhenNarrow ? '@max-[56rem]:sr-only' : undefined}>{chip.text}</span>
-            )}
-          </MetadataBadge>
-        ))}
-        {reason ? <ReasonBadge eventType={item.eventType} reason={reason} /> : null}
+      <div className="min-w-0 flex-1">
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <p className="min-w-0 text-ui font-normal leading-snug text-[var(--cv-t2)]">
+            {primary}
+          </p>
+          <time
+            className="shrink-0 text-micro tabular-nums text-[var(--cv-t3)]"
+            dateTime={item.createdAt}
+            title={formatAbsolute(item.createdAt)}
+          >
+            {formatAuditTime(item.createdAt)}
+          </time>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map((chip, i) => (
+            <MetadataBadge key={i} color={chip.color}>
+              {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
+              {chip.full ? (
+                <Tooltip content={chip.full} always>
+                  <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+                    <span aria-hidden="true">{chip.text}</span>
+                    <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+                  </span>
+                </Tooltip>
+              ) : chip.text}
+            </MetadataBadge>
+          ))}
+          {reason ? (
+            <button
+              type="button"
+              aria-expanded={reasonOpen}
+              aria-controls={reasonId}
+              onClick={() => setReasonOpen((open) => !open)}
+              className={`${METADATA_BADGE_CLASSES} cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] ${
+                reasonOpen ? 'border-[var(--cv-t2)]' : ''
+              }`}
+            >
+              <Icon name="chat" size={11} />
+              {t('audit.reason.short')}
+              <Icon
+                name="expand_more"
+                size={11}
+                className={`transition-transform duration-200 ${reasonOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          ) : null}
+        </div>
+        {reason ? (
+          <div
+            id={reasonId}
+            className="grid transition-all duration-200 ease-out"
+            style={{ gridTemplateRows: reasonOpen ? '1fr' : '0fr', opacity: reasonOpen ? 1 : 0 }}
+            aria-hidden={!reasonOpen}
+          >
+            <div className="overflow-hidden">
+              <div className="mt-2 rounded-lg border border-[var(--cv-border)] bg-[var(--cv-bg-subtle)] p-3">
+                <p className="mb-1 text-meta font-semibold text-[var(--cv-t3)]">
+                  {t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
+                </p>
+                <p className="whitespace-pre-wrap break-words text-ui text-[var(--cv-t2)]">{reason}</p>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
-      <time
-        className="shrink-0 text-micro tabular-nums text-[var(--cv-t3)]"
-        dateTime={item.createdAt}
-        title={formatAbsolute(item.createdAt)}
-      >
-        {formatAuditTime(item.createdAt)}
-      </time>
     </div>
-  )
-}
-
-/**
- * The sentence keeps priority over chips. On lists narrower than 56rem the
- * login/vault chips hide and method chips become icons; the reason shows a
- * teaser on wide lists, the word "Reason" on medium ones and only the icon on
- * narrow ones. The full text is always one hover/focus away.
- */
-function ReasonBadge({ eventType, reason }: { eventType: string; reason: string }) {
-  const { t } = useTranslation()
-  const label = t(eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')
-  return (
-    <Tooltip content={`${label}: ${reason}`} always className="min-w-0">
-      <MetadataBadge tabIndex={0} className="max-w-[13rem] focus-visible:outline focus-visible:outline-1">
-        <Icon name="chat" size={11} />
-        <span className="hidden min-w-0 truncate @min-[56rem]:inline">{reason}</span>
-        <span className="hidden @min-[40rem]:inline @min-[56rem]:hidden">{t('audit.reason.short')}</span>
-        <span className="sr-only">{`${label}: ${reason}`}</span>
-      </MetadataBadge>
-    </Tooltip>
   )
 }
 
@@ -169,8 +188,6 @@ interface Chip {
   /** Full accessible chip text when it differs from `full` (e.g. a "current" suffix). */
   fullLabel?: string
   color?: string
-  hideWhenNarrow?: boolean
-  iconOnlyWhenNarrow?: boolean
 }
 
 function fitted(value: string): Pick<Chip, 'text' | 'full'> {
@@ -189,7 +206,6 @@ function buildChips(
     const login = fitted(options.entryLogin.login)
     chips.push({
       icon: 'person',
-      hideWhenNarrow: true,
       text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
       ...(login.full ? {
         full: options.entryLogin.login,
@@ -201,25 +217,27 @@ function buildChips(
   // Vault chip — only in the global log, where rows span vaults; resolved name
   // passed by the caller, skipped when unknown (never a raw id).
   if (options.vaultName && item.vaultId) {
-    chips.push({ icon: 'shield', text: options.vaultName, hideWhenNarrow: true })
+    chips.push({ icon: 'shield', text: options.vaultName })
   }
 
   if (item.metadata.grantType?.toLowerCase() === 'full') {
-    chips.push({ icon: 'vault', text: t('audit.chip.full'), iconOnlyWhenNarrow: true })
+    chips.push({ icon: 'vault', text: t('audit.chip.full') })
   }
 
   const method = METHOD_PRESENTATION[item.metadata.method?.toLowerCase() ?? '']
   if (method) {
-    chips.push({ icon: method.icon, text: t(method.labelKey), iconOnlyWhenNarrow: true })
+    chips.push({ icon: method.icon, text: t(method.labelKey), color: method.color })
   }
 
   return chips
 }
 
-const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = {
-  get: { icon: 'visibility', labelKey: 'audit.method.get' },
-  exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
-  inject: { icon: 'input', labelKey: 'audit.method.inject' },
+// Access chips carry a semantic accent; context chips (login, vault) stay neutral.
+// Get is amber because the plaintext enters the agent's context.
+const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string; color: string }> = {
+  get: { icon: 'visibility', labelKey: 'audit.method.get', color: 'var(--cv-premium)' },
+  exec: { icon: 'terminal', labelKey: 'audit.method.exec', color: 'var(--cv-script)' },
+  inject: { icon: 'input', labelKey: 'audit.method.inject', color: 'var(--cv-info)' },
 }
 
 interface SentenceSlots {
