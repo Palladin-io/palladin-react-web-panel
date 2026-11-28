@@ -111,7 +111,7 @@ export function AuditLogEntry({
       >
         <Icon name={cfg.icon} size={16} style={{ color: cfg.color }} />
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="@container min-w-0 flex-1">
         <div className="mb-2 flex items-start justify-between gap-2">
           <p className="min-w-0 text-ui font-normal leading-snug text-[var(--cv-t2)]">
             {primary}
@@ -144,12 +144,16 @@ export function AuditLogEntry({
               aria-expanded={reasonOpen}
               aria-controls={reasonId}
               onClick={() => setReasonOpen((open) => !open)}
-              className={`${METADATA_BADGE_CLASSES} cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] ${
+              className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
                 reasonOpen ? 'border-[var(--cv-t2)]' : ''
               }`}
             >
               <Icon name="chat" size={11} />
-              {t('audit.reason.short')}
+              {/* Wide lists preview the reason itself; narrow ones show only the word. */}
+              <span className="@min-[36rem]:hidden">{t('audit.reason.short')}</span>
+              <span className="hidden min-w-0 truncate @min-[36rem]:inline" aria-hidden="true">
+                {reason}
+              </span>
               <Icon
                 name="expand_more"
                 size={11}
@@ -204,8 +208,10 @@ function buildChips(
 
   if (item.entryId && options.entryAvailable !== false && options.entryLogin) {
     const login = fitted(options.entryLogin.login)
+    // Who and what carry an accent; how (method, scope, vault) stays neutral.
     chips.push({
       icon: 'person',
+      color: 'var(--cv-script)',
       text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
       ...(login.full ? {
         full: options.entryLogin.login,
@@ -226,18 +232,16 @@ function buildChips(
 
   const method = METHOD_PRESENTATION[item.metadata.method?.toLowerCase() ?? '']
   if (method) {
-    chips.push({ icon: method.icon, text: t(method.labelKey), color: method.color })
+    chips.push({ icon: method.icon, text: t(method.labelKey) })
   }
 
   return chips
 }
 
-// Access chips carry a semantic accent; context chips (login, vault) stay neutral.
-// Get is amber because the plaintext enters the agent's context.
-const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string; color: string }> = {
-  get: { icon: 'visibility', labelKey: 'audit.method.get', color: 'var(--cv-premium)' },
-  exec: { icon: 'terminal', labelKey: 'audit.method.exec', color: 'var(--cv-script)' },
-  inject: { icon: 'input', labelKey: 'audit.method.inject', color: 'var(--cv-info)' },
+const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = {
+  get: { icon: 'visibility', labelKey: 'audit.method.get' },
+  exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
+  inject: { icon: 'input', labelKey: 'audit.method.inject' },
 }
 
 interface SentenceSlots {
