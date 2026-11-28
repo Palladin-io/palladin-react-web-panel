@@ -122,7 +122,7 @@ describe('CreateVaultDialog', () => {
     const { unmount } = render(<CreateVaultDialog open onClose={vi.fn()} />, { wrapper })
     const file = new File(['image'], 'icon.png', { type: 'image/png' })
     await user.upload(screen.getByLabelText(/upload custom icon/i), file)
-    expect(screen.getByRole('img', { name: /^icon$/i })).toHaveAttribute('src', 'blob:icon-preview')
+    expect(screen.getByRole('button', { name: /^icon$/i, pressed: true }).querySelector('img')).toHaveAttribute('src', 'blob:icon-preview')
     await user.type(screen.getByLabelText(/vault name/i), 'Custom')
     await user.click(screen.getByRole('button', { name: /^create vault$/i }))
     expect(mutateMock.mock.calls[0][0]).toMatchObject({ icon: 'shield', iconFile: file })

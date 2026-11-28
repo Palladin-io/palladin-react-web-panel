@@ -1,11 +1,16 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { Icon } from '../../../shared/components/icon'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { SearchBar } from '../../../shared/components/search-bar'
-import { hexWithAlpha } from '../../vaults/components/vault-color'
+import { IconChoiceTile } from '../../../shared/components/icon-choice-tile'
+import {
+  cachedPublicAsset,
+  publicAssetCacheRevision,
+  subscribePublicAssetCache,
+} from '../../../shared/api/public-assets-api'
 import {
   AGENT_ICON_ALL,
   AGENT_ICON_COLORS,
@@ -43,6 +48,10 @@ export function AgentIconPicker({
   const [showBrowser, setShowBrowser] = useState(false)
 
   const isCustomUrl: boolean = isCustomAgentIcon(value)
+  useSyncExternalStore(subscribePublicAssetCache, publicAssetCacheRevision)
+  const customImageUrl = value?.startsWith('public-asset:')
+    ? cachedPublicAsset(value.slice('public-asset:'.length))?.url
+    : value
 
   const presets = AGENT_ICON_OPTIONS as readonly string[]
   const isFromBrowser =
@@ -57,73 +66,49 @@ export function AgentIconPicker({
       <div className={rowClassName}>
         {visiblePresets.map((opt) => {
           const selected = !isCustomUrl && opt === value
-          const iconColor = AGENT_ICON_COLORS[opt] ?? '#8A95A6'
+          const iconColor = selected ? selectedColor : AGENT_ICON_COLORS[opt] ?? '#8A95A6'
           return (
-            <button
+            <IconChoiceTile
               key={opt}
-              type="button"
-              onClick={() => onChange(selected ? undefined : opt)}
-              disabled={disabled}
-              aria-pressed={selected}
-              aria-label={t(`vault.iconName.${opt}`, { defaultValue: opt.replace(/_/g, ' ') })}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl
-                transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40"
-              style={{
-                background: selected
-                  ? hexWithAlpha(selectedColor, 0.25)
-                  : hexWithAlpha(iconColor, 0.15),
-                border: selected ? `2px solid ${selectedColor}` : 'none',
+              color={iconColor}
+              selected={selected}
+              label={t(`vault.iconName.${opt}`, { defaultValue: opt.replace(/_/g, ' ') })}
+              onClick={() => {
+                if (selected) { onChange(undefined); return }
+                onChange(opt)
+                onColorChange?.(AGENT_ICON_COLORS[opt] ?? '#8A95A6')
               }}
+              disabled={disabled}
             >
-              <Icon name={opt} size={16} color={selected ? selectedColor : iconColor} />
-            </button>
+              <Icon name={opt} size={16} color={iconColor} />
+            </IconChoiceTile>
           )
         })}
 
         {isCustomUrl && value !== undefined && (
-          <button
-            type="button"
+          <IconChoiceTile
+            selected
+            label={t('agents.agentIcon')}
             disabled={disabled}
-            aria-pressed
-            aria-label={t('agents.agentIcon')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden
-              rounded-xl transition-transform hover:scale-105
-              disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ border: `2px solid ${selectedColor}` }}
-          >
-            <img src={value} alt="" className="h-full w-full rounded-lg object-cover" />
-          </button>
+            image={customImageUrl ? <img src={customImageUrl} alt="" className="h-full w-full object-cover" /> : undefined}
+          />
         )}
 
         {isFromBrowser && value !== undefined && (
-          <button
-            type="button"
+          <IconChoiceTile
+            color={selectedColor}
+            selected
+            label={value.replace(/_/g, ' ')}
             onClick={() => onChange(undefined)}
             disabled={disabled}
-            aria-pressed
-            aria-label={value.replace(/_/g, ' ')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl
-              transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40"
-            style={{
-              background: hexWithAlpha(selectedColor, 0.25),
-              border: `2px solid ${selectedColor}`,
-            }}
           >
             <Icon name={value} size={16} color={selectedColor} />
-          </button>
+          </IconChoiceTile>
         )}
 
-        <button
-          type="button"
-          onClick={() => setShowBrowser(true)}
-          disabled={disabled}
-          aria-label={t('vault.iconMore')}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
-            border-[var(--cv-primary)] transition-transform hover:scale-105
-            disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Icon name="more_horiz" size={16} color="var(--cv-primary)" />
-        </button>
+        <IconChoiceTile label={t('vault.iconMore')} onClick={() => setShowBrowser(true)} disabled={disabled}>
+          <Icon name="more_horiz" size={16} color="var(--cv-t3)" />
+        </IconChoiceTile>
       </div>
 
       {onFileSelected && (
@@ -269,23 +254,19 @@ export function AgentIconBrowser({
               const iconColor = AGENT_ICON_COLORS[icon] ?? '#8A95A6'
               const accent = localColor ?? iconColor
               return (
-                <button
+                <IconChoiceTile
                   key={icon}
-                  type="button"
-                  onClick={() => setLocalIcon(icon)}
-                  aria-label={icon.replace(/_/g, ' ')}
-                  aria-pressed={selected}
-                  className="flex h-10 w-full items-center justify-center rounded-xl
-                    transition-colors hover:opacity-80"
-                  style={{
-                    background: selected
-                      ? hexWithAlpha(accent, 0.18)
-                      : hexWithAlpha(iconColor, 0.08),
-                    border: selected ? `2px solid ${accent}` : '2px solid transparent',
+                  layout="fill"
+                  color={selected ? accent : iconColor}
+                  selected={selected}
+                  label={icon.replace(/_/g, ' ')}
+                  onClick={() => {
+                    setLocalIcon(icon)
+                    if (localColor !== undefined) setLocalColor(iconColor)
                   }}
                 >
                   <Icon name={icon} size={18} color={selected ? accent : iconColor} />
-                </button>
+                </IconChoiceTile>
               )
             })}
           </div>

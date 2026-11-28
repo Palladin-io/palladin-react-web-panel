@@ -1,4 +1,4 @@
-import { ENTITY_ICON_FRAME_CLASSES, ENTITY_ICON_IMAGE_CLASSES } from '../../../shared/lib/styles'
+import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
 import { useState } from 'react'
 import { Icon } from '../../../shared/components/icon'
 import type { EntryType } from '../types'
@@ -7,7 +7,6 @@ import {
   isCustomIconUrl,
   presentationForType,
 } from './entry-presentation'
-import { hexWithAlpha } from './vault-color'
 import { trustedPublicAssetUrl } from '../../../shared/api/public-assets-api'
 import { parsePublicAssetIconReference } from '../../../shared/crypto/vault-plaintext'
 
@@ -17,8 +16,8 @@ export interface EntryIconProps {
   type: EntryType
   /** Explicit colour override (entry.color); otherwise derived from glyph/type. */
   color?: string | null
-  /** Container classes — defaults to the 32px outlined badge used in lists. */
-  className?: string
+  /** Design-pixel size before the global comfortable-density scale. */
+  size?: number
 }
 
 /**
@@ -29,7 +28,7 @@ export interface EntryIconProps {
  * one place. Catalog URLs are persisted only after publication, so a failed GET
  * falls back immediately instead of retrying a dead object URL.
  */
-export function EntryIcon({ icon, type, color, className }: EntryIconProps) {
+export function EntryIcon({ icon, type, color, size = 32 }: EntryIconProps) {
   const [failedValue, setFailedValue] = useState<string | null>(null)
   const presentation = presentationForType(type)
   const publicAsset = parsePublicAssetIconReference(icon)
@@ -43,29 +42,12 @@ export function EntryIcon({ icon, type, color, className }: EntryIconProps) {
     color ??
     (!isUrl ? (ENTRY_ICON_COLORS[safeGlyph] ?? presentation.iconColor) : presentation.iconColor)
 
+  if (isUrl && !failed) {
+    return <EntityIconFrame size={size} image={<img src={value} alt="" onError={() => setFailedValue(value)} />} />
+  }
   return (
-    <span
-      aria-hidden
-      className={
-        className ??
-        `${ENTITY_ICON_FRAME_CLASSES} h-8 w-8`
-      }
-      style={{ backgroundColor: isUrl ? 'transparent' : hexWithAlpha(glyphColor, 0.12), color: glyphColor }}
-    >
-      {isUrl && !failed ? (
-        <img
-          src={value}
-          alt=""
-          onError={() => setFailedValue(value)}
-          className={ENTITY_ICON_IMAGE_CLASSES}
-        />
-      ) : (
-        <Icon
-          name={isUrl ? presentation.defaultIcon : safeGlyph}
-          size={16}
-          color={glyphColor}
-        />
-      )}
-    </span>
+    <EntityIconFrame size={size} color={glyphColor}>
+      <Icon name={isUrl ? presentation.defaultIcon : safeGlyph} size={Math.round(size * 0.5)} color={glyphColor} />
+    </EntityIconFrame>
   )
 }
