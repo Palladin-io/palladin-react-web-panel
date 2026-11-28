@@ -4,6 +4,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Icon } from '../../../shared/components/icon'
+import { InfoZone } from '../../../shared/components/info-zone'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
@@ -59,8 +60,11 @@ export function AuditLogEntry({
   reason,
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
-  const [reasonOpen, setReasonOpen] = useState(false)
-  const reasonId = useId()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsId = useId()
+  const toggleDetails = () => setDetailsOpen((open) => !open)
+  const connection = connectionDetails(item, t)
+  const hasDetails = Boolean(reason) || connection.length > 0
   const cfg = auditEventConfig(item.eventType)
   const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
@@ -94,12 +98,12 @@ export function AuditLogEntry({
     ),
   }
 
-  const primary = buildPrimary(item.eventType, t, slots)
+  const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
   const chips = buildChips(item, t, slots, {
     entryName: showEntry ? entryName : undefined,
     entryAvailable,
     showEntry,
-    entryLogin: showEntry ? entryLogin : undefined,
+    entryLogin,
     vaultName: showVault ? vaultName : undefined,
   })
 
@@ -146,49 +150,90 @@ export function AuditLogEntry({
           {reason ? (
             <button
               type="button"
-              aria-expanded={reasonOpen}
-              aria-controls={reasonId}
+              aria-expanded={detailsOpen}
+              aria-controls={detailsId}
               aria-label={t('audit.reason.short')}
-              onClick={() => setReasonOpen((open) => !open)}
+              onClick={toggleDetails}
               className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
-                reasonOpen ? 'border-[var(--cv-t2)]' : ''
+                detailsOpen ? 'border-[var(--cv-t2)]' : ''
               }`}
             >
               <Icon name="chat" size={11} />
               {/* Wide lists preview the reason itself; narrow ones show only the word. */}
-              <span className={reasonOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
-              <span className={`hidden min-w-0 truncate ${reasonOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
+              <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
+              <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
                 {reason}
               </span>
               <Icon
                 name="expand_more"
                 size={11}
-                className={`transition-transform duration-200 motion-reduce:transition-none ${reasonOpen ? 'rotate-180' : ''}`}
+                className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          ) : null}
+          {hasDetails ? (
+            <button
+              type="button"
+              aria-expanded={detailsOpen}
+              aria-controls={detailsId}
+              aria-label={t('audit.details')}
+              onClick={toggleDetails}
+              className="ml-auto flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
+            >
+              <Icon
+                name="expand_more"
+                size={14}
+                className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
               />
             </button>
           ) : null}
         </div>
-        {reason ? (
+        {hasDetails ? (
           <div
-            id={reasonId}
+            id={detailsId}
             className="grid transition-all duration-200 ease-out motion-reduce:transition-none"
-            style={{ gridTemplateRows: reasonOpen ? '1fr' : '0fr', opacity: reasonOpen ? 1 : 0 }}
-            aria-hidden={!reasonOpen}
+            style={{ gridTemplateRows: detailsOpen ? '1fr' : '0fr', opacity: detailsOpen ? 1 : 0 }}
+            aria-hidden={!detailsOpen}
+            inert={!detailsOpen}
           >
-            <div className="overflow-hidden">
-              {/* Same labelled row as the reason on Inbox grant cards. */}
-              <p className="flex gap-3 pt-2 text-meta leading-relaxed">
-                <span className="shrink-0 font-medium text-[var(--cv-t3)]">
-                  {t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
-                </span>
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[var(--cv-t2)]">{reason}</span>
-              </p>
+            <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
+              {reason ? (
+                <InfoZone
+                  className="mt-2"
+                  title={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
+                >
+                  <p className="whitespace-pre-wrap break-words text-[var(--cv-t2)]">{reason}</p>
+                </InfoZone>
+              ) : null}
+              {connection.length > 0 ? (
+                <div className={`flex flex-col gap-1 ${reason ? '' : 'pt-2'}`}>
+                  {/* Same labelled row as the details on Inbox grant cards. */}
+                  {connection.map((row) => (
+                    <p key={row.label} className="flex gap-3 text-meta leading-relaxed">
+                      <span className="shrink-0 font-medium text-[var(--cv-t3)]">{row.label}</span>
+                      <span className="min-w-0 flex-1 break-all font-mono text-[var(--cv-t2)]">{row.value}</span>
+                    </p>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
       </div>
     </div>
   )
+}
+
+interface ConnectionRow {
+  label: string
+  value: string
+}
+
+function connectionDetails(item: AuditLogItem, t: TFunction): ConnectionRow[] {
+  const rows: ConnectionRow[] = []
+  if (item.metadata.ipAddress) rows.push({ label: t('audit.ipAddress'), value: item.metadata.ipAddress })
+  if (item.metadata.hostname) rows.push({ label: t('audit.host'), value: item.metadata.hostname })
+  return rows
 }
 
 interface Chip {
@@ -349,12 +394,30 @@ const TOKEN_SPLITTER = new RegExp(
   `([${ACTOR_TOKEN}${AGENT_TOKEN}${ENTRY_TOKEN}${OBJECT_TOKEN}${MEMBER_TOKEN}])`,
 )
 
+// Vault-wide grants have no Entry; their sentence names the vault instead.
+const VAULT_WIDE_SENTENCES = new Set([
+  'grant.requested',
+  'grant.created',
+  'grant.approved',
+  'grant.denied',
+  'grant.revoked',
+  'grant.consumed',
+  'grant.expired',
+])
+
+function sentenceKey(item: AuditLogItem): string {
+  const base = SENTENCE_KEY[item.eventType] ?? 'unknown'
+  const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId))
+  return VAULT_WIDE_SENTENCES.has(item.eventType) && vaultWide ? `${base}Full` : base
+}
+
 function buildPrimary(
+  sentence: string,
   eventType: string,
   t: TFunction,
   slots: SentenceSlots,
 ): ReactNode {
-  const key = `audit.sentence.${SENTENCE_KEY[eventType] ?? 'unknown'}`
+  const key = `audit.sentence.${sentence}`
   const template = t(key, {
     actor: ACTOR_TOKEN,
     agent: AGENT_TOKEN,
