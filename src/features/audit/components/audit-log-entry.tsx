@@ -80,8 +80,11 @@ export function AuditLogEntry({
         ? t('audit.externalRecipient')
         : item.actorType === 'agent'
         ? agent
+        : item.actorType === 'system'
+        ? t('audit.systemActor')
         : actorName ?? (item.userId ? shortenKey(item.userId) : t('audit.unknownUser')),
     entry,
+    member: item.metadata.memberName ?? t('audit.unknownUser'),
     object: resolveObject(
       item,
       t,
@@ -92,8 +95,10 @@ export function AuditLogEntry({
   }
 
   const primary = buildPrimary(item.eventType, t, slots)
-  const chips = buildChips(item, t, {
+  const chips = buildChips(item, t, slots, {
+    entryName: showEntry ? entryName : undefined,
     entryAvailable,
+    showEntry,
     entryLogin: showEntry ? entryLogin : undefined,
     vaultName: showVault ? vaultName : undefined,
   })
@@ -201,40 +206,92 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
   return text === value ? { text } : { text, full: value }
 }
 
+const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'color'>> = {
+  agent: { icon: 'smart_toy', color: 'var(--cv-script)' },
+  user: { icon: 'person', color: 'var(--cv-premium)' },
+  system: { icon: 'settings' },
+  externalRecipient: { icon: 'link' },
+}
+
+function named(value: string, presentation: Pick<Chip, 'icon' | 'color'>): Chip {
+  return { ...presentation, ...fitted(value) }
+}
+
+// Who carries an accent (agent violet, human amber) and what (entry blue);
+// how and where (login, vault, scope, method, type-specific) stay neutral.
 function buildChips(
   item: AuditLogItem,
   t: TFunction,
-  options: { entryAvailable?: boolean; entryLogin?: AuditEntryLogin; vaultName?: string },
+  slots: SentenceSlots,
+  options: {
+    entryName?: string
+    entryAvailable?: boolean
+    showEntry: boolean
+    entryLogin?: AuditEntryLogin
+    vaultName?: string
+  },
 ): Chip[] {
   const chips: Chip[] = []
+  const { metadata } = item
+
+  chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
+
+  if (item.agentId && item.actorType !== 'agent') {
+    chips.push(named(slots.agent, ACTOR_PRESENTATION.agent))
+  }
+
+  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  if (metadata.memberName && !isSelfMembership) {
+    chips.push(named(metadata.memberName, ACTOR_PRESENTATION.user))
+  }
+
+  if (item.entryId && options.showEntry) {
+    chips.push(
+      options.entryAvailable !== false && options.entryName
+        ? named(options.entryName, { icon: 'key', color: 'var(--cv-info)' })
+        : { icon: 'key', text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
+    )
+  }
 
   if (item.entryId && options.entryAvailable !== false && options.entryLogin) {
     const login = fitted(options.entryLogin.login)
-    // Who and what carry an accent; how (method, scope, vault) stays neutral.
+    const loginKey = options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin'
     chips.push({
-      icon: 'person',
-      color: 'var(--cv-script)',
-      text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
-      ...(login.full ? {
-        full: options.entryLogin.login,
-        fullLabel: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: options.entryLogin.login }),
-      } : {}),
+      icon: 'alternate_email',
+      text: t(loginKey, { login: login.text }),
+      ...(login.full ? { full: options.entryLogin.login, fullLabel: t(loginKey, { login: options.entryLogin.login }) } : {}),
     })
   }
 
-  // Vault chip — only in the global log, where rows span vaults; resolved name
-  // passed by the caller, skipped when unknown (never a raw id).
+  // Only in the global log, where rows span vaults; never a raw id.
   if (options.vaultName && item.vaultId) {
-    chips.push({ icon: 'shield', text: options.vaultName })
+    chips.push(named(options.vaultName, { icon: 'shield' }))
   }
 
-  if (item.metadata.grantType?.toLowerCase() === 'full') {
-    chips.push({ icon: 'vault', text: t('audit.chip.full') })
+  if (metadata.grantType?.toLowerCase() === 'full') {
+    chips.push({ icon: 'layers', text: t('audit.chip.full') })
   }
 
-  const method = METHOD_PRESENTATION[item.metadata.method?.toLowerCase() ?? '']
+  const method = METHOD_PRESENTATION[metadata.method?.toLowerCase() ?? '']
   if (method) {
     chips.push({ icon: method.icon, text: t(method.labelKey) })
+  }
+
+  if (item.eventType.startsWith('apikey.') && metadata.keyName) {
+    chips.push(named(metadata.keyName, { icon: 'key_vertical' }))
+  }
+
+  const role = metadata.newRoles ?? metadata.role
+  if (role) {
+    chips.push({ icon: 'manage_accounts', text: role })
+  }
+
+  if (item.eventType === 'vault.exported' && metadata.entryCount) {
+    chips.push({ icon: 'download', text: t('audit.chip.exportedEntries', { count: Number(metadata.entryCount) }) })
+  }
+
+  if (item.eventType === 'audit.export.requested') {
+    chips.push({ icon: 'download', text: t('audit.chip.auditExport') })
   }
 
   return chips
@@ -253,6 +310,8 @@ interface SentenceSlots {
   agent: string
   /** Entry label (grant/credential sentences). */
   entry: string
+  /** Organization member targeted by a membership event. */
+  member: string
   /** Named resource the action targets: vault / entry / org / api-key. */
   object: string
 }
@@ -282,8 +341,9 @@ const ACTOR_TOKEN = String.fromCharCode(0xe000)
 const AGENT_TOKEN = String.fromCharCode(0xe001)
 const ENTRY_TOKEN = String.fromCharCode(0xe002)
 const OBJECT_TOKEN = String.fromCharCode(0xe003)
+const MEMBER_TOKEN = String.fromCharCode(0xe004)
 const TOKEN_SPLITTER = new RegExp(
-  `([${ACTOR_TOKEN}${AGENT_TOKEN}${ENTRY_TOKEN}${OBJECT_TOKEN}])`,
+  `([${ACTOR_TOKEN}${AGENT_TOKEN}${ENTRY_TOKEN}${OBJECT_TOKEN}${MEMBER_TOKEN}])`,
 )
 
 function buildPrimary(
@@ -297,6 +357,7 @@ function buildPrimary(
     agent: AGENT_TOKEN,
     entry: ENTRY_TOKEN,
     object: OBJECT_TOKEN,
+    member: MEMBER_TOKEN,
     defaultValue: t(auditEventConfig(eventType).labelKey),
   })
   const byToken: Record<string, string> = {
@@ -304,6 +365,7 @@ function buildPrimary(
     [AGENT_TOKEN]: slots.agent,
     [ENTRY_TOKEN]: slots.entry,
     [OBJECT_TOKEN]: slots.object,
+    [MEMBER_TOKEN]: slots.member,
   }
   return template.split(TOKEN_SPLITTER).map((part, i) => {
     if (part in byToken) return <Name key={i}>{byToken[part]}</Name>
@@ -359,6 +421,18 @@ const SENTENCE_KEY: Record<string, string> = {
   'org.invitation-resent': 'orgInvitationResent',
   'org.invitation-cancelled': 'orgInvitationCancelled',
   'org.invitation-role-changed': 'orgInvitationRoleChanged',
+  'org.member-joined': 'orgMemberJoined',
+  'org.member-removed': 'orgMemberRemoved',
+  'org.member-role-changed': 'orgMemberRoleChanged',
+  'audit.export.requested': 'auditExportRequested',
+  'agent-submission.submitted': 'agentSubmissionSubmitted',
+  'agent-submission.approved': 'agentSubmissionApproved',
+  'agent-submission.denied': 'agentSubmissionDenied',
+  'agent-submission.used': 'agentSubmissionUsed',
+  'agent-submission.rewrapped': 'agentSubmissionRewrapped',
+  'agent-submission.rewrap-source-served': 'agentSubmissionRewrapSourceServed',
+  'agent-submission.restored': 'agentSubmissionRestored',
+  'agent-submission.purged': 'agentSubmissionPurged',
   'user.signed-up': 'userSignedUp',
   'account.setup-completed': 'accountSetupCompleted',
   'account.recovery-completed': 'accountRecoveryCompleted',
