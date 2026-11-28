@@ -329,7 +329,6 @@
   "recovery.savedCheckbox": "I have saved my new recovery key in a safe place",
   "recovery.finish": "Finish",
   "vault.defaultName": "Personal",
-  "vault.agentTests.name": "Agent Tests",
   "vault.agentTests.create": "Create Agent Tests Vault",
   "vault.agentTests.expectedAgentPhrase": "Expected agent phrase",
   "vault.agentTests.expectedExecFingerprint": "Expected exec fingerprint",
