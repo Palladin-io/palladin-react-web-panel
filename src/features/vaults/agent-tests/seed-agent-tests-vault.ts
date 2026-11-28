@@ -9,7 +9,6 @@ import {
 import { createVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
 import { defaultAgentVisibilityPolicy } from '../../../shared/crypto/entry-draft'
 import { totpParamsFromSecret } from '../../../shared/crypto/totp'
-import i18n from '../../../shared/lib/i18n'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
 import { useAuthStore } from '../../auth'
 import { createVault, issueVaultCreationChallenge } from '../api/vault-api'
@@ -20,6 +19,8 @@ import { useMemberSyncStore } from '../sync/member-sync-store'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, type CustomField } from '../types'
 import { createEncryptedEntry, type CreateEntryInput } from '../use-create-entry'
 
+// Product decision 2026-11-28: the name is English in every locale.
+export const AGENT_TESTS_VAULT_NAME = 'Agent Tests'
 export const AGENT_TESTS_VAULT_ICON = 'terminal'
 export const AGENT_TESTS_VAULT_COLOR = '#60A5FA'
 
@@ -73,7 +74,7 @@ async function createAgentTestsVault(privateKey: Uint8Array): Promise<string> {
     memberPrivateKey: privateKey,
     metadata: {
       schema: 'palladin.member-vault-metadata.v1',
-      name: i18n.t('vault.agentTests.name'),
+      name: AGENT_TESTS_VAULT_NAME,
       description: null,
       icon: { kind: 'glyph', value: AGENT_TESTS_VAULT_ICON },
       color: AGENT_TESTS_VAULT_COLOR,
