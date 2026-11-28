@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ACCENT_ICON_BUTTON_SM_CLASS } from '../../../shared/components/button'
+import { SUBTLE_ICON_BUTTON_SM_CLASS } from '../../../shared/components/button'
 import { Icon } from '../../../shared/components/icon'
 import { useAuthStore } from '../../auth'
 import { PopoverMenu } from '../components/popover-menu'
@@ -31,7 +31,7 @@ export function VaultListActionsMenu() {
       trigger={<Icon name="more_horiz" size={14} />}
       ariaLabel={pending ? t('vault.creating') : t('common.moreActions')}
       disabled={pending || !privateKey}
-      triggerClassName={ACCENT_ICON_BUTTON_SM_CLASS}
+      triggerClassName={SUBTLE_ICON_BUTTON_SM_CLASS}
       items={[{ icon: 'terminal', label: t('vault.agentTests.create'), onSelect: () => void ensure() }]}
     />
   )
