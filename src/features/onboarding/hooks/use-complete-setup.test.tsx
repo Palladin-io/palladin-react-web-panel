@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const probe = vi.hoisted(() => ({
   privateKey: new Uint8Array(32).fill(3),
   createDefaultVault: vi.fn(),
-  seedAgentTests: vi.fn(),
+  ensureAgentTests: vi.fn(),
 }))
 
 vi.mock('../../auth', () => ({
@@ -37,7 +37,7 @@ vi.mock('../../../shared/crypto/sodium', () => ({
 vi.mock('../../../shared/lib/create-default-vault-safe', () => ({
   createDefaultVaultSafe: probe.createDefaultVault,
 }))
-vi.mock('../../vaults', () => ({ seedAgentTestsVault: probe.seedAgentTests }))
+vi.mock('../../vaults', () => ({ ensureAgentTestsVault: probe.ensureAgentTests }))
 
 import { useCompleteSetup } from './use-complete-setup'
 
@@ -59,11 +59,11 @@ describe('useCompleteSetup Agent Tests seeding', () => {
 
   it('seeds the Agent Tests Vault after a newly created default Vault without awaiting it', async () => {
     probe.createDefaultVault.mockResolvedValue('created')
-    probe.seedAgentTests.mockReturnValue(new Promise(() => {}))
+    probe.ensureAgentTests.mockReturnValue(new Promise(() => {}))
 
     await completeSetup()
 
-    expect(probe.seedAgentTests).toHaveBeenCalledExactlyOnceWith(probe.privateKey)
+    expect(probe.ensureAgentTests).toHaveBeenCalledExactlyOnceWith(probe.privateKey)
   })
 
   it.each(['already-exists', 'failed'])('does not seed when the default Vault result is %s', async (result) => {
@@ -71,6 +71,6 @@ describe('useCompleteSetup Agent Tests seeding', () => {
 
     await completeSetup()
 
-    expect(probe.seedAgentTests).not.toHaveBeenCalled()
+    expect(probe.ensureAgentTests).not.toHaveBeenCalled()
   })
 })

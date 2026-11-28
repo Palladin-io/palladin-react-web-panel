@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const probe = vi.hoisted(() => ({
   synchronize: vi.fn(async () => {}),
   createDefaultVault: vi.fn(async () => 'created'),
-  seedAgentTests: vi.fn(async () => 'created'),
+  ensureAgentTests: vi.fn(async () => 'created'),
   reconcileDiscovery: vi.fn(async () => {}),
   purgeInvalidGenerations: vi.fn(async () => null as number | null),
 }))
@@ -22,8 +22,8 @@ vi.mock('./member-sync-lifecycle', () => ({
 vi.mock('../../../shared/lib/create-default-vault-safe', () => ({
   createDefaultVaultSafe: probe.createDefaultVault,
 }))
-vi.mock('../agent-tests/seed-agent-tests-vault', () => ({
-  seedAgentTestsVault: probe.seedAgentTests,
+vi.mock('../agent-tests/ensure-agent-tests-vault', () => ({
+  ensureAgentTestsVault: probe.ensureAgentTests,
 }))
 vi.mock('./agent-discovery-reconciler', () => ({
   AGENT_DISCOVERY_RECONCILE_EVENT: 'palladin:agent-discovery-reconcile',
@@ -37,7 +37,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
   beforeEach(() => {
     probe.synchronize.mockClear()
     probe.createDefaultVault.mockClear()
-    probe.seedAgentTests.mockClear()
+    probe.ensureAgentTests.mockClear()
     probe.reconcileDiscovery.mockClear()
     probe.purgeInvalidGenerations.mockClear().mockResolvedValue(null)
     useMemberSyncStore.getState().clear()
@@ -360,7 +360,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
     })
 
     expect(probe.createDefaultVault).toHaveBeenCalledWith(privateKey, expect.any(String))
-    expect(probe.seedAgentTests).toHaveBeenCalledExactlyOnceWith(privateKey)
+    expect(probe.ensureAgentTests).toHaveBeenCalledExactlyOnceWith(privateKey)
     expect(useMemberSyncStore.getState().retryGeneration).toBe(1)
     expect(probe.synchronize).toHaveBeenCalledTimes(2)
   })
@@ -384,7 +384,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
       await Promise.resolve()
     })
     expect(probe.createDefaultVault).toHaveBeenCalledTimes(1)
-    expect(probe.seedAgentTests).not.toHaveBeenCalled()
+    expect(probe.ensureAgentTests).not.toHaveBeenCalled()
     expect(useMemberSyncStore.getState().retryGeneration).toBe(1)
     expect(probe.synchronize).toHaveBeenCalledTimes(2)
 
