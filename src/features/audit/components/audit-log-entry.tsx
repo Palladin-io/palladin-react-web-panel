@@ -151,8 +151,8 @@ export function AuditLogEntry({
             >
               <Icon name="chat" size={11} />
               {/* Wide lists preview the reason itself; narrow ones show only the word. */}
-              <span className="@min-[36rem]:hidden">{t('audit.reason.short')}</span>
-              <span className="hidden min-w-0 truncate @min-[36rem]:inline" aria-hidden="true">
+              <span className={reasonOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
+              <span className={`hidden min-w-0 truncate ${reasonOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
                 {reason}
               </span>
               <Icon
