@@ -66,8 +66,6 @@ export function AuditLogEntry({
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
   const toggleDetails = () => setDetailsOpen((open) => !open)
-  const connection = connectionDetails(item, t)
-  const hasDetails = Boolean(reason) || connection.length > 0
   const cfg = auditEventConfig(item.eventType)
   const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
@@ -177,86 +175,78 @@ export function AuditLogEntry({
               </MetadataBadge>
             ))}
           </ChipOverflowRow>
-          {hasDetails ? (
-            <button
-              type="button"
-              aria-expanded={detailsOpen}
-              aria-controls={detailsId}
-              aria-label={t('audit.details')}
-              onClick={toggleDetails}
-              className="flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
-            >
-              <Icon
-                name="expand_more"
-                size={14}
-                className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-          ) : null}
-        </div>
-        {hasDetails ? (
-          <div
-            id={detailsId}
-            className="grid transition-all duration-200 ease-out motion-reduce:transition-none"
-            style={{ gridTemplateRows: detailsOpen ? '1fr' : '0fr', opacity: detailsOpen ? 1 : 0 }}
-            aria-hidden={!detailsOpen}
-            inert={!detailsOpen}
+          <button
+            type="button"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            aria-label={t('audit.details')}
+            onClick={toggleDetails}
+            className="flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
           >
-            <div className="min-h-0 overflow-hidden">
-              <AuditDetailsZone
-                title={reason
-                  ? t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')
-                  : undefined}
-              >
-                {reason ? <p className="whitespace-pre-wrap break-words">{reason}</p> : null}
-                {connection.length > 0 ? (
-                  <dl className="flex flex-col gap-1">
-                    {connection.map((row) => (
-                      <div key={row.label} className="flex gap-3">
-                        <dt className="shrink-0 font-medium text-[var(--cv-t3)]">{row.label}</dt>
-                        <dd className="min-w-0 flex-1 break-all font-mono">{row.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
-              </AuditDetailsZone>
-            </div>
+            <Icon
+              name="expand_more"
+              size={14}
+              className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+        <div
+          id={detailsId}
+          className="grid transition-all duration-200 ease-out motion-reduce:transition-none"
+          style={{ gridTemplateRows: detailsOpen ? '1fr' : '0fr', opacity: detailsOpen ? 1 : 0 }}
+          aria-hidden={!detailsOpen}
+          inert={!detailsOpen}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <AuditDetailsZone
+              reason={reason}
+              reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
+              fields={detailFields(item, t, slots)}
+            />
           </div>
-        ) : null}
+        </div>
       </div>
     </div>
   )
 }
 
-/** Neutral sibling of DangerZone's geometry: one zone holds every detail of the row. */
-function AuditDetailsZone({ title, children }: { title?: string; children: ReactNode }) {
+interface DetailField {
+  label: string
+  value: string
+  mono?: boolean
+}
+
+/** Neutral sibling of DangerZone's geometry: the reason, then a grid of the row's properties. */
+function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; reasonLabel: string; fields: DetailField[] }) {
   const { t } = useTranslation()
   return (
     <section className="mt-2.5 rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)] p-4">
-      <p className="flex flex-wrap items-center gap-2 text-ui font-semibold">
-        <span className="text-[var(--cv-t1)]">{t('audit.details')}</span>
-        {title ? (
-          <>
-            <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
-            <span className="text-[var(--cv-t2)]">{title}</span>
-          </>
-        ) : null}
-      </p>
-      <div className="mt-3 flex flex-col gap-3 text-meta leading-relaxed text-[var(--cv-t1)]">{children}</div>
+      <p className="text-ui font-semibold text-[var(--cv-t1)]">{t('audit.details')}</p>
+      {reason ? (
+        <div className="mt-3 border-b border-[var(--cv-divider)] pb-3">
+          <p className="text-micro font-medium text-[var(--cv-t3)]">{reasonLabel}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
+        </div>
+      ) : null}
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @min-[36rem]:grid-cols-4">
+        {fields.map((field) => (
+          <div key={field.label} className="min-w-0">
+            <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
+            <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }
 
-interface ConnectionRow {
-  label: string
-  value: string
-}
-
-function connectionDetails(item: AuditLogItem, t: TFunction): ConnectionRow[] {
-  const rows: ConnectionRow[] = []
-  if (item.metadata.ipAddress) rows.push({ label: t('audit.ipAddress'), value: item.metadata.ipAddress })
-  if (item.metadata.hostname) rows.push({ label: t('audit.host'), value: item.metadata.hostname })
-  return rows
+function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots): DetailField[] {
+  const fields: DetailField[] = [{ label: t('audit.detail.who'), value: slots.actor }]
+  if (item.agentId && item.actorType !== 'agent') fields.push({ label: t('audit.detail.agent'), value: slots.agent })
+  if (item.metadata.ipAddress) fields.push({ label: t('audit.ipAddress'), value: item.metadata.ipAddress, mono: true })
+  if (item.metadata.hostname) fields.push({ label: t('audit.host'), value: item.metadata.hostname, mono: true })
+  fields.push({ label: t('audit.detail.when'), value: formatAbsolute(item.createdAt) })
+  return fields
 }
 
 interface Chip {
