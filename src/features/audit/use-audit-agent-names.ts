@@ -28,6 +28,8 @@ export interface AuditAgentNames {
   resolveActorName: (item: AuditLogItem) => string | undefined
   /** Member whose account a failed sign-in targeted (`metadata.targetUserId`). */
   resolveTargetUserName: (item: AuditLogItem) => string | undefined
+  /** Member a membership event is about (`metadata.memberId`). */
+  resolveMemberName: (item: AuditLogItem) => string | undefined
   /** Distinct human actors present in `items`, labelled locally. */
   userOptions: AuditFilterOption[]
 }
@@ -47,6 +49,7 @@ export function useAuditAgentNames(
     () => items.flatMap((item) => [
       ...(item.actorType === 'user' && item.userId ? [item.userId] : []),
       ...(item.metadata.targetUserId ? [item.metadata.targetUserId] : []),
+      ...(item.metadata.memberId ? [item.metadata.memberId] : []),
     ]),
     [items],
   )
@@ -132,6 +135,11 @@ export function useAuditAgentNames(
     return id ? memberNameById[id] ?? shortenKey(id) : undefined
   }, [memberNameById])
 
+  const resolveMemberName = useCallback((item: AuditLogItem) => {
+    const id = item.metadata.memberId
+    return id ? memberNameById[id] ?? shortenKey(id) : undefined
+  }, [memberNameById])
+
   return {
     agentNameById,
     memberNameById,
@@ -139,6 +147,7 @@ export function useAuditAgentNames(
     resolveAgent,
     resolveActorName,
     resolveTargetUserName,
+    resolveMemberName,
     agentOptions,
     userOptions,
   }

@@ -244,9 +244,10 @@ describe('AuditLogEntry chip order', () => {
           userId: 'user-1',
           agentId: null,
           entryId: null,
-          metadata: { memberId: 'user-2', memberName: 'Marek', newRoles: 'Admin' },
+          metadata: { memberId: 'user-2', memberName: 'Stale row name', newRoles: 'Admin' },
         })}
         actorName="Anna"
+        memberName="Marek"
       />,
     )
     expect(chipLabels()).toEqual(['Anna', 'Marek', 'Admin'])
@@ -292,6 +293,15 @@ describe('AuditLogEntry chip overflow', () => {
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
     for (const chip of chips()) expect(chip).toBeVisible()
     expect(screen.getByRole('button', { name: 'Reason' })).toBeVisible()
+  })
+
+  it('clips a lone chip wider than the row so "+N" stays reachable', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 90 })
+    render(<AuditLogEntry item={item({})} agentName="copilot" entryName="Stripe API Key" reason="Rotate" />)
+    const [first] = chips()
+    expect(first).toBeVisible()
+    expect(first.style.maxWidth).toBe('58px')
+    expect(screen.getByRole('button', { name: /^Show \d+ more$/ })).toBeVisible()
   })
 
   it('shows no toggle when every chip fits', () => {

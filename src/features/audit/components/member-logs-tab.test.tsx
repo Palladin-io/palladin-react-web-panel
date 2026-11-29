@@ -61,6 +61,7 @@ beforeEach(() => {
     resolveAgentName: (id: string) => id === 'agent-1' ? 'Deploy Bot' : id,
     resolveAgent: () => undefined,
     resolveTargetUserName: () => undefined,
+    resolveMemberName: () => undefined,
     resolveActorName: (item: AuditLogItem) => item.userId === 'member-1'
       ? 'Patryk'
       : 'Other member',

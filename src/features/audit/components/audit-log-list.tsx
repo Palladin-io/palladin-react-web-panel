@@ -73,6 +73,7 @@ export function AuditLogList({
             }
             actorName={presentation.resolveActorName(item)}
             targetUserName={presentation.resolveTargetUserName(item)}
+            memberName={presentation.resolveMemberName(item)}
             entryName={
               item.entryId ? presentation.resolveEntryName(item.entryId) : undefined
             }

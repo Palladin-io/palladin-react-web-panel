@@ -27,6 +27,8 @@ export interface AuditLogEntryProps {
   actorName?: string
   /** Member whose account a failed sign-in targeted, resolved locally. */
   targetUserName?: string
+  /** Member a membership event is about, resolved through the member directory. */
+  memberName?: string
   /** Entry display label resolved from the unlocked client-side member index. */
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
@@ -67,6 +69,7 @@ export function AuditLogEntry({
   agentName,
   actorName,
   targetUserName,
+  memberName,
   entryName,
   entryAvailable,
   entryLogin,
@@ -106,7 +109,7 @@ export function AuditLogEntry({
         ? t('audit.systemActor')
         : actorName ?? (item.userId ? shortenKey(item.userId) : t('audit.unknownUser')),
     entry,
-    member: item.metadata.memberName ?? t('audit.unknownUser'),
+    member: memberName ?? t('audit.unknownUser'),
     object: item.eventType === 'auth.login-failed' ? targetUserName ?? t('audit.unknownUser') : resolveObject(
       item,
       t,
@@ -119,6 +122,7 @@ export function AuditLogEntry({
   const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
   const chips = buildChips(item, t, slots, {
     targetUserName,
+    memberName,
     entryName: showEntry ? entryName : undefined,
     entryAvailable,
     showEntry,
@@ -224,6 +228,7 @@ export function AuditLogEntry({
                 eventLabel: t(cfg.labelKey),
                 links: detailLinks(item, navigate),
                 targetUserName,
+                memberName,
                 entryName,
                 entryAvailable,
                 entryLogin,
@@ -344,6 +349,7 @@ interface DetailOptions {
   eventLabel: string
   links: DetailLinks
   targetUserName?: string
+  memberName?: string
   entryName?: string
   entryAvailable?: boolean
   entryLogin?: AuditEntryLogin
@@ -363,7 +369,7 @@ function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, op
   if (item.actorType !== 'agent' && item.agentId) add('audit.detail.agent', slots.agent, false, options.links.agent)
   add('audit.detail.account', options.targetUserName)
   const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
-  if (!isSelfMembership) add('audit.detail.member', metadata.memberName)
+  if (!isSelfMembership) add('audit.detail.member', options.memberName)
   add('audit.detail.role', metadata.newRoles ?? metadata.role)
   if (item.entryId) {
     add('audit.detail.entry', options.entryAvailable !== false && options.entryName
@@ -437,6 +443,7 @@ function buildChips(
   slots: SentenceSlots,
   options: {
     targetUserName?: string
+    memberName?: string
     entryName?: string
     entryAvailable?: boolean
     showEntry: boolean
@@ -466,8 +473,8 @@ function buildChips(
   }
 
   const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
-  if (metadata.memberName && !isSelfMembership) {
-    chips.push(named(metadata.memberName, ACTOR_PRESENTATION.user))
+  if (options.memberName && !isSelfMembership) {
+    chips.push(named(options.memberName, ACTOR_PRESENTATION.user))
   }
 
   if (item.entryId && options.showEntry) {

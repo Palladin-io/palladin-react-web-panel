@@ -76,6 +76,7 @@ beforeEach(() => {
       resolveAgentName,
       resolveAgent: () => undefined,
       resolveTargetUserName: () => undefined,
+      resolveMemberName: () => undefined,
       resolveActorName: (item: AuditLogItem) => item.userId === 'user-1'
         ? 'Patryk Roguszewski'
         : item.agentId === 'agent-1' ? 'github-copilot' : undefined,

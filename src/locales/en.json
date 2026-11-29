@@ -21,7 +21,7 @@
   "audit.event.entryShareSourceAccessRemoved": "Sharing source access removed",
   "audit.sentence.entryShareCreated": "{{actor}} shared {{entry}}",
   "audit.sentence.entryShareDelivered": "{{actor}} received {{entry}}",
-  "audit.sentence.entryShareConfirmed": "{{actor}} viewed {{entry}}",
+  "audit.sentence.entryShareConfirmed": "{{actor}}: app confirmed display of {{entry}}",
   "audit.sentence.entryShareProtectionChanged": "{{actor}} changed link protection for {{entry}}",
   "audit.sentence.entryShareExpired": "Link to {{entry}} expired",
   "audit.sentence.entryShareRevoked": "{{actor}} revoked the link to {{entry}}",

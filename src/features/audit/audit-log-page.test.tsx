@@ -84,6 +84,7 @@ beforeEach(() => {
     resolveAgentName: (id: string) => (id === 'agent-1' ? 'github-copilot' : id),
     resolveAgent: () => undefined,
     resolveTargetUserName: () => undefined,
+    resolveMemberName: () => undefined,
     resolveActorName: () => 'github-copilot',
     agentOptions: [{ value: 'agent-1', label: 'github-copilot' }],
     userOptions: [],
