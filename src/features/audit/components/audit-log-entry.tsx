@@ -136,6 +136,7 @@ export function AuditLogEntry({
       }`}
     >
       <Icon name="chat" size={11} />
+      <ChipDivider />
       {/* Wide lists preview the reason itself; narrow ones show only the word. */}
       <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
       <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
@@ -177,7 +178,7 @@ export function AuditLogEntry({
             {chips.map((chip, i) => (
               <MetadataBadge key={i}>
                 {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
-                {chip.identity ? <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-[var(--cv-border)]" /> : null}
+                {chip.leading || chip.icon ? <ChipDivider /> : null}
                 {chip.full ? (
                   <Tooltip content={chip.full} always>
                     <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
@@ -394,8 +395,6 @@ interface Chip {
   icon?: string
   /** Identity icon (agent avatar, entry or vault icon) shown instead of `icon`. */
   leading?: ReactNode
-  /** Agent, Entry and Vault chips: a hairline separates the identity icon from the name. */
-  identity?: boolean
   text: string
   /** Full value shown on hover/focus when `text` was shortened. */
   full?: string
@@ -408,17 +407,22 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
   return text === value ? { text } : { text, full: value }
 }
 
-const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'identity'>> = {
-  agent: { icon: 'smart_toy', identity: true },
+const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon'>> = {
+  agent: { icon: 'smart_toy' },
   user: { icon: 'person' },
   system: { icon: 'settings' },
   externalRecipient: { icon: 'link' },
 }
 
+/** Full-height hairline between a chip's icon and its label. */
+function ChipDivider() {
+  return <span aria-hidden="true" className="-my-0.5 w-px shrink-0 self-stretch bg-[var(--cv-border)]" />
+}
+
 // Bare identity icons render at half this size, matching the 11px chip glyphs.
 const CHIP_ICON_SIZE = 22
 
-function named(value: string, presentation: Pick<Chip, 'icon' | 'identity'>): Chip {
+function named(value: string, presentation: Pick<Chip, 'icon'>): Chip {
   return { ...presentation, ...fitted(value) }
 }
 
@@ -466,7 +470,7 @@ function buildChips(
     chips.push(
       options.entryAvailable !== false && options.entryName
         ? {
-            ...named(options.entryName, { icon: 'key', identity: true }),
+            ...named(options.entryName, { icon: 'key' }),
             ...(entryIcon ? {
               leading: (
                 <VaultPresentationIcon
@@ -480,7 +484,7 @@ function buildChips(
               ),
             } : {}),
           }
-        : { icon: 'key', identity: true, text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
+        : { icon: 'key', text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
     )
   }
 
@@ -497,7 +501,7 @@ function buildChips(
   // Only in the global log, where rows span vaults; never a raw id.
   if (options.vaultName && item.vaultId) {
     chips.push({
-      ...named(options.vaultName, { icon: 'shield', identity: true }),
+      ...named(options.vaultName, { icon: 'shield' }),
       ...(vaultIcon ? {
         leading: (
           <VaultIconCircle
