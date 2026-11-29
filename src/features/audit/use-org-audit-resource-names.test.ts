@@ -59,3 +59,13 @@ describe('useOrgAuditResourceNames entry login', () => {
     expect(result.current.availableEntryIds.size).toBe(0)
   })
 })
+
+describe('useOrgAuditResourceNames icons', () => {
+  it('resolves icons only for readable Entries of the listed rows, with their owning Vault', () => {
+    const { result } = renderHook(() => useOrgAuditResourceNames([{ entryId: firstX, vaultId: null }, { entryId: deleted, vaultId }]))
+    expect(result.current.resolveEntryIcon(firstX)).toEqual({ vaultId, icon: null, type: 1 })
+    expect(result.current.resolveEntryIcon(secondX)).toBeUndefined()
+    expect(result.current.resolveEntryIcon(deleted)).toBeUndefined()
+    expect(result.current.resolveVaultIcon(vaultId)).toEqual({ icon: null, color: null })
+  })
+})

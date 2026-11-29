@@ -11,6 +11,7 @@ import { MemberLogsTab } from './member-logs-tab'
 vi.mock('../use-audit-agent-names')
 vi.mock('../use-org-audit-logs')
 vi.mock('../use-org-audit-resource-names')
+vi.mock('../use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
 vi.mock('../../auth', () => ({ useAuthStore: vi.fn() }))
 
 const mockLogs = vi.mocked(useOrgAuditLogs)
@@ -58,6 +59,8 @@ beforeEach(() => {
     agentNameById: { 'agent-1': 'Deploy Bot' },
     memberNameById: { 'member-1': 'Patryk', 'member-2': 'Other member' },
     resolveAgentName: (id: string) => id === 'agent-1' ? 'Deploy Bot' : id,
+    resolveAgent: () => undefined,
+    resolveTargetUserName: () => undefined,
     resolveActorName: (item: AuditLogItem) => item.userId === 'member-1'
       ? 'Patryk'
       : 'Other member',
@@ -67,6 +70,8 @@ beforeEach(() => {
   mockResourceNames.mockReturnValue({
     availableEntryIds: new Set(['entry-1', 'entry-2']),
     resolveEntryLogin: () => undefined,
+    resolveEntryIcon: () => undefined,
+    resolveVaultIcon: () => undefined,
     entryNameById: { 'entry-1': 'Stripe API Key', 'entry-2': 'GitHub Token' },
     vaultNameById: { 'vault-1': 'Production' },
     vaultOptions: [{ value: 'vault-1', label: 'Production' }],

@@ -12,7 +12,10 @@ import type { AuditLogItem } from '../api/audit-api'
 import { auditEventConfig } from './audit-event-config'
 import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
 import { AgentAvatar, type Agent } from '../../agents'
-import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON, VaultIconCircle, VaultPresentationIcon } from '../../vaults'
+// Direct component imports: the vaults barrel loads page modules with store side effects.
+import { VaultIconCircle } from '../../vaults/components/vault-icon-circle'
+import { VaultPresentationIcon } from '../../vaults/components/vault-presentation-icon'
+import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
 import { ChipOverflowRow } from './chip-overflow-row'
 import type { AuditEntryIcon, AuditEntryLogin, AuditVaultIcon } from '../use-org-audit-resource-names'
 

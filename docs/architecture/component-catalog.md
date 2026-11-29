@@ -114,7 +114,9 @@ EntryIcon, AgentAvatar and VaultIconCircle render through the shared
 `EntityIconFrame` (`shared/components/entity-icon-frame.tsx`): one size scale
 (lists 32, detail headers 40 design px), 10px radius, neutral `--cv-card-bg` fill
 and a 1.5px border in the glyph or initials colour. Uploaded images and favicons
-fill the tile edge to edge without a border. Every icon picker (Agent, Entry,
+fill the tile edge to edge without a border. The `bare` prop (on all three
+wrappers) drops the frame and fill and halves the box for inline use inside a
+`MetadataBadge` chip, as in Audit Log rows. Every icon picker (Agent, Entry,
 Vault, including their "more" browsers) uses `IconChoiceTile`
 (`shared/components/icon-choice-tile.tsx`) so a choice looks like its result;
 selection is a neutral 2px outline, and choosing a preset also adopts that

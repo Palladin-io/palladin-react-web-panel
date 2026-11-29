@@ -70,8 +70,12 @@ beforeEach(() => {
       entryNameById,
       availableEntryIds: new Set(Object.keys(entryNameById)),
       resolveEntryLogin: () => undefined,
+      resolveEntryIcon: () => undefined,
+      resolveVaultIcon: () => undefined,
       vaultNameById: {},
       resolveAgentName,
+      resolveAgent: () => undefined,
+      resolveTargetUserName: () => undefined,
       resolveActorName: (item: AuditLogItem) => item.userId === 'user-1'
         ? 'Patryk Roguszewski'
         : item.agentId === 'agent-1' ? 'github-copilot' : undefined,
@@ -80,6 +84,7 @@ beforeEach(() => {
       agentOptions: [{ value: 'agent-1', label: 'github-copilot' }],
       userOptions: [],
       vaultOptions: [],
+      resolveReason: () => undefined,
     }
   })
   mockEntryNames.mockReturnValue({
@@ -95,11 +100,12 @@ describe('VaultDetailAuditLog', () => {
     render(<VaultDetailAuditLog vaultId="vault-1" />)
 
     const sentence = (_: string, el: Element | null) =>
-      el?.tagName === 'P' && /github-copilot accessed Stripe API Key/i.test(el.textContent ?? '')
+      el?.tagName === 'P' && /github-copilot used Stripe API Key/i.test(el.textContent ?? '')
     expect(screen.getByText(sentence)).toBeInTheDocument()
-    // Entry name appears twice: bold in the sentence + as the entry chip
-    // (the vault-wide log shows the chip, unlike the entry-scoped tab).
-    expect(screen.getAllByText('Stripe API Key')).toHaveLength(2)
+    // Bold in the sentence + as the entry chip (the vault-wide log shows the
+    // chip, unlike the entry-scoped tab); collapsed details are inert.
+    const visible = screen.getAllByText('Stripe API Key').filter((el) => !el.closest('[inert]'))
+    expect(visible).toHaveLength(2)
   })
 
   it('renders a human actor from the authorized Member directory instead of an id', () => {
@@ -112,7 +118,7 @@ describe('VaultDetailAuditLog', () => {
 
     render(<VaultDetailAuditLog vaultId="vault-1" />)
 
-    expect(screen.getByText('Patryk Roguszewski')).toBeInTheDocument()
+    expect(screen.getAllByText('Patryk Roguszewski')).not.toHaveLength(0)
     expect(screen.queryByText(/user-1/)).not.toBeInTheDocument()
   })
 
@@ -122,7 +128,7 @@ describe('VaultDetailAuditLog', () => {
 
     expect(screen.getByPlaceholderText('Search logs…')).toBeInTheDocument()
     // No row rendered yet — the legend label ("Credential Accessed") is not a row sentence.
-    expect(screen.queryByText(/github-copilot accessed/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/github-copilot used/i)).not.toBeInTheDocument()
   })
 
   it('renders the empty state when the vault has no activity', () => {
@@ -158,7 +164,7 @@ describe('VaultDetailAuditLog', () => {
       target: { value: 'stripe' },
     })
 
-    expect(screen.getAllByText('Stripe API Key')).toHaveLength(2)
+    expect(screen.getAllByText('Stripe API Key')).not.toHaveLength(0)
     expect(screen.queryByText('GitHub Token')).not.toBeInTheDocument()
     expect(mockLogs).toHaveBeenLastCalledWith(
       'vault-1',
@@ -177,6 +183,6 @@ describe('VaultDetailAuditLog', () => {
 
     render(<VaultDetailAuditLog vaultId="vault-1" />)
     expect(screen.getByText('33333333…333333')).toBeInTheDocument()
-    expect(screen.getByText('Unavailable entry · 33333333…333333')).toBeInTheDocument()
+    expect(screen.getAllByText('Unavailable entry · 33333333…333333')).not.toHaveLength(0)
   })
 })

@@ -57,4 +57,3 @@ export { useVaultEncryptedAssetUrl } from './assets/use-vault-encrypted-asset-ur
 export { EntryShareContinuationGuard } from './sharing/entry-share-continuation-guard'
 export { GlobalEntriesPage } from './global-entries-page'
 export { VaultPresentationIcon } from './components/vault-presentation-icon'
-export { VaultIconCircle } from './components/vault-icon-circle'

@@ -35,6 +35,7 @@ export function ChipOverflowRow({ children }: { children: ReactNode }) {
       setOverflow(chips.length - visible)
     }
     fit()
+    if (typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(fit)
     observer.observe(row)
     return () => observer.disconnect()

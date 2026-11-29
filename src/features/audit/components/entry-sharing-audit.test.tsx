@@ -52,7 +52,7 @@ it.each(['delivered', 'confirmed', 'ended'])('labels the external recipient of %
     userId: 'sender-should-not-resolve', entryId: 'entry', metadata: {}, createdAt: '2026-09-20T12:00:00Z' }
   render(<AuditLogEntry item={item} actorName="Sender name" agentName="Agent name" entryName="Shared credential" />)
   expect(AUDIT_ACTOR_TYPES).toContain('externalRecipient')
-  expect(screen.getByText('External recipient')).toBeInTheDocument()
+  expect(screen.getAllByText('External recipient')).not.toHaveLength(0)
   expect(screen.queryByText('Sender name')).not.toBeInTheDocument()
   expect(screen.queryByText('Agent name')).not.toBeInTheDocument()
   expect(screen.queryByText('sender-should-not-resolve')).not.toBeInTheDocument()

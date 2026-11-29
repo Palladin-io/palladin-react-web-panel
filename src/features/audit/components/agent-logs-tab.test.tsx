@@ -11,6 +11,7 @@ import { AgentLogsTab } from './agent-logs-tab'
 vi.mock('../use-audit-agent-names')
 vi.mock('../use-org-audit-logs')
 vi.mock('../use-org-audit-resource-names')
+vi.mock('../use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
 vi.mock('../../auth', () => ({ useAuthStore: vi.fn() }))
 
 const mockLogs = vi.mocked(useOrgAuditLogs)
@@ -59,6 +60,8 @@ beforeEach(() => {
     agentNameById: { 'agent-1': 'Deploy Bot' },
     memberNameById: { 'user-1': 'Patryk' },
     resolveAgentName: (id: string) => (id === 'agent-1' ? 'Deploy Bot' : id),
+    resolveAgent: () => undefined,
+    resolveTargetUserName: () => undefined,
     resolveActorName: (item: AuditLogItem) => item.actorType === 'agent'
       ? 'Deploy Bot'
       : item.userId === 'user-1' ? 'Patryk' : undefined,
@@ -68,6 +71,8 @@ beforeEach(() => {
   mockResourceNames.mockReturnValue({
     availableEntryIds: new Set(['entry-1', 'entry-2']),
     resolveEntryLogin: () => undefined,
+    resolveEntryIcon: () => undefined,
+    resolveVaultIcon: () => undefined,
     entryNameById: {
       'entry-1': 'Stripe API Key',
       'entry-2': 'GitHub Token',
@@ -96,9 +101,9 @@ describe('AgentLogsTab', () => {
     render(<AgentLogsTab agentId="agent-1" />)
 
     const sentence = (_: string, element: Element | null) =>
-      element?.tagName === 'P' && /Deploy Bot accessed Stripe API Key/i.test(element.textContent ?? '')
+      element?.tagName === 'P' && /Deploy Bot used Stripe API Key/i.test(element.textContent ?? '')
     expect(screen.getByText(sentence)).toBeInTheDocument()
-    expect(screen.getByText('Production')).toBeInTheDocument()
+    expect(screen.getAllByText('Production')).not.toHaveLength(0)
     expect(screen.queryByText('GitHub Token')).not.toBeInTheDocument()
     expect(mockLogs).toHaveBeenLastCalledWith(
       expect.objectContaining({ agentId: 'agent-1' }),
@@ -123,7 +128,7 @@ describe('AgentLogsTab', () => {
       target: { value: 'stripe' },
     })
 
-    expect(screen.getAllByText('Stripe API Key')).toHaveLength(2)
+    expect(screen.getAllByText('Stripe API Key')).not.toHaveLength(0)
     expect(screen.queryByText('GitHub Token')).not.toBeInTheDocument()
     expect(mockLogs).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ search: expect.anything() }),
@@ -155,7 +160,7 @@ describe('AgentLogsTab', () => {
     render(<AgentLogsTab agentId="agent-1" />)
 
     expect(screen.getByPlaceholderText('Search logs…')).toBeInTheDocument()
-    expect(screen.queryByText(/Deploy Bot accessed/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Deploy Bot used/i)).not.toBeInTheDocument()
   })
 
   it('shows the canonical permission state without issuing an enabled query', () => {

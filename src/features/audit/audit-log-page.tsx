@@ -32,6 +32,11 @@ const EMPTY_FILTER: AuditFilterState = {
   to: '',
 }
 
+export interface AuditLogPageProps {
+  /** Opened from a row's details: a person or event type to narrow the log to. */
+  initialFilter?: Partial<Pick<AuditFilterState, 'eventType' | 'agentId' | 'userId'>>
+}
+
 /**
  * Global Audit Log screen for organization-wide activity history. Left-aligned,
  * full width (no split-view: there is no per-row detail pane; the legend lives
@@ -42,11 +47,6 @@ const EMPTY_FILTER: AuditFilterState = {
  * available — the button renders disabled with a "coming soon" tooltip rather
  * than faking a download.
  */
-export interface AuditLogPageProps {
-  /** Opened from a row's details: a person or event type to narrow the log to. */
-  initialFilter?: Partial<Pick<AuditFilterState, 'eventType' | 'agentId' | 'userId'>>
-}
-
 export function AuditLogPage({ initialFilter }: AuditLogPageProps = {}) {
   const { t } = useTranslation()
   const permissions = useAuthStore((s) => s.permissions)
