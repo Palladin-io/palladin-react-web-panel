@@ -135,4 +135,27 @@ describe('EntryReadView', () => {
     expect(screen.queryByLabelText(/current one-time code/i)).not.toBeInTheDocument()
     expect(screen.queryByText('{"seed":"new-format"}')).not.toBeInTheDocument()
   })
+
+  it('shows the expected agent phrase only for a valid Agent Tests login', () => {
+    renderView(secret({
+      type: ENTRY_TYPE_CREDENTIAL, username: 'agent@tests.palladin.io',
+      password: 'owl-abcdefghjkmnpqrs2345-e00d', url: 'https://palladin.io/tests/login',
+    }))
+    expect(screen.getByText('Expected agent phrase')).toBeInTheDocument()
+    expect(screen.getByText('wise-heron-82')).toBeInTheDocument()
+  })
+
+  it('omits the expected agent phrase for other Credentials', () => {
+    renderView(secret({
+      type: ENTRY_TYPE_CREDENTIAL, username: 'alice', password: 'owl-abcdefghjkmnpqrs2345-e00e',
+      url: 'https://palladin.io/tests/login',
+    }))
+    expect(screen.queryByText('Expected agent phrase')).not.toBeInTheDocument()
+  })
+
+  it('shows the expected exec fingerprint only for an owl-exec Key', () => {
+    renderView(secret({ type: ENTRY_TYPE_KEY, value: 'owl-exec-abcdefghjkmnpqrs23456789' }))
+    expect(screen.getByText('Expected exec fingerprint')).toBeInTheDocument()
+    expect(screen.getByText('dd13640e3e66')).toBeInTheDocument()
+  })
 })
