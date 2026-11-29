@@ -9,6 +9,7 @@ import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
 import type { AuditLogItem } from '../api/audit-api'
 import { auditEventConfig } from './audit-event-config'
+import { ChipOverflowRow } from './chip-overflow-row'
 import type { AuditEntryLogin } from '../use-org-audit-resource-names'
 
 export interface AuditLogEntryProps {
@@ -137,20 +138,7 @@ export function AuditLogEntry({
           </time>
         </div>
         <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-            {chips.map((chip, i) => (
-              <MetadataBadge key={i} color={chip.color}>
-                {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
-                {chip.full ? (
-                  <Tooltip content={chip.full} always>
-                    <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                      <span aria-hidden="true">{chip.text}</span>
-                      <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                    </span>
-                  </Tooltip>
-                ) : chip.text}
-              </MetadataBadge>
-            ))}
+          <ChipOverflowRow>
             {reason ? (
               <button
                 type="button"
@@ -175,7 +163,20 @@ export function AuditLogEntry({
                 />
               </button>
             ) : null}
-          </div>
+            {chips.map((chip, i) => (
+              <MetadataBadge key={i} color={chip.color}>
+                {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
+                {chip.full ? (
+                  <Tooltip content={chip.full} always>
+                    <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+                      <span aria-hidden="true">{chip.text}</span>
+                      <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+                    </span>
+                  </Tooltip>
+                ) : chip.text}
+              </MetadataBadge>
+            ))}
+          </ChipOverflowRow>
           {hasDetails ? (
             <button
               type="button"

@@ -2340,6 +2340,8 @@
   "audit.chip.exportedEntries_other": "{{count}} wpisu",
   "audit.chip.exportFull": "Pełny eksport",
   "audit.chip.exportFiltered": "Eksport z filtrami",
+  "audit.chips.more": "Pokaż jeszcze: {{count}}",
+  "audit.chips.less": "Pokaż mniej",
   "audit.details": "Szczegóły",
   "audit.ipAddress": "Adres IP",
   "audit.host": "Host",
