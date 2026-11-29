@@ -94,4 +94,20 @@ describe('AgentAvatar', () => {
     expect(container.querySelector('img')).toBeNull()
     expect(frame(container).textContent).toBe('DR')
   })
+
+  it('builds initials from letters and digits only', () => {
+    const { container } = render(<AgentAvatar agent={{ agentId: 'a1', name: 'Adam | CEO', iconKey: null }} />)
+
+    expect(frame(container).textContent).toBe('AC')
+  })
+
+  it('renders an uploaded icon edge to edge without a border', () => {
+    publish(ASSET_ID, 'https://assets.example.test/published/agent-icon/1.png')
+    const { container } = render(
+      <AgentAvatar agent={{ agentId: 'a1', name: 'Design reviewer', iconKey: `public-asset:${ASSET_ID}` }} />,
+    )
+
+    expect(frame(container).style.borderWidth).toBe('')
+    expect(container.querySelector('img')).not.toBeNull()
+  })
 })
