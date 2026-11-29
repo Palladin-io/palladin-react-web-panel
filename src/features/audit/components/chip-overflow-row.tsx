@@ -4,8 +4,8 @@ import { Icon } from '../../../shared/components/icon'
 
 const MORE_WIDTH = 32
 
-/** One line of chips; the rest collapse behind a "+N" toggle, as on mobile. */
-export function ChipOverflowRow({ children }: { children: ReactNode }) {
+/** One line of chips; the rest collapse behind a "+N" toggle, as on mobile. `trailing` always stays visible after it. */
+export function ChipOverflowRow({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
   const { t } = useTranslation()
   const rowRef = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState(0)
@@ -17,18 +17,20 @@ export function ChipOverflowRow({ children }: { children: ReactNode }) {
     // Chips are measured in the DOM because their width depends on font, locale and truncation.
     const fit = () => {
       const chips = [...row.children].filter(
-        (child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute('data-chip-more'),
+        (child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute('data-chip-more') && !child.hasAttribute('data-chip-trailing'),
       )
       chips.forEach((chip) => { chip.style.display = '' })
       // Measure natural widths in wrap mode, where a long chip cannot shrink below its content.
       row.style.flexWrap = 'wrap'
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0
       const widths = chips.map((chip) => chip.getBoundingClientRect().width)
+      const trailingEl = row.querySelector<HTMLElement>(':scope > [data-chip-trailing]')
+      const reserved = trailingEl ? trailingEl.getBoundingClientRect().width + gap : 0
       row.style.flexWrap = ''
       const needed = (count: number) =>
         widths.slice(0, count).reduce((sum, width) => sum + width, 0) + gap * (count - 1)
       let visible = chips.length
-      while (visible > 1 && needed(visible) + (visible < chips.length ? MORE_WIDTH + gap : 0) > row.clientWidth) {
+      while (visible > 1 && needed(visible) + (visible < chips.length ? MORE_WIDTH + gap : 0) > row.clientWidth - reserved) {
         visible--
       }
       if (!expanded) chips.slice(visible).forEach((chip) => { chip.style.display = 'none' })
@@ -55,6 +57,7 @@ export function ChipOverflowRow({ children }: { children: ReactNode }) {
           {expanded ? <Icon name="expand_less" size={14} /> : `+${overflow}`}
         </button>
       ) : null}
+      {trailing ? <span data-chip-trailing="" className="flex min-w-0 shrink">{trailing}</span> : null}
     </div>
   )
 }

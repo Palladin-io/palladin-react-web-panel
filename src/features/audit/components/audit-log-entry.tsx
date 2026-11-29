@@ -109,6 +109,31 @@ export function AuditLogEntry({
     vaultName: showVault ? vaultName : undefined,
   })
 
+  const reasonChip = reason ? (
+    <button
+      type="button"
+      aria-expanded={detailsOpen}
+      aria-controls={detailsId}
+      aria-label={t('audit.reason.short')}
+      onClick={toggleDetails}
+      className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
+        detailsOpen ? 'border-[var(--cv-t2)]' : ''
+      }`}
+    >
+      <Icon name="chat" size={11} />
+      {/* Wide lists preview the reason itself; narrow ones show only the word. */}
+      <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
+      <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
+        {reason}
+      </span>
+      <Icon
+        name="expand_more"
+        size={11}
+        className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+      />
+    </button>
+  ) : null
+
   return (
     <div
       className={`flex items-start gap-2.5 px-4 py-3.5 ${
@@ -136,31 +161,7 @@ export function AuditLogEntry({
           </time>
         </div>
         <div className="flex items-start gap-2">
-          <ChipOverflowRow>
-            {reason ? (
-              <button
-                type="button"
-                aria-expanded={detailsOpen}
-                aria-controls={detailsId}
-                aria-label={t('audit.reason.short')}
-                onClick={toggleDetails}
-                className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
-                  detailsOpen ? 'border-[var(--cv-t2)]' : ''
-                }`}
-              >
-                <Icon name="chat" size={11} />
-                {/* Wide lists preview the reason itself; narrow ones show only the word. */}
-                <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
-                <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
-                  {reason}
-                </span>
-                <Icon
-                  name="expand_more"
-                  size={11}
-                  className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-            ) : null}
+          <ChipOverflowRow trailing={reasonChip}>
             {chips.map((chip, i) => (
               <MetadataBadge key={i} color={chip.color}>
                 {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
@@ -223,7 +224,20 @@ interface DetailField {
   mono?: boolean
 }
 
-/** Neutral sibling of DangerZone's geometry: the row's properties, then the reason across the full width. */
+function DetailGrid({ fields }: { fields: DetailField[] }) {
+  return (
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @min-[36rem]:grid-cols-4">
+      {fields.map((field) => (
+        <div key={field.label} className="min-w-0">
+          <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
+          <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Neutral sibling of DangerZone's geometry: the reason first, then the row's properties below a full-width separator. */
 function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; reasonLabel: string; fields: DetailField[] }) {
   const { t } = useTranslation()
   return (
@@ -238,19 +252,16 @@ function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; re
             </>
           ) : null}
         </p>
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @min-[36rem]:grid-cols-4">
-          {fields.map((field) => (
-            <div key={field.label} className="min-w-0">
-              <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
-              <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
-            </div>
-          ))}
-        </dl>
+        {reason ? (
+          <p className="mt-3 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
+        ) : (
+          <DetailGrid fields={fields} />
+        )}
       </div>
       {reason ? (
-        <p className="whitespace-pre-wrap break-words border-t border-[var(--cv-border)] px-4 py-3 text-meta leading-relaxed text-[var(--cv-t1)]">
-          {reason}
-        </p>
+        <div className="border-t border-[var(--cv-border)] px-4 pb-4">
+          <DetailGrid fields={fields} />
+        </div>
       ) : null}
     </section>
   )
@@ -352,17 +363,17 @@ function buildChips(
   const chips: Chip[] = []
   const { metadata } = item
 
-  // Fixed order by chip type on every platform: agent, actor, other people, entry, login, vault, then attributes.
+  // Fixed order by chip type on every platform: agent, account, people, entry, login, vault, attributes; the reason goes last.
   if (item.agentId || item.actorType === 'agent') {
     chips.push(named(slots.agent, ACTOR_PRESENTATION.agent))
   }
 
-  if (item.actorType !== 'agent') {
-    chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
-  }
-
   if (options.targetUserName) {
     chips.push(named(options.targetUserName, ACTOR_PRESENTATION.user))
+  }
+
+  if (item.actorType !== 'agent') {
+    chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
   }
 
   const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
