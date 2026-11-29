@@ -1,4 +1,5 @@
 import { DangerZone } from '../../../shared/components/danger-zone'
+import { KeyProtectionValue } from './agent-key-protection'
 import { DETAIL_SURFACE_CLASSES } from '../../../shared/lib/styles'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -183,6 +184,9 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
                 value={formatPublicKey(agent)}
                 mono
               />
+              {agent.keyProtection ? (
+                <DetailRow label={t('agents.keyProtection.label')} value={<KeyProtectionValue value={agent.keyProtection} />} />
+              ) : null}
               {agent.deactivatedAt ? (
                 <DetailRow
                   label={t('agents.deactivatedOn')}
@@ -383,7 +387,7 @@ function ActionZone({ tone, title, hint, action }: ActionZoneProps) {
   )
 }
 
-function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function DetailRow({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <dt className="shrink-0 text-ui text-[var(--cv-t3)]">{label}</dt>

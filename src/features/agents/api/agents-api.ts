@@ -75,7 +75,11 @@ export interface Agent {
   description: string | null
   lastIp: string | null
   lastHostname: string | null
+  /** Authoritative key-protection tier declared by the runtime at pairing. */
+  keyProtection?: AgentKeyProtection
 }
+
+export type AgentKeyProtection = 'hardened' | 'convenience'
 
 interface AgentListResponse { items: Agent[] }
 
@@ -124,6 +128,7 @@ export interface AgentPairingClaim {
   expiresAt: string
   canCreateApiKey: boolean
   apiKeys: AgentPairingApiKeyOption[]
+  keyProtection?: AgentKeyProtection
 }
 
 // Route params are an independent browser-input boundary. Validate before
