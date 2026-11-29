@@ -1,4 +1,5 @@
 {
+  "common.infoZone": "Information",
   "common.dangerZone": "Danger Zone",
   "nav.welcomeNamed": "Welcome back, {{name}}",
   "audit.legend.desc.entryShareCreated": "The sender created an independently encrypted copy of the entire supported Entry, including notes, 2FA and custom fields.",
@@ -2233,5 +2234,12 @@
   "submissions.review.period": "Period (seconds)",
   "submissions.review.issuer": "Issuer",
   "submissions.review.account": "Account",
-  "submissions.review.incompleteNew": "This proposal does not contain all values and field labels needed for a new entry."
+  "submissions.review.incompleteNew": "This proposal does not contain all values and field labels needed for a new entry.",
+  "agents.keyProtection.label": "Key protection",
+  "agents.keyProtection.hardened": "Hardened",
+  "agents.keyProtection.convenience": "Convenience",
+  "agents.keyProtection.hardenedHint": "The system the Agent runs on offers secure key storage, for example the macOS Keychain or a dedicated Linux account, so other programs cannot read the Agent's key. The level depends on what that system supports.",
+  "agents.keyProtection.convenienceHint": "The system the Agent runs on, for example a hosted AI sandbox, has no secure key storage, so other programs there can read the Agent's key. The level depends on what that system supports.",
+  "agents.keyProtection.infoHardened": "<b>Hardened</b>: the operating system protects the Agent's key, so other programs on that computer cannot read it.",
+  "agents.keyProtection.infoConvenience": "<b>Convenience</b>: the key is stored where the Agent runs, for example in a hosted AI sandbox, so other programs in that environment can read it. Decide which credentials to grant this Agent with that in mind."
 }

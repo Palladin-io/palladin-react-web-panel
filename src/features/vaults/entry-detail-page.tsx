@@ -17,7 +17,7 @@ import { presentationIconReference } from '../../shared/crypto/vault-plaintext'
 import {
   ENTRY_FIELD,
   fromMemberSecret,
-  withNewCredentialTotpPolicy,
+  withNewCustomFieldPolicy,
   withNewSignInMethodPolicy,
   type AgentVisibilityPolicy,
   type MemberSecretView,
@@ -791,10 +791,10 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
       ? /^(?:website|public-asset|vault-asset):/.test(icon) ? icon : `builtin:${icon}`
       : originalIcon?.startsWith('builtin:') ? undefined : originalIcon
     const savedPolicy = policy ?? originalSecret.agentVisibilityPolicy
+    const fieldPolicy = withNewCustomFieldPolicy(entry.type, originalSecret.content.fields ?? [], current.fields ?? [], savedPolicy)
     const basePolicy = entry.type === ENTRY_TYPE_CREDENTIAL
-      ? withNewSignInMethodPolicy(entry.type, originalSecret.content.fields ?? [], current.fields ?? [],
-        withNewCredentialTotpPolicy(originalSecret.content.fields ?? [], current.fields ?? [], savedPolicy))
-      : savedPolicy
+      ? withNewSignInMethodPolicy(entry.type, originalSecret.content.fields ?? [], current.fields ?? [], fieldPolicy)
+      : fieldPolicy
     const nextPolicy = entry.type === ENTRY_TYPE_SCRIPT
       ? {
           ...basePolicy,

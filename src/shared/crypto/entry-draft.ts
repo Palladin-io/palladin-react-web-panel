@@ -217,15 +217,16 @@ function totpUri(value: Extract<MemberSecretV1, { entryType: 'credential' }>['co
   return value ? formatOtpauthUri(value) : undefined
 }
 
-/** New TOTP fields inherit the Credential default; existing restrictions remain authoritative. */
-export function withNewCredentialTotpPolicy(
-  previous: CustomField[], next: CustomField[], policy: AgentVisibilityPolicy,
+/** New custom fields inherit the creation default for the Entry type; existing restrictions remain authoritative. */
+export function withNewCustomFieldPolicy(
+  type: EntryType, previous: CustomField[], next: CustomField[], policy: AgentVisibilityPolicy,
 ): AgentVisibilityPolicy {
   const existing = new Set(previous.map((field) => field.id))
-  const defaults = defaultCredentialAgentFieldAccess(next)
+  const added = next.filter((field) => !existing.has(field.id)
+    && field.type !== SIGN_IN_FIELD_TYPE && field.type !== SIGN_IN_FIELD_TYPE_V2)
+  const defaults = defaultAgentVisibilityPolicy(type, added).fields
   const fields = { ...policy.fields }
-  for (const field of next) {
-    if (field.type !== 'totp' || existing.has(field.id)) continue
+  for (const field of added) {
     const id = field.id.startsWith('custom:') ? field.id : `custom:${field.id}`
     fields[id] ??= defaults[id]
   }
