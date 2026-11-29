@@ -201,7 +201,14 @@ export function AuditLogEntry({
             <AuditDetailsZone
               reason={reason}
               reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
-              fields={detailFields(item, t, slots)}
+              fields={detailFields(item, t, slots, {
+                eventLabel: t(cfg.labelKey),
+                targetUserName,
+                entryName,
+                entryAvailable,
+                entryLogin,
+                vaultName,
+              })}
             />
           </div>
         </div>
@@ -216,35 +223,88 @@ interface DetailField {
   mono?: boolean
 }
 
-/** Neutral sibling of DangerZone's geometry: the reason, then a grid of the row's properties. */
+/** Neutral sibling of DangerZone's geometry: the row's properties, then the reason across the full width. */
 function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; reasonLabel: string; fields: DetailField[] }) {
   const { t } = useTranslation()
   return (
-    <section className="mt-2.5 rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)] p-4">
-      <p className="text-ui font-semibold text-[var(--cv-t1)]">{t('audit.details')}</p>
+    <section className="mt-2.5 overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+      <div className="p-4">
+        <p className="flex flex-wrap items-center gap-2 text-ui font-semibold">
+          <span className="text-[var(--cv-t1)]">{t('audit.details')}</span>
+          {reason ? (
+            <>
+              <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
+              <span className="text-[var(--cv-t2)]">{reasonLabel}</span>
+            </>
+          ) : null}
+        </p>
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @min-[36rem]:grid-cols-4">
+          {fields.map((field) => (
+            <div key={field.label} className="min-w-0">
+              <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
+              <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       {reason ? (
-        <div className="mt-3 border-b border-[var(--cv-divider)] pb-3">
-          <p className="text-micro font-medium text-[var(--cv-t3)]">{reasonLabel}</p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
-        </div>
+        <p className="whitespace-pre-wrap break-words border-t border-[var(--cv-border)] px-4 py-3 text-meta leading-relaxed text-[var(--cv-t1)]">
+          {reason}
+        </p>
       ) : null}
-      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @min-[36rem]:grid-cols-4">
-        {fields.map((field) => (
-          <div key={field.label} className="min-w-0">
-            <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
-            <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
-          </div>
-        ))}
-      </dl>
     </section>
   )
 }
 
-function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots): DetailField[] {
-  const fields: DetailField[] = [{ label: t('audit.detail.who'), value: slots.actor }]
-  if (item.agentId && item.actorType !== 'agent') fields.push({ label: t('audit.detail.agent'), value: slots.agent })
-  if (item.metadata.ipAddress) fields.push({ label: t('audit.ipAddress'), value: item.metadata.ipAddress, mono: true })
-  if (item.metadata.hostname) fields.push({ label: t('audit.host'), value: item.metadata.hostname, mono: true })
+interface DetailOptions {
+  eventLabel: string
+  targetUserName?: string
+  entryName?: string
+  entryAvailable?: boolean
+  entryLogin?: AuditEntryLogin
+  vaultName?: string
+}
+
+/** Every property of the row, in the same order as the mobile details sheet. */
+function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, options: DetailOptions): DetailField[] {
+  const { metadata } = item
+  const fields: DetailField[] = [
+    { label: t('audit.detail.who'), value: slots.actor },
+    { label: t('audit.detail.event'), value: options.eventLabel },
+  ]
+  const add = (labelKey: string, value: string | undefined, mono = false) => {
+    if (value) fields.push({ label: t(labelKey), value, mono })
+  }
+  if (item.actorType !== 'agent' && item.agentId) add('audit.detail.agent', slots.agent)
+  add('audit.detail.account', options.targetUserName)
+  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  if (!isSelfMembership) add('audit.detail.member', metadata.memberName)
+  add('audit.detail.role', metadata.newRoles ?? metadata.role)
+  if (item.entryId) {
+    add('audit.detail.entry', options.entryAvailable !== false && options.entryName
+      ? options.entryName
+      : t('audit.entryUnavailable', { id: shortenKey(item.entryId) }))
+    if (options.entryAvailable !== false && options.entryLogin) {
+      const { login, current } = options.entryLogin
+      add('audit.detail.login', t(current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login }))
+    }
+  }
+  if (item.vaultId) add('audit.detail.vault', options.vaultName)
+  const method = METHOD_PRESENTATION[metadata.method?.toLowerCase() ?? '']
+  if (method) add('audit.detail.method', t(method.labelKey))
+  const scope = metadata.grantType?.toLowerCase()
+  if (scope === 'full') add('audit.detail.scope', t('audit.chip.full'))
+  if (scope === 'granular') add('audit.detail.scope', t('audit.scope.entry'))
+  if (item.eventType.startsWith('apikey.')) add('audit.detail.apiKey', metadata.keyName)
+  if (item.eventType === 'vault.exported' && metadata.entryCount) {
+    add('audit.detail.export', t('audit.chip.exportedEntries', { count: Number(metadata.entryCount) }))
+  }
+  if (item.eventType === 'audit.export.requested') {
+    add('audit.detail.export', t(metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull'))
+  }
+  if (metadata.shareId) add('audit.detail.sharing', shortenKey(metadata.shareId), true)
+  add('audit.ipAddress', metadata.ipAddress, true)
+  add('audit.host', metadata.hostname, true)
   fields.push({ label: t('audit.detail.when'), value: formatAbsolute(item.createdAt) })
   return fields
 }
@@ -292,10 +352,13 @@ function buildChips(
   const chips: Chip[] = []
   const { metadata } = item
 
-  chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
-
-  if (item.agentId && item.actorType !== 'agent') {
+  // Fixed order by chip type on every platform: agent, actor, other people, entry, login, vault, then attributes.
+  if (item.agentId || item.actorType === 'agent') {
     chips.push(named(slots.agent, ACTOR_PRESENTATION.agent))
+  }
+
+  if (item.actorType !== 'agent') {
+    chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
   }
 
   if (options.targetUserName) {
