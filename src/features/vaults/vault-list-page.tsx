@@ -14,6 +14,7 @@ import { VaultListPanel } from './components/vault-list-panel'
 import { SearchBar } from '../../shared/components/search-bar'
 import { PERMISSION_MULTIPLE_VAULTS } from './types'
 import { useMemberVaultList, type MemberVaultListItem } from './sync/member-vault-list'
+import { VaultListActionsMenu } from './agent-tests/vault-list-actions-menu'
 
 export interface VaultListPageProps {
   initialIntent?: 'import'
@@ -128,7 +129,8 @@ export function VaultListPage({ initialIntent }: VaultListPageProps) {
               })}
             </p>
           </div>
-          <div className="flex items-center">
+          <div className="flex items-center gap-2">
+            <VaultListActionsMenu />
             <AddButton onClick={handleCreateClick} label={t('vault.createVault')} />
           </div>
         </header>

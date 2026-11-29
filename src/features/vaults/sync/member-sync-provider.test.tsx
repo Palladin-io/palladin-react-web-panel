@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const probe = vi.hoisted(() => ({
   synchronize: vi.fn(async () => {}),
   createDefaultVault: vi.fn(async () => 'created'),
+  ensureAgentTests: vi.fn(async () => 'created'),
   reconcileDiscovery: vi.fn(async () => {}),
   purgeInvalidGenerations: vi.fn(async () => null as number | null),
 }))
@@ -19,7 +20,11 @@ vi.mock('./member-sync-lifecycle', () => ({
   purgeInvalidMemberSyncGenerations: probe.purgeInvalidGenerations,
 }))
 vi.mock('../../../shared/lib/create-default-vault-safe', () => ({
+  DEFAULT_VAULT_CREATED_EVENT: 'palladin:default-vault-created',
   createDefaultVaultSafe: probe.createDefaultVault,
+}))
+vi.mock('../agent-tests/ensure-agent-tests-vault', () => ({
+  ensureAgentTestsVault: probe.ensureAgentTests,
 }))
 vi.mock('./agent-discovery-reconciler', () => ({
   AGENT_DISCOVERY_RECONCILE_EVENT: 'palladin:agent-discovery-reconcile',
@@ -33,6 +38,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
   beforeEach(() => {
     probe.synchronize.mockClear()
     probe.createDefaultVault.mockClear()
+    probe.ensureAgentTests.mockClear()
     probe.reconcileDiscovery.mockClear()
     probe.purgeInvalidGenerations.mockClear().mockResolvedValue(null)
     useMemberSyncStore.getState().clear()
@@ -390,5 +396,27 @@ describe('MemberSyncProvider refresh lifecycle', () => {
     expect(probe.createDefaultVault).toHaveBeenCalledTimes(1)
     expect(useMemberSyncStore.getState().retryGeneration).toBe(1)
     expect(probe.synchronize).toHaveBeenCalledTimes(3)
+  })
+
+  it('ensures the Agent Tests Vault only when a default Vault was actually created', async () => {
+    const privateKey = new Uint8Array(32).fill(9)
+    const view = render(
+      <MemberSyncProvider enabled userId="11111111-1111-4111-8111-111111111111" memberPrivateKey={privateKey}>
+        <span>child</span>
+      </MemberSyncProvider>,
+    )
+    await act(async () => { await Promise.resolve() })
+    expect(probe.ensureAgentTests).not.toHaveBeenCalled()
+
+    await act(async () => { window.dispatchEvent(new Event('palladin:default-vault-created')) })
+    expect(probe.ensureAgentTests).toHaveBeenCalledExactlyOnceWith(privateKey)
+
+    view.rerender(
+      <MemberSyncProvider enabled={false} userId="11111111-1111-4111-8111-111111111111" memberPrivateKey={privateKey}>
+        <span>child</span>
+      </MemberSyncProvider>,
+    )
+    await act(async () => { window.dispatchEvent(new Event('palladin:default-vault-created')) })
+    expect(probe.ensureAgentTests).toHaveBeenCalledOnce()
   })
 })

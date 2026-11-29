@@ -49,102 +49,104 @@ function deliveryPolicyFor(type: EntryType) {
       : GRANT_DELIVERY_POLICY_NAME.standard
 }
 
+export async function createEncryptedEntry(input: CreateEntryInput) {
+  const privateKey = useAuthStore.getState().privateKey
+  if (!privateKey) throw new VaultLockedError()
+
+  const [vault, challenge] = await Promise.all([
+    getEncryptedVault(input.vaultId),
+    issueEntryCreationChallenge(input.vaultId),
+  ])
+
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
+  let discoveryKey: Uint8Array | undefined
+  try {
+    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+    // A blob preview never enters encrypted domain state. An uploaded icon
+    // is attached in revision 2 after the Entry exists because entry-scoped
+    // asset authorization deliberately rejects unknown Entry IDs.
+    const secret = toMemberSecret({
+      ...input,
+      ...(input.iconFile ? { iconReference: undefined } : {}),
+      vaultId: input.vaultId,
+    })
+    const material = await sealCanonicalEntry({
+      organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+      vaultId: vault.id,
+      entryId: challenge.entryId,
+      revision: '1',
+      vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+      vdkVersion: vault.currentKeyEpoch.vdkVersion,
+      memberKeyGeneration: vault.memberKeyGeneration,
+    }, secret, vaultKey, discoveryKey, 1)
+    const created = await createEntry(input.vaultId, {
+      entryId: challenge.entryId,
+      ...material,
+      deliveryPolicy: deliveryPolicyFor(input.type),
+    })
+    if (!input.iconFile) return created
+
+    let uploadedAssetId: string | undefined
+    try {
+      const uploaded = await encryptAndUploadPresentationAsset({
+        file: input.iconFile,
+        scope: {
+          organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+          vaultId: input.vaultId,
+          entryId: challenge.entryId,
+          target: 2,
+          keyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+          memberKeyGeneration: vault.memberKeyGeneration,
+        },
+        baseKey: vaultKey,
+      })
+      uploadedAssetId = uploaded.assetId
+      const secretWithIcon = toMemberSecret({
+        ...input,
+        iconReference: `vault-asset:${uploaded.assetId}`,
+        vaultId: input.vaultId,
+      })
+      const revision = (BigInt(created.currentRevision) + 1n).toString()
+      const withIcon = await sealCanonicalEntry({
+        organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+        vaultId: vault.id,
+        entryId: challenge.entryId,
+        revision,
+        entryKeyRevision: '1',
+        entryKeyVersion: 2,
+        memberIndexRevision: revision,
+        agentDiscoveryRevision: revision,
+        vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+        vdkVersion: vault.currentKeyEpoch.vdkVersion,
+        memberKeyGeneration: vault.memberKeyGeneration,
+      }, secretWithIcon, vaultKey, discoveryKey, 2)
+      await updateCanonicalEntry(input.vaultId, challenge.entryId, {
+        baseRevision: created.currentRevision,
+        newEntryKey: withIcon.entryKey,
+        memberSecret: withIcon.memberSecret,
+        memberIndex: withIcon.memberIndex,
+        agentDiscoveryChanged: false,
+        deliveryPolicy: deliveryPolicyFor(input.type),
+        grantEnvelopes: [],
+      })
+      return { ...created, currentRevision: revision }
+    } catch (error) {
+      if (uploadedAssetId) {
+        await deleteEncryptedAsset(input.vaultId, uploadedAssetId).catch(() => undefined)
+      }
+      throw error
+    }
+  } finally {
+    wipe(vaultKey)
+    if (discoveryKey) wipe(discoveryKey)
+  }
+}
+
 export function useCreateEntry() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (input: CreateEntryInput) => {
-      const privateKey = useAuthStore.getState().privateKey
-      if (!privateKey) throw new VaultLockedError()
-
-      const [vault, challenge] = await Promise.all([
-        getEncryptedVault(input.vaultId),
-        issueEntryCreationChallenge(input.vaultId),
-      ])
-
-      const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
-      let discoveryKey: Uint8Array | undefined
-      try {
-        discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
-        // A blob preview never enters encrypted domain state. An uploaded icon
-        // is attached in revision 2 after the Entry exists because entry-scoped
-        // asset authorization deliberately rejects unknown Entry IDs.
-        const secret = toMemberSecret({
-          ...input,
-          ...(input.iconFile ? { iconReference: undefined } : {}),
-          vaultId: input.vaultId,
-        })
-        const material = await sealCanonicalEntry({
-          organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
-          vaultId: vault.id,
-          entryId: challenge.entryId,
-          revision: '1',
-          vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
-          vdkVersion: vault.currentKeyEpoch.vdkVersion,
-          memberKeyGeneration: vault.memberKeyGeneration,
-        }, secret, vaultKey, discoveryKey, 1)
-        const created = await createEntry(input.vaultId, {
-          entryId: challenge.entryId,
-          ...material,
-          deliveryPolicy: deliveryPolicyFor(input.type),
-        })
-        if (!input.iconFile) return created
-
-        let uploadedAssetId: string | undefined
-        try {
-          const uploaded = await encryptAndUploadPresentationAsset({
-            file: input.iconFile,
-            scope: {
-              organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
-              vaultId: input.vaultId,
-              entryId: challenge.entryId,
-              target: 2,
-              keyVersion: vault.currentKeyEpoch.vaultKeyVersion,
-              memberKeyGeneration: vault.memberKeyGeneration,
-            },
-            baseKey: vaultKey,
-          })
-          uploadedAssetId = uploaded.assetId
-          const secretWithIcon = toMemberSecret({
-            ...input,
-            iconReference: `vault-asset:${uploaded.assetId}`,
-            vaultId: input.vaultId,
-          })
-          const revision = (BigInt(created.currentRevision) + 1n).toString()
-          const withIcon = await sealCanonicalEntry({
-            organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
-            vaultId: vault.id,
-            entryId: challenge.entryId,
-            revision,
-            entryKeyRevision: '1',
-            entryKeyVersion: 2,
-            memberIndexRevision: revision,
-            agentDiscoveryRevision: revision,
-            vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
-            vdkVersion: vault.currentKeyEpoch.vdkVersion,
-            memberKeyGeneration: vault.memberKeyGeneration,
-          }, secretWithIcon, vaultKey, discoveryKey, 2)
-          await updateCanonicalEntry(input.vaultId, challenge.entryId, {
-            baseRevision: created.currentRevision,
-            newEntryKey: withIcon.entryKey,
-            memberSecret: withIcon.memberSecret,
-            memberIndex: withIcon.memberIndex,
-            agentDiscoveryChanged: false,
-            deliveryPolicy: deliveryPolicyFor(input.type),
-            grantEnvelopes: [],
-          })
-          return { ...created, currentRevision: revision }
-        } catch (error) {
-          if (uploadedAssetId) {
-            await deleteEncryptedAsset(input.vaultId, uploadedAssetId).catch(() => undefined)
-          }
-          throw error
-        }
-      } finally {
-        wipe(vaultKey)
-        if (discoveryKey) wipe(discoveryKey)
-      }
-    },
+    mutationFn: createEncryptedEntry,
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: entriesQueryKey(variables.vaultId) })
       queryClient.invalidateQueries({ queryKey: vaultQueryKey(variables.vaultId) })

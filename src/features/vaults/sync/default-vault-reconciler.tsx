@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import { createDefaultVaultSafe } from '../../../shared/lib/create-default-vault-safe'
+import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from '../../../shared/lib/create-default-vault-safe'
 import i18n from '../../../shared/lib/i18n'
+import { ensureAgentTestsVault } from '../agent-tests/ensure-agent-tests-vault'
 import { useMemberSyncStore } from './member-sync-store'
 
 const RETRY_DELAYS_MS = [0, 250, 750] as const
@@ -23,6 +24,14 @@ export function DefaultVaultReconciler({ enabled, memberPrivateKey }: DefaultVau
   const conflictSeen = useRef(false)
 
   const hasDefaultVault = Array.from(vaults.values()).some((vault) => vault.structure.isDefault)
+
+  // Onboarding and this repair both report a newly created default Vault through the shared event.
+  useEffect(() => {
+    if (!enabled || !memberPrivateKey) return
+    const seedAgentTests = () => { void ensureAgentTestsVault(memberPrivateKey) }
+    window.addEventListener(DEFAULT_VAULT_CREATED_EVENT, seedAgentTests)
+    return () => window.removeEventListener(DEFAULT_VAULT_CREATED_EVENT, seedAgentTests)
+  }, [enabled, memberPrivateKey])
 
   useEffect(() => {
     if (!enabled || !memberPrivateKey || hasDefaultVault) conflictSeen.current = false
