@@ -175,8 +175,9 @@ export function AuditLogEntry({
         <div className="flex items-start gap-2">
           <ChipOverflowRow trailing={reasonChip}>
             {chips.map((chip, i) => (
-              <MetadataBadge key={i} color={chip.color}>
+              <MetadataBadge key={i}>
                 {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
+                {chip.identity ? <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-[var(--cv-border)]" /> : null}
                 {chip.full ? (
                   <Tooltip content={chip.full} always>
                     <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
@@ -393,12 +394,13 @@ interface Chip {
   icon?: string
   /** Identity icon (agent avatar, entry or vault icon) shown instead of `icon`. */
   leading?: ReactNode
+  /** Agent, Entry and Vault chips: a hairline separates the identity icon from the name. */
+  identity?: boolean
   text: string
   /** Full value shown on hover/focus when `text` was shortened. */
   full?: string
   /** Full accessible chip text when it differs from `full` (e.g. a "current" suffix). */
   fullLabel?: string
-  color?: string
 }
 
 function fitted(value: string): Pick<Chip, 'text' | 'full'> {
@@ -406,8 +408,8 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
   return text === value ? { text } : { text, full: value }
 }
 
-const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'color'>> = {
-  agent: { icon: 'smart_toy', color: 'var(--cv-script)' },
+const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'identity'>> = {
+  agent: { icon: 'smart_toy', identity: true },
   user: { icon: 'person' },
   system: { icon: 'settings' },
   externalRecipient: { icon: 'link' },
@@ -416,11 +418,11 @@ const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon' | 'color'>> = {
 // Bare identity icons render at half this size, matching the 11px chip glyphs.
 const CHIP_ICON_SIZE = 22
 
-function named(value: string, presentation: Pick<Chip, 'icon' | 'color'>): Chip {
+function named(value: string, presentation: Pick<Chip, 'icon' | 'identity'>): Chip {
   return { ...presentation, ...fitted(value) }
 }
 
-// Only the agent (violet) and the entry (blue) carry an accent; everything else stays neutral.
+// Chip text stays neutral; only identity icons (agent, entry, vault) carry colour.
 function buildChips(
   item: AuditLogItem,
   t: TFunction,
@@ -464,7 +466,7 @@ function buildChips(
     chips.push(
       options.entryAvailable !== false && options.entryName
         ? {
-            ...named(options.entryName, { icon: 'key', color: 'var(--cv-info)' }),
+            ...named(options.entryName, { icon: 'key', identity: true }),
             ...(entryIcon ? {
               leading: (
                 <VaultPresentationIcon
@@ -478,7 +480,7 @@ function buildChips(
               ),
             } : {}),
           }
-        : { icon: 'key', text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
+        : { icon: 'key', identity: true, text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
     )
   }
 
@@ -495,7 +497,7 @@ function buildChips(
   // Only in the global log, where rows span vaults; never a raw id.
   if (options.vaultName && item.vaultId) {
     chips.push({
-      ...named(options.vaultName, { icon: 'shield' }),
+      ...named(options.vaultName, { icon: 'shield', identity: true }),
       ...(vaultIcon ? {
         leading: (
           <VaultIconCircle
