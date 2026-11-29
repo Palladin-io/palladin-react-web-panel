@@ -6,6 +6,7 @@ import { normalizeEntryType } from '../types'
 import {
   useMemberSyncStore,
   type DecryptedMemberVault,
+  type MemberIndexRecord,
   type MemberEntryState,
   type MemberSyncStatus,
 } from './member-sync-store'
@@ -33,6 +34,18 @@ function materialIconReference(reference: string | undefined): string | null {
   return reference.includes(':') ? null : reference
 }
 
+/** Type and icon reference of a decrypted Entry, shared by every surface that renders its icon. */
+export function memberEntryPresentation(
+  entry: Pick<MemberIndexRecord, 'corrupt' | 'payload'>,
+): Pick<MemberEntryListItem, 'type' | 'icon'> {
+  return {
+    type: normalizeEntryType(entry.payload?.entryType),
+    icon: !entry.corrupt
+      ? materialIconReference(presentationIconReference(entry.payload?.icon ?? null))
+      : null,
+  }
+}
+
 export function buildMemberEntryList(vault: DecryptedMemberVault | undefined): MemberEntryListItem[] {
   if (!vault) return []
   return Array.from(vault.entries.values(), (entry) => ({
@@ -42,10 +55,7 @@ export function buildMemberEntryList(vault: DecryptedMemberVault | undefined): M
       !entry.corrupt && entry.payload?.memberLabel
         ? entry.payload.memberLabel
         : shortenKey(entry.entryId),
-    type: normalizeEntryType(entry.payload?.entryType),
-    icon: !entry.corrupt
-      ? materialIconReference(presentationIconReference(entry.payload?.icon ?? null))
-      : null,
+    ...memberEntryPresentation(entry),
     username: !entry.corrupt ? entry.payload?.username ?? null : null,
     urlDomain: !entry.corrupt ? entry.payload?.urlDomain ?? null : null,
     searchFields: !entry.corrupt && entry.payload ? memberIndexSearchValues(entry.payload) : [],

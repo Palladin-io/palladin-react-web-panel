@@ -10,6 +10,7 @@ import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
 
 vi.mock('./use-org-audit-logs')
 vi.mock('./use-audit-agent-names')
+vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
 vi.mock('../auth', () => ({
   useAuthStore: vi.fn(),
 }))
@@ -81,6 +82,9 @@ beforeEach(() => {
     agentNameById: { 'agent-1': 'github-copilot' },
     memberNameById: {},
     resolveAgentName: (id: string) => (id === 'agent-1' ? 'github-copilot' : id),
+    resolveAgent: () => undefined,
+    resolveTargetUserName: () => undefined,
+    resolveMemberName: () => undefined,
     resolveActorName: () => 'github-copilot',
     agentOptions: [{ value: 'agent-1', label: 'github-copilot' }],
     userOptions: [],
@@ -94,7 +98,7 @@ describe('AuditLogPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Audit Log' })).toBeInTheDocument()
     const sentence = (_: string, el: Element | null) =>
-      el?.tagName === 'P' && /github-copilot accessed Stripe API Key/i.test(el.textContent ?? '')
+      el?.tagName === 'P' && /github-copilot used Stripe API Key/i.test(el.textContent ?? '')
     expect(screen.getByText(sentence)).toBeInTheDocument()
     expect(screen.queryByText(/MALICIOUS SERVER/)).not.toBeInTheDocument()
   })
@@ -104,6 +108,16 @@ describe('AuditLogPage', () => {
     render(<AuditLogPage />)
     const button = screen.getByRole('button', { name: /export csv/i })
     expect(button).toBeEnabled()
+  })
+
+  it('starts narrowed to the filter it was opened with', () => {
+    mockOrgLogs.mockReturnValue(orgLogsReturn([row()]))
+    render(<AuditLogPage initialFilter={{ agentId: ['agent-1'], eventType: ['credential.accessed'] }} />)
+
+    expect(mockOrgLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ agentId: 'agent-1', eventType: 'credential.accessed', userId: undefined }),
+      true,
+    )
   })
 
   it('shows the empty state when there is no activity', () => {

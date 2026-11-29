@@ -58,3 +58,14 @@ it('shares repair attempts across remounts and surfaces until the Agent cache en
   renderHook(() => useAuditAgentNames([deleted]), { wrapper })
   expect(refetch).toHaveBeenCalledTimes(2)
 })
+
+it('resolves a membership target through the member directory, never the denormalized row name', () => {
+  const membership = (memberId: string): AuditLogItem => ({ id: memberId, eventType: 'org.member-role-changed',
+    actorType: 'user', userId: 'sender', metadata: { memberId, memberName: 'Stale row name' }, createdAt: '2026-11-29T10:00:00Z' })
+  const known = membership('member')
+  const unknown = membership('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
+  const { result } = renderHook(() => useAuditAgentNames([known, unknown]), { wrapper })
+  expect(directory).toHaveBeenCalledWith(null, expect.arrayContaining(['member', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee']), true)
+  expect(result.current.resolveMemberName(known)).toBe('Member')
+  expect(result.current.resolveMemberName(unknown)).not.toBe('Stale row name')
+})

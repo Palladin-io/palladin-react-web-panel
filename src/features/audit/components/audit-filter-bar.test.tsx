@@ -72,7 +72,7 @@ describe('AuditFilterBar', () => {
     render(<AuditFilterBar value={EMPTY} onChange={onChange} agentOptions={agentOptions} />)
 
     openDropdown('Filter by event type')
-    fireEvent.click(screen.getByRole('option', { name: 'Credential Accessed' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Credential accessed' }))
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY, eventType: ['credential.accessed'] })
   })
 

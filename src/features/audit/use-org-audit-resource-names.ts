@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
+import { memberEntryPresentation } from '../vaults/sync/member-entry-list'
+import { buildMemberVaultList } from '../vaults/sync/member-vault-list'
+import type { EntryType } from '../vaults/types'
 import type { AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
 
@@ -10,7 +13,21 @@ export interface AuditEntryLogin {
   current: boolean
 }
 
+/** Decrypted Entry presentation for the audit chip icon; never sent to the backend. */
+export interface AuditEntryIcon {
+  vaultId: string
+  icon: string | null
+  type: EntryType
+}
+
+export interface AuditVaultIcon {
+  icon: string | null
+  color: string | null
+}
+
 export interface OrgAuditResourceNames {
+  resolveEntryIcon: (entryId: string) => AuditEntryIcon | undefined
+  resolveVaultIcon: (vaultId: string) => AuditVaultIcon | undefined
   entryNameById: Record<string, string>
   /** Entries resolved from the unlocked member index; others render as unavailable. */
   availableEntryIds: ReadonlySet<string>
@@ -35,10 +52,11 @@ export function useOrgAuditResourceNames(
     [memberVaults],
   )
 
-  const { entryNameById, vaultNameById, entryRecords } = useMemo(() => {
+  const { entryNameById, vaultNameById, entryRecords, entryIcons } = useMemo(() => {
     const entryNames: Record<string, string> = {}
     const vaultNames: Record<string, string> = {}
     const records = new Map<string, { username: string | null; updatedAt: string }>()
+    const icons = new Map<string, AuditEntryIcon>()
 
     for (const item of items) {
       const vault = item.vaultId ? memberVaults.get(item.vaultId) : undefined
@@ -46,18 +64,29 @@ export function useOrgAuditResourceNames(
       if (!item.entryId) continue
 
       // Entry IDs are globally unique; a row without a Vault ID still binds to that exact Entry.
-      const record = item.vaultId
-        ? vault?.entries.get(item.entryId)
-        : [...memberVaults.values()].map((candidate) => candidate.entries.get(item.entryId!)).find(Boolean)
+      const owner = item.vaultId
+        ? vault
+        : [...memberVaults.values()].find((candidate) => candidate.entries.has(item.entryId!))
+      const record = owner?.entries.get(item.entryId)
       const readable = record && !record.corrupt && record.payload ? record : null
       entryNames[item.entryId] = readable?.payload?.memberLabel || shortenKey(item.entryId)
-      if (readable) records.set(item.entryId, { username: readable.payload?.username ?? null, updatedAt: readable.updatedAt })
+      if (owner && readable) {
+        records.set(item.entryId, { username: readable.payload?.username ?? null, updatedAt: readable.updatedAt })
+        icons.set(item.entryId, { vaultId: owner.vaultId, ...memberEntryPresentation(readable) })
+      }
     }
 
-    return { entryNameById: entryNames, vaultNameById: vaultNames, entryRecords: records }
+    return { entryNameById: entryNames, vaultNameById: vaultNames, entryRecords: records, entryIcons: icons }
   }, [items, memberVaults])
 
   const availableEntryIds = useMemo(() => new Set(entryRecords.keys()), [entryRecords])
+
+  const vaultIcons = useMemo(
+    () => new Map(buildMemberVaultList(memberVaults).map((vault) => [vault.id, { icon: vault.icon, color: vault.color }])),
+    [memberVaults],
+  )
+  const resolveEntryIcon = useCallback((entryId: string) => entryIcons.get(entryId), [entryIcons])
+  const resolveVaultIcon = useCallback((vaultId: string) => vaultIcons.get(vaultId), [vaultIcons])
   const resolveEntryLogin = useCallback((entryId: string, occurredAt: string) => {
     const record = entryRecords.get(entryId)
     if (!record?.username) return undefined
@@ -76,6 +105,8 @@ export function useOrgAuditResourceNames(
   return {
     entryNameById,
     availableEntryIds,
+    resolveEntryIcon,
+    resolveVaultIcon,
     resolveEntryLogin,
     vaultNameById,
     vaultOptions,

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useOrganizationMemberDirectory } from '../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
 import { shortenKey } from '../../shared/lib/shorten-key'
-import { AGENTS_QUERY_KEY, useAgentNames } from '../agents'
+import { AGENTS_QUERY_KEY, useAgentNames, type Agent } from '../agents'
 import { useAuthStore } from '../auth'
 import type { AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
@@ -18,12 +18,18 @@ export interface AuditAgentNames {
   agentNameById: Record<string, string>
   /** Resolve an id to a name, falling back to a shortened id (never a misleading "unknown"). */
   resolveAgentName: (agentId: string) => string
+  /** The cached Agent for its avatar (icon and colour), when it is still listed. */
+  resolveAgent: (agentId: string) => Agent | undefined
   /** Distinct agents present in `items`, as filter-dropdown options. */
   agentOptions: AuditFilterOption[]
   /** id → display name from the authorized organization Member cache only. */
   memberNameById: Record<string, string>
   /** Resolve a human/system actor without trusting the audit row. */
   resolveActorName: (item: AuditLogItem) => string | undefined
+  /** Member whose account a failed sign-in targeted (`metadata.targetUserId`). */
+  resolveTargetUserName: (item: AuditLogItem) => string | undefined
+  /** Member a membership event is about (`metadata.memberId`). */
+  resolveMemberName: (item: AuditLogItem) => string | undefined
   /** Distinct human actors present in `items`, labelled locally. */
   userOptions: AuditFilterOption[]
 }
@@ -40,7 +46,11 @@ export function useAuditAgentNames(
   const agents = useAgentNames(enabled)
   const accessToken = useAuthStore((state) => state.accessToken)
   const memberIds = useMemo(
-    () => items.flatMap((item) => item.actorType === 'user' && item.userId ? [item.userId] : []),
+    () => items.flatMap((item) => [
+      ...(item.actorType === 'user' && item.userId ? [item.userId] : []),
+      ...(item.metadata.targetUserId ? [item.metadata.targetUserId] : []),
+      ...(item.metadata.memberId ? [item.metadata.memberId] : []),
+    ]),
     [items],
   )
   const members = useOrganizationMemberDirectory(
@@ -78,6 +88,12 @@ export function useAuditAgentNames(
     return members.nameById
   }, [members.nameById])
 
+  const agentById = useMemo(
+    () => new Map((agents.data ?? []).map((agent) => [agent.agentId, agent])),
+    [agents.data],
+  )
+  const resolveAgent = useCallback((id: string) => agentById.get(id), [agentById])
+
   const resolveAgentName = useCallback(
     (id: string) => agentNameById[id] ?? shortenKey(id),
     [agentNameById],
@@ -114,11 +130,24 @@ export function useAuditAgentNames(
     return item.userId ? memberNameById[item.userId] ?? shortenKey(item.userId) : undefined
   }, [agentNameById, memberNameById, t])
 
+  const resolveTargetUserName = useCallback((item: AuditLogItem) => {
+    const id = item.metadata.targetUserId
+    return id ? memberNameById[id] ?? shortenKey(id) : undefined
+  }, [memberNameById])
+
+  const resolveMemberName = useCallback((item: AuditLogItem) => {
+    const id = item.metadata.memberId
+    return id ? memberNameById[id] ?? shortenKey(id) : undefined
+  }, [memberNameById])
+
   return {
     agentNameById,
     memberNameById,
     resolveAgentName,
+    resolveAgent,
     resolveActorName,
+    resolveTargetUserName,
+    resolveMemberName,
     agentOptions,
     userOptions,
   }

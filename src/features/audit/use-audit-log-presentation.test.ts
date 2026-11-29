@@ -7,6 +7,7 @@ import { useOrgAuditResourceNames } from './use-org-audit-resource-names'
 
 vi.mock('./use-audit-agent-names')
 vi.mock('./use-org-audit-resource-names')
+vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
 
 const mockPrincipalNames = vi.mocked(useAuditAgentNames)
 const mockResourceNames = vi.mocked(useOrgAuditResourceNames)

@@ -1,13 +1,25 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuditLogEntry } from './audit-log-entry'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
 import type { AuditLogItem } from '../api/audit-api'
+
+const navigate = vi.hoisted(() => vi.fn())
+vi.mock('@tanstack/react-router', async (importActual) => ({
+  ...(await importActual<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigate,
+}))
 
 // The sentence renders names in their own bold <span>s, so the text spans
 // multiple elements — match against the whole <p>'s textContent.
 const sentence = (re: RegExp) => (_: string, el: Element | null) =>
   el?.tagName === 'P' && re.test(el.textContent ?? '')
+
+const detailsToggle = () => screen.getByRole('button', { name: 'Details' })
+const chipRow = () => detailsToggle().previousElementSibling as HTMLElement
+const details = () => document.getElementById(detailsToggle().getAttribute('aria-controls')!)!
+const chips = () => [...chipRow().children].filter((chip) => !chip.hasAttribute('data-chip-more')) as HTMLElement[]
+const chipLabels = () => chips().map((chip) => chip.getAttribute('aria-label') ?? chip.textContent)
 
 function item(overrides: Partial<AuditLogItem>): AuditLogItem {
   return {
@@ -23,77 +35,66 @@ function item(overrides: Partial<AuditLogItem>): AuditLogItem {
   }
 }
 
-describe('AuditLogEntry', () => {
-  it('renders a failed login as a danger audit event without naming the target as actor', () => {
-    render(
-      <AuditLogEntry
-        item={item({
-          eventType: 'auth.login-failed',
-          actorType: 'system',
-          agentId: null,
-          entryId: null,
-          userId: null,
-          metadata: { factor: 'password', targetUserId: 'target-user-id' },
-        })}
-      />,
-    )
+beforeEach(() => navigate.mockClear())
 
-    expect(screen.getByText('Failed login attempt')).toBeInTheDocument()
-    expect(screen.getByText('Login Failed')).toBeInTheDocument()
+describe('AuditLogEntry', () => {
+  it('names the targeted account of a failed sign-in without making it the actor', () => {
+    const failed = item({
+      eventType: 'auth.login-failed',
+      actorType: 'system',
+      agentId: null,
+      entryId: null,
+      userId: null,
+      metadata: { factor: 'password', targetUserId: 'target-user-id' },
+    })
+    const { rerender } = render(<AuditLogEntry item={failed} targetUserName="Anna" />)
+
+    expect(screen.getByText(sentence(/^Failed sign-in: Anna$/))).toBeInTheDocument()
+    expect(chipLabels()).toEqual(['Anna', 'System'])
     expect(screen.queryByText('target-user-id')).not.toBeInTheDocument()
+
+    rerender(<AuditLogEntry item={{ ...failed, metadata: { factor: 'password' } }} />)
+    expect(screen.getByText(sentence(/^Failed sign-in$/))).toBeInTheDocument()
   })
 
-  it('renders the credential-accessed sentence with the resolved agent name', () => {
+  it('renders the credential-accessed sentence and its attribute chips', () => {
     render(
       <AuditLogEntry
-        item={item({ metadata: { grantType: 'granular', method: 'get' } })}
+        item={item({ metadata: { grantType: 'full', method: 'get' } })}
         agentName="github-copilot"
         entryName="Stripe API Key"
       />,
     )
-    expect(
-      screen.getByText(sentence(/github-copilot accessed Stripe API Key/i)),
-    ).toBeInTheDocument()
-    // Type chip + metadata chips.
-    expect(screen.getByText('Credential Accessed')).toBeInTheDocument()
-    expect(screen.getByText('Granular')).toBeInTheDocument()
-    expect(screen.getByText('get')).toBeInTheDocument()
+    expect(screen.getByText(sentence(/^github-copilot used Stripe API Key$/))).toBeInTheDocument()
+    expect(chipLabels()).toEqual(['github-copilot', 'Stripe API Key', 'Whole vault', 'Get'])
   })
 
   it('falls back to the opaque agent id when no name resolves', () => {
     render(<AuditLogEntry item={item({})} />)
-    expect(screen.getByText(sentence(/agent-1 accessed entry-1/i))).toBeInTheDocument()
+    expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
   })
 
   it('ignores a server-denormalised agentName on the row', () => {
     render(<AuditLogEntry item={item({ agentName: 'deploy-bot' })} />)
-    expect(screen.getByText(sentence(/agent-1 accessed/i))).toBeInTheDocument()
+    expect(screen.getByText(sentence(/agent-1 used/))).toBeInTheDocument()
     expect(screen.queryByText('deploy-bot')).not.toBeInTheDocument()
   })
 
   it('can fail closed instead of rendering denormalized row names', () => {
     render(<AuditLogEntry item={item({ agentName: 'SERVER NAME' })} allowDenormalizedNames={false} />)
-    expect(screen.getByText(sentence(/agent-1 accessed entry-1/i))).toBeInTheDocument()
+    expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
     expect(screen.queryByText('SERVER NAME')).not.toBeInTheDocument()
   })
 
   it('renders an actor + object sentence for entry lifecycle events', () => {
     render(
       <AuditLogEntry
-        item={item({
-          eventType: 'entry.created',
-          actorType: 'user',
-          agentId: null,
-          actorName: 'Patryk',
-        })}
+        item={item({ eventType: 'entry.created', actorType: 'user', agentId: null, actorName: 'Patryk' })}
         actorName="Patryk"
         entryName="Stripe API Key"
       />,
     )
-    // actor (human) + action + bold object (entry name).
-    expect(
-      screen.getByText(sentence(/Patryk created entry Stripe API Key/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/Patryk created entry Stripe API Key/))).toBeInTheDocument()
   })
 
   it('uses local Vault names and renders the API-key name from audit metadata', () => {
@@ -113,9 +114,7 @@ describe('AuditLogEntry', () => {
         vaultName="Production Keys"
       />,
     )
-    expect(
-      screen.getByText(sentence(/Patryk created vault Production Keys/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/Patryk created vault Production Keys/))).toBeInTheDocument()
 
     rerender(
       <AuditLogEntry
@@ -131,9 +130,7 @@ describe('AuditLogEntry', () => {
         actorName="Patryk"
       />,
     )
-    expect(
-      screen.getByText(sentence(/Patryk created API key CI Token/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/Patryk created API key CI Token/))).toBeInTheDocument()
   })
 
   it('never uses API-key metadata as the name of another object type', () => {
@@ -152,9 +149,7 @@ describe('AuditLogEntry', () => {
         allowDenormalizedNames
       />,
     )
-    expect(
-      screen.getByText(sentence(/Patryk created vault \(unnamed\)/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/Patryk created vault \(unnamed\)/))).toBeInTheDocument()
     expect(screen.queryByText('CI Token')).not.toBeInTheDocument()
   })
 
@@ -173,31 +168,18 @@ describe('AuditLogEntry', () => {
         actorName="Patryk"
       />,
     )
-    expect(
-      screen.getByText(sentence(/Patryk created vault \(unnamed\)/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/Patryk created vault \(unnamed\)/))).toBeInTheDocument()
   })
 
   it('resolves the actor by actorType — a user-blocked agent is never its own blocker', () => {
-    // agent.blocked: actor = human (user), agent = the blocked agent (object).
-    // With actorName null, the actor must fall back to "Unknown user", NOT to
-    // the agent name (which would read "Claude blocked agent Claude").
     render(
       <AuditLogEntry
-        item={item({
-          eventType: 'agent.blocked',
-          actorType: 'user',
-          actorName: null,
-          agentId: 'agent-1',
-          agentName: 'Claude',
-        })}
+        item={item({ eventType: 'agent.blocked', actorType: 'user', actorName: null, agentName: 'Claude' })}
         actorName="Unknown user"
         agentName="Claude"
       />,
     )
-    expect(
-      screen.getByText(sentence(/^Unknown user blocked agent Claude$/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/^Unknown user blocked Claude$/))).toBeInTheDocument()
   })
 
   it('uses the agent name as actor for agent-initiated events', () => {
@@ -207,73 +189,236 @@ describe('AuditLogEntry', () => {
         agentName="deploy-bot"
       />,
     )
-    expect(
-      screen.getByText(sentence(/deploy-bot enrolled in the system/i)),
-    ).toBeInTheDocument()
+    expect(screen.getByText(sentence(/^deploy-bot enrolled$/))).toBeInTheDocument()
   })
 
   it('hides the entry chip when showEntry is false', () => {
-    render(
-      <AuditLogEntry
-        item={item({})}
-        agentName="copilot"
-        entryName="Stripe API Key"
-        showEntry={false}
-      />,
-    )
-    // The entry name still appears in the sentence (bold), but not duplicated as
-    // a standalone chip — so it occurs exactly once.
-    expect(screen.getAllByText('Stripe API Key')).toHaveLength(1)
+    render(<AuditLogEntry item={item({})} agentName="copilot" entryName="Stripe API Key" showEntry={false} />)
+    expect(chipLabels()).toEqual(['copilot'])
+    expect(screen.getByText(sentence(/copilot used Stripe API Key/))).toBeInTheDocument()
   })
 
   it('renders a neutral fallback for an unknown event type', () => {
-    render(
-      <AuditLogEntry item={item({ eventType: 'something.weird' })} agentName="x" />,
-    )
-    // Unknown events degrade to a neutral "Event" label (sentence + type chip).
-    expect(screen.getAllByText('Event').length).toBeGreaterThan(0)
+    render(<AuditLogEntry item={item({ eventType: 'something.weird' })} agentName="x" />)
+    expect(screen.getByText(sentence(/^Activity$/))).toBeInTheDocument()
   })
 
-  it('shows a vault chip when showVault and a vault name are provided', () => {
+  it('shows a vault chip only when showVault and a vault name are provided', () => {
+    const { rerender } = render(
+      <AuditLogEntry item={item({ vaultId: 'vault-1' })} agentName="copilot" showVault vaultName="Production Keys" />,
+    )
+    expect(chipLabels()).toContain('Production Keys')
+
+    rerender(<AuditLogEntry item={item({ vaultId: 'vault-1' })} agentName="copilot" vaultName="Production Keys" />)
+    expect(chipLabels()).not.toContain('Production Keys')
+
+    rerender(<AuditLogEntry item={item({ vaultId: 'vault-1' })} agentName="copilot" showVault />)
+    expect(chipLabels().join(' ')).not.toContain('vault-1')
+  })
+})
+
+describe('AuditLogEntry chip order', () => {
+  it('keeps the fixed type order and puts the reason chip last', () => {
     render(
       <AuditLogEntry
-        item={item({ vaultId: 'vault-1' })}
+        item={item({ vaultId: 'vault-1', metadata: { grantType: 'full', method: 'exec' } })}
         agentName="copilot"
+        entryName="Stripe API Key"
+        entryLogin={{ login: 'deploy@example.com', current: false }}
         showVault
-        vaultName="Production Keys"
+        vaultName="Production"
+        reason="Rotate the deploy key"
       />,
     )
-    expect(screen.getByText('Production Keys')).toBeInTheDocument()
+    expect(chipLabels()).toEqual([
+      'copilot', 'Stripe API Key', 'deploy@example.com', 'Production', 'Whole vault', 'Exec', 'Reason',
+    ])
   })
 
-  it('omits the vault chip by default (per-vault / entry views)', () => {
+  it('orders people before attributes for membership events', () => {
     render(
       <AuditLogEntry
-        item={item({ vaultId: 'vault-1' })}
-        agentName="copilot"
-        vaultName="Production Keys"
+        item={item({
+          eventType: 'org.member-role-changed',
+          actorType: 'user',
+          userId: 'user-1',
+          agentId: null,
+          entryId: null,
+          metadata: { memberId: 'user-2', memberName: 'Stale row name', newRoles: 'Admin' },
+        })}
+        actorName="Anna"
+        memberName="Marek"
       />,
     )
-    expect(screen.queryByText('Production Keys')).not.toBeInTheDocument()
+    expect(chipLabels()).toEqual(['Anna', 'Marek', 'Admin'])
   })
 
-  it('omits the vault chip when the name is unknown even with showVault', () => {
-    render(<AuditLogEntry item={item({ vaultId: 'vault-1' })} agentName="copilot" showVault />)
-    expect(screen.queryByText('vault-1')).not.toBeInTheDocument()
+  it('shows no reason chip when the event has no decrypted reason', () => {
+    render(<AuditLogEntry item={item({})} agentName="copilot" entryName="Stripe API Key" />)
+    expect(screen.queryByRole('button', { name: 'Reason' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AuditLogEntry chip overflow', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 100 } as DOMRect)
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 250 })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+  })
+
+  it('folds chips that do not fit, including the reason, behind "+N" and expands them on demand', () => {
+    render(
+      <AuditLogEntry
+        item={item({ vaultId: 'vault-1', metadata: { grantType: 'full', method: 'exec' } })}
+        agentName="copilot"
+        entryName="Stripe API Key"
+        showVault
+        vaultName="Production"
+        reason="Rotate the deploy key"
+      />,
+    )
+    const more = screen.getByRole('button', { name: 'Show 4 more' })
+    expect(more).toHaveTextContent('+4')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    const [first, second, ...folded] = chips()
+    expect(first).toBeVisible()
+    expect(second).toBeVisible()
+    for (const chip of folded) expect(chip).not.toBeVisible()
+    expect(folded.at(-1)).toHaveAttribute('aria-label', 'Reason')
+
+    fireEvent.click(more)
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+    for (const chip of chips()) expect(chip).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Reason' })).toBeVisible()
+  })
+
+  it('clips a lone chip wider than the row so "+N" stays reachable', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 90 })
+    render(<AuditLogEntry item={item({})} agentName="copilot" entryName="Stripe API Key" reason="Rotate" />)
+    const [first] = chips()
+    expect(first).toBeVisible()
+    expect(first.style.maxWidth).toBe('58px')
+    expect(screen.getByRole('button', { name: /^Show \d+ more$/ })).toBeVisible()
+  })
+
+  it('shows no toggle when every chip fits', () => {
+    render(<AuditLogEntry item={item({})} agentName="copilot" entryName="Stripe API Key" />)
+    expect(screen.queryByRole('button', { name: /^Show/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('AuditLogEntry details', () => {
+  const accessed = item({ vaultId: 'vault-1', metadata: { grantType: 'granular', method: 'inject' } })
+
+  it('opens from the reason chip with the reason first, then every property', () => {
+    render(
+      <AuditLogEntry
+        item={accessed}
+        agentName="copilot"
+        entryName="Stripe API Key"
+        vaultName="Production"
+        reason="Rotate the deploy key"
+      />,
+    )
+    expect(details()).toHaveAttribute('aria-hidden', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reason' }))
+    expect(details()).toHaveAttribute('aria-hidden', 'false')
+    expect(detailsToggle()).toHaveAttribute('aria-expanded', 'true')
+
+    const zone = within(details())
+    expect(zone.getByText('Access reason')).toBeInTheDocument()
+    const reasonText = zone.getByText('Rotate the deploy key')
+    const grid = details().querySelector('dl')!
+    expect(reasonText.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect([...grid.querySelectorAll('dt')].map((label) => label.textContent)).toEqual([
+      'Who', 'Event', 'Entry', 'Vault', 'Method', 'Scope', 'When',
+    ])
+    expect(zone.getByText('Credential accessed')).toBeInTheDocument()
+    expect(zone.getByText('Inject')).toBeInTheDocument()
+    expect(zone.getByText('This entry')).toBeInTheDocument()
+    expect(zone.queryByText('IP address')).not.toBeInTheDocument()
+    expect(zone.queryByText('Host')).not.toBeInTheDocument()
+  })
+
+  it('labels a request reason and omits the reason block when there is none', () => {
+    const { rerender } = render(
+      <AuditLogEntry item={item({ eventType: 'grant.requested' })} agentName="copilot" reason="Need the key" />,
+    )
+    fireEvent.click(detailsToggle())
+    expect(within(details()).getByText('Request reason')).toBeInTheDocument()
+
+    rerender(<AuditLogEntry item={item({ eventType: 'grant.requested' })} agentName="copilot" />)
+    expect(within(details()).queryByText('Request reason')).not.toBeInTheDocument()
+    expect(within(details()).getByText('Details')).toBeInTheDocument()
+  })
+
+  it('links properties to their screens and to the log narrowed to that value', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" vaultName="Production" />)
+    fireEvent.click(detailsToggle())
+    const zone = within(details())
+
+    fireEvent.click(zone.getByRole('button', { name: /^Who/ }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/audit', search: { agent: 'agent-1' } })
+    fireEvent.click(zone.getByRole('button', { name: /^Event/ }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/audit', search: { event: 'credential.accessed' } })
+    fireEvent.click(zone.getByRole('button', { name: /^Entry/ }))
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: '/vaults/$vaultId/entries/$entryId',
+      params: { vaultId: 'vault-1', entryId: 'entry-1' },
+    })
+    fireEvent.click(zone.getByRole('button', { name: /^Vault/ }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
+    expect(zone.queryByRole('button', { name: /^Method/ })).not.toBeInTheDocument()
+  })
+
+  it('links a human actor to their log and the targeted agent to its screen', () => {
+    render(
+      <AuditLogEntry
+        item={item({ eventType: 'agent.blocked', actorType: 'user', userId: 'user-1', entryId: null })}
+        actorName="Anna"
+        agentName="copilot"
+      />,
+    )
+    fireEvent.click(detailsToggle())
+    const zone = within(details())
+
+    fireEvent.click(zone.getByRole('button', { name: /^Who/ }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/audit', search: { user: 'user-1' } })
+    fireEvent.click(zone.getByRole('button', { name: /^Agent/ }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
+  })
+
+  it('never links an unavailable Entry', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="X" entryAvailable={false} />)
+    fireEvent.click(detailsToggle())
+    expect(within(details()).queryByRole('button', { name: /^Entry/ })).not.toBeInTheDocument()
+    expect(within(details()).getByText('Unavailable entry · entry-1')).toBeInTheDocument()
   })
 })
 
 describe('AuditLogEntry entry identity chip', () => {
   it('shows the login next to the Entry name and marks a login changed after the event', () => {
     const { rerender } = render(<AuditLogEntry item={item({})} entryName="X" entryAvailable entryLogin={{ login: 'synthetic_one', current: false }} />)
-    expect(screen.getByText('synthetic_one')).toBeInTheDocument()
+    expect(chipLabels()).toContain('synthetic_one')
     rerender(<AuditLogEntry item={item({})} entryName="X" entryAvailable entryLogin={{ login: 'synthetic_two', current: true }} />)
-    expect(screen.getByText('synthetic_two (current)')).toBeInTheDocument()
+    expect(chipLabels()).toContain('synthetic_two (current)')
   })
 
   it('renders an unavailable Entry without inventing a name or login', () => {
-    render(<AuditLogEntry item={item({ entryId: '55555555-5555-4555-8555-555555555555' })} entryName="55555555…555555" entryAvailable={false} />)
-    expect(screen.getByText('Unavailable entry · 55555555…555555')).toBeInTheDocument()
+    render(
+      <AuditLogEntry
+        item={item({ entryId: '55555555-5555-4555-8555-555555555555' })}
+        entryName="55555555…555555"
+        entryAvailable={false}
+        entryLogin={{ login: 'synthetic_one', current: false }}
+      />,
+    )
+    expect(chipLabels()).toContain('Unavailable entry · 55555555…555555')
+    expect(chipLabels()).not.toContain('synthetic_one')
   })
 })
 
@@ -281,8 +426,9 @@ describe('AuditLogEntry shortened chips', () => {
   it('keeps the full login reachable by keyboard and screen readers', () => {
     const login = 'marek.demo.with.a.very.long.mailbox.name@regional-subsidiary.example.com'
     render(<AuditLogEntry item={item({})} entryName="X" entryAvailable entryLogin={{ login, current: true }} />)
-    expect(screen.getByText(`${login} (current)`)).toHaveClass('sr-only')
-    const trigger = screen.getByText(middleEllipsis(login) + ' (current)').parentElement!
+    const row = within(chipRow())
+    expect(row.getByText(`${login} (current)`)).toHaveClass('sr-only')
+    const trigger = row.getByText(middleEllipsis(login) + ' (current)').parentElement!
     expect(trigger).toHaveAttribute('tabindex', '0')
   })
 })

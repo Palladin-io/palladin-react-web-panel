@@ -72,6 +72,8 @@ export function AuditLogList({
               item.agentId ? presentation.resolveAgentName(item.agentId) : undefined
             }
             actorName={presentation.resolveActorName(item)}
+            targetUserName={presentation.resolveTargetUserName(item)}
+            memberName={presentation.resolveMemberName(item)}
             entryName={
               item.entryId ? presentation.resolveEntryName(item.entryId) : undefined
             }
@@ -84,6 +86,12 @@ export function AuditLogList({
             showVault={showVault}
             withDivider={i > 0}
             allowDenormalizedNames={allowDenormalizedNames}
+            reason={presentation.resolveReason(item)}
+            icons={{
+              agent: item.agentId ? presentation.resolveAgent(item.agentId) : undefined,
+              entry: item.entryId ? presentation.resolveEntryIcon(item.entryId) : undefined,
+              vault: item.vaultId ? presentation.resolveVaultIcon(item.vaultId) : undefined,
+            }}
           />
         ))}
       </div>

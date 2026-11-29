@@ -1,6 +1,8 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { Fragment, type ReactNode } from 'react'
+import { METADATA_BADGE_CLASSES } from '../../../shared/lib/styles'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
@@ -8,7 +10,14 @@ import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
 import type { AuditLogItem } from '../api/audit-api'
 import { auditEventConfig } from './audit-event-config'
-import type { AuditEntryLogin } from '../use-org-audit-resource-names'
+import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
+import { AgentAvatar, type Agent } from '../../agents'
+// Direct component imports: the vaults barrel loads page modules with store side effects.
+import { VaultIconCircle } from '../../vaults/components/vault-icon-circle'
+import { VaultPresentationIcon } from '../../vaults/components/vault-presentation-icon'
+import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
+import { ChipOverflowRow } from './chip-overflow-row'
+import type { AuditEntryIcon, AuditEntryLogin, AuditVaultIcon } from '../use-org-audit-resource-names'
 
 export interface AuditLogEntryProps {
   item: AuditLogItem
@@ -16,6 +25,10 @@ export interface AuditLogEntryProps {
   agentName?: string
   /** Human/system actor resolved from local structural state. */
   actorName?: string
+  /** Member whose account a failed sign-in targeted, resolved locally. */
+  targetUserName?: string
+  /** Member a membership event is about, resolved through the member directory. */
+  memberName?: string
   /** Entry display label resolved from the unlocked client-side member index. */
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
@@ -32,6 +45,16 @@ export interface AuditLogEntryProps {
   withDivider?: boolean
   /** Transitional legacy fallback; opaque canonical surfaces disable it. */
   allowDenormalizedNames?: boolean
+  /** Agent's request reason, decrypted client-side for the grant behind this event. */
+  reason?: string
+  /** Identity icons from already loaded client state, shown inside the chips. */
+  icons?: AuditRowIcons
+}
+
+export interface AuditRowIcons {
+  agent?: Agent
+  entry?: AuditEntryIcon
+  vault?: AuditVaultIcon
 }
 
 /**
@@ -45,6 +68,8 @@ export function AuditLogEntry({
   item,
   agentName,
   actorName,
+  targetUserName,
+  memberName,
   entryName,
   entryAvailable,
   entryLogin,
@@ -53,8 +78,14 @@ export function AuditLogEntry({
   showVault = false,
   withDivider = false,
   allowDenormalizedNames = false,
+  reason,
+  icons = {},
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsId = useId()
+  const toggleDetails = () => setDetailsOpen((open) => !open)
   const cfg = auditEventConfig(item.eventType)
   const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
@@ -74,9 +105,12 @@ export function AuditLogEntry({
         ? t('audit.externalRecipient')
         : item.actorType === 'agent'
         ? agent
+        : item.actorType === 'system'
+        ? t('audit.systemActor')
         : actorName ?? (item.userId ? shortenKey(item.userId) : t('audit.unknownUser')),
     entry,
-    object: resolveObject(
+    member: memberName ?? t('audit.unknownUser'),
+    object: item.eventType === 'auth.login-failed' ? targetUserName ?? t('audit.unknownUser') : resolveObject(
       item,
       t,
       item.entryId ? entry : undefined,
@@ -85,29 +119,55 @@ export function AuditLogEntry({
     ),
   }
 
-  const primary = buildPrimary(item.eventType, t, slots)
-  const chips = buildChips(item, t, cfg.labelKey, cfg.color, {
-    showEntry,
-    entryName: entryName ?? (item.entryId ? shortenKey(item.entryId) : undefined),
+  const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
+  const chips = buildChips(item, t, slots, {
+    targetUserName,
+    memberName,
+    entryName: showEntry ? entryName : undefined,
     entryAvailable,
+    showEntry,
     entryLogin,
     vaultName: showVault ? vaultName : undefined,
+    icons,
   })
+
+  const reasonChip = reason ? (
+    <button
+      type="button"
+      aria-expanded={detailsOpen}
+      aria-controls={detailsId}
+      aria-label={t('audit.reason.short')}
+      onClick={toggleDetails}
+      className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
+        detailsOpen ? 'border-[var(--cv-t2)]' : ''
+      }`}
+    >
+      <Icon name="chat" size={11} />
+      <ChipDivider />
+      {/* Wide lists preview the reason itself; narrow ones show only the word. */}
+      <span className={detailsOpen ? '' : '@min-[36rem]:hidden'}>{t('audit.reason.short')}</span>
+      <span className={`hidden min-w-0 truncate ${detailsOpen ? '' : '@min-[36rem]:inline'}`} aria-hidden="true">
+        {reason}
+      </span>
+      <Icon
+        name="expand_more"
+        size={11}
+        className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+      />
+    </button>
+  ) : null
 
   return (
     <div
-      className={`flex items-center gap-2.5 px-4 py-3.5 ${
+      className={`flex items-start gap-2.5 px-4 py-3.5 ${
         withDivider ? 'border-t border-[var(--cv-divider)]' : ''
       }`}
       style={{ borderLeft: `3px solid ${cfg.color}` }}
     >
-      <div
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-        style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}
-      >
-        <Icon name={cfg.icon} size={16} style={{ color: cfg.color }} />
-      </div>
-      <div className="min-w-0 flex-1">
+      <EntityIconFrame size={32} color={cfg.color}>
+        <Icon name={cfg.icon} size={16} color={cfg.color} />
+      </EntityIconFrame>
+      <div className="@container min-w-0 flex-1">
         <div className="mb-2 flex items-start justify-between gap-2">
           <p className="min-w-0 text-ui font-normal leading-snug text-[var(--cv-t2)]">
             {primary}
@@ -120,34 +180,236 @@ export function AuditLogEntry({
             {formatAuditTime(item.createdAt)}
           </time>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((chip, i) => (
-            <MetadataBadge key={i} color={chip.color}>
-              {chip.icon ? <Icon name={chip.icon} size={11} /> : null}
-              {chip.full ? (
-                <Tooltip content={chip.full} always>
-                  <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                    <span aria-hidden="true">{chip.text}</span>
-                    <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                  </span>
-                </Tooltip>
-              ) : chip.text}
-            </MetadataBadge>
-          ))}
+        <div className="flex items-start gap-2">
+          <ChipOverflowRow>
+            {chips.map((chip, i) => (
+              <MetadataBadge key={i}>
+                {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
+                {chip.leading || chip.icon ? <ChipDivider /> : null}
+                {chip.full ? (
+                  <Tooltip content={chip.full} always>
+                    <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+                      <span aria-hidden="true">{chip.text}</span>
+                      <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+                    </span>
+                  </Tooltip>
+                ) : chip.text}
+              </MetadataBadge>
+            ))}
+            {reasonChip}
+          </ChipOverflowRow>
+          <button
+            type="button"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            aria-label={t('audit.details')}
+            onClick={toggleDetails}
+            className="flex min-h-badge w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--cv-t3)] transition-colors hover:bg-[var(--cv-card-hover)] hover:text-[var(--cv-t1)]"
+          >
+            <Icon
+              name="expand_more"
+              size={14}
+              className={`transition-transform duration-200 motion-reduce:transition-none ${detailsOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+        <div
+          id={detailsId}
+          className="grid transition-all duration-200 ease-out motion-reduce:transition-none"
+          style={{ gridTemplateRows: detailsOpen ? '1fr' : '0fr', opacity: detailsOpen ? 1 : 0 }}
+          aria-hidden={!detailsOpen}
+          inert={!detailsOpen}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <AuditDetailsZone
+              reason={reason}
+              reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
+              fields={detailFields(item, t, slots, {
+                eventLabel: t(cfg.labelKey),
+                links: detailLinks(item, navigate),
+                targetUserName,
+                memberName,
+                entryName,
+                entryAvailable,
+                entryLogin,
+                vaultName,
+              })}
+            />
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
+interface DetailField {
+  label: string
+  value: string
+  mono?: boolean
+  /** Opens the related screen or the log narrowed to this value, as on mobile. */
+  open?: () => void
+}
+
+const DETAIL_CELL_CLASSES =
+  'min-w-0 border-b border-r border-[var(--cv-border)] [&:nth-child(2n)]:border-r-0 @min-[36rem]:[&:nth-child(2n)]:border-r @min-[36rem]:[&:nth-child(4n)]:border-r-0'
+
+/** Two columns (four on wide lists) of cells with full separators, like the mobile details card. */
+function DetailGrid({ fields }: { fields: DetailField[] }) {
+  // Empty cells complete the last row so its separators line up; the extra ones exist only in the wide grid.
+  const narrowFillers = fields.length % 2
+  const wideFillers = (4 - (fields.length % 4)) % 4
+  return (
+    <dl className="-mb-px grid grid-cols-2 @min-[36rem]:grid-cols-4">
+      {fields.map((field) => (
+        <div key={field.label} className={field.open ? DETAIL_CELL_CLASSES : `${DETAIL_CELL_CLASSES} px-4 py-3`}>
+          {field.open ? (
+            <button
+              type="button"
+              onClick={field.open}
+              className="flex h-full w-full cursor-pointer items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--cv-card-hover)]"
+            >
+              <DetailValue field={field} />
+              <Icon name="chevron_right" size={14} className="shrink-0 text-[var(--cv-t3)]" />
+            </button>
+          ) : (
+            <DetailValue field={field} />
+          )}
+        </div>
+      ))}
+      {Array.from({ length: wideFillers }, (_, i) => (
+        <div
+          key={`filler-${i}`}
+          aria-hidden="true"
+          className={`${DETAIL_CELL_CLASSES} ${i < narrowFillers ? '' : 'hidden @min-[36rem]:block'}`}
+        />
+      ))}
+    </dl>
+  )
+}
+
+function DetailValue({ field }: { field: DetailField }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <dt className="text-micro font-medium text-[var(--cv-t3)]">{field.label}</dt>
+      <dd className={`mt-0.5 break-all text-meta text-[var(--cv-t1)] ${field.mono ? 'font-mono' : ''}`}>{field.value}</dd>
+    </div>
+  )
+}
+
+/** Neutral sibling of DangerZone's geometry: the reason first, then the row's properties below a full-width separator. */
+function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; reasonLabel: string; fields: DetailField[] }) {
+  const { t } = useTranslation()
+  return (
+    <section className="mt-2.5 overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+      <div className="border-b border-[var(--cv-border)] p-4">
+        <p className="flex flex-wrap items-center gap-2 text-ui font-semibold">
+          <span className="text-[var(--cv-t1)]">{t('audit.details')}</span>
+          {reason ? (
+            <>
+              <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
+              <span className="text-[var(--cv-t2)]">{reasonLabel}</span>
+            </>
+          ) : null}
+        </p>
+        {reason ? (
+          <p className="mt-3 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
+        ) : null}
+      </div>
+      <DetailGrid fields={fields} />
+    </section>
+  )
+}
+
+interface DetailLinks {
+  actor?: () => void
+  event?: () => void
+  agent?: () => void
+  entry?: () => void
+  vault?: () => void
+}
+
+function detailLinks(item: AuditLogItem, navigate: ReturnType<typeof useNavigate>): DetailLinks {
+  const { agentId, userId, vaultId, entryId } = item
+  return {
+    actor: item.actorType === 'agent' && agentId
+      ? () => void navigate({ to: '/audit', search: { agent: agentId } })
+      : item.actorType === 'user' && userId
+        ? () => void navigate({ to: '/audit', search: { user: userId } })
+        : undefined,
+    event: () => void navigate({ to: '/audit', search: { event: item.eventType } }),
+    agent: agentId ? () => void navigate({ to: '/agents/$agentId', params: { agentId } }) : undefined,
+    entry: vaultId && entryId
+      ? () => void navigate({ to: '/vaults/$vaultId/entries/$entryId', params: { vaultId, entryId } })
+      : undefined,
+    vault: vaultId ? () => void navigate({ to: '/vaults/$vaultId', params: { vaultId } }) : undefined,
+  }
+}
+
+interface DetailOptions {
+  eventLabel: string
+  links: DetailLinks
+  targetUserName?: string
+  memberName?: string
+  entryName?: string
+  entryAvailable?: boolean
+  entryLogin?: AuditEntryLogin
+  vaultName?: string
+}
+
+/** Every property of the row, in the same order as the mobile details sheet. */
+function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, options: DetailOptions): DetailField[] {
+  const { metadata } = item
+  const fields: DetailField[] = [
+    { label: t('audit.detail.who'), value: slots.actor, open: options.links.actor },
+    { label: t('audit.detail.event'), value: options.eventLabel, open: options.links.event },
+  ]
+  const add = (labelKey: string, value: string | undefined, mono = false, open?: () => void) => {
+    if (value) fields.push({ label: t(labelKey), value, mono, open })
+  }
+  if (item.actorType !== 'agent' && item.agentId) add('audit.detail.agent', slots.agent, false, options.links.agent)
+  add('audit.detail.account', options.targetUserName)
+  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  if (!isSelfMembership) add('audit.detail.member', options.memberName)
+  add('audit.detail.role', metadata.newRoles ?? metadata.role)
+  if (item.entryId) {
+    add('audit.detail.entry', options.entryAvailable !== false && options.entryName
+      ? options.entryName
+      : t('audit.entryUnavailable', { id: shortenKey(item.entryId) }), false,
+      options.entryAvailable !== false ? options.links.entry : undefined)
+    if (options.entryAvailable !== false && options.entryLogin) {
+      const { login, current } = options.entryLogin
+      add('audit.detail.login', t(current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login }))
+    }
+  }
+  if (item.vaultId) add('audit.detail.vault', options.vaultName, false, options.links.vault)
+  const method = METHOD_PRESENTATION[metadata.method?.toLowerCase() ?? '']
+  if (method) add('audit.detail.method', t(method.labelKey))
+  const scope = metadata.grantType?.toLowerCase()
+  if (scope === 'full') add('audit.detail.scope', t('audit.chip.full'))
+  if (scope === 'granular') add('audit.detail.scope', t('audit.scope.entry'))
+  if (item.eventType.startsWith('apikey.')) add('audit.detail.apiKey', metadata.keyName)
+  if (item.eventType === 'vault.exported' && metadata.entryCount) {
+    add('audit.detail.export', t('audit.chip.exportedEntries', { count: Number(metadata.entryCount) }))
+  }
+  if (item.eventType === 'audit.export.requested') {
+    add('audit.detail.export', t(metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull'))
+  }
+  if (metadata.shareId) add('audit.detail.sharing', shortenKey(metadata.shareId), true)
+  add('audit.ipAddress', metadata.ipAddress, true)
+  add('audit.host', metadata.hostname, true)
+  fields.push({ label: t('audit.detail.when'), value: formatAbsolute(item.createdAt) })
+  return fields
+}
+
 interface Chip {
   icon?: string
+  /** Identity icon (agent avatar, entry or vault icon) shown instead of `icon`. */
+  leading?: ReactNode
   text: string
   /** Full value shown on hover/focus when `text` was shortened. */
   full?: string
   /** Full accessible chip text when it differs from `full` (e.g. a "current" suffix). */
   fullLabel?: string
-  color?: string
 }
 
 function fitted(value: string): Pick<Chip, 'text' | 'full'> {
@@ -155,57 +417,152 @@ function fitted(value: string): Pick<Chip, 'text' | 'full'> {
   return text === value ? { text } : { text, full: value }
 }
 
+const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon'>> = {
+  agent: { icon: 'smart_toy' },
+  user: { icon: 'person' },
+  system: { icon: 'settings' },
+  externalRecipient: { icon: 'link' },
+}
+
+/** Full-height hairline between a chip's icon and its label. */
+function ChipDivider() {
+  return <span aria-hidden="true" className="-my-0.5 w-px shrink-0 self-stretch bg-[var(--cv-border)]" />
+}
+
+// Bare identity icons render at half this size, matching the 11px chip glyphs.
+const CHIP_ICON_SIZE = 22
+
+function named(value: string, presentation: Pick<Chip, 'icon'>): Chip {
+  return { ...presentation, ...fitted(value) }
+}
+
+// Chip text stays neutral; only identity icons (agent, entry, vault) carry colour.
 function buildChips(
   item: AuditLogItem,
   t: TFunction,
-  typeLabelKey: string,
-  typeColor: string,
-  options: { showEntry: boolean; entryName?: string; entryAvailable?: boolean; entryLogin?: AuditEntryLogin; vaultName?: string },
+  slots: SentenceSlots,
+  options: {
+    targetUserName?: string
+    memberName?: string
+    entryName?: string
+    entryAvailable?: boolean
+    showEntry: boolean
+    entryLogin?: AuditEntryLogin
+    vaultName?: string
+    icons: AuditRowIcons
+  },
 ): Chip[] {
-  const chips: Chip[] = [
-    { text: t(typeLabelKey), color: typeColor },
-  ]
+  const chips: Chip[] = []
+  const { metadata } = item
 
-  if (options.showEntry && item.entryId && options.entryName) {
+  // Fixed order by chip type on every platform: agent, account, people, entry, login, vault, attributes; the reason goes last.
+  const { agent, entry: entryIcon, vault: vaultIcon } = options.icons
+  if (item.agentId || item.actorType === 'agent') {
     chips.push({
-      icon: 'article',
-      ...(options.entryAvailable === false
-        ? { text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) }
-        : fitted(options.entryName)),
+      ...named(slots.agent, ACTOR_PRESENTATION.agent),
+      ...(agent ? { leading: <AgentAvatar agent={agent} size={CHIP_ICON_SIZE} bare /> } : {}),
     })
-    if (options.entryLogin) {
-      const login = fitted(options.entryLogin.login)
-      chips.push({
-        icon: 'person',
-        text: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: login.text }),
-        ...(login.full ? {
-          full: options.entryLogin.login,
-          fullLabel: t(options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin', { login: options.entryLogin.login }),
-        } : {}),
-      })
-    }
   }
 
-  // Vault chip — only in the global log, where rows span vaults; resolved name
-  // passed by the caller, skipped when unknown (never a raw id).
+  if (options.targetUserName) {
+    chips.push(named(options.targetUserName, ACTOR_PRESENTATION.user))
+  }
+
+  if (item.actorType !== 'agent') {
+    chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
+  }
+
+  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  if (options.memberName && !isSelfMembership) {
+    chips.push(named(options.memberName, ACTOR_PRESENTATION.user))
+  }
+
+  if (item.entryId && options.showEntry) {
+    chips.push(
+      options.entryAvailable !== false && options.entryName
+        ? {
+            ...named(options.entryName, { icon: 'key' }),
+            ...(entryIcon ? {
+              leading: (
+                <VaultPresentationIcon
+                  vaultId={entryIcon.vaultId}
+                  entryId={item.entryId}
+                  icon={entryIcon.icon}
+                  type={entryIcon.type}
+                  size={CHIP_ICON_SIZE}
+                  bare
+                />
+              ),
+            } : {}),
+          }
+        : { icon: 'key', text: t('audit.entryUnavailable', { id: shortenKey(item.entryId) }) },
+    )
+  }
+
+  if (item.entryId && options.entryAvailable !== false && options.entryLogin) {
+    const login = fitted(options.entryLogin.login)
+    const loginKey = options.entryLogin.current ? 'audit.entryLoginCurrent' : 'audit.entryLogin'
+    chips.push({
+      icon: 'alternate_email',
+      text: t(loginKey, { login: login.text }),
+      ...(login.full ? { full: options.entryLogin.login, fullLabel: t(loginKey, { login: options.entryLogin.login }) } : {}),
+    })
+  }
+
+  // Only in the global log, where rows span vaults; never a raw id.
   if (options.vaultName && item.vaultId) {
-    chips.push({ icon: 'shield', text: options.vaultName })
-  }
-
-  const grantType = item.metadata.grantType?.toLowerCase()
-  if (grantType === 'full' || grantType === 'granular') {
     chips.push({
-      icon: 'tune',
-      text: t(grantType === 'full' ? 'audit.chip.full' : 'audit.chip.granular'),
+      ...named(options.vaultName, { icon: 'shield' }),
+      ...(vaultIcon ? {
+        leading: (
+          <VaultIconCircle
+            vaultId={item.vaultId}
+            icon={vaultIcon.icon ?? DEFAULT_VAULT_ICON}
+            color={vaultIcon.color ?? DEFAULT_VAULT_COLOR}
+            size={CHIP_ICON_SIZE}
+            bare
+          />
+        ),
+      } : {}),
     })
   }
 
-  const method = item.metadata.method
+  if (metadata.grantType?.toLowerCase() === 'full') {
+    chips.push({ icon: 'layers', text: t('audit.chip.full') })
+  }
+
+  const method = METHOD_PRESENTATION[metadata.method?.toLowerCase() ?? '']
   if (method) {
-    chips.push({ icon: 'bolt', text: method })
+    chips.push({ icon: method.icon, text: t(method.labelKey) })
+  }
+
+  if (item.eventType.startsWith('apikey.') && metadata.keyName) {
+    chips.push(named(metadata.keyName, { icon: 'key_vertical' }))
+  }
+
+  const role = metadata.newRoles ?? metadata.role
+  if (role) {
+    chips.push({ icon: 'manage_accounts', text: role })
+  }
+
+  if (item.eventType === 'vault.exported' && metadata.entryCount) {
+    chips.push({ icon: 'download', text: t('audit.chip.exportedEntries', { count: Number(metadata.entryCount) }) })
+  }
+
+  if (item.eventType === 'audit.export.requested') {
+    chips.push({
+      icon: 'download',
+      text: t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull'),
+    })
   }
 
   return chips
+}
+
+const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = {
+  get: { icon: 'visibility', labelKey: 'audit.method.get' },
+  exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
+  inject: { icon: 'input', labelKey: 'audit.method.inject' },
 }
 
 interface SentenceSlots {
@@ -215,6 +572,8 @@ interface SentenceSlots {
   agent: string
   /** Entry label (grant/credential sentences). */
   entry: string
+  /** Organization member targeted by a membership event. */
+  member: string
   /** Named resource the action targets: vault / entry / org / api-key. */
   object: string
 }
@@ -244,21 +603,42 @@ const ACTOR_TOKEN = String.fromCharCode(0xe000)
 const AGENT_TOKEN = String.fromCharCode(0xe001)
 const ENTRY_TOKEN = String.fromCharCode(0xe002)
 const OBJECT_TOKEN = String.fromCharCode(0xe003)
+const MEMBER_TOKEN = String.fromCharCode(0xe004)
 const TOKEN_SPLITTER = new RegExp(
-  `([${ACTOR_TOKEN}${AGENT_TOKEN}${ENTRY_TOKEN}${OBJECT_TOKEN}])`,
+  `([${ACTOR_TOKEN}${AGENT_TOKEN}${ENTRY_TOKEN}${OBJECT_TOKEN}${MEMBER_TOKEN}])`,
 )
 
+// Vault-wide grants have no Entry; their sentence names the vault instead.
+const VAULT_WIDE_SENTENCES = new Set([
+  'grant.requested',
+  'grant.created',
+  'grant.approved',
+  'grant.denied',
+  'grant.revoked',
+  'grant.consumed',
+  'grant.expired',
+])
+
+function sentenceKey(item: AuditLogItem): string {
+  if (item.eventType === 'auth.login-failed' && !item.metadata.targetUserId) return 'loginFailedUnknownTarget'
+  const base = SENTENCE_KEY[item.eventType] ?? 'unknown'
+  const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId))
+  return VAULT_WIDE_SENTENCES.has(item.eventType) && vaultWide ? `${base}Full` : base
+}
+
 function buildPrimary(
+  sentence: string,
   eventType: string,
   t: TFunction,
   slots: SentenceSlots,
 ): ReactNode {
-  const key = `audit.sentence.${SENTENCE_KEY[eventType] ?? 'unknown'}`
+  const key = `audit.sentence.${sentence}`
   const template = t(key, {
     actor: ACTOR_TOKEN,
     agent: AGENT_TOKEN,
     entry: ENTRY_TOKEN,
     object: OBJECT_TOKEN,
+    member: MEMBER_TOKEN,
     defaultValue: t(auditEventConfig(eventType).labelKey),
   })
   const byToken: Record<string, string> = {
@@ -266,6 +646,7 @@ function buildPrimary(
     [AGENT_TOKEN]: slots.agent,
     [ENTRY_TOKEN]: slots.entry,
     [OBJECT_TOKEN]: slots.object,
+    [MEMBER_TOKEN]: slots.member,
   }
   return template.split(TOKEN_SPLITTER).map((part, i) => {
     if (part in byToken) return <Name key={i}>{byToken[part]}</Name>
@@ -321,6 +702,18 @@ const SENTENCE_KEY: Record<string, string> = {
   'org.invitation-resent': 'orgInvitationResent',
   'org.invitation-cancelled': 'orgInvitationCancelled',
   'org.invitation-role-changed': 'orgInvitationRoleChanged',
+  'org.member-joined': 'orgMemberJoined',
+  'org.member-removed': 'orgMemberRemoved',
+  'org.member-role-changed': 'orgMemberRoleChanged',
+  'audit.export.requested': 'auditExportRequested',
+  'agent-submission.submitted': 'agentSubmissionSubmitted',
+  'agent-submission.approved': 'agentSubmissionApproved',
+  'agent-submission.denied': 'agentSubmissionDenied',
+  'agent-submission.used': 'agentSubmissionUsed',
+  'agent-submission.rewrapped': 'agentSubmissionRewrapped',
+  'agent-submission.rewrap-source-served': 'agentSubmissionRewrapSourceServed',
+  'agent-submission.restored': 'agentSubmissionRestored',
+  'agent-submission.purged': 'agentSubmissionPurged',
   'user.signed-up': 'userSignedUp',
   'account.setup-completed': 'accountSetupCompleted',
   'account.recovery-completed': 'accountRecoveryCompleted',

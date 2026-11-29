@@ -2,13 +2,16 @@ import { useCallback, useMemo } from 'react'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import type { AuditLogItem } from './api/audit-api'
 import { useAuditAgentNames, type AuditAgentNames } from './use-audit-agent-names'
+import { useAuditGrantReasons } from './use-audit-grant-reasons'
 import {
   useOrgAuditResourceNames,
   type OrgAuditResourceNames,
 } from './use-org-audit-resource-names'
 
 export interface AuditLogPresentation
-  extends AuditAgentNames, OrgAuditResourceNames {}
+  extends AuditAgentNames, OrgAuditResourceNames {
+  resolveReason: (item: AuditLogItem) => string | undefined
+}
 
 export interface AuditLogPresentationOptions {
   enabled?: boolean
@@ -27,6 +30,7 @@ export function useAuditLogPresentation(
 ): AuditLogPresentation {
   const principals = useAuditAgentNames(items, options.enabled ?? true)
   const resources = useOrgAuditResourceNames(items)
+  const resolveReason = useAuditGrantReasons(items)
 
   const entryNameById = useMemo(
     () => ({ ...resources.entryNameById, ...options.entryNameById }),
@@ -53,5 +57,6 @@ export function useAuditLogPresentation(
     vaultNameById,
     resolveEntryName,
     resolveVaultName,
+    resolveReason,
   }
 }
