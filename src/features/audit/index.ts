@@ -15,6 +15,7 @@ export {
   type AuditEventCategory,
 } from './components/audit-event-config'
 export { AuditLogPage } from './audit-log-page'
+export type { AuditLogPageProps } from './audit-log-page'
 export { useVaultAuditLogs, AUDIT_LOGS_QUERY_KEY } from './use-vault-audit-logs'
 export { useOrgAuditLogs, ORG_AUDIT_LOGS_QUERY_KEY } from './use-org-audit-logs'
 export {

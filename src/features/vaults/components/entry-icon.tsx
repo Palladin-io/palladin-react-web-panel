@@ -18,6 +18,8 @@ export interface EntryIconProps {
   color?: string | null
   /** Design-pixel size before the global comfortable-density scale. */
   size?: number
+  /** Inline chip variant without the frame; see `EntityIconFrame`. */
+  bare?: boolean
 }
 
 /**
@@ -28,7 +30,7 @@ export interface EntryIconProps {
  * one place. Catalog URLs are persisted only after publication, so a failed GET
  * falls back immediately instead of retrying a dead object URL.
  */
-export function EntryIcon({ icon, type, color, size = 32 }: EntryIconProps) {
+export function EntryIcon({ icon, type, color, size = 32, bare = false }: EntryIconProps) {
   const [failedValue, setFailedValue] = useState<string | null>(null)
   const presentation = presentationForType(type)
   const publicAsset = parsePublicAssetIconReference(icon)
@@ -43,10 +45,10 @@ export function EntryIcon({ icon, type, color, size = 32 }: EntryIconProps) {
     (!isUrl ? (ENTRY_ICON_COLORS[safeGlyph] ?? presentation.iconColor) : presentation.iconColor)
 
   if (isUrl && !failed) {
-    return <EntityIconFrame size={size} image={<img src={value} alt="" onError={() => setFailedValue(value)} />} />
+    return <EntityIconFrame size={size} bare={bare} image={<img src={value} alt="" onError={() => setFailedValue(value)} />} />
   }
   return (
-    <EntityIconFrame size={size} color={glyphColor}>
+    <EntityIconFrame size={size} color={glyphColor} bare={bare}>
       <Icon name={isUrl ? presentation.defaultIcon : safeGlyph} size={Math.round(size * 0.5)} color={glyphColor} />
     </EntityIconFrame>
   )

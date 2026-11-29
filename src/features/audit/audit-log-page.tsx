@@ -42,12 +42,17 @@ const EMPTY_FILTER: AuditFilterState = {
  * available — the button renders disabled with a "coming soon" tooltip rather
  * than faking a download.
  */
-export function AuditLogPage() {
+export interface AuditLogPageProps {
+  /** Opened from a row's details: a person or event type to narrow the log to. */
+  initialFilter?: Partial<Pick<AuditFilterState, 'eventType' | 'agentId' | 'userId'>>
+}
+
+export function AuditLogPage({ initialFilter }: AuditLogPageProps = {}) {
   const { t } = useTranslation()
   const permissions = useAuthStore((s) => s.permissions)
   const canView = (permissions & PERMISSION_AUDIT_VIEW) !== 0
 
-  const [filter, setFilter] = useState<AuditFilterState>(EMPTY_FILTER)
+  const [filter, setFilter] = useState<AuditFilterState>(() => ({ ...EMPTY_FILTER, ...initialFilter }))
   const [legendOpen, setLegendOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 

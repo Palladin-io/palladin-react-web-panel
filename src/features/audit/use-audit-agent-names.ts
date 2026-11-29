@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useOrganizationMemberDirectory } from '../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
 import { shortenKey } from '../../shared/lib/shorten-key'
-import { AGENTS_QUERY_KEY, useAgentNames } from '../agents'
+import { AGENTS_QUERY_KEY, useAgentNames, type Agent } from '../agents'
 import { useAuthStore } from '../auth'
 import type { AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
@@ -18,6 +18,8 @@ export interface AuditAgentNames {
   agentNameById: Record<string, string>
   /** Resolve an id to a name, falling back to a shortened id (never a misleading "unknown"). */
   resolveAgentName: (agentId: string) => string
+  /** The cached Agent for its avatar (icon and colour), when it is still listed. */
+  resolveAgent: (agentId: string) => Agent | undefined
   /** Distinct agents present in `items`, as filter-dropdown options. */
   agentOptions: AuditFilterOption[]
   /** id → display name from the authorized organization Member cache only. */
@@ -83,6 +85,12 @@ export function useAuditAgentNames(
     return members.nameById
   }, [members.nameById])
 
+  const agentById = useMemo(
+    () => new Map((agents.data ?? []).map((agent) => [agent.agentId, agent])),
+    [agents.data],
+  )
+  const resolveAgent = useCallback((id: string) => agentById.get(id), [agentById])
+
   const resolveAgentName = useCallback(
     (id: string) => agentNameById[id] ?? shortenKey(id),
     [agentNameById],
@@ -128,6 +136,7 @@ export function useAuditAgentNames(
     agentNameById,
     memberNameById,
     resolveAgentName,
+    resolveAgent,
     resolveActorName,
     resolveTargetUserName,
     agentOptions,

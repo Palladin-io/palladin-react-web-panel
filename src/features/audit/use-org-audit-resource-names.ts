@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
+import { buildMemberEntryList } from '../vaults/sync/member-entry-list'
+import { buildMemberVaultList } from '../vaults/sync/member-vault-list'
+import type { EntryType } from '../vaults/types'
 import type { AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
 
@@ -10,7 +13,21 @@ export interface AuditEntryLogin {
   current: boolean
 }
 
+/** Decrypted Entry presentation for the audit chip icon; never sent to the backend. */
+export interface AuditEntryIcon {
+  vaultId: string
+  icon: string | null
+  type: EntryType
+}
+
+export interface AuditVaultIcon {
+  icon: string | null
+  color: string | null
+}
+
 export interface OrgAuditResourceNames {
+  resolveEntryIcon: (entryId: string) => AuditEntryIcon | undefined
+  resolveVaultIcon: (vaultId: string) => AuditVaultIcon | undefined
   entryNameById: Record<string, string>
   /** Entries resolved from the unlocked member index; others render as unavailable. */
   availableEntryIds: ReadonlySet<string>
@@ -58,6 +75,22 @@ export function useOrgAuditResourceNames(
   }, [items, memberVaults])
 
   const availableEntryIds = useMemo(() => new Set(entryRecords.keys()), [entryRecords])
+
+  const vaultIcons = useMemo(
+    () => new Map(buildMemberVaultList(memberVaults).map((vault) => [vault.id, { icon: vault.icon, color: vault.color }])),
+    [memberVaults],
+  )
+  const entryIcons = useMemo(() => {
+    const icons = new Map<string, AuditEntryIcon>()
+    for (const vault of memberVaults.values()) {
+      for (const entry of buildMemberEntryList(vault)) {
+        if (!entry.corrupt) icons.set(entry.id, { vaultId: vault.vaultId, icon: entry.icon, type: entry.type })
+      }
+    }
+    return icons
+  }, [memberVaults])
+  const resolveEntryIcon = useCallback((entryId: string) => entryIcons.get(entryId), [entryIcons])
+  const resolveVaultIcon = useCallback((vaultId: string) => vaultIcons.get(vaultId), [vaultIcons])
   const resolveEntryLogin = useCallback((entryId: string, occurredAt: string) => {
     const record = entryRecords.get(entryId)
     if (!record?.username) return undefined
@@ -76,6 +109,8 @@ export function useOrgAuditResourceNames(
   return {
     entryNameById,
     availableEntryIds,
+    resolveEntryIcon,
+    resolveVaultIcon,
     resolveEntryLogin,
     vaultNameById,
     vaultOptions,
