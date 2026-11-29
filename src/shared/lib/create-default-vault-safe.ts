@@ -20,6 +20,9 @@ export const DEFAULT_VAULT_COLOR = '#E54645'
  */
 export type DefaultVaultCreationResult = 'created' | 'already-exists' | 'failed'
 
+/** Dispatched on `window` once this call actually created the default Vault (not on conflict or failure). */
+export const DEFAULT_VAULT_CREATED_EVENT = 'palladin:default-vault-created'
+
 export async function createDefaultVaultSafe(
   privateKey: Uint8Array,
   name: string,
@@ -59,7 +62,9 @@ export async function createDefaultVaultSafe(
     if (!current()) return 'failed'
     try {
       await createDefaultVault(payload, signal)
-      return current() ? 'created' : 'failed'
+      if (!current()) return 'failed'
+      window.dispatchEvent(new Event(DEFAULT_VAULT_CREATED_EVENT))
+      return 'created'
     } catch (error) {
       // Only the default-creation uniqueness conflict permits reconciliation.
       if (current() && typeof error === 'object' && error !== null && 'response' in error
