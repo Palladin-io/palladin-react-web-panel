@@ -49,7 +49,22 @@ function deliveryPolicyFor(type: EntryType) {
       : GRANT_DELIVERY_POLICY_NAME.standard
 }
 
-export async function createEncryptedEntry(input: CreateEntryInput) {
+export class EntrySessionChangedError extends Error {
+  constructor() {
+    super('The unlocked session changed before the Entry was committed')
+    this.name = 'EntrySessionChangedError'
+  }
+}
+
+export interface CreateEncryptedEntryOptions {
+  /** Checked immediately before each mutation; false aborts without sending. */
+  isSessionCurrent?: () => boolean
+}
+
+export async function createEncryptedEntry(input: CreateEntryInput, options: CreateEncryptedEntryOptions = {}) {
+  const assertSessionCurrent = () => {
+    if (options.isSessionCurrent && !options.isSessionCurrent()) throw new EntrySessionChangedError()
+  }
   const privateKey = useAuthStore.getState().privateKey
   if (!privateKey) throw new VaultLockedError()
 
@@ -79,6 +94,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       vdkVersion: vault.currentKeyEpoch.vdkVersion,
       memberKeyGeneration: vault.memberKeyGeneration,
     }, secret, vaultKey, discoveryKey, 1)
+    assertSessionCurrent()
     const created = await createEntry(input.vaultId, {
       entryId: challenge.entryId,
       ...material,
@@ -120,6 +136,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
         vdkVersion: vault.currentKeyEpoch.vdkVersion,
         memberKeyGeneration: vault.memberKeyGeneration,
       }, secretWithIcon, vaultKey, discoveryKey, 2)
+      assertSessionCurrent()
       await updateCanonicalEntry(input.vaultId, challenge.entryId, {
         baseRevision: created.currentRevision,
         newEntryKey: withIcon.entryKey,
@@ -146,7 +163,7 @@ export function useCreateEntry() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: createEncryptedEntry,
+    mutationFn: (input: CreateEntryInput) => createEncryptedEntry(input),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: entriesQueryKey(variables.vaultId) })
       queryClient.invalidateQueries({ queryKey: vaultQueryKey(variables.vaultId) })
