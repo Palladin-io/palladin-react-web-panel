@@ -6,7 +6,7 @@ import {
   defaultAgentVisibilityPolicy,
   fromMemberSecret,
   toMemberSecret,
-  withNewCredentialTotpPolicy,
+  withNewCustomFieldPolicy,
   withNewSignInMethodPolicy,
   type AgentVisibilityPolicy,
 } from './entry-draft'
@@ -68,7 +68,7 @@ describe('palladin.signin.v1 Agent policy', () => {
     const restricted = { ...discoverable, fields: { ...discoverable.fields, [POLICY_ID]: 'never' as const } }
     expect(withNewSignInMethodPolicy(ENTRY_TYPE_CREDENTIAL, [binding], [binding], restricted).fields[POLICY_ID]).toBe('never')
     expect(withNewSignInMethodPolicy(ENTRY_TYPE_CREDENTIAL, [], [retired], discoverable).fields[POLICY_ID]).toBe('never')
-    expect(withNewCredentialTotpPolicy([], [binding], discoverable).fields[POLICY_ID]).toBeUndefined()
+    expect(withNewCustomFieldPolicy(ENTRY_TYPE_CREDENTIAL, [], [binding], discoverable).fields[POLICY_ID]).toBeUndefined()
   })
 })
 
