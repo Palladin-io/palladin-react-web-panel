@@ -174,7 +174,7 @@ export function AuditLogEntry({
           </time>
         </div>
         <div className="flex items-start gap-2">
-          <ChipOverflowRow trailing={reasonChip}>
+          <ChipOverflowRow>
             {chips.map((chip, i) => (
               <MetadataBadge key={i}>
                 {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
@@ -189,6 +189,7 @@ export function AuditLogEntry({
                 ) : chip.text}
               </MetadataBadge>
             ))}
+            {reasonChip}
           </ChipOverflowRow>
           <button
             type="button"
