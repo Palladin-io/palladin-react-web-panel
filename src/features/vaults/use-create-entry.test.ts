@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { defaultAgentVisibilityPolicy } from '../../shared/crypto/entry-draft'
-import { createEncryptedEntry, EntrySessionChangedError, useCreateEntry, VaultLockedError } from './use-create-entry'
+import { useCreateEntry, VaultLockedError } from './use-create-entry'
 import { ENTRY_TYPE_KEY } from './types'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { entriesQueryKey } from './use-entries'
@@ -167,18 +167,5 @@ describe('useCreateEntry', () => {
       2,
     )
     expect(mocks.updateEntry).toHaveBeenCalledOnce()
-  })
-
-  it('aborts without sending when the session guard fails before the commit', async () => {
-    let current = true
-    mocks.createMaterial.mockImplementationOnce(async () => {
-      current = false
-      return { entryKey: {}, memberIndex: {}, memberSecret: {}, agentDiscovery: {} } as never
-    })
-
-    await expect(createEncryptedEntry(input, { isSessionCurrent: () => current }))
-      .rejects.toBeInstanceOf(EntrySessionChangedError)
-    expect(mocks.createEntry).not.toHaveBeenCalled()
-    expect(mocks.wipe).toHaveBeenCalled()
   })
 })

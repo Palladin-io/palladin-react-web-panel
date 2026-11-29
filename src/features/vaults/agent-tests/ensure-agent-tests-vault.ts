@@ -10,7 +10,6 @@ import { createVaultProtocolPayload } from '../../../shared/crypto/create-vault-
 import { defaultAgentVisibilityPolicy } from '../../../shared/crypto/entry-draft'
 import { totpParamsFromSecret } from '../../../shared/crypto/totp'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { useAuthStore } from '../../auth'
 import { createVault, issueVaultCreationChallenge } from '../api/vault-api'
 import { defaultIconFor } from '../components/entry-presentation'
@@ -82,44 +81,17 @@ function findAgentTestsVault(): DecryptedMemberVault | undefined {
     .find((vault) => vault.metadata?.name === AGENT_TESTS_VAULT_NAME)
 }
 
-interface EnsureSession {
-  organizationId: string
-  memberId: string
-  /** Mirrors createDefaultVaultSafe: same unlocked session, key buffer and authority as at the start. */
-  isCurrent: () => boolean
-}
-
-function captureSession(privateKey: Uint8Array): EnsureSession | null {
-  const auth = useAuthStore.getState()
-  if (!auth.userId || !auth.accessToken || auth.privateKey !== privateKey) return null
-  const organizationId = parseJwtPayload(auth.accessToken)['org_id']
-  if (typeof organizationId !== 'string') return null
-  const memberId = auth.userId
-  const isCurrent = () => {
-    const state = useAuthStore.getState()
-    return !state.isVaultLocked && state.emailVerified && !!state.accessToken
-      && state.userId === memberId && state.privateKey === privateKey
-      && state.cryptoSessionGeneration === auth.cryptoSessionGeneration
-      && parseJwtPayload(state.accessToken)['org_id'] === organizationId
-      && (state.permissions & PERMISSION_VAULT_MANAGE) !== 0
-  }
-  return isCurrent() ? { organizationId, memberId, isCurrent } : null
-}
-
-class EnsureSessionChangedError extends Error {}
-
-function assertCurrent(session: EnsureSession) {
-  if (!session.isCurrent()) throw new EnsureSessionChangedError()
-}
-
-async function createAgentTestsVault(privateKey: Uint8Array, session: EnsureSession): Promise<string> {
-  const [challenge, account] = await Promise.all([issueVaultCreationChallenge(), getAccount()])
-  assertCurrent(session)
-  if (!account.memberKeyVersion) throw new Error('Current Member key version is missing')
+async function createAgentTestsVault(privateKey: Uint8Array): Promise<string> {
+  const challenge = await issueVaultCreationChallenge()
+  const { accessToken } = useAuthStore.getState()
+  const organizationId = accessToken ? parseJwtPayload(accessToken)['org_id'] : undefined
+  if (typeof organizationId !== 'string') throw new Error('Authenticated organization is missing')
+  const account = await getAccount()
+  if (!account.userId || !account.memberKeyVersion) throw new Error('Current Member identity is missing')
   const payload = await createVaultProtocolPayload({
-    organizationId: session.organizationId,
+    organizationId,
     vaultId: challenge.vaultId,
-    memberId: session.memberId,
+    memberId: account.userId,
     memberKeyVersion: account.memberKeyVersion,
     memberPrivateKey: privateKey,
     metadata: {
@@ -131,14 +103,12 @@ async function createAgentTestsVault(privateKey: Uint8Array, session: EnsureSess
       grantMode: 'granular',
     },
   })
-  assertCurrent(session)
   try {
     await createVault(payload)
   } catch (error) {
     // An ambiguous transport failure may still have committed the Vault.
     if (!(await listEncryptedVaults()).some((vault) => vault.id === payload.vaultId)) throw error
   }
-  assertCurrent(session)
   return payload.vaultId
 }
 
@@ -149,8 +119,8 @@ let inFlight: Promise<AgentTestsVaultResult> | null = null
  * and its two Entries: creates the Vault when none exists, otherwise only the missing Entries. The
  * decision is made only after a fresh, fully successful member sync; otherwise it fails without writing.
  * Calls share one run per tab and are serialized across tabs by an account-scoped Web Lock (browsers
- * without `navigator.locks` keep only the per-tab guarantee). The unlocked session is re-verified after
- * every await and before every mutation. It bypasses the MULTIPLE_VAULTS UI gate and never throws.
+ * without `navigator.locks` keep only the per-tab guarantee). It bypasses the MULTIPLE_VAULTS UI gate
+ * and never throws.
  */
 export function ensureAgentTestsVault(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
   inFlight ??= runExclusive(privateKey).finally(() => { inFlight = null })
@@ -158,29 +128,31 @@ export function ensureAgentTestsVault(privateKey: Uint8Array): Promise<AgentTest
 }
 
 async function runExclusive(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
-  const session = captureSession(privateKey)
-  if (!session) return { status: 'failed' }
+  const { accessToken, userId } = useAuthStore.getState()
+  const organizationId = accessToken ? parseJwtPayload(accessToken)['org_id'] : undefined
+  if (!userId || typeof organizationId !== 'string') return { status: 'failed' }
+  if (typeof navigator === 'undefined' || !navigator.locks) return runEnsure(privateKey)
   try {
-    if (typeof navigator === 'undefined' || !navigator.locks) return await runEnsure(privateKey, session)
     return await navigator.locks.request(
-      `palladin:agent-tests-vault:${session.organizationId}:${session.memberId}`,
-      () => runEnsure(privateKey, session),
+      `palladin:agent-tests-vault:${organizationId}:${userId}`,
+      () => runEnsure(privateKey),
     )
   } catch {
     return { status: 'failed' }
   }
 }
 
-async function runEnsure(privateKey: Uint8Array, session: EnsureSession): Promise<AgentTestsVaultResult> {
+async function runEnsure(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
   try {
+    if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
     // Deciding from cached or partial sync state could duplicate the Vault or its Entries.
     if (!(await awaitFreshMemberSync())) return { status: 'failed' }
-    assertCurrent(session)
+    if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
     const existing = findAgentTestsVault()
-    const vaultId = existing?.vaultId ?? await createAgentTestsVault(privateKey, session)
+    const vaultId = existing?.vaultId ?? await createAgentTestsVault(privateKey)
     for (const entry of missingAgentTestEntries(vaultId, existing)) {
-      assertCurrent(session)
-      await createEncryptedEntry(entry, { isSessionCurrent: session.isCurrent })
+      if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
+      await createEncryptedEntry(entry)
     }
     return { status: 'ready', vaultId }
   } catch {

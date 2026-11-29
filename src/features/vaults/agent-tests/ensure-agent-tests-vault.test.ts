@@ -1,30 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const probe = vi.hoisted(() => {
-  const privateKey = new Uint8Array(32).fill(7)
-  const unlocked = () => ({
-    privateKey: privateKey as Uint8Array | null, accessToken: 'token' as string | null, userId: 'member-1',
-    isVaultLocked: false, emailVerified: true, cryptoSessionGeneration: 1, permissions: 8,
-  })
-  return {
-  privateKey,
-  unlocked,
-  auth: unlocked(),
+const probe = vi.hoisted(() => ({
+  privateKey: new Uint8Array(32).fill(7),
   issueChallenge: vi.fn(),
   createVault: vi.fn(),
   listVaults: vi.fn(),
   createEntry: vi.fn(),
   createPayload: vi.fn(),
   freshSync: vi.fn(),
-  }
-})
+}))
 
-vi.mock('../../auth', () => ({ useAuthStore: { getState: () => probe.auth } }))
-
-function lockVault() {
-  probe.privateKey.fill(0)
-  probe.auth = { ...probe.auth, privateKey: null, isVaultLocked: true }
-}
+vi.mock('../../auth', () => ({
+  useAuthStore: { getState: () => ({ privateKey: probe.privateKey, accessToken: 'token', userId: 'member-1' }) },
+}))
 vi.mock('../../../shared/lib/jwt', () => ({ parseJwtPayload: () => ({ org_id: 'org-1' }) }))
 vi.mock('../../../shared/api/account-api', () => ({
   getAccount: async () => ({ userId: 'member-1', memberKeyVersion: 1 }),
@@ -76,8 +64,6 @@ describe('ensureAgentTestsVault', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllGlobals()
-    probe.privateKey.fill(7)
-    probe.auth = probe.unlocked()
     useMemberSyncStore.getState().clear()
     probe.issueChallenge.mockResolvedValue({ vaultId: 'vault-1' })
     probe.createPayload.mockImplementation(async (input: { vaultId: string }) => ({ vaultId: input.vaultId }))
@@ -182,47 +168,6 @@ describe('ensureAgentTestsVault', () => {
     expect(probe.createVault).toHaveBeenCalledTimes(1)
     expect(createdLabels()).toEqual(['Test login', 'Test API key', 'Test API key'])
     expect(probe.createEntry.mock.calls[2][0].vaultId).toBe('vault-1')
-  })
-
-  it('sends no Vault create when the Vault locks during the challenge', async () => {
-    probe.issueChallenge.mockImplementation(async () => {
-      lockVault()
-      return { vaultId: 'vault-1' }
-    })
-
-    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
-    expect(probe.createPayload).not.toHaveBeenCalled()
-    expect(probe.createVault).not.toHaveBeenCalled()
-  })
-
-  it('sends no Vault create when the session changes while the payload is sealed', async () => {
-    probe.createPayload.mockImplementation(async (input: { vaultId: string }) => {
-      probe.auth = { ...probe.auth, cryptoSessionGeneration: 2 }
-      return { vaultId: input.vaultId }
-    })
-
-    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
-    expect(probe.createVault).not.toHaveBeenCalled()
-  })
-
-  it('sends no Entry create when the Vault locks after the Vault create', async () => {
-    probe.createVault.mockImplementation(async () => { lockVault() })
-
-    await expect(ensureAgentTestsVault(probe.privateKey)).resolves.toEqual({ status: 'failed' })
-    expect(probe.createEntry).not.toHaveBeenCalled()
-  })
-
-  it('passes a live session guard to each Entry commit', async () => {
-    seedStore(vault('agent-tests', 'Agent Tests', [entry('e1', 'Test login', 'credential')]))
-    probe.createEntry.mockImplementation(async (_input: CreateEntryInput, options: { isSessionCurrent: () => boolean }) => {
-      expect(options.isSessionCurrent()).toBe(true)
-      lockVault()
-      expect(options.isSessionCurrent()).toBe(false)
-      return { id: 'entry' }
-    })
-
-    await ensureAgentTestsVault(probe.privateKey)
-    expect(probe.createEntry).toHaveBeenCalledOnce()
   })
 
   it('runs the fresh sync, decision and creates inside an account-scoped Web Lock', async () => {
