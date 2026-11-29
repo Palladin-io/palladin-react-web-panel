@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
-import { hexWithAlpha } from './vault-color'
+import { IconChoiceTile } from '../../../shared/components/icon-choice-tile'
 import { IconColorBrowser } from './vault-icon-browser'
 import { VAULT_ICON_ALL, VAULT_ICON_COLORS, VAULT_ICON_OPTIONS } from './vault-presentation'
 
@@ -52,63 +52,48 @@ export function VaultIconPicker({
       <div className={rowClassName}>
         {(isFromBrowser ? VAULT_ICON_OPTIONS.slice(0, 8) : VAULT_ICON_OPTIONS).map((opt) => {
           const selected = !isCustomUrl(value) && opt === value
-          const iconColor = VAULT_ICON_COLORS[opt] ?? '#8A95A6'
-          const background = selected
-            ? hexWithAlpha(selectedColor, 0.15)
-            : hexWithAlpha(iconColor, 0.10)
-          const border = selected ? `2px solid ${selectedColor}` : 'none'
+          const iconColor = selected ? selectedColor : VAULT_ICON_COLORS[opt] ?? '#8A95A6'
           return (
-            <button
+            <IconChoiceTile
               key={opt}
-              type="button"
-              onClick={() => onChange(opt)}
+              color={iconColor}
+              selected={selected}
+              label={t(`vault.iconName.${opt}`, { defaultValue: opt })}
+              onClick={() => {
+                onChange(opt)
+                onColorChange?.(VAULT_ICON_COLORS[opt] ?? '#8A95A6')
+              }}
               disabled={disabled}
-              aria-pressed={selected}
-              aria-label={t(`vault.iconName.${opt}`, { defaultValue: opt })}
-              className="flex h-8 w-8 items-center justify-center rounded-[0.625rem] transition-colors
-                text-[var(--cv-t1)] disabled:cursor-not-allowed disabled:opacity-40"
-              style={{ background, border }}
             >
-              <Icon name={opt} size={14} color={selected ? selectedColor : iconColor} />
-            </button>
+              <Icon name={opt} size={16} color={iconColor} />
+            </IconChoiceTile>
           )
         })}
 
         {isCustomUrl(value) && (
-          <img src={value} alt={t('vault.iconLabel')} className="h-8 w-8 rounded-[0.625rem] object-contain" />
+          <IconChoiceTile
+            selected
+            label={t('vault.iconLabel')}
+            disabled={disabled}
+            image={<img src={value} alt="" className="h-full w-full object-cover" />}
+          />
         )}
 
-        {/* Browser-picked icon in the 9th slot when active */}
         {isFromBrowser && (
-          <button
-            type="button"
+          <IconChoiceTile
+            color={selectedColor}
+            selected
+            label={t(`vault.iconName.${value}`, { defaultValue: value.replace(/_/g, ' ') })}
             onClick={() => onChange(value)}
             disabled={disabled}
-            aria-pressed={true}
-            aria-label={t(`vault.iconName.${value}`, { defaultValue: value.replace(/_/g, ' ') })}
-            className="flex h-8 w-8 items-center justify-center rounded-[0.625rem] transition-colors
-              text-[var(--cv-t1)] disabled:cursor-not-allowed disabled:opacity-40"
-            style={{
-              background: hexWithAlpha(selectedColor, 0.15),
-              border: `2px solid ${selectedColor}`,
-            }}
           >
-            <Icon name={value} size={14} color={selectedColor} />
-          </button>
+            <Icon name={value} size={16} color={selectedColor} />
+          </IconChoiceTile>
         )}
 
-        {/* "More" button — always last */}
-        <button
-          type="button"
-          onClick={() => setShowBrowser(true)}
-          disabled={disabled}
-          aria-label={t('vault.iconMore')}
-          className="flex h-8 w-8 items-center justify-center rounded-[0.625rem] transition-colors
-            disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ background: hexWithAlpha('#8A95A6', 0.10) }}
-        >
-          <Icon name="more_horiz" size={14} color="#8A95A6" />
-        </button>
+        <IconChoiceTile label={t('vault.iconMore')} onClick={() => setShowBrowser(true)} disabled={disabled}>
+          <Icon name="more_horiz" size={16} color="var(--cv-t3)" />
+        </IconChoiceTile>
       </div>
 
       {onFileSelected && (

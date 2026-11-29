@@ -75,10 +75,11 @@ export function EntryIconButton({
         aria-label={t('vault.entries.iconLabel')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="grid h-9 w-9 place-items-center rounded-[0.625rem] border border-[var(--cv-input-border)]
-          transition-colors hover:border-[var(--cv-t1)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2
+          focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-primary)]
+          disabled:cursor-not-allowed disabled:opacity-40"
       >
-        <EntryIcon icon={icon} type={type} color={color} className="grid h-8 w-8 place-items-center rounded-lg" />
+        <EntryIcon icon={icon} type={type} color={color} size={36} />
       </button>
       {open && coords
         ? createPortal(

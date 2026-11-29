@@ -4,7 +4,6 @@ import { Button } from '../../../shared/components/button'
 import { CopyButton } from '../../../shared/components/copy-button'
 import { Icon } from '../../../shared/components/icon'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
-import { ENTITY_ICON_FRAME_CLASSES } from '../../../shared/lib/styles'
 
 const READ_CARD_CLASSES = 'rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -77,8 +76,7 @@ export function EntryReadView({
   return (
     <div className="ph-no-capture flex flex-col gap-3.5">
       <div className={`${READ_CARD_CLASSES} flex items-center gap-3 p-4`}>
-        <EntryIcon icon={icon} type={entryType} color={color}
-          className={`${ENTITY_ICON_FRAME_CLASSES} h-11 w-11 shrink-0`} />
+        <EntryIcon icon={icon} type={entryType} color={color} size={40} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]" title={secret.memberLabel}>
             {secret.memberLabel}

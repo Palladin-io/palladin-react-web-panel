@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { Icon } from '../../../shared/components/icon'
+import { IconChoiceTile } from '../../../shared/components/icon-choice-tile'
 import { VAULT_COLOR_OPTIONS, VAULT_COLOR_NAME_KEY } from './vault-presentation'
-import { hexWithAlpha } from './vault-color'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { searchPublicAssets, type PublicAsset } from '../../../shared/api/public-assets-api'
@@ -157,23 +157,19 @@ function IconColorBrowserBody({
               const iconColor = iconColors[icon] ?? '#8A95A6'
               const accent = localColor ?? iconColor
               return (
-                <button
+                <IconChoiceTile
                   key={icon}
-                  type="button"
-                  onClick={() => setLocalIcon(icon)}
-                  aria-label={t(`vault.iconName.${icon}`, { defaultValue: icon.replace(/_/g, ' ') })}
-                  aria-pressed={selected}
-                  className="flex h-10 w-full items-center justify-center rounded-xl transition-colors
-                    hover:opacity-80"
-                  style={{
-                    background: selected
-                      ? hexWithAlpha(accent, 0.18)
-                      : hexWithAlpha(iconColor, 0.08),
-                    border: selected ? `2px solid ${accent}` : '2px solid transparent',
+                  layout="fill"
+                  color={selected ? accent : iconColor}
+                  selected={selected}
+                  label={t(`vault.iconName.${icon}`, { defaultValue: icon.replace(/_/g, ' ') })}
+                  onClick={() => {
+                    setLocalIcon(icon)
+                    if (localColor !== undefined) setLocalColor(iconColor)
                   }}
                 >
                   <Icon name={icon} size={18} color={selected ? accent : iconColor} />
-                </button>
+                </IconChoiceTile>
               )
             })}
           </div>
@@ -189,18 +185,14 @@ function IconColorBrowserBody({
               const reference = (publicAssetReference ?? vaultPublicAssetReference)(asset)
               const selected = reference === localIcon
               return (
-                <button
+                <IconChoiceTile
                   key={asset.id}
-                  type="button"
-                  title={asset.name}
-                  aria-label={asset.name}
-                  aria-pressed={selected}
+                  layout="fill"
+                  selected={selected}
+                  label={asset.name}
                   onClick={() => setLocalIcon(reference)}
-                  className="flex h-10 items-center justify-center rounded-xl border transition-colors hover:bg-[var(--cv-card-hover)]"
-                  style={{ borderColor: selected ? 'var(--cv-primary)' : 'transparent' }}
-                >
-                  <img src={asset.url} alt="" className="h-5 w-5 rounded object-contain" />
-                </button>
+                  image={<img src={asset.url} alt="" className="h-full w-full object-cover" />}
+                />
               )
             })}
           </div>

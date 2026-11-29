@@ -35,6 +35,23 @@ describe('AgentIconPicker', () => {
     expect(onChange).toHaveBeenCalledWith('smart_toy')
   })
 
+  it('selecting a preset keeps its own colour instead of the current form colour', async () => {
+    const user = userEvent.setup()
+    const onColorChange = vi.fn()
+
+    render(
+      <AgentIconPicker
+        value={undefined}
+        onChange={vi.fn()}
+        selectedColor="#E54645"
+        onColorChange={onColorChange}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /^cloud$/i }))
+    expect(onColorChange).toHaveBeenCalledWith('#60A5FA')
+  })
+
   it('clicking the selected preset again clears it (toggle off)', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

@@ -160,7 +160,7 @@ describe('VaultSettingsForm', () => {
     render(<VaultSettingsForm vault={baseVault} />, { wrapper })
 
     await user.upload(screen.getByLabelText(/upload custom icon/i), new File(['image'], 'icon.png', { type: 'image/png' }))
-    expect(screen.getByRole('img', { name: /^icon$/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^icon$/i, pressed: true }).querySelector('img')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /save changes/i }))
 
     expect(updateMutateMock.mock.calls[0][0].iconFile).toBeInstanceOf(File)
@@ -172,10 +172,10 @@ describe('VaultSettingsForm', () => {
     const icon = 'vault-asset:22222233-4455-4677-8899-aabbccddeeff'
     render(<VaultSettingsForm vault={{ ...baseVault, icon }} />, { wrapper })
     expect(assetUrl).toHaveBeenCalledWith('v1', '22222233-4455-4677-8899-aabbccddeeff')
-    expect(screen.getByRole('img', { name: /^icon$/i })).toHaveAttribute('src', 'blob:existing-icon')
+    expect(screen.getByRole('button', { name: /^icon$/i, pressed: true }).querySelector('img')).toHaveAttribute('src', 'blob:existing-icon')
     await user.upload(screen.getByLabelText(/upload custom icon/i), new File(['image'], 'icon.png', { type: 'image/png' }))
     await user.click(screen.getByRole('button', { name: /^cancel$/i }))
-    expect(screen.getByRole('img', { name: /^icon$/i })).toHaveAttribute('src', 'blob:existing-icon')
+    expect(screen.getByRole('button', { name: /^icon$/i, pressed: true }).querySelector('img')).toHaveAttribute('src', 'blob:existing-icon')
     await user.click(screen.getByRole('button', { name: /save changes/i }))
     expect(updateMutateMock).not.toHaveBeenCalled()
   })

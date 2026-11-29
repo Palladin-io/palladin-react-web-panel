@@ -84,16 +84,13 @@ export function HistoricalEntryForm({ revision, secret, previousSecret }: Histor
           {t('vault.entries.labelLabel')}
         </label>
         <div className="flex gap-2">
-          <EntryIcon
-            icon={secret.iconReference}
-            color={secret.color}
-            type={secret.entryType}
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-[0.625rem] border ${
-              diff.fields.has('icon')
-                ? 'border-2 border-[var(--cv-change)] bg-[rgb(var(--cv-change-rgb)/0.08)]'
-                : 'border-[var(--cv-input-border)]'
+          <span
+            className={`inline-flex shrink-0 rounded-lg ${
+              diff.fields.has('icon') ? 'outline-2 outline-offset-2 outline-[var(--cv-change)]' : ''
             }`}
-          />
+          >
+            <EntryIcon icon={secret.iconReference} color={secret.color} type={secret.entryType} size={36} />
+          </span>
           <div className="min-w-0 flex-1">
             <FormInput
               id={inputId('label')}
