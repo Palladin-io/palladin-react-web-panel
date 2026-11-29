@@ -8,6 +8,7 @@ import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { FormSelect } from '../../shared/components/form-select'
 import { Icon } from '../../shared/components/icon'
 import { DialogFooter } from '../../shared/components/dialog-footer'
+import { KeyProtectionInfo, KeyProtectionValue } from './components/agent-key-protection'
 import { ModalShell } from '../../shared/components/modal-shell'
 import { analytics } from '../../shared/lib/analytics'
 import { firstError, required } from '../../shared/lib/validation'
@@ -288,6 +289,12 @@ export function AgentPairingPage({
             <dd className="break-words text-right">{claim.data.publicKeyHint}</dd>
             <dt>{t('agents.pairing.expiresLabel')}</dt>
             <dd className="break-words text-right">{formatAgentDateTime(claim.data.expiresAt)}</dd>
+            {claim.data.keyProtection ? (
+              <>
+                <dt>{t('agents.keyProtection.label')}</dt>
+                <dd className="break-words text-right"><KeyProtectionValue value={claim.data.keyProtection} /></dd>
+              </>
+            ) : null}
           </dl>
         </div>
         {showIconBrowser && (
@@ -387,6 +394,7 @@ export function AgentPairingPage({
         {!claim.data.canCreateApiKey && claim.data.apiKeys.length === 0 && (
           <p role="status" className="text-meta text-[var(--cv-t2)]">{t('agents.pairing.noAvailableApiKey')}</p>
         )}
+        {claim.data.keyProtection ? <KeyProtectionInfo value={claim.data.keyProtection} /> : null}
       </form>
     </PairingShell>
   )

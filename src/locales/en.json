@@ -1,4 +1,5 @@
 {
+  "common.infoZone": "Information",
   "common.dangerZone": "Danger Zone",
   "nav.welcomeNamed": "Welcome back, {{name}}",
   "audit.legend.desc.entryShareCreated": "The sender created an independently encrypted copy of the entire supported Entry, including notes, 2FA and custom fields.",
@@ -2305,5 +2306,12 @@
   "audit.sentence.grantRevokedFull": "Vault {{object}} revoked for {{agent}}",
   "audit.sentence.grantConsumedFull": "{{agent}} used up vault {{object}}",
   "audit.sentence.grantExpiredFull": "Vault {{object}} expired for {{agent}}",
-  "audit.sentence.loginFailedUnknownTarget": "Failed sign-in"
+  "audit.sentence.loginFailedUnknownTarget": "Failed sign-in",
+  "agents.keyProtection.label": "Key protection",
+  "agents.keyProtection.hardened": "Hardened",
+  "agents.keyProtection.convenience": "Convenience",
+  "agents.keyProtection.hardenedHint": "The system the Agent runs on offers secure key storage, for example the macOS Keychain or a dedicated Linux account, so other programs cannot read the Agent's key. The level depends on what that system supports.",
+  "agents.keyProtection.convenienceHint": "The system the Agent runs on, for example a hosted AI sandbox, has no secure key storage, so other programs there can read the Agent's key. The level depends on what that system supports.",
+  "agents.keyProtection.infoHardened": "<b>Hardened</b>: the operating system protects the Agent's key, so other programs on that computer cannot read it.",
+  "agents.keyProtection.infoConvenience": "<b>Convenience</b>: the key is stored where the Agent runs, for example in a hosted AI sandbox, so other programs in that environment can read it. Decide which credentials to grant this Agent with that in mind."
 }
