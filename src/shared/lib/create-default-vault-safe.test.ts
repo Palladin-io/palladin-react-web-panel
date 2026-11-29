@@ -19,7 +19,7 @@ vi.mock('../api/account-api', async (importOriginal) => {
   return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3 })) }
 })
 
-import { createDefaultVaultSafe } from './create-default-vault-safe'
+import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from './create-default-vault-safe'
 
 const FAKE_KEY = new Uint8Array(32).fill(1)
 const PAYLOAD = { vaultId: 'vault-1', canonical: true }
@@ -61,7 +61,11 @@ describe('createDefaultVaultSafe', () => {
   })
 
   it('creates the default Vault with the canonical protocol-v2 payload', async () => {
+    const created = vi.fn()
+    window.addEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
     await expect(createDefaultVaultSafe(FAKE_KEY, 'Personal')).resolves.toBe('created')
+    window.removeEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
+    expect(created).toHaveBeenCalledOnce()
 
     expect(createPayloadMock).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: 'org-1', vaultId: 'vault-1', memberId: 'member-1',
@@ -78,13 +82,21 @@ describe('createDefaultVaultSafe', () => {
       response: { status: 409 },
     })
     createDefaultVaultMock.mockRejectedValueOnce(conflict)
+    const created = vi.fn()
+    window.addEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
 
     await expect(createDefaultVaultSafe(FAKE_KEY, 'Personal')).resolves.toBe('already-exists')
+    window.removeEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
+    expect(created).not.toHaveBeenCalled()
   })
 
   it('returns false without throwing on a retryable failure', async () => {
     createDefaultVaultMock.mockRejectedValueOnce(new Error('Network error'))
+    const created = vi.fn()
+    window.addEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
 
     await expect(createDefaultVaultSafe(FAKE_KEY, 'Personal')).resolves.toBe('failed')
+    window.removeEventListener(DEFAULT_VAULT_CREATED_EVENT, created)
+    expect(created).not.toHaveBeenCalled()
   })
 })

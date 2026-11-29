@@ -15,6 +15,7 @@ import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from './vault-presentation'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { useMemberVaultList, type MemberVaultListItem } from '../sync/member-vault-list'
+import { VaultListActionsMenu } from '../agent-tests/vault-list-actions-menu'
 
 export interface VaultListPanelProps {
   selectedVaultId?: string
@@ -57,6 +58,7 @@ export function VaultListPanel({ selectedVaultId }: VaultListPanelProps) {
                 })}
           </p>
         </div>
+        <VaultListActionsMenu />
         <AddButton onClick={handleCreateClick} label={t('vault.createVault')} />
       </div>
 

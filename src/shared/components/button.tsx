@@ -66,6 +66,10 @@ const BASE_CLASS =
 export const PREMIUM_BUTTON_SM_CLASS =
   `${BASE_CLASS} disabled:opacity-60 ${SIZE_CLASS.sm} ${VARIANT_CLASS.premium}`
 
+/** Ready-made class string for an icon-only `sm` subtle trigger with `AddButton` geometry (e.g. a menu trigger). */
+export const SUBTLE_ICON_BUTTON_SM_CLASS =
+  `${BASE_CLASS} ${SIZE_CLASS.sm} ${VARIANT_CLASS.subtle} w-action shrink-0 !px-0`
+
 /** Ready-made class string for the `sm` positive button — apply to `<Link>` elements
  *  that need the positive semantic treatment but must navigate via the router. */
 export const POSITIVE_BUTTON_SM_CLASS =

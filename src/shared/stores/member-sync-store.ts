@@ -63,6 +63,9 @@ interface MemberSyncState {
     metadata?: MemberVaultMetadataV1,
   ) => void
   retryGeneration: number
+  /** Monotonic across `clear`: incremented by `begin`; `completedSyncRun` records the run `complete` finished. */
+  syncRun: number
+  completedSyncRun: number
   retry: () => void
   complete: () => void
   fail: () => void
@@ -89,7 +92,9 @@ export function memberVaultStructure(vault: MemberVaultSummary): MemberVaultStru
 
 export const useMemberSyncStore = create<MemberSyncState>((set) => ({
   ...initialState,
-  begin: () => set({ status: 'syncing', error: null }),
+  syncRun: 0,
+  completedSyncRun: 0,
+  begin: () => set((state) => ({ status: 'syncing', error: null, syncRun: state.syncRun + 1 })),
   publishVault: (vault) => set((state) => {
     const vaults = new Map(state.vaults)
     vaults.set(vault.vaultId, vault)
@@ -144,7 +149,7 @@ export const useMemberSyncStore = create<MemberSyncState>((set) => ({
     return { vaults }
   }),
   retry: () => set((state) => ({ retryGeneration: state.retryGeneration + 1 })),
-  complete: () => set({ status: 'ready', error: null }),
+  complete: () => set((state) => ({ status: 'ready', error: null, completedSyncRun: state.syncRun })),
   fail: () => set({ status: 'error', error: 'member-sync-failed' }),
   clear: () => set(initialState),
 }))
