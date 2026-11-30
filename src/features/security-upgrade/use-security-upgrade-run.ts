@@ -34,9 +34,19 @@ function isConflict(error: unknown): boolean {
 
 async function commitUpgrade(pending: Extract<PendingSecurityUpgrade, { kind: 'upgrade' }>): Promise<EmergencyKitMaterial> {
   const { material } = pending
+  const owner = useAuthStore.getState().cryptoSessionGeneration
+  // A lock or sign-out during the commit wipes `material`; never publish it afterwards.
+  const assertOwner = () => {
+    const auth = useAuthStore.getState()
+    if (auth.isVaultLocked || auth.cryptoSessionGeneration !== owner
+      || useSecurityUpgradeStore.getState().pending !== pending) throw new Error('Vault was locked')
+  }
+  assertOwner()
   // Kept on this browser before the commit so an interrupted tab never loses the new Secret Key.
   await storeDeviceSecretKey(pending.accountId, material.secretKey)
+  assertOwner()
   await submitSecurityUpgrade(pending.request)
+  assertOwner()
   const kit = emergencyKitMaterial(pending.accountId, pending.email, material.secretKey)
   useAuthStore.getState().unlockVault(
     material.masterKey, material.memberKey.privateKey, undefined, material.memberKey.keySuiteId,

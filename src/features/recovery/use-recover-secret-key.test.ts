@@ -10,14 +10,14 @@ import { decodeBase64Url, encodeBase64Url } from '../../shared/crypto/vault-v2-b
 import { joinMnemonic } from '../../shared/lib/mnemonic'
 import { RecoveryProofInvalidError, useRecover } from './use-recover'
 
-const mocks = vi.hoisted(() => ({ account: vi.fn(), recover: vi.fn(), challenge: vi.fn(), proof: vi.fn(), store: vi.fn() }))
+const mocks = vi.hoisted(() => ({ account: vi.fn(), recover: vi.fn(), challenge: vi.fn(), proof: vi.fn(), store: vi.fn(), forget: vi.fn() }))
 vi.mock('../../shared/api/account-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/api/account-api')>(),
   getAccount: mocks.account, recoverAccount: mocks.recover, issueRecoveryChallenge: mocks.challenge,
 }))
 vi.mock('../../shared/crypto/account-recovery-proof', () => ({ createAccountRecoveryProof: mocks.proof }))
 vi.mock('../../shared/crypto/secret-key', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../shared/crypto/secret-key')>(), storeDeviceSecretKey: mocks.store,
+  ...await importOriginal<typeof import('../../shared/crypto/secret-key')>(), storeDeviceSecretKey: mocks.store, forgetDeviceSecretKey: mocks.forget,
 }))
 
 const userId = '00112233-4455-4677-8899-aabbccddeeff'
@@ -75,4 +75,17 @@ it('refuses a legacy challenge for an X-Wing account and keeps the old Secret Ke
     .rejects.toBeInstanceOf(RecoveryProofInvalidError)
   expect(mocks.recover).not.toHaveBeenCalled()
   expect(mocks.store).not.toHaveBeenCalled()
+})
+
+it('still returns the committed kit and drops the stale device key when device storage fails', async () => {
+  mocks.store.mockRejectedValueOnce(new Error('IndexedDB unavailable'))
+  const { result } = renderHook(() => useRecover(), { wrapper })
+  const recovered = await result.current.mutateAsync({ recoveryMnemonic: phrase, newPassword: 'new password 1' })
+
+  const payload = mocks.recover.mock.calls[0][0]
+  const secret = parseSecretKey(userId, recovered.kit!.secretKey)
+  const identity = await deriveIdentityV2('new password 1', secret, userId, decodeBase64Url(payload.newKdfSalt, 16))
+  expect(encodeBase64Url(identity.authCredential)).toBe(payload.newAuthCredential)
+  expect(recovered.recoveryMnemonic).toHaveLength(24)
+  expect(mocks.forget).toHaveBeenCalledWith(userId)
 })

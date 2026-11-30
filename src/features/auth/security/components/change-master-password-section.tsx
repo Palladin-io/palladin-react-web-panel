@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/lib/password-strength'
 import {
   IncorrectCurrentPasswordError,
+  SecurityUpgradeIncompleteError,
   useChangeMasterPassword,
 } from '../../hooks/use-change-master-password'
 
@@ -54,6 +55,8 @@ export function ChangeMasterPasswordSection() {
         onError: (err) => {
           if (err instanceof IncorrectCurrentPasswordError) {
             setCurrentError(t('security.password.errorCurrentIncorrect'))
+          } else if (err instanceof SecurityUpgradeIncompleteError) {
+            toast.error(t('security.password.errorUpgradeIncomplete'))
           } else {
             toast.error(t('security.password.errorGeneric'))
           }

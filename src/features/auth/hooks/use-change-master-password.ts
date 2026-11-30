@@ -25,6 +25,18 @@ export class IncorrectCurrentPasswordError extends Error {
   }
 }
 
+/**
+ * The retained legacy Member key is wrapped under the current MK and only this
+ * MK can re-wrap the remaining organizations' Vaults, so the MK must not rotate
+ * until the account-wide migration has deleted that record.
+ */
+export class SecurityUpgradeIncompleteError extends Error {
+  constructor() {
+    super('Security upgrade still pending')
+    this.name = 'SecurityUpgradeIncompleteError'
+  }
+}
+
 export interface ChangeMasterPasswordInput {
   currentPassword: string
   newPassword: string
@@ -41,6 +53,7 @@ export function useChangeMasterPassword() {
       }
       const version = identityProfileVersion(account.kdf)
       if (account.kdf.minimumSecurityVersion > CURRENT_IDENTITY_PROFILE.securityVersion) throw new Error('upgrade-required')
+      if (account.legacyMemberKey) throw new SecurityUpgradeIncompleteError()
 
       let accountSecret: Uint8Array | null = null
       let current: IdentityKdfOutputs | null = null

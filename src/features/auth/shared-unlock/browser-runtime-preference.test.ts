@@ -13,6 +13,8 @@ import { revalidateBrowserSession } from '../session/browser-session'
 import { env } from '../../../shared/lib/env'
 
 vi.mock('../session/browser-session', async original => ({ ...await original<typeof import('../session/browser-session')>(), revalidateBrowserSession: vi.fn(async () => {}) }))
+const secretKeys = vi.hoisted(() => ({ forget: vi.fn(async () => {}) }))
+vi.mock('../../../shared/crypto/secret-key', async original => ({ ...await original<typeof import('../../../shared/crypto/secret-key')>(), forgetDeviceSecretKey: secretKeys.forget }))
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.example.test', sharedUnlockExtensionId: '' } }))
 const apiUrl = 'https://api.example.test', root = fixtures.operations[0].sourceAuthorization
 const scope = { apiUrl, accountId: root.accountId }
@@ -178,6 +180,7 @@ it('uses own Identity to log out an already-locked Web without a RAM unlock root
   const f = start()
   await vi.waitFor(() => expect(useAuthStore.getState().userId).toBeNull())
   expect(useAuthStore.getState()).toMatchObject({ accessToken: null, sessionId: null, masterKey: null, privateKey: null })
+  expect(secretKeys.forget).toHaveBeenCalledWith(root.accountId)
   expect(fetcher).toHaveBeenCalledWith(apiUrl + '/api/browser/account/shared-unlock/session-state', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ linkId, expectedSessionId: 'own-refresh' }),
     headers: expect.objectContaining({ authorization: 'Bearer own-access' }),

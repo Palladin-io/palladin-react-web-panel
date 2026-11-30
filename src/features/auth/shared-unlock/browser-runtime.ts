@@ -12,7 +12,7 @@ import { sessionDeadline } from '../lib/session-limits'
 import { useAuthStore } from '../stores/auth-store'
 import { revalidateBrowserSession } from '../session/browser-session'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { clearClientSession } from '../session/client-session'
+import { signOutClientSession } from '../session/client-session'
 import { startSharedUnlockLinkMonitor } from './link-monitor'
 import { SharedUnlockApi, SharedUnlockApiError } from './api'
 import { startSharedUnlockBrowserCoordinator } from './browser-coordinator'
@@ -63,7 +63,7 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
         sequence: root?.sequence, manualLockCheckpoints, signal: abort.signal, assertCurrent: check, dispose: () => { unwatch(); abort.abort() } }
     },
     closeSession: async action => {
-      if (action === 'logout') await clearClientSession()
+      if (action === 'logout') await signOutClientSession()
       else if (!useAuthStore.getState().isVaultLocked) {
         // Only defer until the manual attempt captures its authenticated closing
         // boundary. Once captured, the monitor must apply every newer lock.

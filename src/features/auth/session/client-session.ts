@@ -39,6 +39,12 @@ export function clearClientSession(): Promise<void> {
   return runClientProfileCleanups(userId)
 }
 
+/** identity-kdf v3: an explicit sign-out also removes this browser's wrapped Secret Key. */
+export function signOutClientSession(): Promise<unknown> {
+  const userId = useAuthStore.getState().userId
+  return Promise.all([clearClientSession(), userId ? forgetDeviceSecretKey(userId) : undefined])
+}
+
 export async function logoutAndReload(
   destination = '/login',
   bestEffortBeforeReload?: () => Promise<unknown>,
@@ -48,9 +54,7 @@ export async function logoutAndReload(
   const sharedClosing = recordManualSharedUnlockLogout(userId)
   let cleanup: Promise<unknown> | undefined
   try { cleanup = bestEffortBeforeReload?.() } catch { /* Secondary cleanup cannot prevent local logout. */ }
-  const profileCleanup = clearClientSession()
-  // identity-kdf v3: an explicit sign-out removes this browser's wrapped Secret Key.
-  const secretKeyCleanup = userId ? forgetDeviceSecretKey(userId) : Promise.resolve()
+  const profileCleanup = signOutClientSession()
   if (sessionId) publishBrowserSessionNotice('logout', sessionId)
   const generation = captureClientSessionGeneration()
   const delivery = sharedClosing.then(async () => {
@@ -71,7 +75,6 @@ export async function logoutAndReload(
     delivery,
     sharedClosing,
     profileCleanup,
-    secretKeyCleanup,
     cleanup ? Promise.race([
       cleanup.catch(() => undefined),
       new Promise<void>((resolve) => window.setTimeout(resolve, 500)),

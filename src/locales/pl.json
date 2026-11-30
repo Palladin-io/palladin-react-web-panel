@@ -1842,6 +1842,7 @@
   "security.password.success": "Hasło główne zmienione",
   "security.password.errorCurrentIncorrect": "Obecne hasło jest nieprawidłowe",
   "security.password.errorGeneric": "Nie udało się zmienić hasła. Spróbuj ponownie.",
+  "security.password.errorUpgradeIncomplete": "Dokończ aktualizację zabezpieczeń, odblokowując każdą ze swoich organizacji, a potem zmień hasło.",
   "security.totp.title": "Uwierzytelnianie dwuskładnikowe",
   "security.totp.subtitle": "Dodaj jednorazowy kod z aplikacji uwierzytelniającej przy logowaniu.",
   "security.totp.statusOn": "Włączone",

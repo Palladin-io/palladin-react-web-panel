@@ -1794,6 +1794,7 @@
   "security.password.success": "Master password changed",
   "security.password.errorCurrentIncorrect": "Current password is incorrect",
   "security.password.errorGeneric": "We couldn't change your password. Please try again.",
+  "security.password.errorUpgradeIncomplete": "Finish the security update by unlocking each of your organizations, then change your password.",
   "security.totp.title": "Two-Factor Authentication",
   "security.totp.subtitle": "Add a one-time code from an authenticator app at sign-in.",
   "security.totp.statusOn": "Enabled",

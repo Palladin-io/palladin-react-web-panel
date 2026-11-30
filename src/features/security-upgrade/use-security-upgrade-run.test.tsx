@@ -69,7 +69,7 @@ async function legacyVault() {
 }
 
 function pending(): PendingUpgrade {
-  return {
+  const upgrade: PendingUpgrade = {
     kind: 'upgrade', accountId: memberId, email: 'user@example.com', recoveryMnemonic: ['a'],
     legacyPrivateKey: new Uint8Array(legacy.privateKey), legacyMemberKeyVersion: 1,
     material: {
@@ -80,6 +80,8 @@ function pending(): PendingUpgrade {
     },
     request: { migrationId: 'm' } as PendingUpgrade['request'],
   }
+  useSecurityUpgradeStore.getState().begin(upgrade)
+  return upgrade
 }
 
 describe('useSecurityUpgradeRun', () => {
@@ -153,6 +155,23 @@ describe('useSecurityUpgradeRun', () => {
     await act(() => result.current.run('commit'))
     expect(result.current.failure).toBe('conflict')
     expect(useAuthStore.getState().memberKeySuiteId).toBe(KEY_WRAPPER_SUITE.legacy)
+    expect(api.replace).not.toHaveBeenCalled()
+  })
+
+  it('does not publish wiped upgrade keys when the Vault locks while the commit is in flight', async () => {
+    let accept!: () => void
+    api.submit.mockReturnValueOnce(new Promise<void>((resolve) => { accept = resolve }))
+    const upgrade = pending()
+    const { result } = renderHook(() => useSecurityUpgradeRun(upgrade), { wrapper })
+    let running!: Promise<void>
+    act(() => { running = result.current.run('commit') })
+    await vi.waitFor(() => expect(api.submit).toHaveBeenCalled())
+    act(() => useAuthStore.getState().lockVault())
+    accept()
+    await act(() => running)
+
+    expect(useAuthStore.getState()).toMatchObject({ isVaultLocked: true, masterKey: null, privateKey: null })
+    expect(result.current.kit).toBeNull()
     expect(api.replace).not.toHaveBeenCalled()
   })
 

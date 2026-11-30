@@ -29,7 +29,12 @@ import {
   wipeAccountSecurityMaterial,
   type AccountSecurityMaterial,
 } from '../../shared/crypto/account-security'
-import { emergencyKitMaterial, storeDeviceSecretKey, type EmergencyKitMaterial } from '../../shared/crypto/secret-key'
+import {
+  emergencyKitMaterial,
+  forgetDeviceSecretKey,
+  storeDeviceSecretKey,
+  type EmergencyKitMaterial,
+} from '../../shared/crypto/secret-key'
 import { hasApiErrorKey } from '../../shared/api/error-response'
 import { generateRecoveryMnemonic, joinMnemonic } from '../../shared/lib/mnemonic'
 import { useAuthStore } from '../auth'
@@ -108,9 +113,15 @@ async function recoverWithNewSecretKey(
       newAuthCredential: encodeBase64Url(material.authCredential),
       recoveryProof,
     })
-    // Replaces (and so deletes) the old Secret Key's device wrapper.
-    await storeDeviceSecretKey(account.userId, material.secretKey)
-    return emergencyKitMaterial(account.userId, account.email, material.secretKey)
+    const kit = emergencyKitMaterial(account.userId, account.email, material.secretKey)
+    // Identity already committed the new Secret Key: a device storage failure must
+    // not discard the kit, and the old key's wrapper must not survive it.
+    try {
+      await storeDeviceSecretKey(account.userId, material.secretKey)
+    } catch {
+      await forgetDeviceSecretKey(account.userId)
+    }
+    return kit
   } finally {
     wipeAccountSecurityMaterial(material)
   }
