@@ -26,7 +26,7 @@ it('stores a Secret Key typed from the kit and retries sign-in', async () => {
   const onStored = vi.fn()
   const user = userEvent.setup()
   render(<SecretKeyRequiredStep accountId={accountId} onSecretKeyStored={onStored} onBack={vi.fn()} />)
-  await user.click(screen.getByRole('button', { name: /enter secret key from emergency kit/i }))
+  await user.click(screen.getByRole('button', { name: /^enter secret key$/i }))
   await user.type(screen.getByLabelText(/secret key/i), formatSecretKey(accountId, secret))
   await user.click(screen.getByRole('button', { name: /^continue$/i }))
   expect(store).toHaveBeenCalledWith(accountId, expect.any(Uint8Array))
@@ -36,7 +36,7 @@ it('stores a Secret Key typed from the kit and retries sign-in', async () => {
 it('explains a mistyped key and a kit of another account without storing anything', async () => {
   const user = userEvent.setup()
   render(<SecretKeyRequiredStep accountId={accountId} onSecretKeyStored={vi.fn()} onBack={vi.fn()} />)
-  await user.click(screen.getByRole('button', { name: /enter secret key from emergency kit/i }))
+  await user.click(screen.getByRole('button', { name: /^enter secret key$/i }))
   const input = screen.getByLabelText(/secret key/i)
   await user.type(input, 'PSK2-123')
   await user.click(screen.getByRole('button', { name: /^continue$/i }))

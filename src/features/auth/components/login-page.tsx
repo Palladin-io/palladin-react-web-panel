@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Trans, useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { AuthBrandHeader } from '../../../shared/components/auth-brand-header'
+import { Icon } from '../../../shared/components/icon'
 import { AuthRateLimitError } from '../api/auth-api'
-import { useGoogleSignIn } from '../hooks/use-google-sign-in'
 import { usePasswordLogin } from '../hooks/use-password-login'
 import { useAuthStore } from '../stores/auth-store'
 import { EmailPasswordForm } from './email-password-form'
 import { TotpChallengeStep } from './totp-challenge-step'
 import { SecretKeyRequiredStep } from './secret-key-required-step'
+import { QrSignInCard } from './qr-sign-in-card'
 import { SecretKeyRequiredError } from '../../../shared/crypto/identity-kdf'
 import { parseAuthRedirect } from '../../../shared/lib/auth-redirect'
 
@@ -21,13 +21,12 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const destination = parseAuthRedirect(redirectTo) ?? '/'
-  const oauth = useGoogleSignIn(destination)
   const { start, submitTotp, cancel, isPending: passwordPending } = usePasswordLogin()
   const authenticated = useAuthStore(state => Boolean(state.accessToken || state.sessionId))
   const locked = useAuthStore(state => state.isVaultLocked)
   const checking = useAuthStore(state => state.sessionRevalidating)
   const navigated = useRef(false)
-  const manualPending = passwordPending || start.isPending || submitTotp.isPending || oauth.isPending
+  const manualPending = passwordPending || start.isPending || submitTotp.isPending
 
   useEffect(() => {
     // Manual login publishes keys before finishing source preparation. Its
@@ -43,9 +42,7 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     navigated.current = true
     void navigate({ href: destination })
   }
-  const [tooltipTarget, setTooltipTarget] = useState<string | null>(null)
-
-  const [step, setStep] = useState<'credentials' | 'totp' | 'secretKey'>('credentials')
+  const [step, setStep] = useState<'credentials' | 'totp' | 'secretKey' | 'qr'>('credentials')
   // Held only while this browser waits for its Secret Key, then the sign-in retries.
   const [pendingCredentials, setPendingCredentials] = useState<{ email: string; password: string; accountId: string } | null>(null)
   // The credential form remounts after the Secret Key step; it starts from these while the sign-in retries.
@@ -54,21 +51,7 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [totpError, setTotpError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (oauth.isError) toast.error(t('auth.errorSignInFailed'))
-  }, [oauth.isError, t])
-
-  useEffect(() => {
-    if (oauth.googleError) toast.error(t('auth.errorGoogleSignInFailed'))
-  }, [oauth.googleError, t])
-
-  const handleGoogleLogin = () => {
-    cancel()
-    oauth.start()
-  }
-
   const handleCredentials = (email: string, password: string) => {
-    oauth.cancel()
     setPasswordError(null)
     start.mutate(
       { email, password },
@@ -133,19 +116,27 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     setTotpError(null)
   }
 
+  if (step === 'qr') {
+    return <QrSignInCard onSignedIn={finishManualLogin} onUsePassword={() => setStep('credentials')} />
+  }
+
+  if (step === 'secretKey' && pendingCredentials) {
+    return (
+      <SecretKeyRequiredStep
+        accountId={pendingCredentials.accountId}
+        onSecretKeyStored={handleSecretKeyStored}
+        onBack={handleSecretKeyBack}
+      />
+    )
+  }
+
   return (
     <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
       <div className="auth-logo-glow w-full max-w-[27.5rem] px-6">
         <div className="text-center">
           <AuthBrandHeader />
 
-          {step === 'secretKey' && pendingCredentials ? (
-            <SecretKeyRequiredStep
-              accountId={pendingCredentials.accountId}
-              onSecretKeyStored={handleSecretKeyStored}
-              onBack={handleSecretKeyBack}
-            />
-          ) : step === 'totp' ? (
+          {step === 'totp' ? (
             <TotpChallengeStep
               isPending={submitTotp.isPending}
               errorMessage={totpError}
@@ -165,69 +156,21 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
                 onFieldChange={() => setPasswordError(null)}
               />
 
-              {/* Divider */}
               <div className="my-5 flex items-center gap-3">
                 <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
-                <span className="text-micro text-[var(--cv-auth-muted)]">
-                  {t('login.orContinueWith')}
-                </span>
+                <span className="text-micro text-[var(--cv-auth-muted)]">{t('login.or')}</span>
                 <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
               </div>
 
-              {/* OAuth buttons */}
-              <div className="flex flex-col gap-3">
-                {/* Google — active */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={oauth.isPending}
-                  className="auth-glass-button flex h-control w-full items-center gap-3 rounded-lg border
-                    px-3.5 text-heading-sm font-medium disabled:cursor-not-allowed"
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--cv-google)] text-meta font-bold text-white">
-                    G
-                  </span>
-                  <span>
-                    {oauth.isPending ? t('auth.signingIn') : t('auth.continueWithGoogle')}
-                  </span>
-                </button>
-
-                {/* Apple — disabled */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    disabled
-                    onMouseEnter={() => setTooltipTarget('apple')}
-                    onMouseLeave={() => setTooltipTarget(null)}
-                    className="auth-glass-button flex h-control w-full items-center gap-3 rounded-lg border
-                      px-3.5 text-heading-sm font-medium disabled:cursor-not-allowed"
-                  >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white text-meta font-bold text-black">
-                      &#63743;
-                    </span>
-                    <span>{t('auth.continueWithApple')}</span>
-                  </button>
-                  {tooltipTarget === 'apple' && <Tooltip />}
-                </div>
-
-                {/* X — disabled */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    disabled
-                    onMouseEnter={() => setTooltipTarget('x')}
-                    onMouseLeave={() => setTooltipTarget(null)}
-                    className="auth-glass-button flex h-control w-full items-center gap-3 rounded-lg border
-                      px-3.5 text-heading-sm font-medium disabled:cursor-not-allowed"
-                  >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white text-meta font-bold text-black">
-                      &#120143;
-                    </span>
-                    <span>{t('auth.continueWithX')}</span>
-                  </button>
-                  {tooltipTarget === 'x' && <Tooltip />}
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => { cancel(); setPasswordError(null); setStep('qr') }}
+                className="auth-glass-button flex h-control w-full items-center justify-center gap-3 rounded-lg border
+                  px-3.5 text-heading-sm font-medium"
+              >
+                <Icon name="qr_code_scanner" size={18} />
+                <span>{t('login.signInWithQr')}</span>
+              </button>
 
               <p className="mt-5 text-micro text-[var(--cv-auth-muted)]">
                 <Trans
@@ -257,18 +200,5 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
         </div>
       </div>
     </div>
-  )
-}
-
-function Tooltip() {
-  const { t } = useTranslation()
-  return (
-    <span
-      role="tooltip"
-      className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded
-        bg-[var(--cv-auth-tooltip-bg)] px-2 py-1 text-micro text-[var(--cv-auth-muted)] shadow-lg"
-    >
-      {t('auth.comingSoon')}
-    </span>
   )
 }
