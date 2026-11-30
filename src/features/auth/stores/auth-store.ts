@@ -65,8 +65,9 @@ interface AuthState {
     startedAt: string | null | undefined,
     endsAt: string | null | undefined,
   ) => void
+  /** `masterKey` is null after a QR sign-in, which delivers only the Member private key. */
   unlockVault: (
-    masterKey: Uint8Array,
+    masterKey: Uint8Array | null,
     privateKey: Uint8Array,
     inheritedLimits?: SessionUnlockLimits,
     memberKeySuiteId?: string,
@@ -188,7 +189,7 @@ export const useAuthStore = create<AuthState>()(
           if (state.privateKey) wipe(state.privateKey)
           return {
             unlockLimits: limits,
-            masterKey: new Uint8Array(masterKey),
+            masterKey: masterKey ? new Uint8Array(masterKey) : null,
             privateKey: new Uint8Array(privateKey),
             memberKeySuiteId,
             isVaultLocked: false,

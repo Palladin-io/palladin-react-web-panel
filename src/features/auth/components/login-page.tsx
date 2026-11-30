@@ -26,7 +26,9 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
   const locked = useAuthStore(state => state.isVaultLocked)
   const checking = useAuthStore(state => state.sessionRevalidating)
   const navigated = useRef(false)
-  const manualPending = passwordPending || start.isPending || submitTotp.isPending
+  const [step, setStep] = useState<'credentials' | 'totp' | 'secretKey' | 'qr'>('credentials')
+  // QR sign-in installs the session before the keys; its onSignedIn owns navigation.
+  const manualPending = passwordPending || start.isPending || submitTotp.isPending || step === 'qr'
 
   useEffect(() => {
     // Manual login publishes keys before finishing source preparation. Its
@@ -42,7 +44,6 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     navigated.current = true
     void navigate({ href: destination })
   }
-  const [step, setStep] = useState<'credentials' | 'totp' | 'secretKey' | 'qr'>('credentials')
   // Held only while this browser waits for its Secret Key, then the sign-in retries.
   const [pendingCredentials, setPendingCredentials] = useState<{ email: string; password: string; accountId: string } | null>(null)
   // The credential form remounts after the Secret Key step; it starts from these while the sign-in retries.

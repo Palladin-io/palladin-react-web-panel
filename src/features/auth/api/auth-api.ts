@@ -1,4 +1,4 @@
-import { browserSessionPost, browserSessionHeaders } from '../../../shared/api/browser-session-transport'
+import { browserSessionPost, browserSessionHeaders, withBrowserSessionLock } from '../../../shared/api/browser-session-transport'
 import { refreshBrowserSession, logoutBrowserSession } from '../session/browser-session'
 import ky, { HTTPError } from 'ky'
 import { api } from '../../../shared/api/client'
@@ -237,5 +237,58 @@ export async function claimSecretKeyTransfer(transferId: string, pollToken: stri
 export async function cancelSecretKeyTransferAsRecipient(transferId: string, pollToken: string): Promise<void> {
   await loginApi.delete(`api/auth/secret-key-transfers/${encodeURIComponent(transferId)}`, {
     json: { pollToken }, throwHttpErrors: false,
+  })
+}
+
+/** Anonymous browser request for palladin-protocol `qr-sign-in/v1`; all values are canonical base64url. */
+export interface QrSignInOffer {
+  signInId: string
+  challenge: string
+  pollToken: string
+  expiresAt: string
+}
+
+export type QrSignInClaim =
+  | { state: 'pending' }
+  | { state: 'bound'; accountId: string }
+  | { state: 'approved'; accountId: string; kemCiphertext: string; ciphertext: string; session: AuthResponse }
+  /** 404: unknown sign-in or poll token. */
+  | { state: 'unknown' }
+  /** 410: the backend's reason, `errors.backend.sign-in-{rejected|expired|consumed}`. */
+  | { state: 'ended'; reason: 'rejected' | 'expired' | 'consumed' | null }
+
+const QR_SIGN_IN_ENDED = ['rejected', 'expired', 'consumed'] as const
+
+async function qrSignInEndedReason(response: Response): Promise<(typeof QR_SIGN_IN_ENDED)[number] | null> {
+  try {
+    const body = await response.json() as { error?: unknown }
+    return QR_SIGN_IN_ENDED.find(reason => body.error === `errors.backend.sign-in-${reason}`) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function startQrSignIn(recipientPublicKey: string): Promise<QrSignInOffer> {
+  return mapAuthRateLimit(
+    loginApi.post('api/auth/qr-sign-ins', { json: { recipientPublicKey } }).json<QrSignInOffer>(),
+  )
+}
+
+/**
+ * The approved claim issues the same session as password sign-in: an in-memory
+ * access token in the body and the HttpOnly refresh cookie, so it is sent with
+ * credentials and under the origin-wide browser-session lock.
+ */
+export function claimQrSignIn(signInId: string, pollToken: string): Promise<QrSignInClaim> {
+  return withBrowserSessionLock(env.apiUrl, async () => {
+    const response = await loginApi.post(`api/auth/qr-sign-ins/${encodeURIComponent(signInId)}/claim`, {
+      json: { pollToken }, credentials: 'include', cache: 'no-store', timeout: false, throwHttpErrors: false,
+    })
+    if (response.status === 202) return { state: 'pending' }
+    if (response.status === 404) return { state: 'unknown' }
+    if (response.status === 410) return { state: 'ended', reason: await qrSignInEndedReason(response) }
+    if (response.status === 429) throw new AuthRateLimitError(retryAfterSeconds(response))
+    if (!response.ok) throw new Error(`QR sign-in claim failed with status ${response.status}`)
+    return response.json<QrSignInClaim>()
   })
 }

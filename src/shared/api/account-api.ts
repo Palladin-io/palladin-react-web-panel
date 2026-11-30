@@ -57,6 +57,8 @@ export interface AccountResponse {
   encryptedPrivateKeyByRecovery?: string
   /** Current server-authoritative Member public-key version. */
   memberKeyVersion?: number | null
+  /** Current Member public key, base64url. */
+  memberPublicKey?: string | null
   /** Suite of the current Member key; absent means the legacy suite (recipient-key-publication v1). */
   memberPublicKeySuiteId?: string | null
   /** Previous Member key wrapped under the current MK, kept only while envelopes still address it. */
