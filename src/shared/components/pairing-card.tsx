@@ -15,7 +15,7 @@ export interface PairingCardProps {
 /** Standalone auth card for QR pairing flows, composed like public share reception. */
 export function PairingCard({ title, children, actions, footer }: PairingCardProps) {
   return (
-    <main className="auth-surface flex min-h-dvh items-center justify-center px-4 py-8">
+    <main className="pairing-card auth-surface flex min-h-dvh items-center justify-center px-4 py-8">
       <div className="auth-logo-glow relative flex w-full max-w-[30rem] flex-col items-center">
         <DialogSurface width={480} surface="card" className="share-reception-card" title={<AppWordmark size="sharing" />}
           titleClassName="w-full"
