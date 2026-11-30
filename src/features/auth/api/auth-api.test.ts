@@ -81,7 +81,7 @@ describe('auth API rate limiting', () => {
 })
 
 
-it.each([204, 401, 500])('revokes only the unused OAuth response without touching the live client on HTTP %s', async status => {
+it.each([204, 401, 500])('revokes only the unused login response without touching the live client on HTTP %s', async status => {
   useAuthStore.getState().setTokens({ accessToken: 'synthetic-current-access', sessionId: 'synthetic-current-refresh',
     userId: '11111111-1111-4111-8111-111111111111', isOnboarded: true })
   useAuthStore.getState().unlockVault(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2))

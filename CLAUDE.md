@@ -91,7 +91,7 @@ Web references: `docs/architecture/component-catalog.md`,
 | Forms | React Hook Form + Zod | Validation for entries, grants, import wizard |
 | Crypto | libsodium-wrappers | WASM (~200KB), lazy-loaded |
 | Real-time | @microsoft/signalr | Grant approval push, browser extension bridge |
-| Auth | OAuth 2.0 implicit token (`@react-oauth/google`) | Google active; Apple/X stubbed. Google returns an `access_token` client-side, POSTed to `/api/auth/oauth/google` for the app JWT. No code-exchange/PKCE endpoint on the backend today — revisit if one lands. |
+| Auth | E-mail + master password, QR sign-in | No third-party OAuth providers; the client derives AuthCredential locally (see `docs/architecture/features/auth.md`). |
 | HTTP | ky | Lightweight fetch wrapper with interceptors |
 | Icons | Lucide React | Consistent icon set |
 | Toasts | Sonner | Non-blocking notifications |
@@ -103,7 +103,7 @@ Web references: `docs/architecture/component-catalog.md`,
 src/
   app/                    # App shell, providers, router
   features/               # Feature modules (vertical slices)
-    auth/                  # OAuth login, session management
+    auth/                  # Login, session management
     onboarding/            # Master password setup, recovery key backup
     unlock/                # Master password unlock screen
     recovery/              # Recovery key flow
@@ -319,10 +319,10 @@ Never force all-caps on UI text — no `uppercase` Tailwind class and no `text-t
 
 ### Security
 - **CSP delivered as HTTP headers** via `public/_headers` (Cloudflare/Netlify format) — NOT a `<meta>` tag, and NOT enforced by Vite. It is the single source of truth for the allow-list and MUST be updated whenever the app talks to a new external origin. Full rationale + directive-by-directive breakdown: `docs/architecture/security.md`.
-  - `script-src` is `'self'` + Google Identity + `*.gstatic.com`; there is **no `unsafe-inline`/`unsafe-eval` for scripts** (the theme bootstrap is an external `/init-theme.js`). `style-src` DOES allow `'unsafe-inline'` — Tailwind and our inline `style={{}}` attributes require it.
+  - `script-src` is `'self'` + `*.gstatic.com` (Firebase compat scripts); there is **no `unsafe-inline`/`unsafe-eval` for scripts** (the theme bootstrap is an external `/init-theme.js`). `style-src` DOES allow `'unsafe-inline'` — Tailwind and our inline `style={{}}` attributes require it.
 - **SRI is enforced on the Firebase compat scripts** the service worker loads (`public/firebase-messaging-sw.js`) via a pinned-SHA-384 `fetch(url, { integrity })` guard before `importScripts`. (libsodium WASM is bundled by Vite, not loaded as an external script, so it needs no SRI.)
 - **Tokens:** access tokens and logical session identity stay in memory; the browser refresh token is an HttpOnly, Secure, SameSite=Strict cookie. Use the dedicated `/api/browser/` transport, exact-Origin/header CSRF boundary and Web Locks. Never add JSON refresh-token transport or persistence to web. HTTPS setup and migration: `docs/architecture/security.md`. Idle + absolute session timeouts (`useSessionTimeout`) wipe keys + access token on walk-away.
-- No secrets in env vars except API URL + public Firebase/OAuth config
+- No secrets in env vars except API URL + public Firebase config
 - Sanitize all user-provided content before rendering
 
 ## Analytics (PostHog)

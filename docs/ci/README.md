@@ -31,8 +31,7 @@ second staging installation. A separate staging environment is not provisioned
 by this change.
 
 Before merging, configure the new Netlify domain and TLS, update the API/SignalR
-variables below, and permit the new exact panel origin in backend CORS and the
-configured OAuth provider. Update backend email and pairing URLs, and verify
+variables below, and permit the new exact panel origin in backend CORS. Update backend email and pairing URLs, and verify
 Firebase Web Push origin restrictions and each enabled extension's Web/API mapping.
 Keep the previous domains available until login, encrypted data access, pairing
 and notifications have been verified. Rollback restores the previous deployment
@@ -50,7 +49,6 @@ the Netlify credential:
 
 - `STAGING_VITE_API_URL=https://api.palladin.io`;
 - `STAGING_VITE_SIGNALR_HUB_URL=https://api.palladin.io/hubs/notifications`;
-- `STAGING_VITE_GOOGLE_CLIENT_ID`;
 - `STAGING_VITE_SHARED_UNLOCK_EXTENSION_ID`,
   `STAGING_VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID`, and
   `STAGING_VITE_SHARED_UNLOCK_SAFARI_EXTENSION_ID` for each enabled browser's

@@ -18,7 +18,7 @@ export interface EmailPasswordFormProps {
 
 /**
  * The email + master-password credential form on the login screen. Wrapped by
- * `LoginPage`, which owns the gradient chrome, OAuth buttons, and the step
+ * `LoginPage`, which owns the gradient chrome and the step
  * machine. On submit the parent runs the salt → authHash → login handshake.
  */
 export function EmailPasswordForm({
@@ -83,9 +83,6 @@ export function EmailPasswordForm({
         {isPending ? t('login.signingIn') : t('login.signIn')}
       </AuthSubmitButton>
 
-      {/* Register is the email path's explicit sign-up (OAuth, below in LoginPage,
-          creates its account implicitly). It shares the same quiet surface as
-          the provider actions so secondary auth choices stay visually consistent. */}
       <Link
         to="/register"
         search={{ redirect: parseAuthRedirect(redirectTo) }}

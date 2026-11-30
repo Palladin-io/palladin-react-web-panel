@@ -426,7 +426,7 @@ The root router guard retains ownership only along the exact share path or a
 login/register/unlock/verify-email gate with that one clean redirect. Unrelated
 navigation, extra query/fragment material, pagehide, expiry, lock, logout and
 account/organization replacement discard it. The first authenticated principal
-binds an initially anonymous continuation. Password/Google login use a narrowly
+binds an initially anonymous continuation. Password login uses a narrowly
 synchronous cleanup marker: only their initial anonymous auth-shell clearing may
 retain it. The marker never survives an await or suppresses an ordinary logout.
 No key, bearer, session or snapshot enters a query/mutation cache or storage.

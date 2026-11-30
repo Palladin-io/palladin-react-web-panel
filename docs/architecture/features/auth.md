@@ -60,9 +60,8 @@ SHA-1 is not used for encryption or key derivation.
 **Path:** `src/features/auth/`
 
 ## What it does
-The entry point to the app. Two ways in:
+The entry point to the app:
 
-- **OAuth 2.0** via `@react-oauth/google`'s **implicit token flow** (Google primary, Apple/X stubbed). Google returns an `access_token` in the browser, POSTed to `/api/browser/auth/oauth/google` for the app JWT. Implicit-token flow, not auth-code/PKCE — no backend code-exchange endpoint today; if one lands, switch `useGoogleLogin` to `flow: 'auth-code'`. OAuth accounts are always `emailVerified: true`.
 - **Email + password** uses Identity password KDF v1. The browser runs the exact UTF-8 password through the registered Argon2id profile once and domain-separates AuthCredential from MK. AuthCredential is sent to the server; password and MK never are. Unsupported profiles fail closed; there is no legacy fallback.
 
 The shared-unlock receiver additionally supports a verified automatic own-session
@@ -87,8 +86,8 @@ Session-token storage: access tokens, logical session IDs and keys are memory-on
 - **Auth-surface conventions:** the persisted app theme flows through `.auth-surface` and `--cv-auth-*` tokens; no auth route creates a nested dark scope. `AppWordmark` / `AuthSubmitButton` / `AuthStepShell` (shared) provide the hero chrome. Master-password fields use `FormInput type="password"` (the browser *should* offer to save the account password), unlike vault secrets which use `SecretInput`. Step-up current-password fields that never set a password (TOTP enroll/disable) use `SecretInput`.
 - **Crypto isolation:** every derive/wrap/unwrap happens in a feature hook calling `shared/crypto` helpers; MK and private key land in Zustand memory only, are excluded from `persist.partialize`, and owned temporary buffers are wiped in `finally`.
 - **`useAuthStore` (Zustand) is the session source of truth:** JWT, userId, permission bits, `isVaultLocked`, `isOnboarded`, `emailVerified` (never regresses true→false), and the active waitlist Developer start/end window. The benefit window is memory-only and is restored by the next session response, never by persistence. Session mutations write straight to Zustand, not through queries.
-- **Login/logout cleanup:** a new password or OAuth login first clears the previous auth state, in-memory keys, TanStack query/mutation caches, decrypted member-sync state, and analytics identity. Logout performs the same cleanup centrally and then hard-reloads `/login`, which also terminates pending browser work. Unlocking an existing session does not run this cleanup.
-- **Pre-login transport:** registration, password/KDF bootstrap, TOTP and Google login use an anonymous transport with no bearer, cookies, redirects or retries. A rejected proof returns to the form without refreshing, clearing the client generation or reloading the document; a correct TOTP can retry the same bounded RAM challenge. Authenticated account/security requests retain the session-aware API client and its 401 recovery.
+- **Login/logout cleanup:** a new password login first clears the previous auth state, in-memory keys, TanStack query/mutation caches, decrypted member-sync state, and analytics identity. Logout performs the same cleanup centrally and then hard-reloads `/login`, which also terminates pending browser work. Unlocking an existing session does not run this cleanup.
+- **Pre-login transport:** registration, password/KDF bootstrap and TOTP use an anonymous transport with no bearer, cookies, redirects or retries. A rejected proof returns to the form without refreshing, clearing the client generation or reloading the document; a correct TOTP can retry the same bounded RAM challenge. Authenticated account/security requests retain the session-aware API client and its 401 recovery.
 - **Refresh hand-off:** refresh responses are accepted only by the client-session generation that started them, so a delayed response from the previous account cannot restore its tokens after cleanup. The encrypted IndexedDB Vault cache remains user-scoped while the account is locked, but logout and account switching delete every active and staging namespace for the previous profile before the next session starts.
 - **Verification/session binding:** consuming an e-mail token mutates the current browser session only when the response `userId` matches it. The verified response applies any active benefit window to memory immediately, then a matching session refreshes so the new plan claim and permissions take effect; generation, user and refresh-token fences reject stale refresh responses. A failed refresh is retried once. If both attempts fail, verification still succeeds but that same fenced client session is cleared before navigation, so the next login obtains current authorization claims instead of presenting Premium with stale permissions.
 - **Crypto-session cache namespace:** `cryptoSessionGeneration` is a non-secret, non-persisted counter advanced on every unlock, lock, expiry and logout. Queries containing authenticated Vault/Entry ciphertext include it in their cache key so a new in-memory key session never reuses a crypto envelope fetched by an older session. Raw keys are never query-key material.
@@ -811,7 +810,7 @@ publishing keys and revokes only the newly issued receiver session.
 
 `LoginPage` reacts to an authenticated, unlocked store transition and replaces the
 login route with its previously validated deep link. Token-only locked state does
-not redirect. Pending password/TOTP/OAuth work keeps its own navigation ownership,
+not redirect. Pending password/TOTP work keeps its own navigation ownership,
 so installing manual keys cannot interrupt awaited source preparation; manual
 success and reactive navigation share a one-navigation fence.
 
@@ -820,35 +819,6 @@ cross-document denials after link confirmation and cancellation while waiting;
 `publication-guards.test.ts` covers lock ordering, queued writers, retained idle
 ceilings, synchronous own pause and failed reads; `login-page.test.tsx` covers
 reactive deep-link navigation and pending manual work.
-
-### Google popup ownership during shared unlock
-
-`useGoogleSignIn` holds a RAM-only manual-admission owner from synchronous client
-clearing through asynchronous profile cleanup, the Google popup and the backend
-exchange. New shared receivers are denied for that whole interval, not only while
-a TanStack mutation is pending. The original client/key generations, a per-request
-Google `state` value and a five-minute wall-clock ceiling fence callbacks. The SDK
-uses the latest callback ref, so a returned token must match the state of its own
-request before an exchange starts. Closing, cancelling, navigating away or a
-newer manual attempt prevents an old result from publishing. A lost callback is
-bounded by a timer; the wall-clock check also applies if timers were suspended.
-
-`useLogin` checks that captured owner after the OAuth response and publishes only
-into a locked, keyless client. The final check, token publication and navigation
-have no intervening await. A response superseded by another session is revoked
-through `/api/browser/auth/discard` using its newly issued JWT with a signed
-`browser_session_id` claim, without cookies or any `Set-Cookie` response,
-without clearing/refreshing the current client or revoking Google account scopes.
-A cleanup from an older attempt cannot release a newer popup's admission barrier.
-The Google button remains pending for the full popup lifetime; explicit password
-login cancels that popup owner before beginning its own flow.
-
-The state/override/response fields and non-OAuth popup errors follow the
-[Google token-client reference](https://developers.google.com/identity/oauth2/web/reference/js-reference).
-Regression tests cover SDK callback correlation, close/unmount/expiry, profile
-cleanup failure, real shared receiver denial, and a late account-B response while
-account A holds keys. They exercise the real client state and synthetic provider
-responses; they do not claim a live Google account authorization test.
 
 Account consent and analytics activation use the shared [privacy feature](privacy.md),
 with a first-entry dialog over the ready authenticated application and a Settings → Privacy surface. Only session-guarded

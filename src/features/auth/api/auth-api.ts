@@ -22,11 +22,7 @@ const loginApi = ky.create({
   },
 })
 
-export function oauthGoogle(token: string): Promise<AuthResponse & { isNewUser: boolean }> {
-  return browserSessionPost('auth/oauth/google', { json: { token } })
-}
-
-/** Retire only an unused OAuth response; never clear or refresh the live client. */
+/** Retire only an unused login response; never clear or refresh the live client. */
 export async function revokeUninstalledLoginSession(accessToken: string): Promise<void> {
   try {
     await loginApi.post('api/browser/auth/discard', { headers: { ...browserSessionHeaders, Authorization: `Bearer ${accessToken}` }, timeout: 2000 })

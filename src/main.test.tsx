@@ -19,7 +19,6 @@ vi.mock('react-dom/client', async importOriginal => {
 beforeEach(() => {
   vi.resetModules(); vi.useFakeTimers(); f.bootstrap.mockReset(); f.lifecycle.mockReset()
   vi.stubEnv('VITE_API_URL', 'https://api.example.test')
-  vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'synthetic-client')
   vi.stubEnv('VITE_SIGNALR_HUB_URL', 'https://api.example.test/hubs/notifications')
   document.body.innerHTML = '<div id="root"></div>'
 })

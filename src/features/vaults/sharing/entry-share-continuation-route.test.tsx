@@ -14,7 +14,6 @@ const api = vi.hoisted(() => ({ open: vi.fn(), receive: vi.fn(), confirm: vi.fn(
 vi.mock('./recipient-api', () => ({ openRecipientSession: api.open, receiveEntryShare: api.receive,
   confirmRecipientDisplay: api.confirm, endRecipientShare: vi.fn(), requestRecipientOtp: vi.fn(),
   verifyRecipientOtp: vi.fn(), verifyRecipientSecret: vi.fn() }))
-vi.mock('@react-oauth/google', () => ({ useGoogleLogin: () => vi.fn() }))
 let client: QueryClient
 const sharePath = `/share/${fixture.scope.shareId}`
 

@@ -45,9 +45,10 @@ describe('production CSP', () => {
   })
   it('allows bundled WebAssembly compilation without general eval', () => {
     expect(headers).toContain(
-      "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://*.gstatic.com",
+      "script-src 'self' 'wasm-unsafe-eval' https://*.gstatic.com",
     )
     expect(headers).not.toContain("'unsafe-eval'")
+    expect(headers).not.toContain('accounts.google.com')
   })
 
   it('allows the bundled data URI font', () => {
