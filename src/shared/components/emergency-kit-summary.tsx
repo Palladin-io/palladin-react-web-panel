@@ -29,7 +29,12 @@ export function EmergencyKitSummary({ kit, surface }: EmergencyKitSummaryProps) 
         <p className={`text-micro ${classes.label}`}>{t('emergencyKit.accountLabel')}</p>
         <p className="mb-2 truncate text-ui text-[var(--cv-t1)]">{kit.email}</p>
         <p className={`text-micro ${classes.label}`}>{t('emergencyKit.secretKeyLabel')}</p>
-        <p className="break-all font-mono text-meta font-semibold text-[var(--cv-t1)]">{kit.secretKey}</p>
+        {/* Wrap only between groups so a line never splits a group of the key. */}
+        <p className="font-mono text-meta font-semibold text-[var(--cv-t1)]">
+          {kit.secretKey.split('-').map((group, index, groups) => (
+            <span key={index} className="inline-block whitespace-nowrap">{group}{index < groups.length - 1 ? '-' : ''}</span>
+          ))}
+        </p>
       </div>
       <QrCode value={kit.qrPayload} size={96} alt={t('emergencyKit.qrAlt')} />
     </div>

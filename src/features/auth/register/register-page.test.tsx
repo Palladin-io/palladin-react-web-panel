@@ -87,7 +87,7 @@ async function reachRecoveryConfirmation(user: ReturnType<typeof userEvent.setup
 }
 
 async function completeEmergencyKit(user: ReturnType<typeof userEvent.setup>) {
-  expect(await screen.findByText(KIT.secretKey)).toBeInTheDocument()
+  expect(await screen.findByText((_, element) => element?.tagName === 'P' && element.textContent === KIT.secretKey)).toBeInTheDocument()
   const finish = screen.getByRole('button', { name: /^continue$/i })
   expect(finish).toBeDisabled()
   expect(navigateMock).not.toHaveBeenCalled()
