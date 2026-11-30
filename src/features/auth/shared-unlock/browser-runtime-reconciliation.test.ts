@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSharedUnlockOffer, encryptWithKey, generateKeyPair, hashSharedUnlockKeyContext,
+import { createSharedUnlockOffer, encryptWithKey, hashSharedUnlockKeyContext,
   hashSharedUnlockTranscript, randomBytes, toBase64Url } from '@palladin/crypto'
+import { generateKeyPair } from '../../../shared/crypto/sodium'
 import { coordinateSharedUnlockBrowser } from './browser-runtime'
 import type { SharedUnlockBrowserRoute } from './browser-channel'
 import type { SharedUnlockOperationMessage } from './browser-operation-message'

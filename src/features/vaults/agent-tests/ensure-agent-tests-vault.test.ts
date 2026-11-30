@@ -16,6 +16,7 @@ vi.mock('../../auth', () => ({
 vi.mock('../../../shared/lib/jwt', () => ({ parseJwtPayload: () => ({ org_id: 'org-1' }) }))
 vi.mock('../../../shared/api/account-api', () => ({
   getAccount: async () => ({ userId: 'member-1', memberKeyVersion: 1 }),
+  memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1',
 }))
 vi.mock('../api/vault-api', () => ({
   issueVaultCreationChallenge: probe.issueChallenge,

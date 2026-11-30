@@ -1,4 +1,4 @@
-import { getAccount } from '../../../shared/api/account-api'
+import { getAccount, memberKeySuiteOf } from '../../../shared/api/account-api'
 import {
   AGENT_TEST_LOGIN_URL,
   AGENT_TEST_USERNAME,
@@ -93,7 +93,7 @@ async function createAgentTestsVault(privateKey: Uint8Array): Promise<string> {
     vaultId: challenge.vaultId,
     memberId: account.userId,
     memberKeyVersion: account.memberKeyVersion,
-    memberPrivateKey: privateKey,
+    memberKey: { privateKey, keySuiteId: memberKeySuiteOf(account) },
     metadata: {
       schema: 'palladin.member-vault-metadata.v1',
       name: AGENT_TESTS_VAULT_NAME,
