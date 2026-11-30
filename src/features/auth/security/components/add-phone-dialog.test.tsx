@@ -21,7 +21,7 @@ it('shows sending progress on the approve action while keeping the compared code
 })
 
 it.each([
-  ['expired', /this code has expired/i],
+  ['expired', /code expired/i],
   ['unavailable', /the other device cancelled, or this request is no longer valid/i],
 ] as const)('offers a new code instead of approval once the transfer is %s', (step, message) => {
   transfer.state = { step }

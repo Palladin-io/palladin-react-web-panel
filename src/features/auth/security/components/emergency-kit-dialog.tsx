@@ -57,7 +57,6 @@ export function EmergencyKitDialog({ onClose }: EmergencyKitDialogProps) {
       }
     >
       <form id="emergency-kit-password" onSubmit={submit}>
-        <p className="mb-3 text-ui text-[var(--cv-t2)]">{t('emergencyKit.passwordPrompt')}</p>
         <SecretInput
           id="emergency-kit-current-password"
           label={t('security.password.currentLabel')}

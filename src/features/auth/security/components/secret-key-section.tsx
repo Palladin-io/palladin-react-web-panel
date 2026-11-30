@@ -39,7 +39,6 @@ export function SecretKeySection() {
           {onThisBrowser ? t('secretKey.settings.savedHere') : t('secretKey.settings.notSavedHere')}
         </MetadataBadge>
       </div>
-      <p className="mt-3 text-ui text-[var(--cv-t3)]">{t('secretKey.settings.neverStored')}</p>
 
       {onThisBrowser && (
         <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-[var(--cv-divider)] pt-4">
