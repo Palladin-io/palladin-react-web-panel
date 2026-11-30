@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AuthBrandHeader } from '../../shared/components/auth-brand-header'
 import { AuthSubmitButton } from '../../shared/components/auth-submit-button'
+import { Icon } from '../../shared/components/icon'
+import { QrSignInCard } from '../auth/components/qr-sign-in-card'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { analytics } from '../../shared/lib/analytics'
 import { logoutAndReload, SecretKeyRequiredStep, useAuthStore } from '../auth'
@@ -136,6 +138,7 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   const [password, setPassword] = useState('')
   const [hasError, setHasError] = useState(false)
   const [secretKeyAccountId, setSecretKeyAccountId] = useState<string | null>(null)
+  const [qrUnlock, setQrUnlock] = useState(false)
 
   // Same logout flow as the app shell: best-effort push-token cleanup, clear
   // session, redirect to login. The only escape hatch from a locked vault when
@@ -176,16 +179,24 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
 
   if (secretKeyAccountId) {
     return (
-      <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
-        <div className="auth-logo-glow w-full max-w-[27.5rem] px-6">
-          <AuthBrandHeader />
-          <SecretKeyRequiredStep
-            accountId={secretKeyAccountId}
-            onSecretKeyStored={() => { setSecretKeyAccountId(null); submitUnlock() }}
-            onBack={() => setSecretKeyAccountId(null)}
-          />
-        </div>
-      </div>
+      <SecretKeyRequiredStep
+        accountId={secretKeyAccountId}
+        onSecretKeyStored={() => { setSecretKeyAccountId(null); submitUnlock() }}
+        onBack={() => setSecretKeyAccountId(null)}
+      />
+    )
+  }
+
+  if (qrUnlock) {
+    return (
+      <QrSignInCard
+        purpose="unlock"
+        onSignedIn={() => {
+          analytics.capture('unlock', 'vault-unlocked')
+          navigate({ href: redirectTo })
+        }}
+        onUsePassword={() => setQrUnlock(false)}
+      />
     )
   }
 
@@ -231,6 +242,23 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
           <AuthSubmitButton className="mt-4" disabled={isPending || password.length === 0}>
             {isPending ? t('unlock.unlocking') : t('unlock.button')}
           </AuthSubmitButton>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
+            <span className="text-micro text-[var(--cv-auth-muted)]">{t('login.or')}</span>
+            <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setQrUnlock(true)}
+            disabled={isPending}
+            className="auth-glass-button flex h-control w-full items-center justify-center gap-3 rounded-lg border
+              px-3.5 text-heading-sm font-medium disabled:cursor-not-allowed"
+          >
+            <Icon name="qr_code_scanner" size={18} />
+            <span>{t('unlock.withQr')}</span>
+          </button>
 
           <div className="mt-6 flex flex-col items-center gap-3 text-ui">
             <Link

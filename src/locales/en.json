@@ -2406,5 +2406,7 @@
   "qrSignIn.failed": "Sign-in failed. Nothing was shared.",
   "qrSignIn.preferPassword": "Prefer typing?",
   "qrSignIn.usePassword": "Use e-mail and password",
-  "secretKey.newBrowser.haveKit": "Have your Emergency Kit?"
+  "secretKey.newBrowser.haveKit": "Have your Emergency Kit?",
+  "unlock.withQr": "Unlock with QR code",
+  "qrSignIn.useMasterPassword": "Use master password"
 }

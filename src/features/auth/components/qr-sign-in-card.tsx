@@ -13,7 +13,14 @@ const ENDED = {
   unavailable: 'secretKey.unavailable',
 } as const
 
-export function QrSignInCard({ onSignedIn, onUsePassword }: { onSignedIn: () => void; onUsePassword: () => void }) {
+export interface QrSignInCardProps {
+  /** `unlock` re-opens a locked session on this browser; `sign-in` starts a new one. */
+  purpose?: 'sign-in' | 'unlock'
+  onSignedIn: () => void
+  onUsePassword: () => void
+}
+
+export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }: QrSignInCardProps) {
   const { t } = useTranslation()
   const { state, restart, cancel } = useQrSignIn(onSignedIn)
   const remaining = useCountdown(state.step === 'waiting' ? state.expiresAt : null)
@@ -22,13 +29,13 @@ export function QrSignInCard({ onSignedIn, onUsePassword }: { onSignedIn: () => 
 
   return (
     <PairingCard
-      title={t(state.step === 'compare' ? 'qrSignIn.compareTitle' : 'qrSignIn.title')}
+      title={t(state.step === 'compare' ? 'qrSignIn.compareTitle' : purpose === 'unlock' ? 'unlock.withQr' : 'qrSignIn.title')}
       actions={ended
         ? <Button size="sm" variant="accent" className="min-w-0 flex-1" onClick={() => void restart()}>{t('secretKey.newCode')}</Button>
         : state.step === 'compare'
           ? <Button size="sm" variant="subtle" className="min-w-0 flex-1" onClick={usePassword}>{t('common.cancel')}</Button>
           : undefined}
-      footer={state.step === 'compare' ? undefined : { hint: t('qrSignIn.preferPassword'), action: t('qrSignIn.usePassword'), onAction: usePassword }}
+      footer={state.step === 'compare' ? undefined : { hint: t('qrSignIn.preferPassword'), action: t(purpose === 'unlock' ? 'qrSignIn.useMasterPassword' : 'qrSignIn.usePassword'), onAction: usePassword }}
     >
       {state.step === 'starting' || state.step === 'waiting' ? (
         <PairingPanel>

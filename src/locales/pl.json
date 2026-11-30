@@ -2469,5 +2469,7 @@
   "qrSignIn.failed": "Logowanie nie powiodło się. Nic nie zostało udostępnione.",
   "qrSignIn.preferPassword": "Wolisz wpisać?",
   "qrSignIn.usePassword": "Użyj e-maila i hasła",
-  "secretKey.newBrowser.haveKit": "Masz Emergency Kit?"
+  "secretKey.newBrowser.haveKit": "Masz Emergency Kit?",
+  "unlock.withQr": "Odblokuj kodem QR",
+  "qrSignIn.useMasterPassword": "Użyj master password"
 }
