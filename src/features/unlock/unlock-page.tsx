@@ -42,13 +42,16 @@ export function UnlockPage({ redirectTo = '/' }: UnlockPageProps) {
     staleTime: 5 * 60 * 1000,
   })
 
+  const needsSetup = Boolean(account.data) && (!account.data?.salt || !account.data?.encryptedPrivateKey)
+
   // Leave /unlock as soon as the vault is unlocked, regardless of whether
-  // it was the wizard or the unlock form that did it.
+  // it was the wizard or the unlock form that did it. First setup unlocks
+  // before its Emergency Kit is ready, so the wizard holds the page until then.
   useEffect(() => {
-    if (!isVaultLocked && !kit) {
+    if (!isVaultLocked && !kit && !needsSetup) {
       navigate({ href: redirectTo })
     }
-  }, [account.data?.kdf?.securityVersion, isVaultLocked, kit, navigate, redirectTo])
+  }, [isVaultLocked, kit, needsSetup, navigate, redirectTo])
 
   useEffect(() => {
     analytics.capture('unlock', 'page-viewed')
@@ -82,7 +85,7 @@ export function UnlockPage({ redirectTo = '/' }: UnlockPageProps) {
   // Check for salt + encryptedPrivateKey: these are the fields useUnlock
   // actually needs; isOnboarded alone doesn't guarantee they're present.
   // Render the wizard full-screen here (no sidebar — /unlock renders without layout chrome).
-  if (!account.data?.salt || !account.data?.encryptedPrivateKey) {
+  if (needsSetup) {
     return <OnboardingWizard onKitReady={setKit} />
   }
 

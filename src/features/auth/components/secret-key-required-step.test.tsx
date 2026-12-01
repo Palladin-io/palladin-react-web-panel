@@ -33,6 +33,22 @@ it('stores a Secret Key typed from the kit and retries sign-in', async () => {
   expect(onStored).toHaveBeenCalledOnce()
 })
 
+it('does not retry sign-in when Back is pressed while the Secret Key is being stored', async () => {
+  const onStored = vi.fn()
+  const user = userEvent.setup()
+  let finishStore!: () => void
+  store.mockImplementationOnce(() => new Promise<void>((resolve) => { finishStore = resolve }))
+  render(<SecretKeyRequiredStep accountId={accountId} onSecretKeyStored={onStored} onBack={vi.fn()} />)
+  await user.click(screen.getByRole('button', { name: /^enter secret key$/i }))
+  await user.type(screen.getByLabelText(/secret key/i), formatSecretKey(accountId, secret))
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
+  await user.click(screen.getByRole('button', { name: /^back$/i }))
+  finishStore()
+  await Promise.resolve()
+  expect(store).toHaveBeenCalledOnce()
+  expect(onStored).not.toHaveBeenCalled()
+})
+
 it('explains a mistyped key and a kit of another account without storing anything', async () => {
   const user = userEvent.setup()
   render(<SecretKeyRequiredStep accountId={accountId} onSecretKeyStored={vi.fn()} onBack={vi.fn()} />)

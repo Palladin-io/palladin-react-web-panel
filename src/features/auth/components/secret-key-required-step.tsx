@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Timer } from 'lucide-react'
 import { Button } from '../../../shared/components/button'
@@ -92,6 +92,11 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   const submit = async () => {
     if (saving) return
@@ -106,6 +111,8 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
     setSaving(true)
     try {
       await storeDeviceSecretKey(accountId, secretKey)
+      // Back during the write abandons this attempt; never resume the sign-in it started.
+      if (!mounted.current) return
       setValue('')
       onStored()
     } catch {
