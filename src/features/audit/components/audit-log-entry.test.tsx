@@ -74,16 +74,16 @@ describe('AuditLogEntry', () => {
     expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
   })
 
-  it('ignores a server-denormalised agentName on the row', () => {
-    render(<AuditLogEntry item={item({ agentName: 'deploy-bot' })} />)
-    expect(screen.getByText(sentence(/agent-1 used/))).toBeInTheDocument()
-    expect(screen.queryByText('deploy-bot')).not.toBeInTheDocument()
+  it('names a deleted agent from the row without linking it', () => {
+    render(<AuditLogEntry item={item({ agentName: 'deploy-bot' })} allowDenormalizedNames={false} />)
+    expect(screen.getByText(sentence(/deploy-bot used entry-1/))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'deploy-bot' })).not.toBeInTheDocument()
   })
 
-  it('can fail closed instead of rendering denormalized row names', () => {
-    render(<AuditLogEntry item={item({ agentName: 'SERVER NAME' })} allowDenormalizedNames={false} />)
-    expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
-    expect(screen.queryByText('SERVER NAME')).not.toBeInTheDocument()
+  it('prefers the directory name of a live agent over the row name', () => {
+    render(<AuditLogEntry item={item({ agentName: 'old name' })} agentName="copilot" />)
+    expect(screen.getByText(sentence(/copilot used/))).toBeInTheDocument()
+    expect(screen.queryByText('old name')).not.toBeInTheDocument()
   })
 
   it('renders an actor + object sentence for entry lifecycle events', () => {

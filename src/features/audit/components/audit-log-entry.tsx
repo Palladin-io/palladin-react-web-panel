@@ -87,7 +87,8 @@ export function AuditLogEntry({
   const detailsId = useId()
   const toggleDetails = () => setDetailsOpen((open) => !open)
   const cfg = auditEventConfig(item.eventType)
-  const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
+  // Agent names are not secret, so a deleted agent keeps its write-time name from the row.
+  const agent = agentName ?? item.agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
   // Sentence slots. Names are never a raw id/public key — they fall back to a
   // localised "unknown"/"unnamed". `agent` is the caller-resolved agent (its own
