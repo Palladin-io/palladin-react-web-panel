@@ -11,6 +11,8 @@ vi.mock('../../../shared/lib/clipboard', () => ({ copyToClipboard: clipboard }))
 vi.mock('../../../shared/lib/analytics', () => ({
   analytics: { capture: analyticsCapture },
 }))
+const env = vi.hoisted(() => ({ apiUrl: 'http://localhost:5000' }))
+vi.mock('../../../shared/lib/env', () => ({ env }))
 
 describe('AddAgentDialog', () => {
   beforeEach(async () => {
@@ -18,7 +20,20 @@ describe('AddAgentDialog', () => {
     analyticsCapture.mockReset()
     await i18n.changeLanguage('en')
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    env.apiUrl = 'http://localhost:5000'
+  })
+
+  it('omits --host for the default production API so the Linux CLI accepts the command', () => {
+    env.apiUrl = 'https://api.palladin.io'
+    render(<AddAgentDialog open onClose={vi.fn()} canCreateApiKey />)
+
+    const value = (screen.getByLabelText(/message for the agent/i) as HTMLTextAreaElement).value
+    const commandLine = value.split('\n').find((line) => line.startsWith('palladin '))
+    expect(commandLine).toMatch(/^palladin pair-agent --id [a-z0-9-]+ --setup-descriptor PALLADIN_AGENT_SETUP_V1:/u)
+    expect(commandLine).not.toContain('--host')
+  })
 
   it('shows an accessible CLI-first value-free message immediately and updates its descriptor', async () => {
     const user = userEvent.setup()
