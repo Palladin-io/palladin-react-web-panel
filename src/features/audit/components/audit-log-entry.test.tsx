@@ -418,6 +418,12 @@ describe('AuditLogEntry chip links', () => {
     expect(screen.queryByRole('button', { name: 'Inject' })).not.toBeInTheDocument()
   })
 
+  it('never links an agent, entry or vault that no longer resolves', () => {
+    render(<AuditLogEntry item={accessed} showVault />)
+    fireEvent.click(detailsToggle())
+    expect(screen.queryAllByRole('button').map((button) => button.textContent).filter((text) => /^(Agent|Entry|Vault)|^(agent-1|entry-1|vault-1)$/.test(text ?? ''))).toEqual([])
+  })
+
   it('never links an unavailable Entry chip', () => {
     render(<AuditLogEntry item={accessed} agentName="copilot" entryName="X" entryAvailable={false} />)
     expect(screen.queryByRole('button', { name: /Unavailable entry/ })).not.toBeInTheDocument()

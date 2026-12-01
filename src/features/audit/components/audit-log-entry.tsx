@@ -120,7 +120,14 @@ export function AuditLogEntry({
   }
 
   const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
-  const links = detailLinks(item, navigate)
+  // Unresolved names mean the agent, entry or vault is gone or out of reach, so they never link.
+  const allLinks = detailLinks(item, navigate)
+  const links: DetailLinks = {
+    ...allLinks,
+    agent: agentName ? allLinks.agent : undefined,
+    entry: entryAvailable !== false && entryName ? allLinks.entry : undefined,
+    vault: vaultName ? allLinks.vault : undefined,
+  }
   const chips = buildChips(item, t, slots, {
     links,
     targetUserName,
