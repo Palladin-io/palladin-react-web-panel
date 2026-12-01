@@ -88,7 +88,8 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
       useAuthStore.getState().unlockVault(null, material.memberPrivateKey, undefined, memberKeySuiteId)
       installed = true
     } catch (error) {
-      if (own.attempt.isCurrent()) await clearClientSession()
+      // A cancelled attempt must still remove its own installed session, but never a newer one.
+      if (own.attempt.isCurrent() || useAuthStore.getState().sessionId === issued.sessionId) await clearClientSession()
       throw error
     }
   } finally {

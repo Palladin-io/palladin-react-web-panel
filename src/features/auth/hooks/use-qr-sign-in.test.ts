@@ -231,6 +231,24 @@ describe('useQrSignIn', () => {
     expect(zeroed(tracked.materials[0].memberPrivateKey) && zeroed(tracked.materials[0].accountSecret)).toBe(true)
   })
 
+  it('clears its own installed session when cancelled while the account is read', async () => {
+    const { result, unmount } = renderHook(() => useQrSignIn(vi.fn()))
+    const scanned = await waitForQr(result)
+    api.claim.mockResolvedValueOnce({ state: 'bound', accountId })
+    await poll()
+    let releaseAccount!: () => void
+    api.getAccount.mockImplementationOnce(() => new Promise<AccountResponse>((resolve) => { releaseAccount = () => resolve(account()) }))
+    api.claim.mockResolvedValueOnce({ state: 'approved', accountId, ...await phoneApproves(scanned), session: session() })
+    await poll()
+    await vi.waitFor(() => expect(useAuthStore.getState().sessionId).toBe('session-new'))
+    unmount()
+    releaseAccount()
+    await vi.waitFor(() => expect(api.revoke).toHaveBeenCalledWith(session().accessToken))
+    expect(clear).toHaveBeenCalled()
+    expect(useAuthStore.getState().accessToken).toBeNull()
+    expect(useAuthStore.getState().sessionId).toBeNull()
+  })
+
   it('stops polling on unmount and on cancel', async () => {
     const mounted = renderHook(() => useQrSignIn(vi.fn()))
     await waitForQr(mounted.result)

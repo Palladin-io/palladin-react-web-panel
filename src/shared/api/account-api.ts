@@ -137,7 +137,8 @@ export function issueRecoveryChallenge(): Promise<RecoveryChallengeResponse> {
  * so existing vault entries remain decryptable after the next unlock.
  */
 export function recoverAccount(payload: RecoverAccountPayload): Promise<void> {
-  return api.put('api/account/recovery', { json: payload }).json<void>()
+  // Irreversible and single-use: a retry after a lost success would be refused and misread as no commit.
+  return api.put('api/account/recovery', { json: payload, retry: 0 }).json<void>()
 }
 
 /**
