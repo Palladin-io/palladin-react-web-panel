@@ -1,4 +1,4 @@
-import { browserSessionPost, browserSessionHeaders, withBrowserSessionLock } from '../../../shared/api/browser-session-transport'
+import { browserSessionExchange, browserSessionPost, browserSessionHeaders } from '../../../shared/api/browser-session-transport'
 import { refreshBrowserSession, logoutBrowserSession } from '../session/browser-session'
 import ky, { HTTPError } from 'ky'
 import { api } from '../../../shared/api/client'
@@ -276,14 +276,13 @@ export function startQrSignIn(recipientPublicKey: string): Promise<QrSignInOffer
 
 /**
  * The approved claim issues the same session as password sign-in: an in-memory
- * access token in the body and the HttpOnly refresh cookie, so it is sent with
- * credentials and under the origin-wide browser-session lock.
+ * access token in the body and the HttpOnly refresh cookie, so it uses the
+ * browser-session boundary (credentials, Origin, CSRF header and lock).
  */
 export function claimQrSignIn(signInId: string, pollToken: string): Promise<QrSignInClaim> {
-  return withBrowserSessionLock(env.apiUrl, async () => {
-    const response = await loginApi.post(`api/auth/qr-sign-ins/${encodeURIComponent(signInId)}/claim`, {
-      json: { pollToken }, credentials: 'include', cache: 'no-store', timeout: false, throwHttpErrors: false,
-    })
+  return browserSessionExchange(`auth/qr-sign-ins/${encodeURIComponent(signInId)}/claim`, {
+    json: { pollToken }, throwHttpErrors: false,
+  }, async (response): Promise<QrSignInClaim> => {
     if (response.status === 202) return { state: 'pending' }
     if (response.status === 404) return { state: 'unknown' }
     if (response.status === 410) return { state: 'ended', reason: await qrSignInEndedReason(response) }
