@@ -63,7 +63,7 @@ async function prepareClientForSignIn(): Promise<boolean> {
  * the Member private key only after the authenticated account confirms it.
  */
 async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim): Promise<void> {
-  const issued = approved.session
+  const { session: issued, ...claim } = approved
   const boundAccountId = own.boundAccountId
   const previous = useAuthStore.getState()
   let material: QrSignInMaterial | null = null
@@ -71,7 +71,7 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
   try {
     if (!boundAccountId) throw new Error('QR sign-in approved before it was bound')
     own.attempt.assertCurrent()
-    material = await openQrSignInMaterial(own.request, boundAccountId, approved)
+    material = await openQrSignInMaterial(own.request, boundAccountId, claim)
     if (issued.userId !== boundAccountId) throw new Error('QR sign-in session belongs to another account')
     own.attempt.assertCurrent()
     useAuthStore.getState().setTokens(issued)

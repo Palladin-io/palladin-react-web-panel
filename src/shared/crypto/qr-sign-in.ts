@@ -44,13 +44,23 @@ export function qrSignInSas(request: QrSignInRequest, boundAccountId: string): s
   })
 }
 
-/** The bound accountId that entered the SAS is the authority; the approved response's accountId must equal it. */
-export function openQrSignInMaterial(
+const APPROVED_CLAIM_FIELDS = 'accountId,ciphertext,kemCiphertext,state'
+
+/**
+ * `claim` is the approved response without its session fields. qr-sign-in v1
+ * browserRules: it carries exactly state = approved, accountId, kemCiphertext
+ * and ciphertext, otherwise malformed-envelope before decapsulation. The bound
+ * accountId that entered the SAS is the authority; the claim's must equal it.
+ */
+export async function openQrSignInMaterial(
   request: QrSignInRequest,
   boundAccountId: string,
-  approved: QrSignInApprovedClaim,
+  claim: object,
 ): Promise<QrSignInMaterial> {
-  return openQrSignInEnvelope(request, boundAccountId, approved)
+  if (Object.keys(claim).sort().join() !== APPROVED_CLAIM_FIELDS || (claim as { state?: unknown }).state !== 'approved') {
+    throw new QrSignInError('malformed-envelope')
+  }
+  return openQrSignInEnvelope(request, boundAccountId, claim as QrSignInApprovedClaim)
 }
 
 export interface QrSignInAccountKey {

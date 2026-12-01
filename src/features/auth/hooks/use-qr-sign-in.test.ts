@@ -212,6 +212,23 @@ describe('useQrSignIn', () => {
     expect(onSignedIn).not.toHaveBeenCalled()
   })
 
+  it('revokes the issued session when the approved claim carries a field outside the contract', async () => {
+    const onSignedIn = vi.fn()
+    const { result } = renderHook(() => useQrSignIn(onSignedIn))
+    const scanned = await waitForQr(result)
+    api.claim.mockResolvedValueOnce({ state: 'bound', accountId })
+    await poll()
+    api.claim.mockResolvedValueOnce({ state: 'approved', accountId, ...await phoneApproves(scanned), algorithm: 'other', session: session() })
+    await poll()
+    await vi.waitFor(() => expect(result.current.state.step).toBe('failed'))
+    expect(api.revoke).toHaveBeenCalledWith(session().accessToken)
+    expect(tracked.materials).toEqual([])
+    expect(useAuthStore.getState().accessToken).toBeNull()
+    expect(store.calls).toEqual([])
+    expect(onSignedIn).not.toHaveBeenCalled()
+    expect(zeroed(tracked.keyPairs[0].privateKey)).toBe(true)
+  })
+
   it('logs out and fails when the opened key is not the account member key', async () => {
     const onSignedIn = vi.fn()
     api.getAccount.mockImplementation(async () => account({ memberKeyVersion: 4 }))
