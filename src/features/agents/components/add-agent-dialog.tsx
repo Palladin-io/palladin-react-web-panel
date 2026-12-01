@@ -46,7 +46,7 @@ function AddAgentDialogBody({
   const descriptor = createAgentSetupDescriptor(normalized ?? '')
   // All values are space-free, constrained tokens, so leaving them unquoted is
   // portable across POSIX shells, PowerShell and cmd.exe. The raw name is never argv.
-  const command = invalid ? '' : `palladin pair-agent --id ${profileId} --host ${pairingApiHost(env.apiUrl)} --setup-descriptor ${descriptor}`
+  const command = invalid ? '' : `palladin pair-agent --id ${profileId}${hostArgument(env.apiUrl)} --setup-descriptor ${descriptor}`
   const message = t('agents.add.message', {
     command,
     interpolation: { escapeValue: false },
@@ -135,6 +135,15 @@ function AddAgentDialogBody({
       </div>
     </ModalShell>
   )
+}
+
+// The CLI defaults to the production API, and the Linux client rejects --host,
+// so a sandbox Agent can only pair when the default origin is left implicit.
+const DEFAULT_PAIRING_API_ORIGIN = 'https://api.palladin.io'
+
+function hostArgument(apiUrl: string): string {
+  const origin = pairingApiHost(apiUrl)
+  return origin === DEFAULT_PAIRING_API_ORIGIN ? '' : ` --host ${origin}`
 }
 
 function pairingApiHost(apiUrl: string): string {
