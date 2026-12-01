@@ -357,7 +357,7 @@ describe('AuditLogEntry details', () => {
   })
 
   it('links properties to their screens and to the log narrowed to that value', () => {
-    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" vaultName="Production" entryLinkable vaultLinkable />)
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" vaultName="Production" agentLinkable entryLinkable vaultLinkable />)
     fireEvent.click(detailsToggle())
     const zone = within(details())
 
@@ -381,6 +381,7 @@ describe('AuditLogEntry details', () => {
         item={item({ eventType: 'agent.blocked', actorType: 'user', userId: 'user-1', entryId: null })}
         actorName="Anna"
         agentName="copilot"
+        agentLinkable
       />,
     )
     fireEvent.click(detailsToggle())
@@ -404,7 +405,7 @@ describe('AuditLogEntry chip links', () => {
   const accessed = item({ vaultId: 'vault-1', metadata: { grantType: 'granular', method: 'inject' } })
 
   it('opens the agent, entry and vault a chip names and leaves attribute chips inert', () => {
-    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" showVault vaultName="Production" entryLinkable vaultLinkable />)
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" showVault vaultName="Production" agentLinkable entryLinkable vaultLinkable />)
 
     fireEvent.click(screen.getByRole('button', { name: 'copilot' }))
     expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
@@ -422,6 +423,12 @@ describe('AuditLogEntry chip links', () => {
     render(<AuditLogEntry item={accessed} showVault />)
     fireEvent.click(detailsToggle())
     expect(screen.queryAllByRole('button').map((button) => button.textContent).filter((text) => /^(Agent|Entry|Vault)|^(agent-1|entry-1|vault-1)$/.test(text ?? ''))).toEqual([])
+  })
+
+  it('links a live agent without a name by its directory presence', () => {
+    render(<AuditLogEntry item={item({ agentId: 'agent-1' })} agentLinkable />)
+    fireEvent.click(screen.getByRole('button', { name: 'agent-1' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
   })
 
   it('shows a deleted Entry and an unknown Vault by label without linking them', () => {

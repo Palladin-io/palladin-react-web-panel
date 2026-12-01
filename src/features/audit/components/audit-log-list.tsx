@@ -78,6 +78,7 @@ export function AuditLogList({
               item.entryId ? presentation.resolveEntryName(item.entryId) : undefined
             }
             entryAvailable={item.entryId ? presentation.availableEntryIds.has(item.entryId) : undefined}
+            agentLinkable={item.agentId ? presentation.resolveAgent(item.agentId) !== undefined : false}
             entryLinkable={item.entryId ? presentation.linkableEntryIds.has(item.entryId) : false}
             vaultLinkable={item.vaultId ? presentation.linkableVaultIds.has(item.vaultId) : false}
             entryLogin={item.entryId ? presentation.resolveEntryLogin(item.entryId, item.createdAt) : undefined}

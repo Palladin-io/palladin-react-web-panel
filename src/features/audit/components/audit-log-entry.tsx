@@ -33,6 +33,8 @@ export interface AuditLogEntryProps {
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
   entryAvailable?: boolean
+  /** True when the agent directory still has the agent, named or not; a deleted agent never links. */
+  agentLinkable?: boolean
   /** True only for a live Entry the member can open; a deleted Entry keeps its label but never links. */
   entryLinkable?: boolean
   /** True only for a Vault present in member state; a fallback ID label never links. */
@@ -76,6 +78,7 @@ export function AuditLogEntry({
   memberName,
   entryName,
   entryAvailable,
+  agentLinkable = false,
   entryLinkable = false,
   vaultLinkable = false,
   entryLogin,
@@ -131,7 +134,7 @@ export function AuditLogEntry({
   const allLinks = detailLinks(item, navigate)
   const links: DetailLinks = {
     ...allLinks,
-    agent: agentName ? allLinks.agent : undefined,
+    agent: agentLinkable ? allLinks.agent : undefined,
     entry: entryLinkable ? allLinks.entry : undefined,
     vault: vaultLinkable ? allLinks.vault : undefined,
   }
