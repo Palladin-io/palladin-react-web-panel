@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { HTTPError } from 'ky'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deriveIdentityV1, IDENTITY_KDF_PROFILE_ID } from '../../../shared/crypto/identity-kdf'
+import { deriveIdentityV2 } from '@palladin/crypto'
 import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 import { useTotpEnrollment } from './use-totp'
@@ -13,12 +13,14 @@ const mocks = vi.hoisted(() => ({
   enrollTotp: vi.fn(),
   confirmTotp: vi.fn(),
   disableTotp: vi.fn(),
+  loadSecretKey: vi.fn(),
 }))
 
 vi.mock('../../../shared/api/account-api', async (importActual) => ({
   ...(await importActual<typeof import('../../../shared/api/account-api')>()),
   getAccount: mocks.getAccount,
 }))
+vi.mock('../../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey: mocks.loadSecretKey }))
 vi.mock('../api/auth-api', () => ({
   enrollTotp: mocks.enrollTotp,
   confirmTotp: mocks.confirmTotp,
@@ -28,6 +30,7 @@ vi.mock('../api/auth-api', () => ({
 const USER_ID = '00112233-4455-4677-8899-aabbccddeeff'
 const KDF_SALT = encodeBase64Url(new Uint8Array(16).fill(7))
 const PASSWORD = 'correct-horse-battery-staple'
+const SECRET_KEY = new Uint8Array(32).fill(9)
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
@@ -35,19 +38,20 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 async function expectedCredential() {
-  const identity = await deriveIdentityV1(PASSWORD, USER_ID, decodeBase64Url(KDF_SALT, 16))
+  const identity = await deriveIdentityV2(PASSWORD, SECRET_KEY, USER_ID, decodeBase64Url(KDF_SALT, 16))
   return encodeBase64Url(identity.authCredential)
 }
 
 describe('useTotpEnrollment', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.loadSecretKey.mockImplementation(async () => new Uint8Array(SECRET_KEY))
     mocks.getAccount.mockResolvedValue({
       userId: USER_ID,
       kdf: {
-        securityVersion: 1,
-        minimumSecurityVersion: 1,
-        profileId: IDENTITY_KDF_PROFILE_ID,
+        securityVersion: 2,
+        minimumSecurityVersion: 2,
+        profileId: 'identity-argon2id-account-secret-v2',
         kdfSalt: KDF_SALT,
         credentialRevision: 1,
         privateKeyWrapRevision: 1,

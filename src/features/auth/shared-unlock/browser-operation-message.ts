@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/);
-// Member public key: legacy X25519 (32 bytes) or X-Wing (1216 bytes), canonical base64url.
-const memberPublicKey = z.string().regex(/^(?:[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{1621}[AQgw])$/);
+// X-Wing Member public key (1216 bytes), canonical base64url.
+const memberPublicKey = z.string().regex(/^[A-Za-z0-9_-]{1621}[AQgw]$/);
 const uuid = z.string().uuid();
 const uint = z.number().int().min(0).max(0xffff_ffff);
 const time = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);

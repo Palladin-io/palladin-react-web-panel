@@ -8,11 +8,9 @@ import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
 import { wipe } from './sodium'
 import {
-  derivePublicKeyFor,
   KEY_WRAPPER_PURPOSE,
   RECIPIENT_KEY_KIND,
   unwrapKeyForRecipient,
-  wrapKeyForRecipient,
   type MemberVaultKeyEnvelopeContract,
   type RecipientPrivateKey,
 } from './key-wrapper'
@@ -151,46 +149,5 @@ export async function openVaultProjection(
   } catch (error) {
     wipe(vaultKey)
     throw error
-  }
-}
-
-/**
- * Security upgrade: re-wraps this member's current VK from the legacy Member
- * key to the new one. Every binding except the recipient is copied from the
- * opened envelope, whose scope `openMemberVaultKey` already checked against
- * the outer Vault and the session principal.
- */
-export async function rewrapOwnMemberVaultKey(input: {
-  vault: Pick<EncryptedVaultProjection, 'id' | 'organizationId' | 'memberKeyGeneration' | 'memberVaultKey'>
-  memberId: string
-  legacyKey: RecipientPrivateKey
-  nextKey: RecipientPrivateKey & { keyVersion: number }
-}): Promise<MemberVaultKeyEnvelopeContract> {
-  const descriptor = input.vault.memberVaultKey.wrappedVaultKey.descriptor
-  if (descriptor.scope.organizationId !== input.vault.organizationId
-    || descriptor.scope.vaultId !== input.vault.id
-    || descriptor.scope.memberId !== input.memberId
-    || descriptor.memberKeyGeneration !== input.vault.memberKeyGeneration) {
-    throw new Error('Member Vault-key envelope does not match the outer Vault')
-  }
-  const vaultKey = await openMemberVaultKey(input.vault.memberVaultKey, input.legacyKey)
-  const publicKey = await derivePublicKeyFor(input.nextKey)
-  try {
-    const wrappedVaultKey = await wrapKeyForRecipient(vaultKey, {
-      keySuiteId: input.nextKey.keySuiteId,
-      keyKind: RECIPIENT_KEY_KIND.memberEncryption,
-      keyVersion: input.nextKey.keyVersion,
-      publicKey,
-    }, {
-      purpose: KEY_WRAPPER_PURPOSE.memberVaultKey,
-      scope: { organizationId: input.vault.organizationId, vaultId: input.vault.id, memberId: input.memberId },
-      resourceRevision: descriptor.resourceRevision,
-      wrappedKeyVersion: descriptor.wrappedKeyVersion,
-      memberKeyGeneration: descriptor.memberKeyGeneration,
-    })
-    return { wrappedVaultKey }
-  } finally {
-    wipe(vaultKey)
-    wipe(publicKey)
   }
 }

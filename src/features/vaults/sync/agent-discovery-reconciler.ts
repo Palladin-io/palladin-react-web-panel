@@ -5,7 +5,7 @@ import {
   getAgentDiscoveryProvisioning,
   provisionAgentDiscovery,
 } from '../api/agent-discovery-api'
-import { getEncryptedVault, listEncryptedVaults, vaultAgentMessageKeySuite } from './member-sync-api'
+import { getEncryptedVault, listEncryptedVaults } from './member-sync-api'
 import { isKeyMigrationPending } from '../../../shared/crypto/key-wrapper'
 import { memberKeyFor } from '../../auth'
 
@@ -46,7 +46,7 @@ async function reconcileAgentDiscoveryPass(
         throw new Error('Vault Discovery signing material is incomplete')
       }
       agentMessagePrivateKey = await openVaultDerivedEnvelope(agentMessageEnvelope, vaultKey)
-      const agentMessageKeySuiteId = vaultAgentMessageKeySuite(vault, vault.currentKeyEpoch.agentMessageKeyVersion)
+      const agentMessageKeySuiteId = vault.vaultAgentMessageKeySuiteId
       manifestSigningPrivateKey = await openVaultDerivedEnvelope(manifestSigningEnvelope, vaultKey)
       if (vdk.length !== 32 || agentMessagePrivateKey.length !== 32
         || (manifestSigningPrivateKey.length !== 32 && manifestSigningPrivateKey.length !== 64)) {

@@ -1,5 +1,6 @@
 import { api } from './client'
 import { KEY_WRAPPER_SUITE } from '../crypto/key-wrapper'
+import { AccountRecreationRequiredError } from '../crypto/identity-kdf'
 
 export interface AccountResponse {
   userId: string
@@ -59,10 +60,8 @@ export interface AccountResponse {
   memberKeyVersion?: number | null
   /** Current Member public key, base64url. */
   memberPublicKey?: string | null
-  /** Suite of the current Member key; absent means the legacy suite (recipient-key-publication v1). */
+  /** Suite of the current Member key (recipient-key-publication). */
   memberPublicKeySuiteId?: string | null
-  /** Previous Member key wrapped under the current MK, kept only while envelopes still address it. */
-  legacyMemberKey?: { memberKeyVersion: number; encryptedPrivateKey: string } | null
   kdf?: IdentityKdfState | null
 }
 
@@ -103,14 +102,16 @@ export interface RecoverAccountPayload {
 }
 
 export interface RecoveryChallengeResponse {
-  /** 1 = sealed to the legacy Member key, 2 = X-Wing (identity-kdf v3). */
-  version?: 1 | 2
+  /** 2 = X-Wing (identity-kdf v3); any other version is refused. */
+  version?: number
   sealedChallenge: string
   expiresAt: string
 }
 
+/** Only active-suite Member keys are supported; any other account must be re-created. */
 export function memberKeySuiteOf(account: Pick<AccountResponse, 'memberPublicKeySuiteId'>): string {
-  return account.memberPublicKeySuiteId ?? KEY_WRAPPER_SUITE.legacy
+  if (account.memberPublicKeySuiteId !== KEY_WRAPPER_SUITE.active) throw new AccountRecreationRequiredError()
+  return KEY_WRAPPER_SUITE.active
 }
 
 /** TanStack Query key for the account resource — shared across features. */

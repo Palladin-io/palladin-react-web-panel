@@ -8,12 +8,11 @@ import { Button } from '../../../../shared/components/button'
 import { DialogFooter } from '../../../../shared/components/dialog-footer'
 import { MetadataBadge } from '../../../../shared/components/metadata-badge'
 import { ModalShell } from '../../../../shared/components/modal-shell'
-import { identityProfileVersion } from '../../../../shared/crypto/identity-kdf'
 import { DEVICE_SECRET_KEY_QUERY_KEY, useDeviceSecretKeyStatus, useForgetThisBrowser } from '../../hooks/use-secret-key'
 import { AddPhoneDialog } from './add-phone-dialog'
 import { EmergencyKitDialog } from './emergency-kit-dialog'
 
-/** Secret Key, Emergency Kit re-download and device transfer; shown for Identity v2 accounts only. */
+/** Secret Key, Emergency Kit re-download and device transfer. */
 export function SecretKeySection() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -24,7 +23,7 @@ export function SecretKeySection() {
   const [dialog, setDialog] = useState<'kit' | 'phone' | 'forget' | null>(null)
 
   const kdf = account.data?.kdf
-  if (!kdf || !accountId || safeProfileVersion(kdf) !== 2) return null
+  if (!kdf || !accountId) return null
   const onThisBrowser = stored.data === true
 
   return (
@@ -86,12 +85,4 @@ export function SecretKeySection() {
       )}
     </section>
   )
-}
-
-function safeProfileVersion(kdf: Parameters<typeof identityProfileVersion>[0]): number | null {
-  try {
-    return identityProfileVersion(kdf)
-  } catch {
-    return null
-  }
 }

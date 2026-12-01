@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  assertCurrentIdentityProfile,
   CURRENT_IDENTITY_PROFILE,
   deriveAccountIdentity,
-  identityProfileVersion,
   IDENTITY_KDF_SALT_BYTES,
   SecretKeyRequiredError,
   type IdentityKdfOutputs,
@@ -25,18 +25,6 @@ export class IncorrectCurrentPasswordError extends Error {
   }
 }
 
-/**
- * The retained legacy Member key is wrapped under the current MK and only this
- * MK can re-wrap the remaining organizations' Vaults, so the MK must not rotate
- * until the account-wide migration has deleted that record.
- */
-export class SecurityUpgradeIncompleteError extends Error {
-  constructor() {
-    super('Security upgrade still pending')
-    this.name = 'SecurityUpgradeIncompleteError'
-  }
-}
-
 export interface ChangeMasterPasswordInput {
   currentPassword: string
   newPassword: string
@@ -51,9 +39,8 @@ export function useChangeMasterPassword() {
       if (!account.kdf || !account.encryptedPrivateKey) {
         throw new Error('Account is missing versioned key material')
       }
-      const version = identityProfileVersion(account.kdf)
+      assertCurrentIdentityProfile(account.kdf)
       if (account.kdf.minimumSecurityVersion > CURRENT_IDENTITY_PROFILE.securityVersion) throw new Error('upgrade-required')
-      if (account.legacyMemberKey) throw new SecurityUpgradeIncompleteError()
 
       let accountSecret: Uint8Array | null = null
       let current: IdentityKdfOutputs | null = null
@@ -64,10 +51,8 @@ export function useChangeMasterPassword() {
       let newEncryptedPrivateKey: Uint8Array | null = null
       try {
         // The Secret Key stays the same; only the password and KDF salt change.
-        if (version === 2) {
-          accountSecret = await loadDeviceSecretKey(account.userId)
-          if (!accountSecret) throw new SecretKeyRequiredError(account.userId)
-        }
+        accountSecret = await loadDeviceSecretKey(account.userId)
+        if (!accountSecret) throw new SecretKeyRequiredError(account.userId)
         current = await deriveAccountIdentity({
           password: currentPassword, accountId: account.userId, kdf: account.kdf, accountSecret,
         })

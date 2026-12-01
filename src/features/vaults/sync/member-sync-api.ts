@@ -286,16 +286,6 @@ function vaultPresentation(vault: VaultPresentation): VaultPresentation {
     memberCount: vault.memberCount, entryCount: vault.entryCount, activeGrantCount: vault.activeGrantCount }
 }
 
-/**
- * Suite of the Vault Agent message key a reason is addressed to. The current
- * version's suite is the Vault detail's `vaultAgentMessageKeySuiteId`; earlier
- * versions predate the X-Wing successor and are legacy. A wrong suite fails the fingerprint check.
- */
-export function vaultAgentMessageKeySuite(vault: EncryptedVaultDetail, keyVersion: number): string {
-  if (keyVersion !== vault.vaultAgentMessagePublicKey.keyVersion) return KEY_WRAPPER_SUITE.legacy
-  return vault.vaultAgentMessageKeySuiteId
-}
-
 export function parseEncryptedVaultDetail(raw: unknown): EncryptedVaultDetail {
   const encrypted = encryptedVaultDetailSchema.parse(raw)
   return { ...encrypted, ...vaultPresentation(raw as VaultPresentation) }

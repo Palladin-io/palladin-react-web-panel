@@ -1,22 +1,13 @@
-import { encodeKeyWrapperContext, generateRecipientKeyPair, KEY_WRAPPER_SUITE, sha256Digest } from '@palladin/crypto'
+import { generateRecipientKeyPair, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import { ENVELOPE_PURPOSE } from './envelope'
 import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { toBase64Url } from './encoding'
 import { deriveVaultSubkey } from './hkdf'
 import { loadSodium, wipe } from './sodium'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
 import { sealVaultEnvelope } from './vault-envelope'
-import { openMemberVaultKey, openVaultProjection, rewrapOwnMemberVaultKey, sealMemberVaultMetadata } from './vault-protocol'
-import {
-  KEY_WRAPPER_PURPOSE,
-  RECIPIENT_KEY_KIND,
-  recipientFingerprint,
-  wrapKeyForRecipient,
-  type KeyWrapperDescriptorContract,
-  type MemberVaultKeyEnvelopeContract,
-} from './key-wrapper'
-import { concatBytes, encodeUtf8 } from './vault-v2-bytes'
+import { openMemberVaultKey, openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
+import { KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, wrapKeyForRecipient } from './key-wrapper'
 
 const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
 const vaultId = '11112222-3333-4444-8555-666677778888'
@@ -30,23 +21,6 @@ async function wrapForMember(vaultKey: Uint8Array, member: { keySuiteId: string;
     purpose: KEY_WRAPPER_PURPOSE.memberVaultKey, scope: memberScope,
     resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1,
   }) }
-}
-
-/** A pre-migration envelope: the read-only suite can no longer seal, so build its frozen layout directly. */
-async function legacyMemberEnvelope(vaultKey: Uint8Array, publicKey: Uint8Array): Promise<MemberVaultKeyEnvelopeContract> {
-  const sodium = await loadSodium()
-  const descriptor: KeyWrapperDescriptorContract = {
-    protocolVersion: 2, wrapperSuiteId: KEY_WRAPPER_SUITE.legacy, purpose: KEY_WRAPPER_PURPOSE.memberVaultKey,
-    scope: memberScope, resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1,
-    recipientKeyKind: RECIPIENT_KEY_KIND.memberEncryption, recipientKeyVersion: 1,
-    recipientFingerprint: recipientFingerprint({
-      keySuiteId: KEY_WRAPPER_SUITE.legacy, keyKind: RECIPIENT_KEY_KIND.memberEncryption, publicKey,
-    }),
-    parentDescriptorHash: null,
-  }
-  const contextHash = sha256Digest(concatBytes(encodeUtf8('PLDNX2CTX'), encodeKeyWrapperContext(descriptor)))
-  const sealed = sodium.crypto_box_seal(concatBytes(encodeUtf8('PLDNX2K1'), vaultKey, contextHash), publicKey)
-  return { wrappedVaultKey: { descriptor, encodedSealedKeyPackage: toBase64Url(sealed) } }
 }
 
 describe('openVaultProjection', () => {
@@ -81,55 +55,11 @@ describe('openVaultProjection', () => {
 })
 
 describe('openMemberVaultKey', () => {
-  it('opens a legacy envelope during the transition with the legacy key the account publishes', async () => {
-    const sodium = await loadSodium()
-    const legacy = sodium.crypto_box_keypair()
-    const vaultKey = sodium.randombytes_buf(32)
-    const envelope = await legacyMemberEnvelope(vaultKey, legacy.publicKey)
-    const opened = await openMemberVaultKey(envelope, { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: legacy.privateKey })
-    expect(Array.from(opened)).toEqual(Array.from(vaultKey))
-  })
-
   it('rejects an envelope whose suite differs from the suite the account publishes for this key', async () => {
     const member = await generateRecipientKeyPair()
     const envelope = await wrapForMember(new Uint8Array(32).fill(4), member)
     await expect(openMemberVaultKey(envelope, { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: member.privateKey }))
       .rejects.toMatchObject({ code: 'recipient-mismatch' })
-  })
-})
-
-describe('rewrapOwnMemberVaultKey', () => {
-  it('moves the current VK from the legacy key to the new X-Wing key with the same bindings', async () => {
-    const sodium = await loadSodium()
-    const legacy = sodium.crypto_box_keypair()
-    const next = await generateRecipientKeyPair()
-    const vaultKey = sodium.randombytes_buf(32)
-    const legacyEnvelope = await legacyMemberEnvelope(vaultKey, legacy.publicKey)
-    const rewrapped = await rewrapOwnMemberVaultKey({
-      vault: { id: vaultId, organizationId, memberKeyGeneration: 1, memberVaultKey: legacyEnvelope },
-      memberId,
-      legacyKey: { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: legacy.privateKey },
-      nextKey: { keySuiteId: next.keySuiteId, privateKey: next.privateKey, keyVersion: 2 },
-    })
-    expect(rewrapped.wrappedVaultKey.descriptor).toMatchObject({
-      wrapperSuiteId: KEY_WRAPPER_SUITE.active, recipientKeyVersion: 2, scope: memberScope,
-      resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1,
-    })
-    const opened = await openMemberVaultKey(rewrapped, { keySuiteId: next.keySuiteId, privateKey: next.privateKey })
-    expect(Array.from(opened)).toEqual(Array.from(vaultKey))
-  })
-
-  it('refuses an envelope scoped to another member', async () => {
-    const sodium = await loadSodium()
-    const legacy = sodium.crypto_box_keypair()
-    const next = await generateRecipientKeyPair()
-    const envelope = await legacyMemberEnvelope(sodium.randombytes_buf(32), legacy.publicKey)
-    await expect(rewrapOwnMemberVaultKey({
-      vault: { id: vaultId, organizationId, memberKeyGeneration: 1, memberVaultKey: envelope },
-      memberId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-      legacyKey: { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: legacy.privateKey },
-      nextKey: { keySuiteId: next.keySuiteId, privateKey: next.privateKey, keyVersion: 2 },
-    })).rejects.toThrow('does not match')
   })
 })
 

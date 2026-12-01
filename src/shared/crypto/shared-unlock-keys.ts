@@ -2,11 +2,11 @@ import {
   decryptWithKey, deriveRecipientPublicKey, fromBase64Url, hashSharedUnlockKeyContext,
   KEY_WRAPPER_SUITE, toBase64Url, wipe, type SharedUnlockKeyContext,
 } from "@palladin/crypto";
-import { identityProfileVersion } from "./identity-kdf";
+import { assertCurrentIdentityProfile } from "./identity-kdf";
 export interface SharedUnlockKeys {
   readonly masterKey: Uint8Array;
   readonly privateKey: Uint8Array;
-  /** identity-kdf v3 accountKeys: security version 1 holds a legacy key, version 2 an X-Wing key. */
+  /** identity-kdf v3 accountKeys: always the active (X-Wing) suite. */
   readonly memberKeySuiteId: string;
 }
 
@@ -30,11 +30,11 @@ export async function recoverSharedUnlockKeys(
   try {
     assertCurrent();
     if (context.accountId !== expectedAccountId || masterKey.length !== 32) throw new Error("Shared unlock key binding failed");
-    const version = identityProfileVersion({
+    assertCurrentIdentityProfile({
       profileId: context.kdfProfileId, securityVersion: context.securityVersion, kdfSalt: context.kdfSalt,
     });
     if (context.minimumSecurityVersion > context.securityVersion) throw new Error("Unsupported shared unlock key context");
-    const memberKeySuiteId = version === 2 ? KEY_WRAPPER_SUITE.active : KEY_WRAPPER_SUITE.legacy;
+    const memberKeySuiteId = KEY_WRAPPER_SUITE.active;
     const digest = await hashSharedUnlockKeyContext(context);
     assertCurrent();
     if (digest !== expectedDigest) throw new Error("Shared unlock key commitment failed");

@@ -16,7 +16,7 @@ vi.mock('../../features/auth', () => ({
 
 vi.mock('../api/account-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/account-api')>()
-  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3 })) }
+  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3, memberPublicKeySuiteId: 'palladin-xwing-v1' })) }
 })
 
 import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from './create-default-vault-safe'

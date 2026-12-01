@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { CURRENT_IDENTITY_PROFILE } from '../../../shared/crypto/identity-kdf'
+import { AccountRecreationRequiredError } from '../../../shared/crypto/identity-kdf'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { SecurityUpgradeIncompleteError, useChangeMasterPassword } from './use-change-master-password'
+import { useChangeMasterPassword } from './use-change-master-password'
 
 const mocks = vi.hoisted(() => ({ getAccount: vi.fn(), changeMasterPassword: vi.fn(), loadSecretKey: vi.fn() }))
 
@@ -24,15 +24,14 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('useChangeMasterPassword', () => {
-  it('refuses to rotate the master key while the legacy Member key record still awaits re-wrap', async () => {
+  it('fails closed for a password-only account before touching the Secret Key', async () => {
     mocks.getAccount.mockResolvedValue({
       userId: '00112233-4455-4677-8899-aabbccddeeff',
       encryptedPrivateKey: 'wrapped',
-      legacyMemberKey: { memberKeyVersion: 1, encryptedPrivateKey: 'legacy-wrapped' },
       kdf: {
-        securityVersion: CURRENT_IDENTITY_PROFILE.securityVersion,
+        securityVersion: 1,
         minimumSecurityVersion: 1,
-        profileId: CURRENT_IDENTITY_PROFILE.id,
+        profileId: 'identity-argon2id-password-v1',
         kdfSalt: encodeBase64Url(new Uint8Array(16).fill(7)),
         credentialRevision: 1,
         privateKeyWrapRevision: 1,
@@ -46,7 +45,7 @@ describe('useChangeMasterPassword', () => {
       await result.current.mutateAsync({ currentPassword: 'old', newPassword: 'new' }).catch((error) => { failure = error })
     })
 
-    expect(failure).toBeInstanceOf(SecurityUpgradeIncompleteError)
+    expect(failure).toBeInstanceOf(AccountRecreationRequiredError)
     expect(mocks.loadSecretKey).not.toHaveBeenCalled()
     expect(mocks.changeMasterPassword).not.toHaveBeenCalled()
   })

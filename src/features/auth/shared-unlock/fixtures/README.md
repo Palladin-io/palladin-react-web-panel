@@ -16,7 +16,9 @@ consumer conformance or end-to-end browser handoff is claimed by these tests. Id
 authority for its domain invariants; Web tests enforce contract compatibility
 without adding duplicate runtime response validators.
 
-`browser-session-api.ts` is a test-only adapter for browser commit responses: it
+`browser-session-api.ts` is a test-only adapter. Operation responses get a synthetic
+identity-kdf v3 key context (security version 2, X-Wing public key), the only
+profile the Web accepts. For browser commit responses it
 removes the native `refreshToken` field and supplies a synthetic logical
 `sessionId`. The original JSON remains unchanged to preserve native consumer
 contract evidence. Browser transport tests separately assert cookie credentials,

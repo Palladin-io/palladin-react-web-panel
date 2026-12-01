@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createSharedUnlockOffer, encryptWithKey, hashSharedUnlockKeyContext,
-  hashSharedUnlockTranscript, randomBytes, toBase64Url } from '@palladin/crypto'
-import { generateKeyPair } from '../../../shared/crypto/sodium'
+  hashSharedUnlockTranscript, randomBytes, toBase64Url, generateRecipientKeyPair } from '@palladin/crypto'
 import { coordinateSharedUnlockBrowser } from './browser-runtime'
 import type { SharedUnlockBrowserRoute } from './browser-channel'
 import type { SharedUnlockOperationMessage } from './browser-operation-message'
@@ -79,7 +78,7 @@ it.each([false, true])('installs keys through the real browser receiver after re
   await vi.waitFor(() => expect(sent.some(message => message.payload.kind === 'receiver-offer')).toBe(true))
   const offer = sent.find(message => message.payload.kind === 'receiver-offer')!.payload
   if (offer.kind !== 'receiver-offer') throw new Error('Missing receiver offer')
-  const masterKey = await randomBytes(32), member = await generateKeyPair()
+  const masterKey = await randomBytes(32), member = await generateRecipientKeyPair()
   cleanup.push(() => { masterKey.fill(0); member.privateKey.fill(0) })
   const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) }
   const context = { ...baseline.context, linkId: target.linkId, webGeneration: own.payload.generation, extensionGeneration: generation, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) }

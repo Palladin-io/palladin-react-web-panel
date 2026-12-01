@@ -1,18 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { deriveKey, RECOVERY_KEY_SALT_BYTES } from '../../shared/crypto/argon2'
-import {
-  deriveIdentityV1,
-  IDENTITY_KDF_PROFILE,
-  IDENTITY_KDF_PROFILE_ID,
-  IDENTITY_KDF_SALT_BYTES,
-} from '../../shared/crypto/identity-kdf'
+import { HTTPError } from 'ky'
+import { deriveKey } from '../../shared/crypto/argon2'
+import { assertCurrentIdentityProfile } from '../../shared/crypto/identity-kdf'
 import { decodeBase64Url, encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
-import {
-  decryptWithKey,
-  encryptWithKey,
-  randomBytes,
-  wipe,
-} from '../../shared/crypto/sodium'
+import { decryptWithKey, wipe } from '../../shared/crypto/sodium'
 import { createAccountRecoveryProof } from '../../shared/crypto/account-recovery-proof'
 import {
   ACCOUNT_QUERY_KEY,
@@ -23,7 +14,6 @@ import {
   type AccountResponse,
   type RecoverAccountPayload,
 } from '../../shared/api/account-api'
-import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 import {
   createAccountSecurityMaterial,
   wipeAccountSecurityMaterial,
@@ -32,6 +22,7 @@ import {
 import {
   emergencyKitMaterial,
   forgetDeviceSecretKey,
+  loadDeviceSecretKey,
   storeDeviceSecretKey,
   type EmergencyKitMaterial,
 } from '../../shared/crypto/secret-key'
@@ -60,8 +51,7 @@ export interface RecoverInput {
 
 export interface RecoverResult {
   recoveryMnemonic: string[]
-  /** Present when recovery issued a new Secret Key (X-Wing Member key accounts). */
-  kit: EmergencyKitMaterial | null
+  kit: EmergencyKitMaterial
 }
 
 async function submitRecovery(payload: RecoverAccountPayload): Promise<void> {
@@ -75,10 +65,34 @@ async function submitRecovery(payload: RecoverAccountPayload): Promise<void> {
   }
 }
 
+/** Identity answered and refused, so the recovery did not commit. */
+function isRejected(error: unknown): boolean {
+  return error instanceof RecoveryProofInvalidError
+    || (error instanceof HTTPError && error.response.status < 500)
+}
+
+async function loadPreviousSecretKey(accountId: string): Promise<Uint8Array | null> {
+  try {
+    return await loadDeviceSecretKey(accountId)
+  } catch {
+    return null
+  }
+}
+
+async function restorePreviousSecretKey(accountId: string, previous: Uint8Array | null): Promise<void> {
+  try {
+    if (previous) await storeDeviceSecretKey(accountId, previous)
+    else await forgetDeviceSecretKey(accountId)
+  } catch {
+    // The Emergency Kit still holds the previous Secret Key.
+  }
+}
+
 /**
  * identity-kdf v3 `recovery`: the Member key stays, everything derived from the
  * password changes — a new Secret Key, KDF salt and recovery phrase. The new
- * Secret Key replaces this browser's wrapped copy once Identity has accepted it.
+ * Secret Key is stored on this browser before the irreversible commit, so a
+ * lost response never loses it; an explicit refusal restores the previous one.
  */
 async function recoverWithNewSecretKey(
   account: AccountResponse,
@@ -89,6 +103,7 @@ async function recoverWithNewSecretKey(
 ): Promise<EmergencyKitMaterial> {
   if (!account.kdf) throw new Error('Account is missing recovery material')
   let material: AccountSecurityMaterial | null = null
+  let previous: Uint8Array | null = null
   try {
     material = await createAccountSecurityMaterial({
       accountId: account.userId,
@@ -101,29 +116,29 @@ async function recoverWithNewSecretKey(
     const recoveryProof = await createAccountRecoveryProof(
       challenge.sealedChallenge, sessionUserId, { keySuiteId: memberKeySuiteOf(account), privateKey },
     )
-    await submitRecovery({
-      securityVersion: material.securityVersion,
-      kdfProfileId: material.kdfProfileId,
-      baseCredentialRevision: account.kdf.credentialRevision,
-      basePrivateKeyWrapRevision: account.kdf.privateKeyWrapRevision,
-      newKdfSalt: material.kdfSalt,
-      newEncryptedPrivateKey: material.encryptedPrivateKey,
-      newRecoverySalt: material.recoverySalt,
-      newEncryptedPrivateKeyByRecovery: material.encryptedPrivateKeyByRecovery,
-      newAuthCredential: encodeBase64Url(material.authCredential),
-      recoveryProof,
-    })
-    const kit = emergencyKitMaterial(account.userId, account.email, material.secretKey)
-    // Identity already committed the new Secret Key: a device storage failure must
-    // not discard the kit, and the old key's wrapper must not survive it.
+    previous = await loadPreviousSecretKey(account.userId)
+    await storeDeviceSecretKey(account.userId, material.secretKey)
     try {
-      await storeDeviceSecretKey(account.userId, material.secretKey)
-    } catch {
-      await forgetDeviceSecretKey(account.userId)
+      await submitRecovery({
+        securityVersion: material.securityVersion,
+        kdfProfileId: material.kdfProfileId,
+        baseCredentialRevision: account.kdf.credentialRevision,
+        basePrivateKeyWrapRevision: account.kdf.privateKeyWrapRevision,
+        newKdfSalt: material.kdfSalt,
+        newEncryptedPrivateKey: material.encryptedPrivateKey,
+        newRecoverySalt: material.recoverySalt,
+        newEncryptedPrivateKeyByRecovery: material.encryptedPrivateKeyByRecovery,
+        newAuthCredential: encodeBase64Url(material.authCredential),
+        recoveryProof,
+      })
+    } catch (error) {
+      if (isRejected(error)) await restorePreviousSecretKey(account.userId, previous)
+      throw error
     }
-    return kit
+    return emergencyKitMaterial(account.userId, account.email, material.secretKey)
   } finally {
     wipeAccountSecurityMaterial(material)
+    if (previous) wipe(previous)
   }
 }
 
@@ -138,83 +153,29 @@ export function useRecover() {
       if (!account.recoverySalt || !account.encryptedPrivateKeyByRecovery || !account.kdf) {
         throw new Error('Account is missing recovery material')
       }
+      assertCurrentIdentityProfile(account.kdf)
 
       const newRecoveryMnemonic = generateRecoveryMnemonic()
       let recoverySalt: Uint8Array | null = null
       let recoveryKey: Uint8Array | null = null
-      let newKdfSalt: Uint8Array | null = null
-      let newRecoverySalt: Uint8Array | null = null
       let privateKey: Uint8Array | null = null
       let encryptedPrivateKeyByRecovery: Uint8Array | null = null
-      let newRecoveryKey: Uint8Array | null = null
-      let identity: Awaited<ReturnType<typeof deriveIdentityV1>> | null = null
       try {
         recoverySalt = decodeBase64Url(account.recoverySalt, 64)
         recoveryKey = await deriveKey(joinMnemonic(recoveryMnemonic), recoverySalt)
-        newKdfSalt = await randomBytes(IDENTITY_KDF_SALT_BYTES)
-        newRecoverySalt = await randomBytes(RECOVERY_KEY_SALT_BYTES)
         try {
-          encryptedPrivateKeyByRecovery = decodeBase64Url(
-            account.encryptedPrivateKeyByRecovery,
-            4096,
-          )
+          encryptedPrivateKeyByRecovery = decodeBase64Url(account.encryptedPrivateKeyByRecovery, 4096)
           privateKey = await decryptWithKey(encryptedPrivateKeyByRecovery, recoveryKey)
         } catch {
           throw new InvalidRecoveryKeyError()
         }
-
-        const memberKey = { keySuiteId: memberKeySuiteOf(account), privateKey }
-        if (memberKey.keySuiteId !== KEY_WRAPPER_SUITE.legacy) {
-          const kit = await recoverWithNewSecretKey(account, sessionUserId, memberKey.privateKey, newPassword, newRecoveryMnemonic)
-          return { recoveryMnemonic: newRecoveryMnemonic, kit }
-        }
-
-        identity = await deriveIdentityV1(
-          newPassword,
-          account.userId,
-          newKdfSalt,
-        )
-        const newEncryptedPrivateKey = await encryptWithKey(privateKey, identity.masterKey)
-        newRecoveryKey = await deriveKey(
-          joinMnemonic(newRecoveryMnemonic),
-          newRecoverySalt,
-        )
-        const newEncryptedPrivateKeyByRecovery = await encryptWithKey(
-          privateKey,
-          newRecoveryKey,
-        )
-
-        const challenge = await issueRecoveryChallenge()
-        const recoveryProof = await createAccountRecoveryProof(challenge.sealedChallenge, sessionUserId, memberKey)
-
-        await submitRecovery({
-          securityVersion: IDENTITY_KDF_PROFILE.securityVersion,
-          kdfProfileId: IDENTITY_KDF_PROFILE_ID,
-          baseCredentialRevision: account.kdf.credentialRevision,
-          basePrivateKeyWrapRevision: account.kdf.privateKeyWrapRevision,
-          newKdfSalt: encodeBase64Url(newKdfSalt),
-          newEncryptedPrivateKey: encodeBase64Url(newEncryptedPrivateKey),
-          newRecoverySalt: encodeBase64Url(newRecoverySalt),
-          newEncryptedPrivateKeyByRecovery: encodeBase64Url(newEncryptedPrivateKeyByRecovery),
-          ...(account.kdf.credentialRevision > 0
-            ? { newAuthCredential: encodeBase64Url(identity.authCredential) }
-            : {}),
-          recoveryProof,
-        })
-
-        return { recoveryMnemonic: newRecoveryMnemonic, kit: null }
+        const kit = await recoverWithNewSecretKey(account, sessionUserId, privateKey, newPassword, newRecoveryMnemonic)
+        return { recoveryMnemonic: newRecoveryMnemonic, kit }
       } finally {
         if (recoverySalt) wipe(recoverySalt)
         if (recoveryKey) wipe(recoveryKey)
-        if (newKdfSalt) wipe(newKdfSalt)
-        if (newRecoverySalt) wipe(newRecoverySalt)
         if (encryptedPrivateKeyByRecovery) wipe(encryptedPrivateKeyByRecovery)
         if (privateKey) wipe(privateKey)
-        if (newRecoveryKey) wipe(newRecoveryKey)
-        if (identity) {
-          wipe(identity.authCredential)
-          wipe(identity.masterKey)
-        }
       }
     },
     onSuccess: () => {

@@ -3,10 +3,10 @@
 **Path:** `src/features/unlock/`
 
 ## What it does
-The lock screen — the sole reachable route while `isVaultLocked === true`. Identity password KDF v1 takes the master password, re-derives MK, and decrypts the member private key back into memory.
+The lock screen — the sole reachable route while `isVaultLocked === true`. Identity KDF v3 takes the master password and the device Secret Key, re-derives MK, and decrypts the member private key back into memory.
 
 ## How it's organized
-One theme-aware page with a password field. The unlock hook validates the authenticated KDF state, derives via the registered password-only profile, decrypts the stored private key, and writes independent key copies into Zustand. Unsupported profiles fail closed.
+One theme-aware page with a password field. The unlock hook validates the authenticated KDF state, derives via the registered password + Secret Key profile, decrypts the stored private key, and writes independent key copies into Zustand. Unsupported profiles fail closed; a password-only account shows `auth.errorAccountRecreationRequired`.
 
 ## Key patterns
 - **Session ceilings:** `unlockVault` records original memory-only unlock deadlines and accepts verified inherited limits capped by Web policy. Expired limits cannot publish keys, and layout remount/refresh does not renew them.
@@ -20,10 +20,8 @@ One theme-aware page with a password field. The unlock hook validates the authen
 Reads/writes `useAuthStore` (`isVaultLocked`, key setters). All route guards depend on this flag.
 
 Password unlock also prepares fresh own shared-unlock authority through the auth
-module. If an OAuth-only account enables password login during unlock, it reloads
-Identity's current revisions after setup before preparing that authority. Local
-keys remain usable if sharing fails. Client/crypto session generations and the
-current manual attempt reject delayed work after lock/logout/expiry, unmount or
+module. Local keys remain usable if sharing fails. Client/crypto session
+generations and the current manual attempt reject delayed work after lock/logout/expiry, unmount or
 a newer attempt. The live authenticated-session boundary now unmounts protected
 content on local/peer lock or logout and routes to unlock/login with the original
 internal destination. A sidebar Lock action retains the own login and records

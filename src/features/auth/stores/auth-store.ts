@@ -179,7 +179,7 @@ export const useAuthStore = create<AuthState>()(
           }
         }),
 
-      unlockVault: (masterKey, privateKey, inheritedLimits, memberKeySuiteId = KEY_WRAPPER_SUITE.legacy) =>
+      unlockVault: (masterKey, privateKey, inheritedLimits, memberKeySuiteId = KEY_WRAPPER_SUITE.active) =>
         // Store independent copies — callers routinely `wipe()` their local
         // buffers right after handing them off, which would zero out our
         // references too if we kept them.
@@ -285,7 +285,7 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 export function memberKeyFor(privateKey: Uint8Array): RecipientPrivateKey {
   const state = useAuthStore.getState()
   if (!state.privateKey || !sameBytes(state.privateKey, privateKey)) throw new Error('Vault was locked')
-  return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.legacy }
+  return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active }
 }
 
 export function getIsAuthenticated() {

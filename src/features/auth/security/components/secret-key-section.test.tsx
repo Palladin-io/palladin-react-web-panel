@@ -10,7 +10,6 @@ vi.mock('../../../../shared/api/account-api', async (importActual) => ({
   ...(await importActual<typeof import('../../../../shared/api/account-api')>()),
   getAccount,
 }))
-vi.mock('../../../../shared/crypto/identity-kdf', () => ({ identityProfileVersion: () => 2 }))
 vi.mock('../../hooks/use-secret-key', () => ({
   DEVICE_SECRET_KEY_QUERY_KEY: ['device-secret-key'],
   useDeviceSecretKeyStatus: () => stored,

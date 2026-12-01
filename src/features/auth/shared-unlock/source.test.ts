@@ -1,8 +1,7 @@
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url, type SharedUnlockEnvelope, encryptEntry, decryptEntry, ENTRY_TYPE_KEY } from '@palladin/crypto'
-import { generateKeyPair } from '../../../shared/crypto/sodium'
+import { createSharedUnlockOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url, type SharedUnlockEnvelope, encryptEntry, decryptEntry, ENTRY_TYPE_KEY, generateRecipientKeyPair } from '@palladin/crypto'
 import { sealVaultKey, unsealVaultKey } from '../../../shared/crypto/vault-key'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
@@ -30,7 +29,7 @@ const deferred = <T>() => { let resolve!: (value: T) => void; const promise = ne
 async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise<void>; transform?: (operation: SharedUnlockOperation) => SharedUnlockOperation | Promise<SharedUnlockOperation> } = {}) {
   const original = baseline.context
   const masterKey = await randomBytes(32)
-  const member = await generateKeyPair()
+  const member = await generateRecipientKeyPair()
   useAuthStore.getState().setTokens({ accessToken: 'own-source-access', sessionId: 'own-source-refresh', userId: original.accountId, isOnboarded: true })
   useAuthStore.getState().unlockVault(masterKey, member.privateKey, original)
   holder.snapshot = { preference: { sharedUnlockEnabled: true, revision: original.preferenceRevision }, sourceGeneration: original.webGeneration,
@@ -161,7 +160,7 @@ describe('Web one-shot source transaction with real crypto', () => {
     await expect(f.run()).rejects.toThrow(); expect(useAuthStore.getState().masterKey).not.toBeNull()
   })
   it('rejects a self-consistent substituted descriptor against the independently held own member key', async () => {
-    const other = await generateKeyPair()
+    const other = await generateRecipientKeyPair()
     const f = await setup({ transform: async op => {
       const keyContext = { ...op.keyContext, publicKey: toBase64Url(other.publicKey),
         encryptedPrivateKey: toBase64Url(await encryptWithKey(other.privateKey, f.masterKey)) }

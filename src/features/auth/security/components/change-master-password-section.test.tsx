@@ -7,16 +7,14 @@ const mutateMock = vi.hoisted(() => vi.fn())
 const toastSuccess = vi.hoisted(() => vi.fn())
 // Hoisted so both the mock factory and the test body share the exact class the
 // component's `instanceof` check runs against.
-const { IncorrectCurrentPasswordError, SecurityUpgradeIncompleteError } = vi.hoisted(() => {
+const { IncorrectCurrentPasswordError } = vi.hoisted(() => {
   class IncorrectCurrentPasswordError extends Error {}
-  class SecurityUpgradeIncompleteError extends Error {}
-  return { IncorrectCurrentPasswordError, SecurityUpgradeIncompleteError }
+  return { IncorrectCurrentPasswordError }
 })
 
 vi.mock('../../hooks/use-change-master-password', () => ({
   useChangeMasterPassword: () => ({ mutate: mutateMock, isPending: false }),
   IncorrectCurrentPasswordError,
-  SecurityUpgradeIncompleteError,
 }))
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }))
 

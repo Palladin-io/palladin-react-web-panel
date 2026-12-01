@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AccountRecreationRequiredError } from '../../../shared/crypto/identity-kdf'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { usePasswordLogin } from './use-password-login'
 import { captureManualUnlockFence } from '../session/manual-unlock-attempt'
@@ -13,7 +14,7 @@ const fetchLoginKdf = vi.hoisted(() => vi.fn())
 const passwordLogin = vi.hoisted(() => vi.fn())
 const revokeUninstalledLoginSession = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const totpLogin = vi.hoisted(() => vi.fn())
-const deriveIdentityV1 = vi.hoisted(() => vi.fn())
+const deriveIdentity = vi.hoisted(() => vi.fn())
 const decryptWithKey = vi.hoisted(() => vi.fn())
 const getAccount = vi.hoisted(() => vi.fn())
 const setTokens = vi.hoisted(() => vi.fn())
@@ -26,21 +27,12 @@ vi.mock('../shared-unlock/manual-source', () => ({ prepareManualSharedUnlock }))
 vi.mock('../api/auth-api', () => ({ fetchLoginKdf, passwordLogin, totpLogin, revokeUninstalledLoginSession,
   isTotpRequired: (response: { totpRequired?: boolean }) => response.totpRequired === true }))
 vi.mock('../../../shared/api/account-api', () => ({
-  memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1', getAccount }))
+  memberKeySuiteOf: () => 'palladin-xwing-v1', getAccount }))
 vi.mock('../../../shared/crypto/identity-kdf', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../shared/crypto/identity-kdf')>(), deriveAccountIdentity: deriveIdentityV1,
+  ...await importOriginal<typeof import('../../../shared/crypto/identity-kdf')>(), deriveAccountIdentity: deriveIdentity,
 }))
 const loadDeviceSecretKey = vi.hoisted(() => vi.fn())
 vi.mock('../../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey }))
-const upgrade = vi.hoisted(() => ({ createDraft: vi.fn(), begin: vi.fn(), resume: vi.fn() }))
-vi.mock('../../security-upgrade/prepare-security-upgrade', () => ({
-  createSecurityUpgradeDraft: upgrade.createDraft,
-  beginSecurityUpgrade: upgrade.begin,
-  resumeSecurityUpgradeIfNeeded: upgrade.resume,
-  discardSecurityUpgradeDraft: vi.fn(),
-  needsSecurityUpgrade: (version: number) => version < 2,
-}))
-vi.mock('../../security-upgrade/security-upgrade-store', () => ({ cancelSecurityUpgrade: vi.fn() }))
 vi.mock('../../../shared/crypto/sodium', () => ({ decryptWithKey, wipe: vi.fn() }))
 vi.mock('../stores/auth-store', () => ({ useAuthStore: { subscribe: () => () => {}, getState: () => ({
   setTokens, unlockVault, logout,
@@ -52,20 +44,20 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const accountId = '00112233-4455-4677-8899-aabbccddeeff'
 const kdfSalt = encodeBase64Url(new Uint8Array(16).fill(1))
-const profile = { accountId, profileId: 'identity-argon2id-password-v1', securityVersion: 1,
-  kdfSalt, memoryKiB: 32_768, iterations: 2, parallelism: 1 }
+const profile = { accountId, profileId: 'identity-argon2id-account-secret-v2', securityVersion: 2, kdfSalt }
 const response = { accessToken: 'a', sessionId: 'r', userId: accountId, isOnboarded: true }
 
-describe('usePasswordLogin password KDF v1', () => {
+describe('usePasswordLogin', () => {
   afterEach(() => vi.useRealTimers())
   beforeEach(() => {
     vi.clearAllMocks()
     profileCleanup.mockResolvedValue(undefined)
     fetchLoginKdf.mockResolvedValue(profile)
-    deriveIdentityV1.mockResolvedValue({ authCredential: new Uint8Array(32).fill(3), masterKey: new Uint8Array(32).fill(4) })
+    loadDeviceSecretKey.mockResolvedValue(new Uint8Array(32).fill(8))
+    deriveIdentity.mockResolvedValue({ authCredential: new Uint8Array(32).fill(3), masterKey: new Uint8Array(32).fill(4) })
     decryptWithKey.mockResolvedValue(new Uint8Array(32).fill(5))
     getAccount.mockResolvedValue({ userId: accountId, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
-      kdf: { ...profile, minimumSecurityVersion: 1 } })
+      memberPublicKeySuiteId: 'palladin-xwing-v1', kdf: { ...profile, minimumSecurityVersion: 2 } })
     totpLogin.mockResolvedValue(response)
   })
 
@@ -134,7 +126,7 @@ describe('usePasswordLogin password KDF v1', () => {
     const { result } = renderHook(() => usePasswordLogin(), { wrapper })
     await act(async () => { await result.current.start.mutateAsync({ email: 'u@example.com', password: 'pw' }) })
     await act(async () => { await result.current.submitTotp.mutateAsync({ challengeToken: 'challenge', code: '123456' }) })
-    expect(deriveIdentityV1).toHaveBeenCalledOnce()
+    expect(deriveIdentity).toHaveBeenCalledOnce()
     expect(unlockVault).toHaveBeenCalledOnce()
     expect(prepareManualSharedUnlock).toHaveBeenCalledWith(expect.objectContaining({ userId: accountId }), new Uint8Array(32).fill(3))
   })
@@ -212,47 +204,37 @@ describe('usePasswordLogin password KDF v1', () => {
 
   it('asks for the Secret Key for a v2 pseudo-bootstrap exactly as for a real account on a new browser', async () => {
     const pseudoAccountId = 'ffeeddcc-bbaa-4a99-8877-665544332211'
-    fetchLoginKdf.mockResolvedValue({ ...profile, accountId: pseudoAccountId, securityVersion: 2,
-      profileId: 'identity-argon2id-account-secret-v2' })
+    fetchLoginKdf.mockResolvedValue({ ...profile, accountId: pseudoAccountId })
     loadDeviceSecretKey.mockResolvedValueOnce(null)
     const { result } = renderHook(() => usePasswordLogin(), { wrapper })
 
     await expect(result.current.start.mutateAsync({ email: 'unknown@example.com', password: 'password' }))
       .rejects.toMatchObject({ name: 'SecretKeyRequiredError', accountId: pseudoAccountId })
-    expect(deriveIdentityV1).not.toHaveBeenCalled()
+    expect(deriveIdentity).not.toHaveBeenCalled()
     expect(passwordLogin).not.toHaveBeenCalled()
   })
 
-  it('derives v2 with the stored Secret Key and logs in with the bootstrap profile', async () => {
-    const v2 = { ...profile, securityVersion: 2, profileId: 'identity-argon2id-account-secret-v2' }
-    fetchLoginKdf.mockResolvedValue(v2)
-    getAccount.mockResolvedValue({ userId: accountId, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
-      memberPublicKeySuiteId: 'palladin-xwing-v1', kdf: { ...v2, minimumSecurityVersion: 2 } })
-    loadDeviceSecretKey.mockResolvedValueOnce(new Uint8Array(32).fill(8))
+  it('derives with the stored Secret Key and logs in with the bootstrap profile', async () => {
     passwordLogin.mockResolvedValue(response)
     const { result } = renderHook(() => usePasswordLogin(), { wrapper })
 
     await result.current.start.mutateAsync({ email: 'u@example.com', password: 'pw' })
 
-    expect(deriveIdentityV1).toHaveBeenCalledWith({ password: 'pw', accountId, kdf: v2, accountSecret: new Uint8Array(32).fill(8) })
+    expect(deriveIdentity).toHaveBeenCalledWith({ password: 'pw', accountId, kdf: profile, accountSecret: new Uint8Array(32).fill(8) })
     expect(passwordLogin).toHaveBeenCalledWith(expect.objectContaining({
       securityVersion: 2, kdfProfileId: 'identity-argon2id-account-secret-v2',
     }))
-    expect(upgrade.createDraft).not.toHaveBeenCalled()
-    expect(upgrade.resume).toHaveBeenCalledOnce()
     expect(unlockVault).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), undefined, 'palladin-xwing-v1')
   })
 
-  it('derives the upgrade draft for a v1 account while the password is still available', async () => {
-    passwordLogin.mockResolvedValue(response)
-    const draft = { recoveryMnemonic: [], material: {} }
-    upgrade.createDraft.mockResolvedValue(draft)
+  it('fails closed for a password-only account before any KDF or login request', async () => {
+    fetchLoginKdf.mockResolvedValue({ ...profile, securityVersion: 1, profileId: 'identity-argon2id-password-v1' })
     const { result } = renderHook(() => usePasswordLogin(), { wrapper })
 
-    await result.current.start.mutateAsync({ email: 'u@example.com', password: 'pw' })
-
-    expect(upgrade.createDraft).toHaveBeenCalledWith(accountId, 'pw')
-    expect(upgrade.begin).toHaveBeenCalledWith(expect.objectContaining({ draft }))
-    expect(upgrade.begin.mock.invocationCallOrder[0]).toBeLessThan(unlockVault.mock.invocationCallOrder[0])
+    await expect(result.current.start.mutateAsync({ email: 'u@example.com', password: 'pw' }))
+      .rejects.toBeInstanceOf(AccountRecreationRequiredError)
+    expect(loadDeviceSecretKey).not.toHaveBeenCalled()
+    expect(deriveIdentity).not.toHaveBeenCalled()
+    expect(passwordLogin).not.toHaveBeenCalled()
   })
 })

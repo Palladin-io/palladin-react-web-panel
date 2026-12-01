@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
 import { ACCOUNT_QUERY_KEY, getAccount } from '../../../shared/api/account-api'
-import { deriveCurrentAuthCredential, identityProfileVersion } from '../../../shared/crypto/identity-kdf'
+import { deriveCurrentAuthCredential } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
 import { wipe } from '../../../shared/crypto/sodium'
 import { confirmTotp, disableTotp, enrollTotp } from '../api/auth-api'
@@ -15,7 +15,7 @@ export interface TotpCodeInput {
 async function currentAuthCredential(currentPassword: string): Promise<string> {
   const account = await getAccount()
   if (!account.kdf) throw new Error('Account is missing versioned key material')
-  const accountSecret = identityProfileVersion(account.kdf) === 2 ? await loadDeviceSecretKey(account.userId) : null
+  const accountSecret = await loadDeviceSecretKey(account.userId)
   try {
     return await deriveCurrentAuthCredential(currentPassword, account.userId, account.kdf, accountSecret)
   } finally {

@@ -10,7 +10,7 @@ import { EmailPasswordForm } from './email-password-form'
 import { TotpChallengeStep } from './totp-challenge-step'
 import { SecretKeyRequiredStep } from './secret-key-required-step'
 import { QrSignInCard } from './qr-sign-in-card'
-import { SecretKeyRequiredError } from '../../../shared/crypto/identity-kdf'
+import { AccountRecreationRequiredError, SecretKeyRequiredError } from '../../../shared/crypto/identity-kdf'
 import { parseAuthRedirect } from '../../../shared/lib/auth-redirect'
 
 interface LoginPageProps {
@@ -73,9 +73,11 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
             setStep('secretKey')
             return
           }
-          setPasswordError(
-            t(error instanceof AuthRateLimitError ? 'auth.errorRateLimited' : 'login.errorInvalid'),
-          )
+          setPasswordError(t(
+            error instanceof AuthRateLimitError ? 'auth.errorRateLimited'
+              : error instanceof AccountRecreationRequiredError ? 'auth.errorAccountRecreationRequired'
+                : 'login.errorInvalid',
+          ))
         },
       },
     )

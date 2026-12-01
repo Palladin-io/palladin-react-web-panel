@@ -48,7 +48,7 @@ export function RecoveryPage() {
         onSuccess: (result) => {
           setNewMnemonic(result.recoveryMnemonic)
           setKit(result.kit)
-          setStep(result.kit ? 'new-kit' : 'new-recovery-key')
+          setStep('new-kit')
         },
         onError: (err) => {
           analytics.capture('recovery', 'recovery-failed')

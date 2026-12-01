@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import {
+  assertCurrentIdentityProfile,
   CURRENT_IDENTITY_PROFILE,
   deriveAccountIdentity,
-  identityProfileVersion,
   SecretKeyRequiredError,
   type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
@@ -11,15 +11,6 @@ import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
 import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { decryptWithKey, wipe } from '../../../shared/crypto/sodium'
 import { getAccount, memberKeySuiteOf, type AccountResponse } from '../../../shared/api/account-api'
-import {
-  beginSecurityUpgrade,
-  createSecurityUpgradeDraft,
-  discardSecurityUpgradeDraft,
-  needsSecurityUpgrade,
-  resumeSecurityUpgradeIfNeeded,
-  type SecurityUpgradeDraft,
-} from '../../security-upgrade/prepare-security-upgrade'
-import { cancelSecurityUpgrade } from '../../security-upgrade/security-upgrade-store'
 import type { AuthResponse } from '../../../shared/api/types'
 import {
   revokeUninstalledLoginSession,
@@ -40,7 +31,6 @@ interface PendingV2Unlock {
   authCredential: Uint8Array
   challengeToken: string
   bootstrap: LoginKdfBootstrap
-  draft: SecurityUpgradeDraft | null
   attempt: ReturnType<typeof beginManualUnlockAttempt>
 }
 
@@ -57,26 +47,17 @@ function assertAuthenticatedAccountProfile(
     || account.kdf.kdfSalt !== bootstrap.kdfSalt) {
     throw new Error('security-version-downgrade')
   }
-  identityProfileVersion(account.kdf)
+  assertCurrentIdentityProfile(account.kdf)
 }
 
-/** Takes ownership of `draft`: it is either handed to the upgrade gate or wiped. */
 async function unlockWithMasterKey(
   response: AuthResponse,
   masterKey: Uint8Array,
   authCredential: Uint8Array,
   attempt: ReturnType<typeof beginManualUnlockAttempt>,
   bootstrap: LoginKdfBootstrap,
-  draft: SecurityUpgradeDraft | null,
 ): Promise<AccountResponse> {
-  let owned = draft
-  let installed = false
-  try {
-    attempt.assertCurrent()
-  } catch (error) {
-    discardSecurityUpgradeDraft(owned)
-    throw error
-  }
+  attempt.assertCurrent()
   useAuthStore.getState().setTokens(response)
   try {
     const account = await getAccount()
@@ -89,16 +70,7 @@ async function unlockWithMasterKey(
     try {
       privateKey = await decryptWithKey(encryptedPrivateKey, masterKey)
       attempt.assertCurrent()
-      if (owned) {
-        const handed = owned
-        owned = null
-        await beginSecurityUpgrade({ account, draft: handed, currentAuthCredential: authCredential, legacyPrivateKey: privateKey })
-      } else {
-        await resumeSecurityUpgradeIfNeeded(account, masterKey)
-      }
-      attempt.assertCurrent()
       useAuthStore.getState().unlockVault(masterKey, privateKey, undefined, memberKeySuiteOf(account))
-      installed = true
       await prepareManualSharedUnlock(account, authCredential)
       return account
     } finally {
@@ -108,9 +80,6 @@ async function unlockWithMasterKey(
   } catch (error) {
     if (attempt.isCurrent()) await clearClientSession()
     throw error
-  } finally {
-    discardSecurityUpgradeDraft(owned)
-    if (!installed) cancelSecurityUpgrade()
   }
 }
 
@@ -137,7 +106,6 @@ export function usePasswordLogin() {
     if (!pendingV2.current) return
     wipe(pendingV2.current.masterKey)
     wipe(pendingV2.current.authCredential)
-    discardSecurityUpgradeDraft(pendingV2.current.draft)
     pendingV2.current = null
   }, [])
 
@@ -192,17 +160,14 @@ export function usePasswordLogin() {
       let installed = false
       let accountSecret: Uint8Array | null = null
       let identity: IdentityKdfOutputs | undefined
-      let draft: SecurityUpgradeDraft | null = null
       try {
         await cleanup
         attempt.assertCurrent()
         const bootstrap = await fetchLoginKdf(email)
         attempt.assertCurrent()
-        const version = identityProfileVersion(bootstrap)
-        if (version === 2) {
-          accountSecret = await loadDeviceSecretKey(bootstrap.accountId)
-          if (!accountSecret) throw new SecretKeyRequiredError(bootstrap.accountId)
-        }
+        assertCurrentIdentityProfile(bootstrap)
+        accountSecret = await loadDeviceSecretKey(bootstrap.accountId)
+        if (!accountSecret) throw new SecretKeyRequiredError(bootstrap.accountId)
         identity = await deriveAccountIdentity({ password, accountId: bootstrap.accountId, kdf: bootstrap, accountSecret })
         attempt.assertCurrent()
         const response = await passwordLogin({
@@ -213,28 +178,20 @@ export function usePasswordLogin() {
         })
         if (!isTotpRequired(response)) issued = response
         attempt.assertCurrent()
-        // The password is gone after this request; derive the upgrade material now.
-        if (needsSecurityUpgrade(version)) draft = await createSecurityUpgradeDraft(bootstrap.accountId, password)
-        attempt.assertCurrent()
         if (isTotpRequired(response)) {
           pendingV2.current = {
             masterKey: new Uint8Array(identity.masterKey),
             authCredential: new Uint8Array(identity.authCredential),
             challengeToken: response.challengeToken,
             bootstrap,
-            draft,
             attempt,
           }
-          draft = null
           return { kind: 'totp', challengeToken: response.challengeToken }
         }
-        const owned = draft
-        draft = null
-        await unlockWithMasterKey(response, identity.masterKey, identity.authCredential, attempt, bootstrap, owned)
+        await unlockWithMasterKey(response, identity.masterKey, identity.authCredential, attempt, bootstrap)
         installed = true
         return { kind: 'done' }
       } finally {
-        discardSecurityUpgradeDraft(draft)
         if (accountSecret) wipe(accountSecret)
         if (identity) { wipe(identity.authCredential); wipe(identity.masterKey) }
         if (pendingV2.current?.attempt !== attempt) finish(attempt)
@@ -253,9 +210,7 @@ export function usePasswordLogin() {
       try {
         if (pending !== pendingV2.current) throw new Error('Expired pending login state')
         pending.attempt.assertCurrent()
-        const draft = pending.draft
-        pending.draft = null
-        await unlockWithMasterKey(response, pending.masterKey, pending.authCredential, pending.attempt, pending.bootstrap, draft)
+        await unlockWithMasterKey(response, pending.masterKey, pending.authCredential, pending.attempt, pending.bootstrap)
         installed = true
       } finally {
         finish(pending.attempt)

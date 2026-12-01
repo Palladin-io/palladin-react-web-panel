@@ -10,7 +10,7 @@ import { QrSignInCard } from '../auth/components/qr-sign-in-card'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { analytics } from '../../shared/lib/analytics'
 import { logoutAndReload, SecretKeyRequiredStep, useAuthStore } from '../auth'
-import { SecretKeyRequiredError } from '../../shared/crypto/identity-kdf'
+import { AccountRecreationRequiredError, SecretKeyRequiredError } from '../../shared/crypto/identity-kdf'
 import { clearPushTokenOnLogout } from '../notifications'
 import { ACCOUNT_QUERY_KEY, getAccount } from '../../shared/api/account-api'
 import { EmergencyKitStep, OnboardingWizard } from '../onboarding'
@@ -164,6 +164,8 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
         analytics.capture('unlock', 'unlock-failed')
         if (err instanceof IncorrectMasterPasswordError) {
           setHasError(true)
+        } else if (err instanceof AccountRecreationRequiredError) {
+          toast.error(t('auth.errorAccountRecreationRequired'))
         } else {
           toast.error(t('unlock.errorGeneric'))
         }
