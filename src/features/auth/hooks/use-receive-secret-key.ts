@@ -122,7 +122,10 @@ export function useReceiveSecretKey(accountId: string, onReceived: () => void) {
           own.keyPair,
           { kemCiphertext: claim.kemCiphertext, ciphertext: claim.ciphertext },
         )
+        if (current !== generation.current) return
         await storeDeviceSecretKey(accountId, secretKey)
+        // An unmounted or restarted flow must not continue the sign-in it no longer owns.
+        if (current !== generation.current) return
         discard(false)
         setState({ step: 'received' })
         onReceivedRef.current()

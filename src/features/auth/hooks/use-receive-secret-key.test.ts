@@ -47,6 +47,22 @@ describe('useReceiveSecretKey', () => {
     expect(result.current.state.step).toBe('received')
   })
 
+  it('does not complete a flow that was unmounted while the Secret Key was being stored', async () => {
+    const onReceived = vi.fn()
+    const { result, unmount } = renderHook(() => useReceiveSecretKey(accountId, onReceived))
+    await vi.waitFor(() => expect(result.current.state.step).toBe('waiting'))
+    let finishStore!: () => void
+    store.mockImplementationOnce(() => new Promise<void>((resolve) => { finishStore = resolve }))
+    const envelope = await sealFor(relayedKey)
+    api.claim.mockResolvedValueOnce({ status: 'delivered', accountId, ...envelope })
+    await act(() => vi.advanceTimersByTimeAsync(2_100))
+    await vi.waitFor(() => expect(store).toHaveBeenCalledOnce())
+    unmount()
+    finishStore()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(onReceived).not.toHaveBeenCalled()
+  })
+
   it('refuses an envelope delivered for another account and stores nothing', async () => {
     const onReceived = vi.fn()
     const { result } = renderHook(() => useReceiveSecretKey(accountId, onReceived))
