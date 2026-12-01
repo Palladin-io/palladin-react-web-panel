@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react'
 import { HTTPError } from 'ky'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearClientSession } from '../auth/session/client-session'
 import { useAuthStore } from '../auth/stores/auth-store'
 import { deriveKey, RECOVERY_KEY_SALT_BYTES } from '../../shared/crypto/argon2'
 import { AccountRecreationRequiredError } from '../../shared/crypto/identity-kdf'
@@ -106,6 +107,25 @@ describe('useRecover', () => {
     await expect(recover()).rejects.toBeInstanceOf(RecoveryProofInvalidError)
     expect(stored).toHaveLength(2)
     expect(stored[1]).toEqual(Array(32).fill(9))
+  })
+
+  it('does not re-create the previous Secret Key after a sign-out during a refused commit', async () => {
+    mocks.recover.mockImplementationOnce(async () => {
+      await clearClientSession()
+      throw httpError(409)
+    })
+    await expect(recover()).rejects.toBeInstanceOf(HTTPError)
+    expect(stored).toHaveLength(1)
+  })
+
+  it('does not store or commit when the session ended before the device write', async () => {
+    mocks.load.mockImplementationOnce(async () => {
+      await clearClientSession()
+      return null
+    })
+    await expect(recover()).rejects.toThrow('Recovery session ended')
+    expect(mocks.store).not.toHaveBeenCalled()
+    expect(mocks.recover).not.toHaveBeenCalled()
   })
 
   it('keeps the new Secret Key when the commit outcome is unknown', async () => {

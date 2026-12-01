@@ -28,7 +28,7 @@ import {
 } from '../../shared/crypto/secret-key'
 import { hasApiErrorKey } from '../../shared/api/error-response'
 import { generateRecoveryMnemonic, joinMnemonic } from '../../shared/lib/mnemonic'
-import { useAuthStore } from '../auth'
+import { captureClientSessionGeneration, clientSessionGenerationMatches, useAuthStore } from '../auth'
 
 export class InvalidRecoveryKeyError extends Error {
   constructor() {
@@ -79,7 +79,9 @@ async function loadPreviousSecretKey(accountId: string): Promise<Uint8Array | nu
   }
 }
 
-async function restorePreviousSecretKey(accountId: string, previous: Uint8Array | null): Promise<void> {
+async function restorePreviousSecretKey(accountId: string, previous: Uint8Array | null, generation: number): Promise<void> {
+  // A sign-out since the recovery started has already deleted the device wrapper; never re-create it.
+  if (!clientSessionGenerationMatches(generation)) return
   try {
     if (previous) await storeDeviceSecretKey(accountId, previous)
     else await forgetDeviceSecretKey(accountId)
@@ -97,6 +99,7 @@ async function restorePreviousSecretKey(accountId: string, previous: Uint8Array 
 async function recoverWithNewSecretKey(
   account: AccountResponse,
   sessionUserId: string,
+  generation: number,
   privateKey: Uint8Array,
   newPassword: string,
   newRecoveryMnemonic: string[],
@@ -117,6 +120,7 @@ async function recoverWithNewSecretKey(
       challenge.sealedChallenge, sessionUserId, { keySuiteId: memberKeySuiteOf(account), privateKey },
     )
     previous = await loadPreviousSecretKey(account.userId)
+    if (!clientSessionGenerationMatches(generation)) throw new Error('Recovery session ended')
     await storeDeviceSecretKey(account.userId, material.secretKey)
     try {
       await submitRecovery({
@@ -132,7 +136,7 @@ async function recoverWithNewSecretKey(
         recoveryProof,
       })
     } catch (error) {
-      if (isRejected(error)) await restorePreviousSecretKey(account.userId, previous)
+      if (isRejected(error)) await restorePreviousSecretKey(account.userId, previous, generation)
       throw error
     }
     return emergencyKitMaterial(account.userId, account.email, material.secretKey)
@@ -147,6 +151,7 @@ export function useRecover() {
 
   return useMutation({
     mutationFn: async ({ recoveryMnemonic, newPassword }: RecoverInput): Promise<RecoverResult> => {
+      const generation = captureClientSessionGeneration()
       const sessionUserId = useAuthStore.getState().userId
       if (!sessionUserId) throw new Error('Recovery requires an authenticated session')
       const account = await getAccount()
@@ -169,7 +174,7 @@ export function useRecover() {
         } catch {
           throw new InvalidRecoveryKeyError()
         }
-        const kit = await recoverWithNewSecretKey(account, sessionUserId, privateKey, newPassword, newRecoveryMnemonic)
+        const kit = await recoverWithNewSecretKey(account, sessionUserId, generation, privateKey, newPassword, newRecoveryMnemonic)
         return { recoveryMnemonic: newRecoveryMnemonic, kit }
       } finally {
         if (recoverySalt) wipe(recoverySalt)
