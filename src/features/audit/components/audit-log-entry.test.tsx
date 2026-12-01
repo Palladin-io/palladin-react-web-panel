@@ -400,6 +400,30 @@ describe('AuditLogEntry details', () => {
   })
 })
 
+describe('AuditLogEntry chip links', () => {
+  const accessed = item({ vaultId: 'vault-1', metadata: { grantType: 'granular', method: 'inject' } })
+
+  it('opens the agent, entry and vault a chip names and leaves attribute chips inert', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" showVault vaultName="Production" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'copilot' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Stripe API Key' }))
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: '/vaults/$vaultId/entries/$entryId',
+      params: { vaultId: 'vault-1', entryId: 'entry-1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Production' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
+    expect(screen.queryByRole('button', { name: 'Inject' })).not.toBeInTheDocument()
+  })
+
+  it('never links an unavailable Entry chip', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="X" entryAvailable={false} />)
+    expect(screen.queryByRole('button', { name: /Unavailable entry/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('AuditLogEntry entry identity chip', () => {
   it('shows the login next to the Entry name and marks a login changed after the event', () => {
     const { rerender } = render(<AuditLogEntry item={item({})} entryName="X" entryAvailable entryLogin={{ login: 'synthetic_one', current: false }} />)
