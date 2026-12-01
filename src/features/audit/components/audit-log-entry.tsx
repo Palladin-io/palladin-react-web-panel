@@ -33,6 +33,10 @@ export interface AuditLogEntryProps {
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
   entryAvailable?: boolean
+  /** True only for a live Entry the member can open; a deleted Entry keeps its label but never links. */
+  entryLinkable?: boolean
+  /** True only for a Vault present in member state; a fallback ID label never links. */
+  vaultLinkable?: boolean
   /** Login decrypted from the same Entry ID; never sent to or stored by the backend. */
   entryLogin?: AuditEntryLogin
   /** Vault display name resolved by the caller — drives the vault chip. */
@@ -72,6 +76,8 @@ export function AuditLogEntry({
   memberName,
   entryName,
   entryAvailable,
+  entryLinkable = false,
+  vaultLinkable = false,
   entryLogin,
   vaultName,
   showEntry = true,
@@ -121,13 +127,13 @@ export function AuditLogEntry({
   }
 
   const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
-  // Unresolved names mean the agent, entry or vault is gone or out of reach, so they never link.
+  // Deleted or unresolved agents, entries and vaults never link; their labels may still be shown.
   const allLinks = detailLinks(item, navigate)
   const links: DetailLinks = {
     ...allLinks,
     agent: agentName ? allLinks.agent : undefined,
-    entry: entryAvailable !== false && entryName ? allLinks.entry : undefined,
-    vault: vaultName ? allLinks.vault : undefined,
+    entry: entryLinkable ? allLinks.entry : undefined,
+    vault: vaultLinkable ? allLinks.vault : undefined,
   }
   const chips = buildChips(item, t, slots, {
     links,
