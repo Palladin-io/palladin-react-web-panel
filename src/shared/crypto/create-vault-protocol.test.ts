@@ -41,6 +41,9 @@ describe('createVaultProtocolPayload', () => {
       recipientKeyKind: 5,
       recipientKeyVersion: 2,
     })
+    // key-wrapper v1 descriptor.absentFields: unselected identifiers and absent fields are omitted, never null.
+    expect(payload.creatorVaultKey.wrappedVaultKey.descriptor.scope).toStrictEqual(scope)
+    expect(payload.creatorVaultKey.wrappedVaultKey.descriptor).not.toHaveProperty('parentDescriptorHash')
     expect(payload.vaultAgentMessagePublicKey).toMatchObject({
       schemeId: KEY_WRAPPER_SUITE.active, keyKind: 'agentMessage', keyVersion: 1,
     })

@@ -89,25 +89,19 @@ export async function wrapKeyForRecipient(
   binding: WrapBinding,
 ): Promise<WrappedKeyContract> {
   const wrapperSuiteId = sealingSuiteForRecipientKey(recipient.keySuiteId)
+  // key-wrapper v1 descriptor.absentFields: an absent field is omitted; an explicit null is malformed.
   const descriptor: KeyWrapperDescriptorContract = {
     protocolVersion: KEY_WRAPPER_PROTOCOL_VERSION,
     wrapperSuiteId,
     purpose: binding.purpose,
-    scope: {
-      organizationId: binding.scope.organizationId ?? null,
-      vaultId: binding.scope.vaultId ?? null,
-      entryId: binding.scope.entryId ?? null,
-      grantOrRequestId: binding.scope.grantOrRequestId ?? null,
-      agentId: binding.scope.agentId ?? null,
-      memberId: binding.scope.memberId ?? null,
-    },
+    scope: Object.fromEntries(Object.entries(binding.scope).filter(([, id]) => id != null)) as KeyWrapperDescriptor['scope'],
     resourceRevision: binding.resourceRevision,
     wrappedKeyVersion: binding.wrappedKeyVersion,
-    memberKeyGeneration: binding.memberKeyGeneration ?? null,
+    ...(binding.memberKeyGeneration != null && { memberKeyGeneration: binding.memberKeyGeneration }),
     recipientKeyKind: recipient.keyKind,
     recipientKeyVersion: recipient.keyVersion,
     recipientFingerprint: recipientFingerprint(recipient),
-    parentDescriptorHash: binding.parentDescriptorHash ?? null,
+    ...(binding.parentDescriptorHash != null && { parentDescriptorHash: binding.parentDescriptorHash }),
   }
   return { descriptor, encodedSealedKeyPackage: await sealKey(descriptor, key, recipient) }
 }
@@ -192,10 +186,8 @@ export async function buildAgentWrappedVaultKey(input: {
       scope: {
         organizationId: input.organizationId,
         vaultId: input.vaultId,
-        entryId: null,
         grantOrRequestId: input.grantId,
         agentId: input.agentId,
-        memberId: null,
       },
       resourceRevision: String(input.agentAccessEpoch),
       wrappedKeyVersion: input.vaultKeyVersion,

@@ -17,6 +17,16 @@ export const envelopeScopeSchema = z.object({
   memberId: optionalScopeIdSchema,
 }).strict()
 
+// key-wrapper v1 descriptor.absentFields: an unselected identifier is omitted; an explicit null is malformed.
+const keyWrapperScopeSchema = z.object({
+  organizationId: canonicalUuidSchema,
+  vaultId: canonicalUuidSchema,
+  entryId: canonicalUuidSchema.optional(),
+  grantOrRequestId: canonicalUuidSchema.optional(),
+  agentId: canonicalUuidSchema.optional(),
+  memberId: canonicalUuidSchema.optional(),
+}).strict()
+
 const envelopePurposeValues = {
   memberVaultMetadata: 1,
   vaultDiscoveryKey: 2,
@@ -93,14 +103,14 @@ export const wrappedKeySchema = z.object({
     protocolVersion: z.literal(2),
     wrapperSuiteId: keyWrapperSuiteIdSchema,
     purpose: wrapperPurposeSchema,
-    scope: envelopeScopeSchema,
+    scope: keyWrapperScopeSchema,
     resourceRevision: canonicalU64Schema,
     wrappedKeyVersion: u32Schema,
-    memberKeyGeneration: u32Schema.nullable(),
+    memberKeyGeneration: u32Schema.optional(),
     recipientKeyKind: recipientKeyKindSchema,
     recipientKeyVersion: u32Schema,
     recipientFingerprint: z.string().min(1),
-    parentDescriptorHash: z.string().min(1).nullable(),
+    parentDescriptorHash: z.string().min(1).optional(),
   }).strict(),
   encodedSealedKeyPackage: z.string().min(1),
 }).strict()

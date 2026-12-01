@@ -57,21 +57,22 @@ export async function computeVaultKeyFingerprint(publicKey: Uint8Array, keyKind:
 }
 
 function descriptorOf(context: X25519WrapperContext) {
+  const scope = {
+    organizationId: context.organizationId, vaultId: context.vaultId, entryId: context.entryId,
+    grantOrRequestId: context.grantOrRequestId, agentId: context.agentId, memberId: context.memberId,
+  }
   return {
     protocolVersion: context.protocolVersion,
     wrapperSuiteId: context.wrapperSuiteId,
     purpose: context.purpose,
-    scope: {
-      organizationId: context.organizationId, vaultId: context.vaultId ?? null, entryId: context.entryId ?? null,
-      grantOrRequestId: context.grantOrRequestId ?? null, agentId: context.agentId ?? null, memberId: context.memberId ?? null,
-    },
+    scope: Object.fromEntries(Object.entries(scope).filter(([, id]) => id !== undefined)),
     resourceRevision: context.resourceRevision.toString(),
     wrappedKeyVersion: context.wrappedKeyVersion,
-    memberKeyGeneration: context.memberKeyGeneration ?? null,
+    ...(context.memberKeyGeneration !== undefined && { memberKeyGeneration: context.memberKeyGeneration }),
     recipientKeyKind: context.recipientKeyKind,
     recipientKeyVersion: context.recipientKeyVersion,
     recipientFingerprint: toBase64Url(context.recipientFingerprint),
-    parentDescriptorHash: context.parentDescriptorHash ? toBase64Url(context.parentDescriptorHash) : null,
+    ...(context.parentDescriptorHash && { parentDescriptorHash: toBase64Url(context.parentDescriptorHash) }),
   }
 }
 
