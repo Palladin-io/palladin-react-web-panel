@@ -19,7 +19,7 @@ test('fresh clones do not associate a domain with any application', () => {
 test('publishes explicit identities and narrow Apple paths, not all paths', () => {
   const documents = appLinkAssociations(environment);
   const apple = JSON.parse(documents['apple-app-site-association']);
-  assert.deepEqual(apple.applinks.details[0].components, [{ '/': '/share/*' }, { '/': '/verify-email' }]);
+  assert.deepEqual(apple.applinks.details[0].components, [{ '/': '/share/*' }, { '/': '/verify-email' }, { '/': '/agent-pairing/*' }]);
   assert.deepEqual(apple.applinks.details[0].appIDs, [environment.PALLADIN_APP_LINK_APPLE_APP_ID]);
   const android = JSON.parse(documents['assetlinks.json']);
   assert.equal(android[0].target.package_name, environment.PALLADIN_APP_LINK_ANDROID_PACKAGE);
