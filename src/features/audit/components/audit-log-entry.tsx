@@ -432,14 +432,14 @@ function AuditChip({ chip }: { chip: Chip }) {
   )
   if (chip.open) {
     return (
-      <button type="button" onClick={chip.open} className={`group ${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES}`}>
+      <button type="button" onClick={chip.open} className={`${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES}`}>
         {lead}
         {chip.full ? (
           <Tooltip content={chip.full} always>
-            <span aria-hidden="true" className="group-hover:underline">{chip.text}</span>
+            <span aria-hidden="true">{chip.text}</span>
             <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
           </Tooltip>
-        ) : <span className="group-hover:underline">{chip.text}</span>}
+        ) : chip.text}
       </button>
     )
   }
