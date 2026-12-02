@@ -4,7 +4,7 @@ vi.mock('../../../shared/api/client', () => ({ api: { get: vi.fn(() => ({ json }
 import { getVaultAuditLogs } from './audit-api'
 
 describe('audit structural projection', () => {
-  it('strips legacy backend presentation fields from the structural contract', async () => {
+  it('keeps only the write-time agent name among legacy presentation fields', async () => {
     json.mockResolvedValue({ items: [{
       id: 'audit-1',
       eventType: 'credential.accessed',
@@ -13,7 +13,7 @@ describe('audit structural projection', () => {
       agentId: 'agent-1',
       vaultId: 'vault-1',
       entryId: 'entry-1',
-      agentName: 'MALICIOUS SERVER AGENT',
+      agentName: 'Nightly backup',
       actorName: 'MALICIOUS SERVER MEMBER',
       entryLabel: 'MALICIOUS SERVER ENTRY',
       agentReason: 'MALICIOUS SERVER REASON',
@@ -22,7 +22,7 @@ describe('audit structural projection', () => {
     }] })
     const { items: [parsed] } = await getVaultAuditLogs('vault-1')
 
-    expect(parsed).not.toHaveProperty('agentName')
+    expect(parsed).toHaveProperty('agentName', 'Nightly backup')
     expect(parsed).not.toHaveProperty('actorName')
     expect(parsed).not.toHaveProperty('entryLabel')
     expect(parsed).not.toHaveProperty('agentReason')

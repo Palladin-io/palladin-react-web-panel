@@ -35,6 +35,8 @@ beforeEach(() => {
   })
   mockResourceNames.mockReturnValue({
     availableEntryIds: new Set(['entry-1']),
+    linkableEntryIds: new Set(['entry-1']),
+    linkableVaultIds: new Set<string>(),
     resolveEntryLogin: () => undefined,
     entryNameById: { 'entry-1': 'Stale Entry' },
     vaultNameById: { 'vault-1': 'Personal' },

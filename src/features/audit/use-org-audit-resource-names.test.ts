@@ -69,3 +69,20 @@ describe('useOrgAuditResourceNames icons', () => {
     expect(result.current.resolveVaultIcon(vaultId)).toEqual({ icon: null, color: null })
   })
 })
+
+describe('useOrgAuditResourceNames links', () => {
+  it('links only live Entries and Vaults present in member state', () => {
+    const softDeleted = { ...record(secondX, 'synthetic_two', occurredAt), state: 'deleted' as const }
+    useMemberSyncStore.getState().vaults.get(vaultId)!.entries.set(secondX, softDeleted)
+    const gone = '66666666-6666-4666-8666-666666666666'
+    const { result } = renderHook(() => useOrgAuditResourceNames([
+      { entryId: firstX, vaultId }, { entryId: secondX, vaultId }, { entryId: null, vaultId: gone },
+    ]))
+    expect(result.current.linkableEntryIds.has(firstX)).toBe(true)
+    expect(result.current.availableEntryIds.has(secondX)).toBe(true)
+    expect(result.current.linkableEntryIds.has(secondX)).toBe(false)
+    expect(result.current.linkableVaultIds.has(vaultId)).toBe(true)
+    expect(result.current.linkableVaultIds.has(gone)).toBe(false)
+    expect(result.current.resolveVaultName(gone)).not.toBe('')
+  })
+})

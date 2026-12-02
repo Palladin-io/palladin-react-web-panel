@@ -31,6 +31,9 @@ export interface OrgAuditResourceNames {
   entryNameById: Record<string, string>
   /** Entries resolved from the unlocked member index; others render as unavailable. */
   availableEntryIds: ReadonlySet<string>
+  /** Live Entries and Vaults that can be opened; retained labels of deleted ones never link. */
+  linkableEntryIds: ReadonlySet<string>
+  linkableVaultIds: ReadonlySet<string>
   resolveEntryLogin: (entryId: string, occurredAt: string) => AuditEntryLogin | undefined
   vaultNameById: Record<string, string>
   vaultOptions: AuditFilterOption[]
@@ -52,10 +55,11 @@ export function useOrgAuditResourceNames(
     [memberVaults],
   )
 
-  const { entryNameById, vaultNameById, entryRecords, entryIcons } = useMemo(() => {
+  const { entryNameById, vaultNameById, entryRecords, entryIcons, linkableEntryIds } = useMemo(() => {
     const entryNames: Record<string, string> = {}
     const vaultNames: Record<string, string> = {}
     const records = new Map<string, { username: string | null; updatedAt: string }>()
+    const live = new Set<string>()
     const icons = new Map<string, AuditEntryIcon>()
 
     for (const item of items) {
@@ -73,13 +77,15 @@ export function useOrgAuditResourceNames(
       if (owner && readable) {
         records.set(item.entryId, { username: readable.payload?.username ?? null, updatedAt: readable.updatedAt })
         icons.set(item.entryId, { vaultId: owner.vaultId, ...memberEntryPresentation(readable) })
+        if (readable.state !== 'deleted') live.add(item.entryId)
       }
     }
 
-    return { entryNameById: entryNames, vaultNameById: vaultNames, entryRecords: records, entryIcons: icons }
+    return { entryNameById: entryNames, vaultNameById: vaultNames, entryRecords: records, entryIcons: icons, linkableEntryIds: live }
   }, [items, memberVaults])
 
   const availableEntryIds = useMemo(() => new Set(entryRecords.keys()), [entryRecords])
+  const linkableVaultIds = useMemo(() => new Set(memberVaults.keys()), [memberVaults])
 
   const vaultIcons = useMemo(
     () => new Map(buildMemberVaultList(memberVaults).map((vault) => [vault.id, { icon: vault.icon, color: vault.color }])),
@@ -105,6 +111,8 @@ export function useOrgAuditResourceNames(
   return {
     entryNameById,
     availableEntryIds,
+    linkableEntryIds,
+    linkableVaultIds,
     resolveEntryIcon,
     resolveVaultIcon,
     resolveEntryLogin,
