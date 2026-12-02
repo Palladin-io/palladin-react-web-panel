@@ -23,13 +23,13 @@ export interface PreferenceItem {
 export const PREFERENCE_CHANNELS = ['inbox', 'realtime', 'push'] as const
 export type PreferenceChannel = (typeof PREFERENCE_CHANNELS)[number]
 
-export interface PreferencesResponse {
+export interface NotificationPreferences {
   items: PreferenceItem[]
+  showAgentNameInPush: boolean
 }
 
-export async function getNotificationPreferences(): Promise<PreferenceItem[]> {
-  const raw = await api.get('api/notifications/preferences').json<PreferencesResponse>()
-  return raw.items
+export function getNotificationPreferences(): Promise<NotificationPreferences> {
+  return api.get('api/notifications/preferences').json<NotificationPreferences>()
 }
 
 /** One channel toggle for one type. The server upserts only the deltas. */
@@ -40,15 +40,20 @@ export interface PreferenceUpdate {
   pushEnabled?: boolean
 }
 
+/** An omitted `showAgentNameInPush` keeps the stored account setting. */
+export interface NotificationPreferencesUpdate {
+  items: PreferenceUpdate[]
+  showAgentNameInPush?: boolean
+}
+
 /**
  * Upsert preference deltas. Returns the effective state for every type (with
  * mandatory locks applied server-side), which the UI uses to reconcile.
  */
-export async function updateNotificationPreferences(
-  updates: PreferenceUpdate[],
-): Promise<PreferenceItem[]> {
-  const raw = await api
-    .put('api/notifications/preferences', { json: { items: updates } })
-    .json<PreferencesResponse>()
-  return raw.items
+export function updateNotificationPreferences(
+  update: NotificationPreferencesUpdate,
+): Promise<NotificationPreferences> {
+  return api
+    .put('api/notifications/preferences', { json: update })
+    .json<NotificationPreferences>()
 }

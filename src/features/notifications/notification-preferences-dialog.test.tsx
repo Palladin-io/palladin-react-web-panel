@@ -14,6 +14,8 @@ vi.mock('./use-web-push', () => ({
   useWebPush: () => webPushState,
 }))
 
+const preferencesState = vi.hoisted(() => ({ showAgentNameInPush: true }))
+
 const prefs: PreferenceItem[] = [
   {
     type: 'grant_pending',
@@ -35,7 +37,7 @@ const prefs: PreferenceItem[] = [
 
 vi.mock('./notification-queries', () => ({
   useNotificationPreferences: () => ({
-    data: prefs,
+    data: { items: prefs, showAgentNameInPush: preferencesState.showAgentNameInPush },
     isPending: false,
     isError: false,
     refetch: vi.fn(),
@@ -53,6 +55,7 @@ describe('NotificationPreferencesDialog', () => {
     onClose.mockReset()
     webPushState.isSupported = true
     webPushState.status = 'registered'
+    preferencesState.showAgentNameInPush = true
   })
 
   it('renders a row per type with the three channel switches', () => {
@@ -60,8 +63,8 @@ describe('NotificationPreferencesDialog', () => {
 
     expect(screen.getByText('Access requests')).toBeInTheDocument()
     expect(screen.getByText('Stale credentials')).toBeInTheDocument()
-    // 2 types × 3 channels = 6 switches
-    expect(screen.getAllByRole('switch')).toHaveLength(6)
+    // 2 types × 3 channels + the account-level agent-name switch
+    expect(screen.getAllByRole('switch')).toHaveLength(7)
   })
 
   it('locks inbox + realtime for mandatory types (push stays mutable)', () => {
@@ -84,16 +87,47 @@ describe('NotificationPreferencesDialog', () => {
     fireEvent.click(switches[5])
 
     expect(update).toHaveBeenCalledWith(
-      [
-        {
-          type: 'credential_stale',
-          inboxEnabled: true,
-          signalREnabled: true,
-          pushEnabled: true,
-        },
-      ],
+      {
+        items: [
+          {
+            type: 'credential_stale',
+            inboxEnabled: true,
+            signalREnabled: true,
+            pushEnabled: true,
+          },
+        ],
+      },
       expect.anything(),
     )
+  })
+
+  it.each([true, false])('reflects the stored agent-name push setting (%s)', (stored) => {
+    preferencesState.showAgentNameInPush = stored
+    render(<NotificationPreferencesDialog onClose={onClose} />)
+
+    expect(
+      screen.getByRole('switch', { name: 'Show agent name in push notifications' }),
+    ).toHaveAttribute('aria-checked', String(stored))
+  })
+
+  it('saves only the agent-name push setting when it is toggled', () => {
+    render(<NotificationPreferencesDialog onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show agent name in push notifications' }))
+
+    expect(update).toHaveBeenCalledWith(
+      { items: [], showAgentNameInPush: false },
+      expect.anything(),
+    )
+  })
+
+  it('keeps the agent-name setting available when web push is unavailable', () => {
+    webPushState.isSupported = false
+    render(<NotificationPreferencesDialog onClose={onClose} />)
+
+    expect(
+      screen.getByRole('switch', { name: 'Show agent name in push notifications' }),
+    ).not.toBeDisabled()
   })
 
   it('disables the push column when web push is unavailable', () => {

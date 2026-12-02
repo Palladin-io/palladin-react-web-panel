@@ -37,8 +37,9 @@ describe('trusted API display responses', () => {
   it('keeps preferences for future notification categories', async () => {
     const preference = { type: 'future', category: 'information', inboxEnabled: true,
       signalREnabled: false, pushEnabled: false, mandatory: false }
-    json.mockResolvedValue({ items: [preference] })
-    await expect(getNotificationPreferences()).resolves.toEqual([preference])
+    const preferences = { items: [preference], showAgentNameInPush: true }
+    json.mockResolvedValue(preferences)
+    await expect(getNotificationPreferences()).resolves.toEqual(preferences)
   })
   it('does not apply browser email validation to a retained invitation', async () => {
     const invitation = { id: 'invitation', email: 'legacy-address', roleId: 'role', roleName: 'User',
