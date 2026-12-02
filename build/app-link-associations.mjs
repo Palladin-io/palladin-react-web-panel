@@ -20,7 +20,7 @@ export function appLinkAssociations(environment) {
       || new Set(fingerprints).size !== fingerprints.length) {
       throw new Error('Invalid App Link configuration');
     }
-    details = [{ appIDs: [appleAppId], components: [{ '/': '/share/*' }, { '/': '/verify-email' }] }];
+    details = [{ appIDs: [appleAppId], components: [{ '/': '/share/*' }, { '/': '/verify-email' }, { '/': '/agent-pairing/*' }] }];
     android = [{ relation: ['delegate_permission/common.handle_all_urls'], target: {
       namespace: 'android_app', package_name: androidPackage, sha256_cert_fingerprints: fingerprints,
     } }];
