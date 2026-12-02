@@ -36,7 +36,7 @@ Store fallback values use `STAGING_VITE_APPLE_APP_STORE_URL` and
 `STAGING_VITE_GOOGLE_PLAY_STORE_URL`. Missing optional values stay empty; the
 build must not select a staging identity merely from its workflow name.
 
-iOS paths are limited to `/share/*` and `/verify-email`. Android uses the standard
+iOS paths are limited to `/share/*`, `/verify-email` and `/agent-pairing/*` (browser Agent pairing approval opens the mobile approval sheet). Android uses the standard
 app-links relation; corresponding native intent filters still constrain paths.
 Before release, verify each deployed URL returns 200, JSON, no redirect/HTML fallback,
 then test cold/warm links on physical iOS and Android devices for each host.
