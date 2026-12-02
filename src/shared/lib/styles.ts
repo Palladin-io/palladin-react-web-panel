@@ -17,6 +17,10 @@ export const SELECTED_NAVIGATION_CARD_CLASSES =
 export const METADATA_BADGE_CLASSES =
   'metadata-badge inline-flex min-h-badge shrink-0 items-center gap-1 rounded-md border border-[var(--cv-border)] bg-[var(--cv-card-bg)] px-2 py-0.5 text-micro font-medium leading-tight'
 
+/** Hover/focus for a `METADATA_BADGE_CLASSES` chip that acts as a button or link. */
+export const INTERACTIVE_BADGE_CLASSES =
+  'cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] focus-visible:outline-none focus-visible:border-[var(--cv-t1)]'
+
 /**
  * Canonical title row for master columns inside Settings. Combined with the
  * surrounding 16px top padding and 16px bottom gap it occupies the same 72px

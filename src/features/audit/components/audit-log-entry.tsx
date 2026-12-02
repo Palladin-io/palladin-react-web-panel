@@ -1,5 +1,5 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { METADATA_BADGE_CLASSES } from '../../../shared/lib/styles'
+import { INTERACTIVE_BADGE_CLASSES, METADATA_BADGE_CLASSES } from '../../../shared/lib/styles'
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
@@ -33,6 +33,12 @@ export interface AuditLogEntryProps {
   entryName?: string
   /** False when the Entry is locked, deleted or no longer readable by this member. */
   entryAvailable?: boolean
+  /** True when the agent directory still has the agent, named or not; a deleted agent never links. */
+  agentLinkable?: boolean
+  /** True only for a live Entry the member can open; a deleted Entry keeps its label but never links. */
+  entryLinkable?: boolean
+  /** True only for a Vault present in member state; a fallback ID label never links. */
+  vaultLinkable?: boolean
   /** Login decrypted from the same Entry ID; never sent to or stored by the backend. */
   entryLogin?: AuditEntryLogin
   /** Vault display name resolved by the caller — drives the vault chip. */
@@ -72,6 +78,9 @@ export function AuditLogEntry({
   memberName,
   entryName,
   entryAvailable,
+  agentLinkable = false,
+  entryLinkable = false,
+  vaultLinkable = false,
   entryLogin,
   vaultName,
   showEntry = true,
@@ -87,7 +96,8 @@ export function AuditLogEntry({
   const detailsId = useId()
   const toggleDetails = () => setDetailsOpen((open) => !open)
   const cfg = auditEventConfig(item.eventType)
-  const agent = agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
+  // Agent names are not secret, so a deleted agent keeps its write-time name from the row.
+  const agent = agentName ?? item.agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
   // Sentence slots. Names are never a raw id/public key — they fall back to a
   // localised "unknown"/"unnamed". `agent` is the caller-resolved agent (its own
@@ -120,7 +130,16 @@ export function AuditLogEntry({
   }
 
   const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
+  // Deleted or unresolved agents, entries and vaults never link; their labels may still be shown.
+  const allLinks = detailLinks(item, navigate)
+  const links: DetailLinks = {
+    ...allLinks,
+    agent: agentLinkable ? allLinks.agent : undefined,
+    entry: entryLinkable ? allLinks.entry : undefined,
+    vault: vaultLinkable ? allLinks.vault : undefined,
+  }
   const chips = buildChips(item, t, slots, {
+    links,
     targetUserName,
     memberName,
     entryName: showEntry ? entryName : undefined,
@@ -138,7 +157,7 @@ export function AuditLogEntry({
       aria-controls={detailsId}
       aria-label={t('audit.reason.short')}
       onClick={toggleDetails}
-      className={`${METADATA_BADGE_CLASSES} min-w-0 max-w-full cursor-pointer transition-colors hover:bg-[var(--cv-card-hover)] @min-[36rem]:max-w-[28rem] ${
+      className={`${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES} min-w-0 max-w-full @min-[36rem]:max-w-[28rem] ${
         detailsOpen ? 'border-[var(--cv-t2)]' : ''
       }`}
     >
@@ -182,20 +201,7 @@ export function AuditLogEntry({
         </div>
         <div className="flex items-start gap-2">
           <ChipOverflowRow>
-            {chips.map((chip, i) => (
-              <MetadataBadge key={i}>
-                {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
-                {chip.leading || chip.icon ? <ChipDivider /> : null}
-                {chip.full ? (
-                  <Tooltip content={chip.full} always>
-                    <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
-                      <span aria-hidden="true">{chip.text}</span>
-                      <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
-                    </span>
-                  </Tooltip>
-                ) : chip.text}
-              </MetadataBadge>
-            ))}
+            {chips.map((chip, i) => <AuditChip key={i} chip={chip} />)}
             {reasonChip}
           </ChipOverflowRow>
           <button
@@ -226,7 +232,7 @@ export function AuditLogEntry({
               reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
               fields={detailFields(item, t, slots, {
                 eventLabel: t(cfg.labelKey),
-                links: detailLinks(item, navigate),
+                links,
                 targetUserName,
                 memberName,
                 entryName,
@@ -402,6 +408,8 @@ function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, op
 }
 
 interface Chip {
+  /** Opens the agent, entry or vault the chip names. */
+  open?: () => void
   icon?: string
   /** Identity icon (agent avatar, entry or vault icon) shown instead of `icon`. */
   leading?: ReactNode
@@ -424,6 +432,41 @@ const ACTOR_PRESENTATION: Record<string, Pick<Chip, 'icon'>> = {
   externalRecipient: { icon: 'link' },
 }
 
+function AuditChip({ chip }: { chip: Chip }) {
+  const lead = (
+    <>
+      {chip.leading ?? (chip.icon ? <Icon name={chip.icon} size={11} /> : null)}
+      {chip.leading || chip.icon ? <ChipDivider /> : null}
+    </>
+  )
+  if (chip.open) {
+    return (
+      <button type="button" onClick={chip.open} className={`${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES}`}>
+        {lead}
+        {chip.full ? (
+          <Tooltip content={chip.full} always>
+            <span aria-hidden="true">{chip.text}</span>
+            <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+          </Tooltip>
+        ) : chip.text}
+      </button>
+    )
+  }
+  return (
+    <MetadataBadge>
+      {lead}
+      {chip.full ? (
+        <Tooltip content={chip.full} always>
+          <span tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+            <span aria-hidden="true">{chip.text}</span>
+            <span className="sr-only">{chip.fullLabel ?? chip.full}</span>
+          </span>
+        </Tooltip>
+      ) : chip.text}
+    </MetadataBadge>
+  )
+}
+
 /** Full-height hairline between a chip's icon and its label. */
 function ChipDivider() {
   return <span aria-hidden="true" className="-my-0.5 w-px shrink-0 self-stretch bg-[var(--cv-border)]" />
@@ -442,6 +485,7 @@ function buildChips(
   t: TFunction,
   slots: SentenceSlots,
   options: {
+    links: DetailLinks
     targetUserName?: string
     memberName?: string
     entryName?: string
@@ -460,6 +504,7 @@ function buildChips(
   if (item.agentId || item.actorType === 'agent') {
     chips.push({
       ...named(slots.agent, ACTOR_PRESENTATION.agent),
+      open: options.links.agent,
       ...(agent ? { leading: <AgentAvatar agent={agent} size={CHIP_ICON_SIZE} bare /> } : {}),
     })
   }
@@ -482,6 +527,7 @@ function buildChips(
       options.entryAvailable !== false && options.entryName
         ? {
             ...named(options.entryName, { icon: 'key' }),
+            open: options.links.entry,
             ...(entryIcon ? {
               leading: (
                 <VaultPresentationIcon
@@ -513,6 +559,7 @@ function buildChips(
   if (options.vaultName && item.vaultId) {
     chips.push({
       ...named(options.vaultName, { icon: 'shield' }),
+      open: options.links.vault,
       ...(vaultIcon ? {
         leading: (
           <VaultIconCircle
