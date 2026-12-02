@@ -20,6 +20,14 @@ describe('Secret Key transfer', () => {
     expect(senderTransferQr(transferId, challenge)).toBe(`palladin-pair:v2:s:${wireId}.${challenge}`)
   })
 
+  it('accepts a transfer id of 16 random bytes without UUID version or variant bits', async () => {
+    const randomId = '9225e6f0-7994-92e8-4d2f-46782b8ef9a8'
+    const wireId = toBase64Url(Uint8Array.from([0x92, 0x25, 0xe6, 0xf0, 0x79, 0x94, 0x92, 0xe8, 0x4d, 0x2f, 0x46, 0x78, 0x2b, 0x8e, 0xf9, 0xa8]))
+    expect(senderTransferQr(randomId, challenge)).toBe(`palladin-pair:v2:s:${wireId}.${challenge}`)
+    const keyPair = await createTransferKeyPair()
+    expect(transferSas({ accountId, transferId: randomId, challenge, recipientPublicKey: keyPair.publicKey })).toMatch(/^[0-9a-z]{5}-[0-9a-z]{5}$/)
+  })
+
   it('delivers the Secret Key only to the device whose session values match the SAS both sides showed', async () => {
     const recipient = await createTransferKeyPair()
     const session = { accountId, transferId, challenge, recipientPublicKey: recipient.publicKey }

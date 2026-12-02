@@ -11,7 +11,7 @@ import {
 } from '@palladin/crypto'
 import { toBase64Url } from './encoding'
 import { wipe } from './sodium'
-import { decodeBase64Url, decodeUuid } from './vault-v2-bytes'
+import { decodeBase64Url, decodeHex } from './vault-v2-bytes'
 
 /**
  * identity-kdf v3 device pairing (Secret Key transfer). The backend relays
@@ -31,12 +31,13 @@ export interface TransferSession {
 
 export const createTransferKeyPair = generatePairingKeyPair
 
+// identity-kdf v3: `transferId` is 16 CSPRNG bytes, so UUID version/variant bits are not checked.
+const TRANSFER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
 function wireTransferId(transferId: string): string {
-  try {
-    return toBase64Url(decodeUuid(transferId.toLowerCase()))
-  } catch {
-    throw new PairingError('malformed-envelope')
-  }
+  const id = transferId.toLowerCase()
+  if (!TRANSFER_ID.test(id)) throw new PairingError('malformed-envelope')
+  return toBase64Url(decodeHex(id.replaceAll('-', '')))
 }
 
 function wireSession<T extends { transferId: string }>(session: T): T {
