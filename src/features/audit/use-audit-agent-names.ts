@@ -17,7 +17,8 @@ export interface AuditAgentNames {
   /** id → display name from the authorized Agent cache only. */
   agentNameById: Record<string, string>
   /** Resolve an id to a name, falling back to a shortened id (never a misleading "unknown"). */
-  resolveAgentName: (agentId: string) => string
+  /** Directory name only; undefined for an agent that was deleted or is unknown. */
+  resolveAgentName: (agentId: string) => string | undefined
   /** The cached Agent for its avatar (icon and colour), when it is still listed. */
   resolveAgent: (agentId: string) => Agent | undefined
   /** Distinct agents present in `items`, as filter-dropdown options. */
@@ -95,7 +96,7 @@ export function useAuditAgentNames(
   const resolveAgent = useCallback((id: string) => agentById.get(id), [agentById])
 
   const resolveAgentName = useCallback(
-    (id: string) => agentNameById[id] ?? shortenKey(id),
+    (id: string): string | undefined => agentNameById[id],
     [agentNameById],
   )
 
