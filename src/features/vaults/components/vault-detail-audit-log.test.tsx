@@ -69,6 +69,8 @@ beforeEach(() => {
       memberNameById: { 'user-1': 'Patryk Roguszewski' },
       entryNameById,
       availableEntryIds: new Set(Object.keys(entryNameById)),
+      linkableEntryIds: new Set(Object.keys(entryNameById)),
+      linkableVaultIds: new Set<string>(),
       resolveEntryLogin: () => undefined,
       resolveEntryIcon: () => undefined,
       resolveVaultIcon: () => undefined,

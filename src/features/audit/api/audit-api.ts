@@ -71,10 +71,11 @@ export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[number]
 
 /**
  * One audit row from `GET /api/vaults/{id}/audit-logs` (`AuditLogListItem`).
- * No secrets, ciphertext or presentation names are accepted here. The canonical
- * audit contract is structural; every display label is resolved from authorized
- * client state after retrieval. The projection omits legacy denormalized fields from older
- * servers so they can never silently become a presentation fallback.
+ * No secrets, ciphertext or presentation names are accepted here, with one
+ * exception: the write-time `agentName`. Agent names are server-visible anyway, so
+ * a deleted agent (absent from the directory) keeps that name. Every other label
+ * is resolved from authorized client state; the projection drops the remaining
+ * legacy denormalized fields so they never become a presentation fallback.
  *
  * `eventType` is a string so a future backend event type
  * never collapses the whole page; the row component falls back to a neutral
@@ -91,6 +92,8 @@ export interface AuditLogItem {
   agentId?: string | null
   vaultId?: string | null
   entryId?: string | null
+  /** Write-time agent name; shown only when the agent directory no longer has the agent. */
+  agentName?: string | null
 }
 
 export interface GetVaultAuditLogsParams {
@@ -158,8 +161,9 @@ function dateParamToInstant(value: string, endOfDay: boolean): string {
 function projectAuditLogPage(page: AuditLogPage): AuditLogPage {
   return {
     nextCursor: page.nextCursor ?? null,
-    items: page.items.map(({ id, eventType, actorType, userId, agentId, vaultId, entryId, metadata, createdAt }) => ({
+    items: page.items.map(({ id, eventType, actorType, userId, agentId, agentName, vaultId, entryId, metadata, createdAt }) => ({
       id, eventType, actorType, userId, agentId, vaultId, entryId,
+      ...(typeof agentName === 'string' && agentName ? { agentName } : {}),
       metadata: metadata ?? {}, createdAt,
     })),
   }

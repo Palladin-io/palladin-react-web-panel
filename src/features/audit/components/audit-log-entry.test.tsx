@@ -74,16 +74,16 @@ describe('AuditLogEntry', () => {
     expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
   })
 
-  it('ignores a server-denormalised agentName on the row', () => {
-    render(<AuditLogEntry item={item({ agentName: 'deploy-bot' })} />)
-    expect(screen.getByText(sentence(/agent-1 used/))).toBeInTheDocument()
-    expect(screen.queryByText('deploy-bot')).not.toBeInTheDocument()
+  it('names a deleted agent from the row without linking it', () => {
+    render(<AuditLogEntry item={item({ agentName: 'deploy-bot' })} allowDenormalizedNames={false} />)
+    expect(screen.getByText(sentence(/deploy-bot used entry-1/))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'deploy-bot' })).not.toBeInTheDocument()
   })
 
-  it('can fail closed instead of rendering denormalized row names', () => {
-    render(<AuditLogEntry item={item({ agentName: 'SERVER NAME' })} allowDenormalizedNames={false} />)
-    expect(screen.getByText(sentence(/agent-1 used entry-1/))).toBeInTheDocument()
-    expect(screen.queryByText('SERVER NAME')).not.toBeInTheDocument()
+  it('prefers the directory name of a live agent over the row name', () => {
+    render(<AuditLogEntry item={item({ agentName: 'old name' })} agentName="copilot" />)
+    expect(screen.getByText(sentence(/copilot used/))).toBeInTheDocument()
+    expect(screen.queryByText('old name')).not.toBeInTheDocument()
   })
 
   it('renders an actor + object sentence for entry lifecycle events', () => {
@@ -357,7 +357,7 @@ describe('AuditLogEntry details', () => {
   })
 
   it('links properties to their screens and to the log narrowed to that value', () => {
-    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" vaultName="Production" />)
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" vaultName="Production" agentLinkable entryLinkable vaultLinkable />)
     fireEvent.click(detailsToggle())
     const zone = within(details())
 
@@ -381,6 +381,7 @@ describe('AuditLogEntry details', () => {
         item={item({ eventType: 'agent.blocked', actorType: 'user', userId: 'user-1', entryId: null })}
         actorName="Anna"
         agentName="copilot"
+        agentLinkable
       />,
     )
     fireEvent.click(detailsToggle())
@@ -397,6 +398,49 @@ describe('AuditLogEntry details', () => {
     fireEvent.click(detailsToggle())
     expect(within(details()).queryByRole('button', { name: /^Entry/ })).not.toBeInTheDocument()
     expect(within(details()).getByText('Unavailable entry · entry-1')).toBeInTheDocument()
+  })
+})
+
+describe('AuditLogEntry chip links', () => {
+  const accessed = item({ vaultId: 'vault-1', metadata: { grantType: 'granular', method: 'inject' } })
+
+  it('opens the agent, entry and vault a chip names and leaves attribute chips inert', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Stripe API Key" showVault vaultName="Production" agentLinkable entryLinkable vaultLinkable />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'copilot' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Stripe API Key' }))
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: '/vaults/$vaultId/entries/$entryId',
+      params: { vaultId: 'vault-1', entryId: 'entry-1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Production' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
+    expect(screen.queryByRole('button', { name: 'Inject' })).not.toBeInTheDocument()
+  })
+
+  it('never links an agent, entry or vault that no longer resolves', () => {
+    render(<AuditLogEntry item={accessed} showVault />)
+    fireEvent.click(detailsToggle())
+    expect(screen.queryAllByRole('button').map((button) => button.textContent).filter((text) => /^(Agent|Entry|Vault)|^(agent-1|entry-1|vault-1)$/.test(text ?? ''))).toEqual([])
+  })
+
+  it('links a live agent without a name by its directory presence', () => {
+    render(<AuditLogEntry item={item({ agentId: 'agent-1' })} agentLinkable />)
+    fireEvent.click(screen.getByRole('button', { name: 'agent-1' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'agent-1' } })
+  })
+
+  it('shows a deleted Entry and an unknown Vault by label without linking them', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="Old key" showVault vaultName="vault-1" />)
+    expect(screen.getAllByText('Old key').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Old key' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'vault-1' })).not.toBeInTheDocument()
+  })
+
+  it('never links an unavailable Entry chip', () => {
+    render(<AuditLogEntry item={accessed} agentName="copilot" entryName="X" entryAvailable={false} />)
+    expect(screen.queryByRole('button', { name: /Unavailable entry/ })).not.toBeInTheDocument()
   })
 })
 
