@@ -60,19 +60,27 @@ export function NotificationPreferencesDialog({ onClose }: { onClose: () => void
    */
   function persist(item: PreferenceItem, channel: PreferenceChannel, next: boolean) {
     update.mutate(
-      [
-        {
-          type: item.type,
-          inboxEnabled: item.inboxEnabled,
-          signalREnabled: item.signalREnabled,
-          pushEnabled: item.pushEnabled,
-          [channelField(channel)]: next,
-        },
-      ],
       {
-        onError: () => toast.error(t('notifications.prefs.saveError')),
+        items: [
+          {
+            type: item.type,
+            inboxEnabled: item.inboxEnabled,
+            signalREnabled: item.signalREnabled,
+            pushEnabled: item.pushEnabled,
+            [channelField(channel)]: next,
+          },
+        ],
       },
+      { onError: showSaveError },
     )
+  }
+
+  function setShowAgentNameInPush(next: boolean) {
+    update.mutate({ items: [], showAgentNameInPush: next }, { onError: showSaveError })
+  }
+
+  function showSaveError() {
+    toast.error(t('notifications.prefs.saveError'))
   }
 
   return (
@@ -103,44 +111,62 @@ export function NotificationPreferencesDialog({ onClose }: { onClose: () => void
             onRetry={preferences.refetch}
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
-            {/* Column headers */}
-            <div className="grid grid-cols-[1fr_repeat(3,4rem)] items-center gap-2 border-b border-[var(--cv-divider)] px-4 py-2.5 text-meta font-semibold text-[var(--cv-t3)]">
-              <span>{t('notifications.prefs.colType')}</span>
-              {PREFERENCE_CHANNELS.map((channel) => (
-                <span key={channel} className="text-center">
-                  {t(`notifications.prefs.col.${channel}`)}
-                </span>
+          <>
+            <div className="overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+              {/* Column headers */}
+              <div className="grid grid-cols-[1fr_repeat(3,4rem)] items-center gap-2 border-b border-[var(--cv-divider)] px-4 py-2.5 text-meta font-semibold text-[var(--cv-t3)]">
+                <span>{t('notifications.prefs.colType')}</span>
+                {PREFERENCE_CHANNELS.map((channel) => (
+                  <span key={channel} className="text-center">
+                    {t(`notifications.prefs.col.${channel}`)}
+                  </span>
+                ))}
+              </div>
+
+              {preferences.data.items.map((item) => (
+                <div
+                  key={item.type}
+                  className="grid grid-cols-[1fr_repeat(3,4rem)] items-center gap-2 border-b border-[var(--cv-divider)] px-4 py-3 last:border-b-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-ui font-medium text-[var(--cv-t1)]">
+                      {t(`notifications.prefs.type.${item.type}`, { defaultValue: item.type })}
+                    </p>
+                    <p className="truncate text-meta text-[var(--cv-t3)]">
+                      {t(`notifications.prefs.typeHint.${item.type}`, { defaultValue: '' })}
+                    </p>
+                  </div>
+                  {PREFERENCE_CHANNELS.map((channel) => (
+                    <div key={channel} className="flex justify-center">
+                      <ChannelToggle
+                        item={item}
+                        channel={channel}
+                        pushUnavailable={pushUnavailable}
+                        disabled={update.isPending}
+                        onToggle={(next) => toggle(item, channel, next)}
+                      />
+                    </div>
+                  ))}
+                </div>
               ))}
             </div>
 
-            {(preferences.data ?? []).map((item) => (
-              <div
-                key={item.type}
-                className="grid grid-cols-[1fr_repeat(3,4rem)] items-center gap-2 border-b border-[var(--cv-divider)] px-4 py-3 last:border-b-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-ui font-medium text-[var(--cv-t1)]">
-                    {t(`notifications.prefs.type.${item.type}`, { defaultValue: item.type })}
-                  </p>
-                  <p className="truncate text-meta text-[var(--cv-t3)]">
-                    {t(`notifications.prefs.typeHint.${item.type}`, { defaultValue: '' })}
-                  </p>
+            <div className="overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+              <div className="grid grid-cols-[1fr_repeat(3,4rem)] items-center gap-2 px-4 py-3">
+                <p className="col-span-3 min-w-0 text-ui font-medium text-[var(--cv-t1)]">
+                  {t('notifications.prefs.showAgentNameInPush')}
+                </p>
+                <div className="flex justify-center">
+                  <PreferenceSwitch
+                    checked={preferences.data.showAgentNameInPush}
+                    label={t('notifications.prefs.showAgentNameInPush')}
+                    disabled={update.isPending}
+                    onToggle={setShowAgentNameInPush}
+                  />
                 </div>
-                {PREFERENCE_CHANNELS.map((channel) => (
-                  <div key={channel} className="flex justify-center">
-                    <ChannelToggle
-                      item={item}
-                      channel={channel}
-                      pushUnavailable={pushUnavailable}
-                      disabled={update.isPending}
-                      onToggle={(next) => toggle(item, channel, next)}
-                    />
-                  </div>
-                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          </>
         )}
 
         {pushUnavailable && (
@@ -194,14 +220,38 @@ function ChannelToggle({
 
   const label = t(`notifications.prefs.col.${channel}`)
   return (
+    <PreferenceSwitch
+      checked={checked}
+      label={`${t(`notifications.prefs.type.${item.type}`, { defaultValue: item.type })} — ${label}`}
+      disabled={isDisabled}
+      title={locked ? t('notifications.prefs.locked') : undefined}
+      onToggle={onToggle}
+    />
+  )
+}
+
+function PreferenceSwitch({
+  checked,
+  label,
+  disabled,
+  title,
+  onToggle,
+}: {
+  checked: boolean
+  label: string
+  disabled: boolean
+  title?: string
+  onToggle: (next: boolean) => void
+}) {
+  return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={`${t(`notifications.prefs.type.${item.type}`, { defaultValue: item.type })} — ${label}`}
-      disabled={isDisabled}
+      aria-label={label}
+      disabled={disabled}
       onClick={() => onToggle(!checked)}
-      title={locked ? t('notifications.prefs.locked') : undefined}
+      title={title}
       className="relative h-[1.125rem] w-[2rem] shrink-0 rounded-[0.5625rem] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {/* Track — only this dims when OFF, matching the prototype's

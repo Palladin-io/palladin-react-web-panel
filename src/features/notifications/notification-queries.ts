@@ -24,8 +24,8 @@ import {
 import {
   getNotificationPreferences,
   updateNotificationPreferences,
-  type PreferenceItem,
-  type PreferenceUpdate,
+  type NotificationPreferences,
+  type NotificationPreferencesUpdate,
 } from './preferences-api'
 
 /** Root key — SignalR/FCM invalidate this prefix so every feed + the badge refresh live. */
@@ -210,42 +210,42 @@ export function useNotificationPreferences() {
 export function useUpdateNotificationPreferences() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (updates: PreferenceUpdate[]) =>
-      updateNotificationPreferences(updates),
-    onMutate: async (updates: PreferenceUpdate[]) => {
+    mutationFn: (update: NotificationPreferencesUpdate) =>
+      updateNotificationPreferences(update),
+    onMutate: async (update: NotificationPreferencesUpdate) => {
       await queryClient.cancelQueries({ queryKey: NOTIFICATIONS_PREFERENCES_QUERY_KEY })
-      const previous = queryClient.getQueryData<PreferenceItem[]>(
+      const previous = queryClient.getQueryData<NotificationPreferences>(
         NOTIFICATIONS_PREFERENCES_QUERY_KEY,
       )
       if (previous) {
-        const byType = new Map(updates.map((u) => [u.type, u]))
-        queryClient.setQueryData<PreferenceItem[]>(
-          NOTIFICATIONS_PREFERENCES_QUERY_KEY,
-          previous.map((item) => {
-            const update = byType.get(item.type)
-            if (!update) return item
+        const byType = new Map(update.items.map((u) => [u.type, u]))
+        queryClient.setQueryData<NotificationPreferences>(NOTIFICATIONS_PREFERENCES_QUERY_KEY, {
+          showAgentNameInPush: update.showAgentNameInPush ?? previous.showAgentNameInPush,
+          items: previous.items.map((item) => {
+            const change = byType.get(item.type)
+            if (!change) return item
             // Merge ONLY the channels present in the update — leave the rest.
             return {
               ...item,
-              ...(update.inboxEnabled !== undefined && { inboxEnabled: update.inboxEnabled }),
-              ...(update.signalREnabled !== undefined && {
-                signalREnabled: update.signalREnabled,
+              ...(change.inboxEnabled !== undefined && { inboxEnabled: change.inboxEnabled }),
+              ...(change.signalREnabled !== undefined && {
+                signalREnabled: change.signalREnabled,
               }),
-              ...(update.pushEnabled !== undefined && { pushEnabled: update.pushEnabled }),
+              ...(change.pushEnabled !== undefined && { pushEnabled: change.pushEnabled }),
             }
           }),
-        )
+        })
       }
       return { previous }
     },
-    onError: (_err, _updates, context) => {
+    onError: (_err, _update, context) => {
       if (context?.previous) {
         queryClient.setQueryData(NOTIFICATIONS_PREFERENCES_QUERY_KEY, context.previous)
       }
     },
-    onSuccess: (items: PreferenceItem[]) => {
+    onSuccess: (preferences: NotificationPreferences) => {
       // Server returns the EFFECTIVE state (mandatory locks applied).
-      queryClient.setQueryData(NOTIFICATIONS_PREFERENCES_QUERY_KEY, items)
+      queryClient.setQueryData(NOTIFICATIONS_PREFERENCES_QUERY_KEY, preferences)
     },
   })
 }
