@@ -1,5 +1,5 @@
 import { useAuthStore } from '../stores/auth-store'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { RegisterPage } from './register-page'
@@ -87,13 +87,13 @@ async function reachRecoveryConfirmation(user: ReturnType<typeof userEvent.setup
 }
 
 async function completeEmergencyKit(user: ReturnType<typeof userEvent.setup>) {
-  expect(await screen.findByText((_, element) => element?.tagName === 'P' && element.textContent === KIT.secretKey)).toBeInTheDocument()
-  const finish = screen.getByRole('button', { name: /^continue$/i })
-  expect(finish).toBeDisabled()
+  const secretKey = await screen.findByRole('list', { name: /secret key/i })
+  expect(within(secretKey).getAllByRole('listitem').map((group) => group.textContent).join('-')).toBe(KIT.secretKey)
+  const finish = screen.getByRole('button', { name: /saved my emergency kit/i })
+  await user.click(finish)
   expect(navigateMock).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: /download emergency kit/i }))
+  await user.click(screen.getByRole('button', { name: /download pdf/i }))
   expect(pdfMocks.download).toHaveBeenCalledOnce()
-  await user.click(screen.getByRole('checkbox', { name: /saved my emergency kit/i }))
   await user.click(finish)
 }
 

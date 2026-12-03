@@ -119,10 +119,10 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/account secret/i)).not.toBeInTheDocument()
-    expect(container.firstElementChild).toHaveClass('auth-surface')
+    expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-logo-glow')).toBeInTheDocument()
-    expect(screen.getByText(/create an account/i).closest('a')).toHaveClass('auth-glass-button')
+    expect(container.querySelector('.auth-brand-glow')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute('href', expect.stringMatching(/^\/register/))
   })
 
   it('offers only e-mail and password or a QR code, without OAuth providers', async () => {
@@ -130,8 +130,7 @@ describe('LoginPage', () => {
     render(<LoginPage />)
     expect(screen.queryByRole('button', { name: /google|apple|continue with x/i })).not.toBeInTheDocument()
     const qr = screen.getByRole('button', { name: /sign in with qr code/i })
-    expect(qr).toHaveClass('h-control')
-    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveClass('h-control')
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument()
 
     await user.click(qr)
     expect(screen.getByRole('heading', { name: /sign in with qr code/i })).toBeInTheDocument()

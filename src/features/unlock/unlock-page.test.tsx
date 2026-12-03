@@ -98,27 +98,27 @@ describe('UnlockPage', () => {
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'page-viewed')
   })
 
-  it('renders the heading, subtitle, and forgot-password link', async () => {
+  it('renders the heading and forgot-password link on the shared auth surface', async () => {
     const { container } = render(<UnlockPage />, { wrapper })
     expect(
       await screen.findByRole('heading', { name: /unlock your vault/i }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/enter your master password to access your credentials/i),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /forgot password/i }),
+      await screen.findByRole('link', { name: /forgot password/i }),
     ).toHaveAttribute('href', '/recovery')
     expect(screen.getByRole('heading', { name: 'Palladin.io' })).toBeInTheDocument()
     expect(screen.getByText('Zero-knowledge by design.')).toBeInTheDocument()
-    expect(container.firstElementChild).toHaveClass('auth-surface')
+    expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-logo-glow')).toBeInTheDocument()
+    expect(container.querySelector('.auth-brand-glow')).toBeInTheDocument()
   })
 
-  it('disables the submit button while the password field is empty', async () => {
+  it('asks for the master password instead of unlocking with an empty field', async () => {
+    const user = userEvent.setup()
     render(<UnlockPage />, { wrapper })
-    expect(await screen.findByRole('button', { name: /^unlock$/i })).toBeDisabled()
+    await user.click(await screen.findByRole('button', { name: /^unlock$/i }))
+    expect(screen.getByText(/this field is required/i)).toBeInTheDocument()
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 
   it('enables submit once the user starts typing', async () => {
