@@ -16,7 +16,7 @@ vi.mock('../../features/auth', () => ({
 
 vi.mock('../api/account-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/account-api')>()
-  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3 })) }
+  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3, memberPublicKeySuiteId: 'palladin-xwing-v1' })) }
 })
 
 import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from './create-default-vault-safe'
@@ -69,7 +69,7 @@ describe('createDefaultVaultSafe', () => {
 
     expect(createPayloadMock).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: 'org-1', vaultId: 'vault-1', memberId: 'member-1',
-      memberKeyVersion: 3, memberPrivateKey: FAKE_KEY,
+      memberKeyVersion: 3, memberKey: { privateKey: FAKE_KEY, keySuiteId: expect.any(String) },
       metadata: expect.objectContaining({ name: 'Personal', grantMode: 'granular' }),
     }))
     expect(createDefaultVaultMock).toHaveBeenCalledOnce()

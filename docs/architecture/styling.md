@@ -6,7 +6,7 @@ The styling guide for the web panel. **Core rule: never hardcode hex/rgba in com
 
 - `@custom-variant dark (&:is(.dark *))` — the Tailwind `dark:` prefix applies when an element is inside a `.dark` ancestor.
 - The `ThemeSync` provider toggles `dark` on `document.documentElement` based on user preference.
-- **Auth surfaces follow the persisted theme.** `/login`, `/unlock`, onboarding, recovery, and verification use `.auth-surface`; never put a nested `class="dark"` on them. This keeps logout and vault lock from visually resetting a light preference.
+- **Auth surfaces follow the persisted theme.** `/login`, `/unlock`, onboarding, recovery, and verification render through `AuthStepShell` (`.auth-shell`); never put a nested `class="dark"` on them. This keeps logout and vault lock from visually resetting a light preference.
 - `@theme { --font-sans: "Inter", … }` sets the app font (Inter).
 
 Because every `--cv-*` token has both a `:root` and a `.dark` value, **using the token is what makes a component theme-correct** — you almost never need a `dark:` utility for color. Reach for `dark:` only for the rare structural difference (e.g. a shadow that exists only in dark mode).
@@ -60,32 +60,19 @@ than the lighter, blue-grey modal surface.
 
 | Token | Role |
 |-------|------|
-| `--cv-auth-bg` | Mobile-aligned pale-to-gray radial background in light; app-shell gradient in dark |
-| `--cv-auth-logo-glow` | Mobile AuthBrandBackground white bloom at 50%/22%, shared by all auth routes in light |
-| `--cv-auth-secondary` | Secondary auth text and back controls |
-| `--cv-auth-muted` | Auth subtitles, helper links, and legal copy |
-| `--cv-auth-divider` | Auth dividers and inactive progress dots |
+| `--cv-auth-bg` | Landing page gradient: pale-to-gray radial in light, the 160-degree dark gradient in dark |
+| `--cv-logo-glow{,-soft,-fade,-whisper}` / `--cv-auth-logo-glow` | Landing light bloom (white in light, faint neutral light in dark), also behind `.auth-surface` pages |
+| `--cv-auth-muted` | Share-reception helper text |
 | `--cv-password-strength-{track,medium}` | Theme-aware empty track and medium-score fill for `PasswordStrengthBar` |
-| `--cv-auth-control-{bg,border,hover,shadow}` | Theme-specific secondary auth controls without layout movement; light controls are opaque white |
-| `--cv-auth-tooltip-bg` | Provider-button tooltip surface |
 | `--cv-google` | Google provider badge brand colour |
 
-`.auth-surface` applies `--cv-auth-bg` and primary text for every full-screen
-auth route. Its non-interactive screen-level pseudo-element adds the mobile white
-bloom in light or static neutral grain at 18% opacity in dark. The local procedural
-`public/textures/brand-grain.svg` is reused from the Palladin landing (Apache-2.0).
-An eased radial mask and bottom fade prevent hard texture edges. `.auth-glass-button` owns the provider/secondary action treatment.
-Both classes resolve from the root theme set by `ThemeSync`; neither creates a
+`.auth-shell` (every `AuthStepShell` page) reproduces the landing hero surface:
+`--cv-auth-bg`, the local `brand-grain.svg` tile at 9rem under the landing's eased
+radial mask (14% light, 18% dark opacity) across both columns, and `.auth-brand-glow`,
+an oversized `--cv-auth-logo-glow` layer whose centre sits on the shield so its edges
+never show. Inputs inside it use `--cv-card-bg` so fields stay opaque over the grain.
+`.auth-surface` remains for share reception and startup errors. Neither creates a
 nested theme scope.
-
-Login and unlock add `auth-canvas-grain` as their default surface. It reuses the
-workspace's local grain tile at 9rem (180px at comfortable density), with a
-135-degree wash producing a broad band from the upper right to the lower left.
-The light surface matches the workspace: white base, 92% centre-band coverage,
-and the same 150-degree subtle background gradient, without an extra radial wash.
-Dark retains its #191C20 base, 91% centre-band coverage and a radial wash centred
-at 50%/45% behind the form. Both ends fade to 99% coverage. This replaces the old auth pseudo-element on these two routes only;
-onboarding/recovery keep their existing surface. Form geometry stays unchanged.
 
 Login and unlock use `AuthBrandHeader`: the same logo asset and rotating lines
 as the landing hero, with a 112px-wide shield (96px at widths up to 640px),
@@ -149,15 +136,14 @@ Sonner toasts wear the theme surface with a variant color as a left-border + ico
 | `INTERACTIVE_BADGE_CLASSES` | Hover/focus for a metadata badge that is a button (audit Reason and linked Agent/Entry/Vault chips): `--cv-card-hover` background lift and pointer, no underline or icon. Combine with `METADATA_BADGE_CLASSES`. |
 | `SELECTED_NAVIGATION_CARD_CLASSES` | Shared selected navigation card: primary-text border/text, preserving the ordinary card surface without a selected fill. Used by Vaults, Entries, Grants, API Keys, team members, invitations and roles. |
 
-Button class exports for `<Link>` elements that must look like footer buttons: `PREMIUM_BUTTON_SM_CLASS`, `POSITIVE_BUTTON_SM_CLASS` (from `button.tsx`).
+Button class exports for `<Link>` elements that must look like buttons: `PREMIUM_BUTTON_SM_CLASS`, `POSITIVE_BUTTON_SM_CLASS`, `GHOST_BUTTON_SM_CLASS` (from `button.tsx`).
 
 ## Helper CSS classes (`index.css`)
 - `.secret-mask` — masks a `type=text` input with a disc font (used by `SecretInput`) so password managers never offer to save vault credentials. No real `type=password`.
 - `Icon` renders bundled Lucide SVGs through the central `icon-glyphs.ts` mapping. Stored Material-style names remain compatible; unknown names use a local question-mark SVG. SVG dimensions honor `--cv-density-scale`, color inherits `currentColor`, and decorative icons stay hidden from assistive technology. No icon-font CSS or remote font request is required.
 - `.step-enter` / `@keyframes step-enter` — wizard step entrance animation (fade + translateY).
-- `.auth-surface` — full-screen auth background and foreground that follow the persisted app theme.
-- `.auth-logo-glow` — legacy login/unlock positioning wrapper; decoration is owned by `.auth-surface::before` so registration and the other auth steps share the same background.
-- `.auth-glass-button` — theme-aware glass treatment for auth provider and secondary actions.
+- `.auth-shell` / `.auth-brand-glow` — auth step surface (landing gradient, grain and shield bloom), see above.
+- `.auth-surface` / `.auth-logo-glow` — share reception and startup error surface.
 - `.btn-premium` — premium-button sweep-fill hover.
 - `.tab-strip-scroll` — keeps detail tabs horizontally scrollable without exposing an overlay scrollbar thumb beside the last tab.
 

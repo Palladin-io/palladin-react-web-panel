@@ -156,11 +156,13 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
     }
 
     let agentPublicKey: string | null | undefined
+    let agentKeySuiteId: string | null | undefined
     let recipientAgentKeyVersion: number | null | undefined
     let agentAccessEpoch: number | null | undefined
     try {
       const agent = await getAgent(currentSubject.agentId)
       agentPublicKey = agent.publicKey
+      agentKeySuiteId = agent.keySuiteId
       recipientAgentKeyVersion = agent.recipientKeyVersion
       agentAccessEpoch = agent.accessEpoch
     } catch {
@@ -173,6 +175,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
         vaultId: currentSubject.vaultId,
         agentId: currentSubject.agentId,
         agentPublicKey,
+        agentKeySuiteId,
         recipientAgentKeyVersion,
         agentAccessEpoch,
         type: currentSubject.type,

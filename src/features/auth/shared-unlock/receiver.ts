@@ -129,7 +129,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     async receive(input: {
       /** Offered on the verified browser channel; Identity consume supplies key authority. */
       operation: SharedUnlockOperation
-      verifiedSourcePublicKey: string
+      /** Source KEM ciphertext from the handoff on the same verified browser route. */
+      kemCiphertext: string
       envelope(signal: AbortSignal): Promise<unknown>
       /** Synchronous browser send after the final local/route check; no raw session. */
       acknowledge(result: SharedUnlockAcknowledgement): void
@@ -142,7 +143,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent()
         const offered = { ...input.operation, context: { ...input.operation.context } }
         assertBinding(offered.context)
-        const signature = await receiver.consumeProof(offered, input.verifiedSourcePublicKey)
+        const signature = await receiver.consumeProof(offered, input.kemCiphertext)
         assertCurrent()
         const consumed = await wait(api.consume(apiUrl, offered.context.operationId, signature, abort.signal))
         assertBinding(consumed.context)

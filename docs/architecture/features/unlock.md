@@ -3,26 +3,25 @@
 **Path:** `src/features/unlock/`
 
 ## What it does
-The lock screen — the sole reachable route while `isVaultLocked === true`. Identity password KDF v1 takes the master password, re-derives MK, and decrypts the member private key back into memory.
+The lock screen — the sole reachable route while `isVaultLocked === true`. Identity KDF v3 takes the master password and the device Secret Key, re-derives MK, and decrypts the member private key back into memory.
 
 ## How it's organized
-One theme-aware page with a password field. The unlock hook validates the authenticated KDF state, derives via the registered password-only profile, decrypts the stored private key, and writes independent key copies into Zustand. Unsupported profiles fail closed.
+One theme-aware page with a password field. The unlock hook validates the authenticated KDF state, derives via the registered password + Secret Key profile, decrypts the stored private key, and writes independent key copies into Zustand. Unsupported profiles fail closed; a password-only account shows `auth.errorAccountRecreationRequired`.
 
 ## Key patterns
 - **Session ceilings:** `unlockVault` records original memory-only unlock deadlines and accepts verified inherited limits capped by Web policy. Expired limits cannot publish keys, and layout remount/refresh does not renew them.
 - **Non-persisted lock state:** `isVaultLocked` is never persisted; it starts `true` on every load. Manual unlock and the verified shared-unlock installation can flip it to `false`. This is the security-critical routing primitive.
 - **Brand header:** shared `AuthBrandHeader` matches the landing hero proportions and spacing, followed by the master-password instruction. The functional unlock title stays available to screen readers.
-- **Auth-surface page:** `.auth-surface` follows the persisted app theme; `FormInput`, `FeedbackSlot`, `AuthSubmitButton`. An incorrect master password uses expanding inline feedback linked to the field, with separate spacing before the submit button and recovery/logout actions. The message stays mounted while hidden so both expansion and collapse animate without losing the content height. Technical failures use a generic Sonner toast without marking the password invalid.
+- **Auth step page:** `AuthStepShell` follows the persisted app theme; `FormInput`, `FeedbackSlot`, one accent `Button` that validates on submit (empty → required). QR unlock, Forgot password and Log out sit in the light action row. An incorrect master password uses expanding inline feedback linked to the field, with separate spacing before the submit button and recovery/logout actions. The message stays mounted while hidden so both expansion and collapse animate without losing the content height. Technical failures use a generic Sonner toast without marking the password invalid.
+- **QR unlock:** `QrSignInCard purpose="unlock"` runs the passwordless QR sign-in (key-flows § Passwordless QR sign-in). It replaces the locked session only with one of the same account and publishes the Member key without an MK.
 - **Deep-link return:** the authenticated guard and session timeout forward the requested internal URL through `/unlock?redirect=…`; both normal unlock and onboarding return to it after keys are restored in memory. Unsafe or looping redirect values fall back to `/`.
 
 ## Cross-feature deps
 Reads/writes `useAuthStore` (`isVaultLocked`, key setters). All route guards depend on this flag.
 
 Password unlock also prepares fresh own shared-unlock authority through the auth
-module. If an OAuth-only account enables password login during unlock, it reloads
-Identity's current revisions after setup before preparing that authority. Local
-keys remain usable if sharing fails. Client/crypto session generations and the
-current manual attempt reject delayed work after lock/logout/expiry, unmount or
+module. Local keys remain usable if sharing fails. Client/crypto session
+generations and the current manual attempt reject delayed work after lock/logout/expiry, unmount or
 a newer attempt. The live authenticated-session boundary now unmounts protected
 content on local/peer lock or logout and routes to unlock/login with the original
 internal destination. A sidebar Lock action retains the own login and records

@@ -53,27 +53,35 @@ describe('canonical Vault API envelope schemas', () => {
     })).toThrow()
   })
 
-  it('requires explicit nullable scope fields and the nested wrapped Vault key', () => {
+  // key-wrapper v1 registry descriptor.absentFields (palladin-protocol 942f3bb).
+  describe('wrapped key descriptor', () => {
     const wrappedVaultKey = {
       descriptor: {
         protocolVersion: 2,
         wrapperSuiteId: 'palladin-x25519-sealed-box-v1',
         purpose: 'memberVaultKey',
-        scope: { ...scope, entryId: null, memberId: '44444444-4444-4444-8444-444444444444' },
+        scope: { organizationId: scope.organizationId, vaultId: scope.vaultId, memberId: '44444444-4444-4444-8444-444444444444' },
         resourceRevision: '1',
         wrappedKeyVersion: 1,
         memberKeyGeneration: 1,
-        recipientKeyKind: 'memberX25519',
+        recipientKeyKind: 'memberEncryption',
         recipientKeyVersion: 1,
         recipientFingerprint: 'fingerprint',
-        parentDescriptorHash: null,
       },
       encodedSealedKeyPackage: 'sealed',
     }
-    expect(memberVaultKeyEnvelopeSchema.parse({ wrappedVaultKey }).wrappedVaultKey.encodedSealedKeyPackage).toBe('sealed')
 
-    const missingNullableField = structuredClone(wrappedVaultKey)
-    delete (missingNullableField.descriptor.scope as Partial<typeof scope>).agentId
-    expect(() => memberVaultKeyEnvelopeSchema.parse({ wrappedVaultKey: missingNullableField })).toThrow()
+    it('accepts omitted unselected scope identifiers and absent optional fields', () => {
+      expect(memberVaultKeyEnvelopeSchema.parse({ wrappedVaultKey }).wrappedVaultKey.encodedSealedKeyPackage).toBe('sealed')
+    })
+
+    it.each([
+      ['scope-null-agent', { scope: { ...wrappedVaultKey.descriptor.scope, agentId: null } }],
+      ['member-key-generation-null', { memberKeyGeneration: null }],
+      ['parent-descriptor-hash-null', { parentDescriptorHash: null }],
+    ])('rejects an explicitly present null (%s)', (_name, override) => {
+      const descriptor = { ...wrappedVaultKey.descriptor, ...override }
+      expect(() => memberVaultKeyEnvelopeSchema.parse({ wrappedVaultKey: { ...wrappedVaultKey, descriptor } })).toThrow()
+    })
   })
 })

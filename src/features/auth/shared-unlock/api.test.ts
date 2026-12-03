@@ -117,7 +117,7 @@ for (const fixture of fixtures.responses.filter(row => row.type === 'operation')
       idleDeadlineMs: context.idleDeadlineMs, absoluteDeadlineMs: context.absoluteDeadlineMs, offlineDeadlineMs: context.offlineDeadlineMs,
       direction: context.direction, apiOrigin: context.apiOrigin, webOrigin: context.webOrigin, extensionId: context.extensionId,
       documentBinding: context.documentBinding, webGeneration: context.webGeneration, extensionGeneration: context.extensionGeneration,
-      sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: operation.recipientPublicKey,
+      recipientPublicKey: operation.recipientPublicKey, kemCiphertext: operation.kemCiphertext,
       recipientProofPublicKey: operation.recipientProofPublicKey,
     }
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(operation)))

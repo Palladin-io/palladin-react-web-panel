@@ -39,24 +39,24 @@ describe('RecoveryKeyConfirmStep', () => {
     expect(screen.getAllByLabelText(/^word #\d+$/i)).toHaveLength(3)
   })
 
-  it('disables submit until all three words are correct', async () => {
+  it('confirms only when all three words are correct', async () => {
+    const onConfirmed = vi.fn()
     const user = userEvent.setup()
-    renderStep()
+    renderStep({ onConfirmed })
 
     const submit = screen.getByRole('button', { name: /verify & complete setup/i })
-    expect(submit).toBeDisabled()
-
     const indices = askedIndices()
     const inputs = screen.getAllByLabelText(/^word #\d+$/i)
 
     await user.type(inputs[0], SAMPLE_WORDS[indices[0]])
-    expect(submit).toBeDisabled()
+    await user.click(submit)
+    expect(onConfirmed).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
 
     await user.type(inputs[1], SAMPLE_WORDS[indices[1]])
-    expect(submit).toBeDisabled()
-
     await user.type(inputs[2], SAMPLE_WORDS[indices[2]])
-    expect(submit).toBeEnabled()
+    await user.click(submit)
+    expect(onConfirmed).toHaveBeenCalledOnce()
   })
 
   it('invokes onConfirmed when the form is submitted with correct words', async () => {

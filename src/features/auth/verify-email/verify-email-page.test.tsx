@@ -137,7 +137,7 @@ describe('VerifyEmailPage — hard gate (signed in, no token)', () => {
     authState.authenticated = true
     renderPage(<VerifyEmailPage token={undefined} />)
     expect(await screen.findByText(/verify your email/i)).toBeInTheDocument()
-    expect(screen.getByText(/click it, then come back here/i).closest('p')).toHaveClass('text-meta')
+    expect(screen.getByText(/click it, then come back here/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /resend email/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument()
     // The gate never POSTs a (missing) token.

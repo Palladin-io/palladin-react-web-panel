@@ -8,25 +8,21 @@ export function DialogSurface({ title, titleClassName, footer, footerClassName, 
   titleClassName?: string
   footer?: ReactNode
   footerClassName?: string
-  surface?: 'modal' | 'auth' | 'card'
+  surface?: 'modal' | 'card'
   onClose?: () => void
   width?: number
   className?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
-  const authSurface = surface === 'auth'
   return (
     <div
       className={`flex max-h-[86dvh] w-full min-w-0 flex-col overflow-hidden rounded-2xl
-        border ${authSurface
-          ? 'border-[var(--cv-auth-control-border)] bg-[var(--cv-auth-control-bg)]'
-          : surface === 'card' ? 'border-[var(--cv-border)] bg-[var(--cv-card-bg)]'
-            : 'border-[var(--cv-border)] bg-[var(--cv-modal-bg)]'} ${className ?? ''}`}
+        border ${surface === 'card' ? 'border-[var(--cv-border)] bg-[var(--cv-card-bg)]'
+          : 'border-[var(--cv-border)] bg-[var(--cv-modal-bg)]'} ${className ?? ''}`}
       style={{ maxWidth: `calc(${width}px * var(--cv-density-scale))` }}
     >
-      {title != null ? <header className={`flex shrink-0 items-center justify-between gap-3 border-b px-4 py-4 sm:px-6 ${authSurface
-        ? 'border-[var(--cv-auth-divider)]' : 'border-[var(--cv-divider)]'}`}>
+      {title != null ? <header className={`flex shrink-0 items-center justify-between gap-3 border-b border-[var(--cv-divider)] px-4 py-4 sm:px-6`}>
         <h2 className={`${titleClassName ?? 'text-heading'} font-semibold text-[var(--cv-t1)]`}>
           {title}
         </h2>
@@ -47,8 +43,7 @@ export function DialogSurface({ title, titleClassName, footer, footerClassName, 
       {footer ? (
         <div
           data-testid="modal-footer"
-          className={`shrink-0 border-t px-4 py-4 sm:px-6 ${authSurface
-            ? 'border-[var(--cv-auth-divider)]' : 'border-[var(--cv-divider)]'} ${footerClassName ?? ''}`}
+          className={`shrink-0 border-t border-[var(--cv-divider)] px-4 py-4 sm:px-6 ${footerClassName ?? ''}`}
         >
           {footer}
         </div>

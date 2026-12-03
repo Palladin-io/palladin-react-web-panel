@@ -8,6 +8,7 @@ import { clearWaitlistDeveloperBenefitAcknowledgement } from '../lib/waitlist-de
 import { useAuthStore } from '../stores/auth-store'
 import { env } from '../../../shared/lib/env'
 import { deliverManualSharedUnlockLogout, recordManualSharedUnlockLogout } from '../shared-unlock/link-runtime'
+import { forgetDeviceSecretKey } from '../../../shared/crypto/secret-key'
 
 let clientSessionGeneration = 0
 
@@ -38,6 +39,12 @@ export function clearClientSession(): Promise<void> {
   return runClientProfileCleanups(userId)
 }
 
+/** identity-kdf v3: an explicit sign-out also removes this browser's wrapped Secret Key. */
+export function signOutClientSession(): Promise<unknown> {
+  const userId = useAuthStore.getState().userId
+  return Promise.all([clearClientSession(), userId ? forgetDeviceSecretKey(userId) : undefined])
+}
+
 export async function logoutAndReload(
   destination = '/login',
   bestEffortBeforeReload?: () => Promise<unknown>,
@@ -47,7 +54,7 @@ export async function logoutAndReload(
   const sharedClosing = recordManualSharedUnlockLogout(userId)
   let cleanup: Promise<unknown> | undefined
   try { cleanup = bestEffortBeforeReload?.() } catch { /* Secondary cleanup cannot prevent local logout. */ }
-  const profileCleanup = clearClientSession()
+  const profileCleanup = signOutClientSession()
   if (sessionId) publishBrowserSessionNotice('logout', sessionId)
   const generation = captureClientSessionGeneration()
   const delivery = sharedClosing.then(async () => {

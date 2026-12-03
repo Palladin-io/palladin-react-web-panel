@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
+import { AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { Button } from '../../../shared/components/button'
+import { FeedbackSlot } from '../../../shared/components/form-field'
 import { RecoveryMnemonicPanel } from '../../../shared/components/recovery-mnemonic-panel'
-import { RecoveryShell } from './recovery-shell'
 
 export interface NewRecoveryKeyStepProps {
   mnemonic: string[]
@@ -12,35 +14,30 @@ export interface NewRecoveryKeyStepProps {
 
 export function NewRecoveryKeyStep({ mnemonic, onFinish }: NewRecoveryKeyStepProps) {
   const { t } = useTranslation()
+  const progress = useAuthStepProgress('recovery', 3)
   const [acknowledged, setAcknowledged] = useState(false)
+  const [attempted, setAttempted] = useState(false)
 
   useEffect(() => {
     analytics.capture('recovery', 'new-recovery-key-page-viewed')
   }, [])
 
   return (
-    <RecoveryShell
+    <AuthStepShell
+      wide
       title={t('recovery.newRecoveryKeyTitle')}
-      subtitle={t('recovery.newRecoveryKeySubtitle')}
+      progress={progress}
+      actions={<Button variant="accent" size="sm" onClick={() => { if (acknowledged) onFinish(); else setAttempted(true) }}>
+        {t('recovery.finish')}
+      </Button>}
     >
-      <div className="flex flex-col gap-3">
-        <RecoveryMnemonicPanel mnemonic={mnemonic} />
-
-        <label className="flex cursor-pointer items-center gap-2 text-meta text-[var(--cv-auth-secondary)]">
-          <input
-            type="checkbox"
-            checked={acknowledged}
-            onChange={(e) => setAcknowledged(e.target.checked)}
-            className="h-4 w-4 rounded border-[var(--cv-input-border)] bg-transparent
-              accent-[var(--cv-success)]"
-          />
+      <RecoveryMnemonicPanel mnemonic={mnemonic} warning={t('recovery.newRecoveryKeySubtitle')}>
+        <label className="flex items-center gap-2 text-ui text-[var(--cv-t1)]">
+          <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
           {t('recovery.savedCheckbox')}
         </label>
-
-        <AuthSubmitButton type="button" onClick={onFinish} disabled={!acknowledged}>
-          {t('recovery.finish')}
-        </AuthSubmitButton>
-      </div>
-    </RecoveryShell>
+        <FeedbackSlot visible={attempted && !acknowledged} color="red">{t('validation.required')}</FeedbackSlot>
+      </RecoveryMnemonicPanel>
+    </AuthStepShell>
   )
 }

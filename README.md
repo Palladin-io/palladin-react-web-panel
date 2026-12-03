@@ -63,9 +63,8 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Set the required `VITE_API_URL`, `VITE_SIGNALR_HUB_URL`, and
-`VITE_GOOGLE_CLIENT_ID` values in `.env.local`. The Google Web Client ID must
-match `Modules:Identity:Google:ClientId` in the local backend configuration.
+Set the required `VITE_API_URL` and `VITE_SIGNALR_HUB_URL` values in
+`.env.local`.
 `npm run dev` stops with an actionable error when a required value is missing;
 the browser also renders a configuration error instead of a blank page.
 

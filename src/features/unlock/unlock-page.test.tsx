@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { UnlockPage } from './unlock-page'
 import { IncorrectMasterPasswordError } from './use-unlock'
 import { getAccount } from '../../shared/api/account-api'
+import { useAuthStore } from '../auth'
 
 const navigateMock = vi.fn()
 const mutateMock = vi.fn()
@@ -42,8 +43,14 @@ vi.mock('./use-unlock', async () => {
   }
 })
 
+vi.mock('../onboarding', () => ({
+  OnboardingWizard: () => <p>setup wizard</p>,
+  EmergencyKitStep: () => <p>emergency kit</p>,
+}))
+
 // Default: account is set up so the unlock form renders (not the wizard).
 vi.mock('../../shared/api/account-api', () => ({
+  memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1',
   ACCOUNT_QUERY_KEY: ['account'],
   getAccount: vi.fn().mockResolvedValue({ isOnboarded: true, salt: 'mock-salt', encryptedPrivateKey: 'mock-key' }),
 }))
@@ -91,27 +98,27 @@ describe('UnlockPage', () => {
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'page-viewed')
   })
 
-  it('renders the heading, subtitle, and forgot-password link', async () => {
+  it('renders the heading and forgot-password link on the shared auth surface', async () => {
     const { container } = render(<UnlockPage />, { wrapper })
     expect(
       await screen.findByRole('heading', { name: /unlock your vault/i }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/enter your master password to access your credentials/i),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /forgot password/i }),
+      await screen.findByRole('link', { name: /forgot password/i }),
     ).toHaveAttribute('href', '/recovery')
     expect(screen.getByRole('heading', { name: 'Palladin.io' })).toBeInTheDocument()
     expect(screen.getByText('Zero-knowledge by design.')).toBeInTheDocument()
-    expect(container.firstElementChild).toHaveClass('auth-surface')
+    expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-logo-glow')).toBeInTheDocument()
+    expect(container.querySelector('.auth-brand-glow')).toBeInTheDocument()
   })
 
-  it('disables the submit button while the password field is empty', async () => {
+  it('asks for the master password instead of unlocking with an empty field', async () => {
+    const user = userEvent.setup()
     render(<UnlockPage />, { wrapper })
-    expect(await screen.findByRole('button', { name: /^unlock$/i })).toBeDisabled()
+    await user.click(await screen.findByRole('button', { name: /^unlock$/i }))
+    expect(screen.getByText(/this field is required/i)).toBeInTheDocument()
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 
   it('enables submit once the user starts typing', async () => {
@@ -139,6 +146,20 @@ describe('UnlockPage', () => {
     )
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'vault-unlocked')
     expect(navigateMock).toHaveBeenCalledWith({ href: '/' })
+  })
+
+  it('stays on first setup while it unlocks the vault before the Emergency Kit is ready', async () => {
+    vi.mocked(getAccount).mockResolvedValue({
+      userId: 'user-id', email: 'user@example.com', displayName: 'User', avatarUrl: null, isOnboarded: false,
+    })
+    render(<UnlockPage />, { wrapper })
+    expect(await screen.findByText('setup wizard')).toBeInTheDocument()
+
+    act(() => useAuthStore.getState().unlockVault(new Uint8Array(32), new Uint8Array(32)))
+
+    expect(screen.getByText('setup wizard')).toBeInTheDocument()
+    expect(navigateMock).not.toHaveBeenCalled()
+    act(() => useAuthStore.getState().lockVault())
   })
 
   it('returns to the requested deep link after unlocking', async () => {

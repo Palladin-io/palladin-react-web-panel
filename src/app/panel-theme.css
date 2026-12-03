@@ -1,5 +1,5 @@
-/* Auth remains independent; these surfaces follow the extension workspace. */
-:root:has(.app-shell) {
+/* The workspace and every auth step share one token set and canvas. */
+:root:has(.app-shell, .auth-shell) {
   --spacing-action: 2rem;
   --radius-xl: .6rem;
   --radius-2xl: .6rem;
@@ -26,7 +26,7 @@
   --cv-btn-accent-shadow-hover: 0 2px 10px rgb(var(--cv-primary-rgb) / .16);
 }
 
-:root.dark:has(.app-shell) {
+:root.dark:has(.app-shell, .auth-shell) {
   --cv-panel-base: #15171B;
   --cv-card-bg: #191C20;
   --cv-t3: #B8C5D4;
@@ -39,6 +39,9 @@
 }
 
 .app-shell, .app-sidebar, .app-navbar, .app-content { position: relative; }
+/* Inputs on the auth canvas stay opaque, like inputs on a panel card. */
+.auth-shell { --cv-input-bg: var(--cv-card-bg); }
+
 .app-content {
   background-image:
     linear-gradient(135deg,

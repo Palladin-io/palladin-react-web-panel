@@ -1,38 +1,34 @@
+import { generateRecipientKeyPair, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import { ENVELOPE_PURPOSE } from './envelope'
 import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { toBase64Url } from './encoding'
 import { deriveVaultSubkey } from './hkdf'
 import { loadSodium, wipe } from './sodium'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
 import { sealVaultEnvelope } from './vault-envelope'
-import { openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
-import {
-  computeVaultKeyFingerprint,
-  sealKeyToX25519Recipient,
-  VAULT_KEY_KIND,
-  wrapperContextFromMemberVaultKey,
-  X25519_SEALED_BOX_V1,
-} from './x25519-wrapper'
+import { openMemberVaultKey, openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
+import { KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, wrapKeyForRecipient } from './key-wrapper'
+
+const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
+const vaultId = '11112222-3333-4444-8555-666677778888'
+const memberId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const memberScope = { organizationId, vaultId, memberId }
+
+async function wrapForMember(vaultKey: Uint8Array, member: { keySuiteId: string; publicKey: Uint8Array }, keyVersion = 1) {
+  return { wrappedVaultKey: await wrapKeyForRecipient(vaultKey, {
+    keySuiteId: member.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, keyVersion, publicKey: member.publicKey,
+  }, {
+    purpose: KEY_WRAPPER_PURPOSE.memberVaultKey, scope: memberScope,
+    resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1,
+  }) }
+}
 
 describe('openVaultProjection', () => {
-  it('authenticates outer scope, unwraps VK and decrypts metadata', async () => {
+  it('authenticates outer scope, unwraps an X-Wing VK and decrypts metadata', async () => {
     const sodium = await loadSodium()
-    const member = sodium.crypto_box_keypair()
+    const member = await generateRecipientKeyPair()
     const vaultKey = sodium.randombytes_buf(32)
-    const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
-    const vaultId = '11112222-3333-4444-8555-666677778888'
-    const memberId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
-    const memberContract = { wrappedVaultKey: { descriptor: {
-      protocolVersion: 2, wrapperSuiteId: X25519_SEALED_BOX_V1, purpose: 1 as const,
-      scope: { organizationId, vaultId, memberId }, resourceRevision: '1', wrappedKeyVersion: 1,
-      memberKeyGeneration: 1, recipientKeyKind: 5 as const, recipientKeyVersion: 1,
-      recipientFingerprint: toBase64Url(await computeVaultKeyFingerprint(member.publicKey, VAULT_KEY_KIND.memberX25519)),
-      parentDescriptorHash: null,
-    }, encodedSealedKeyPackage: '' } }
-    memberContract.wrappedVaultKey.encodedSealedKeyPackage = toBase64Url(await sealKeyToX25519Recipient(
-      vaultKey, member.publicKey, wrapperContextFromMemberVaultKey(memberContract),
-    ))
+    const memberContract = await wrapForMember(vaultKey, member)
     const descriptor = {
       protocolVersion: 2, cryptoSuiteId: 'palladin-vault-xchacha-v1',
       purpose: ENVELOPE_PURPOSE.memberVaultMetadata,
@@ -51,10 +47,19 @@ describe('openVaultProjection', () => {
     const opened = await openVaultProjection({
       id: vaultId, organizationId,
       memberKeyGeneration: 1, memberVaultMetadata: envelope, memberVaultKey: memberContract,
-    }, member.privateKey, memberId)
+    }, { keySuiteId: member.keySuiteId, privateKey: member.privateKey }, memberId)
     expect(opened.metadata.name).toBe('Personal')
     expect(Array.from(opened.vaultKey)).toEqual(Array.from(vaultKey))
     wipe(opened.vaultKey); wipe(vaultKey); wipe(metadataKey); wipe(member.privateKey)
+  })
+})
+
+describe('openMemberVaultKey', () => {
+  it('rejects an envelope whose suite differs from the suite the account publishes for this key', async () => {
+    const member = await generateRecipientKeyPair()
+    const envelope = await wrapForMember(new Uint8Array(32).fill(4), member)
+    await expect(openMemberVaultKey(envelope, { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: member.privateKey }))
+      .rejects.toMatchObject({ code: 'recipient-mismatch' })
   })
 })
 

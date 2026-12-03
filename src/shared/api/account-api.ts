@@ -1,4 +1,6 @@
 import { api } from './client'
+import { KEY_WRAPPER_SUITE } from '../crypto/key-wrapper'
+import { AccountRecreationRequiredError } from '../crypto/identity-kdf'
 
 export interface AccountResponse {
   userId: string
@@ -54,8 +56,12 @@ export interface AccountResponse {
    * the recovery flow to re-wrap the private key with a new MK.
    */
   encryptedPrivateKeyByRecovery?: string
-  /** Current server-authoritative X25519 Member public-key version. */
+  /** Current server-authoritative Member public-key version. */
   memberKeyVersion?: number | null
+  /** Current Member public key, base64url. */
+  memberPublicKey?: string | null
+  /** Suite of the current Member key (recipient-key-publication). */
+  memberPublicKeySuiteId?: string | null
   kdf?: IdentityKdfState | null
 }
 
@@ -74,6 +80,7 @@ export interface SetupAccountPayload {
   kdfProfileId: string
   kdfSalt: string
   recoverySalt: string
+  publicKeySuiteId: string
   publicKey: string
   encryptedPrivateKey: string
   encryptedPrivateKeyByRecovery: string
@@ -95,8 +102,16 @@ export interface RecoverAccountPayload {
 }
 
 export interface RecoveryChallengeResponse {
+  /** 2 = X-Wing (identity-kdf v3); any other version is refused. */
+  version?: number
   sealedChallenge: string
   expiresAt: string
+}
+
+/** Only active-suite Member keys are supported; any other account must be re-created. */
+export function memberKeySuiteOf(account: Pick<AccountResponse, 'memberPublicKeySuiteId'>): string {
+  if (account.memberPublicKeySuiteId !== KEY_WRAPPER_SUITE.active) throw new AccountRecreationRequiredError()
+  return KEY_WRAPPER_SUITE.active
 }
 
 /** TanStack Query key for the account resource — shared across features. */
@@ -122,7 +137,8 @@ export function issueRecoveryChallenge(): Promise<RecoveryChallengeResponse> {
  * so existing vault entries remain decryptable after the next unlock.
  */
 export function recoverAccount(payload: RecoverAccountPayload): Promise<void> {
-  return api.put('api/account/recovery', { json: payload }).json<void>()
+  // Irreversible and single-use: a retry after a lost success would be refused and misread as no commit.
+  return api.put('api/account/recovery', { json: payload, retry: 0 }).json<void>()
 }
 
 /**

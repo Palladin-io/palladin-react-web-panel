@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  encryptWithKey, generateKeyPair, hashSharedUnlockKeyContext, IDENTITY_KDF_PROFILE_ID,
-  randomBytes, toBase64Url, type SharedUnlockKeyContext,
+  encryptWithKey, generateRecipientKeyPair, hashSharedUnlockKeyContext,
+  KEY_WRAPPER_SUITE, randomBytes, toBase64Url, type SharedUnlockKeyContext,
 } from "@palladin/crypto";
+import { AccountRecreationRequiredError } from "./identity-kdf";
 import { recoverSharedUnlockKeys } from "./shared-unlock-keys";
 
 const accountId = "11111111-1111-4111-8111-111111111111";
@@ -12,9 +13,9 @@ let descriptor: SharedUnlockKeyContext;
 let digest: string;
 beforeAll(async () => {
   masterKey = await randomBytes(32);
-  const pair = await generateKeyPair(); privateKey = pair.privateKey;
+  const pair = await generateRecipientKeyPair(); privateKey = pair.privateKey;
   descriptor = {
-    accountId, securityVersion: 1, minimumSecurityVersion: 1, kdfProfileId: IDENTITY_KDF_PROFILE_ID,
+    accountId, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: "identity-argon2id-account-secret-v2",
     kdfSalt: toBase64Url(await randomBytes(16)), credentialRevision: 2, privateKeyWrapRevision: 3,
     memberKeyVersion: 4, publicKey: toBase64Url(pair.publicKey),
     encryptedPrivateKey: toBase64Url(await encryptWithKey(privateKey, masterKey)),
@@ -23,11 +24,22 @@ beforeAll(async () => {
 });
 
 describe("shared unlock key recovery", () => {
-  it("opens the wrapper and verifies the independently committed public key", async () => {
+  it("opens the wrapper and verifies the independently committed X-Wing public key", async () => {
     const candidate = masterKey.slice();
     const keys = await recoverSharedUnlockKeys(candidate, descriptor, accountId, digest, () => {});
     expect(keys.masterKey).toBe(candidate);
     expect(keys.privateKey).toEqual(privateKey);
+    expect(keys.memberKeySuiteId).toBe(KEY_WRAPPER_SUITE.active);
+  });
+
+  it("refuses a password-only (security version 1) context and erases the temporary MK", async () => {
+    const candidate = masterKey.slice();
+    const context: SharedUnlockKeyContext = {
+      ...descriptor, securityVersion: 1, minimumSecurityVersion: 1, kdfProfileId: "identity-argon2id-password-v1",
+    };
+    await expect(recoverSharedUnlockKeys(candidate, context, accountId,
+      await hashSharedUnlockKeyContext(context), () => {})).rejects.toBeInstanceOf(AccountRecreationRequiredError);
+    expect(candidate).toEqual(new Uint8Array(32));
   });
 
   for (const variant of ["account", "digest", "wrapper", "public-key", "minimum-version", "profile"] as const) {
@@ -40,10 +52,10 @@ describe("shared unlock key recovery", () => {
       if (variant === "digest") expectedDigest = toBase64Url(new Uint8Array(32));
       if (variant === "wrapper") context.encryptedPrivateKey = toBase64Url(new Uint8Array(72));
       if (variant === "public-key") {
-        context.publicKey = toBase64Url((await generateKeyPair()).publicKey);
+        context.publicKey = toBase64Url((await generateRecipientKeyPair()).publicKey);
         expectedDigest = await hashSharedUnlockKeyContext(context);
       }
-      if (variant === "minimum-version") context.minimumSecurityVersion = 2;
+      if (variant === "minimum-version") context.minimumSecurityVersion = 3;
       if (variant === "profile") context.kdfProfileId = "unknown";
       await expect(recoverSharedUnlockKeys(candidate, context, expectedAccountId, expectedDigest, () => {})).rejects.toThrow();
       expect(candidate).toEqual(new Uint8Array(32));

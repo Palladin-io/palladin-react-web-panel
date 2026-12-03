@@ -1,6 +1,5 @@
 export const REQUIRED_CLIENT_ENV_KEYS = [
   'VITE_API_URL',
-  'VITE_GOOGLE_CLIENT_ID',
   'VITE_SIGNALR_HUB_URL',
 ] as const
 

@@ -1,40 +1,27 @@
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, Download, TriangleAlert } from 'lucide-react'
+import { Download } from 'lucide-react'
+import { Button } from './button'
+import { CopyButton } from './copy-button'
+import { InfoZone } from './info-zone'
 
 export interface RecoveryMnemonicPanelProps {
-  /** The BIP-39 recovery words to display (typically 24). */
   mnemonic: string[]
-  /** Downloaded file name for the export button. */
   exportFileName?: string
+  /** Overrides the danger-zone text, e.g. after recovery replaced the old phrase. */
+  warning?: string
+  /** Rendered between the words and the danger zone, e.g. a confirmation checkbox. */
+  children?: ReactNode
 }
 
-/**
- * The recovery-phrase display block shared by onboarding and registration:
- * a numbered word grid, a "you can't recover without this" warning, and
- * copy / export-to-txt actions. Presentation only — the surrounding step owns
- * the title, the "I've saved it" confirmation, and analytics.
- *
- * The grid carries `ph-no-capture` so PostHog can never scrape the phrase, even
- * if session recording is ever toggled on.
- */
+/** Numbered recovery words with copy/export inside the danger zone. `ph-no-capture` keeps the phrase out of analytics. */
 export function RecoveryMnemonicPanel({
   mnemonic,
   exportFileName = 'palladin-recovery-key.txt',
+  warning,
+  children,
 }: RecoveryMnemonicPanelProps) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(mnemonic.join(' '))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch (error) {
-      console.error('Failed to copy recovery key', error)
-    }
-  }
-
   const handleExport = () => {
     const content = mnemonic.map((word, i) => `${i + 1}. ${word}`).join('\n')
     const blob = new Blob([content], { type: 'text/plain' })
@@ -49,51 +36,27 @@ export function RecoveryMnemonicPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="rounded-lg border border-[var(--cv-auth-control-border)] bg-[var(--cv-auth-control-bg)] p-3">
-        <ol className="ph-no-capture grid grid-cols-4 gap-2 text-meta text-[var(--cv-t1)]">
-          {mnemonic.map((word, index) => (
-            <li
-              key={index}
-              className="flex items-center gap-1 rounded bg-[var(--cv-bg-subtle)] px-2 py-1.5"
-            >
-              <span className="text-micro text-[var(--cv-auth-muted)]">{index + 1}</span>
-              <span className="font-mono">{word}</span>
-            </li>
-          ))}
-        </ol>
+    <>
+      <div className="-mb-2 flex min-h-action items-center justify-between">
+        <span className="text-micro text-[var(--cv-t3)]">{t('recovery.enterKeyLabel')}</span>
+        <CopyButton value={mnemonic.join(' ')} label={t('recoveryPhrase.copyToClipboard')} secret />
       </div>
-
-      <div
-        role="alert"
-        className="flex items-start gap-2 rounded-lg bg-[rgb(var(--cv-primary-rgb)/0.1)] px-3 py-2"
-      >
-        <TriangleAlert size={14} className="mt-0.5 shrink-0 text-[var(--cv-primary)]" />
-        <p className="text-meta text-[var(--cv-primary)]">
-          {t('recoveryPhrase.warning')}
-        </p>
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="auth-glass-button flex flex-1 items-center justify-center gap-1.5 rounded-lg
-            border px-3 py-2 text-meta font-semibold"
-        >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? t('recoveryPhrase.copied') : t('recoveryPhrase.copyToClipboard')}
-        </button>
-        <button
-          type="button"
-          onClick={handleExport}
-          className="auth-glass-button flex flex-1 items-center justify-center gap-1.5 rounded-lg
-            border px-3 py-2 text-meta font-semibold"
-        >
+      <ol className="ph-no-capture grid grid-cols-4 gap-2 text-meta text-[var(--cv-t1)]">
+        {mnemonic.map((word, index) => (
+          <li key={index} className="flex items-center gap-1.5 rounded-lg border border-[var(--cv-border)] bg-[var(--cv-card-bg)] px-2 py-1.5">
+            <span className="w-4 text-right text-micro text-[var(--cv-t3)]">{index + 1}</span>
+            <span className="font-mono">{word}</span>
+          </li>
+        ))}
+      </ol>
+      {children}
+      <InfoZone title={t('recovery.enterKeyLabel')}>
+        <p>{warning ?? t('recoveryPhrase.warning')}</p>
+        <div><Button variant="subtle" size="sm" onClick={handleExport}>
           <Download size={14} />
           {t('recoveryPhrase.exportAsTxt')}
-        </button>
-      </div>
-    </div>
+        </Button></div>
+      </InfoZone>
+    </>
   )
 }

@@ -4,15 +4,16 @@ import type { VaultEnvelopeContract } from './vault-envelope'
 import { assertEnvelopeScope, openVaultEnvelope, sealVaultEnvelope, toEnvelopeDescriptor } from './vault-envelope'
 import { deriveVaultSubkey } from './hkdf'
 import { ENVELOPE_PURPOSE } from './envelope'
-import { fromBase64Url } from './encoding'
 import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
-import { loadSodium, wipe } from './sodium'
+import { wipe } from './sodium'
 import {
-  openKeyFromX25519Recipient,
-  wrapperContextFromMemberVaultKey,
+  KEY_WRAPPER_PURPOSE,
+  RECIPIENT_KEY_KIND,
+  unwrapKeyForRecipient,
   type MemberVaultKeyEnvelopeContract,
-} from './x25519-wrapper'
+  type RecipientPrivateKey,
+} from './key-wrapper'
 
 export interface EmptyEnvelopeBindingContract { readonly __empty?: never }
 
@@ -66,19 +67,23 @@ export interface OpenVaultProjectionResult {
   vaultKey: Uint8Array
 }
 
+/**
+ * Frozen Member-VK rule: both wrapper resource revision and wrapped-key
+ * version equal `vkVersion`; the package is scoped to org/vault/member.
+ */
 export async function openMemberVaultKey(
   envelope: MemberVaultKeyEnvelopeContract,
-  memberPrivateKey: Uint8Array,
+  memberKey: RecipientPrivateKey,
 ): Promise<Uint8Array> {
-  if (memberPrivateKey.length !== 32) throw new Error('Member private key must be 32 bytes')
-  const sodium = await loadSodium()
-  const publicKey = sodium.crypto_scalarmult_base(memberPrivateKey)
-  try {
-    return await openKeyFromX25519Recipient(
-      fromBase64Url(envelope.wrappedVaultKey.encodedSealedKeyPackage), publicKey, memberPrivateKey,
-      wrapperContextFromMemberVaultKey(envelope),
-    )
-  } finally { wipe(publicKey) }
+  const descriptor = envelope.wrappedVaultKey.descriptor
+  if (descriptor.purpose !== KEY_WRAPPER_PURPOSE.memberVaultKey
+    || descriptor.recipientKeyKind !== RECIPIENT_KEY_KIND.memberEncryption
+    || descriptor.scope.memberId == null
+    || descriptor.memberKeyGeneration == null
+    || descriptor.resourceRevision !== String(descriptor.wrappedKeyVersion)) {
+    throw new TypeError('Invalid Member Vault-key wrapper descriptor')
+  }
+  return unwrapKeyForRecipient(envelope.wrappedVaultKey, memberKey, RECIPIENT_KEY_KIND.memberEncryption)
 }
 
 export async function openVaultDerivedEnvelope<TBinding extends { wrappingVaultKeyVersion: number }>(
@@ -100,7 +105,7 @@ export async function openVaultDerivedEnvelope<TBinding extends { wrappingVaultK
 
 export async function openVaultProjection(
   vault: EncryptedVaultProjection,
-  memberPrivateKey: Uint8Array,
+  memberKey: RecipientPrivateKey,
   memberId: string,
 ): Promise<OpenVaultProjectionResult> {
   const wrapper = vault.memberVaultKey.wrappedVaultKey
@@ -111,15 +116,7 @@ export async function openVaultProjection(
     throw new Error('Member Vault-key envelope does not match the outer Vault')
   }
 
-  const sodium = await loadSodium()
-  const publicKey = sodium.crypto_scalarmult_base(memberPrivateKey)
-  const vaultKey = await openKeyFromX25519Recipient(
-    fromBase64Url(wrapper.encodedSealedKeyPackage),
-    publicKey,
-    memberPrivateKey,
-    wrapperContextFromMemberVaultKey(vault.memberVaultKey),
-  )
-  wipe(publicKey)
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKey)
   try {
     assertEnvelopeScope(vault.memberVaultMetadata.descriptor, {
       purpose: ENVELOPE_PURPOSE.memberVaultMetadata,

@@ -60,9 +60,8 @@ SHA-1 is not used for encryption or key derivation.
 **Path:** `src/features/auth/`
 
 ## What it does
-The entry point to the app. Two ways in:
+The entry point to the app:
 
-- **OAuth 2.0** via `@react-oauth/google`'s **implicit token flow** (Google primary, Apple/X stubbed). Google returns an `access_token` in the browser, POSTed to `/api/browser/auth/oauth/google` for the app JWT. Implicit-token flow, not auth-code/PKCE — no backend code-exchange endpoint today; if one lands, switch `useGoogleLogin` to `flow: 'auth-code'`. OAuth accounts are always `emailVerified: true`.
 - **Email + password** uses Identity password KDF v1. The browser runs the exact UTF-8 password through the registered Argon2id profile once and domain-separates AuthCredential from MK. AuthCredential is sent to the server; password and MK never are. Unsupported profiles fail closed; there is no legacy fallback.
 
 The shared-unlock receiver additionally supports a verified automatic own-session
@@ -76,19 +75,19 @@ This does not claim completion of fallback UX or the native acceptance matrix.
 Session-token storage: access tokens, logical session IDs and keys are memory-only. The refresh token is held exclusively in the API's `__Host-palladin-refresh` HttpOnly/Secure/SameSite=Strict cookie. Startup restores a locked session through the browser refresh endpoint before routing; persisted hints never authenticate. Legacy localStorage tokens are removed before their one-time rotating exchange. See [Token storage](../security.md) for CSRF, multi-tab reconciliation, migration and HTTPS deployment requirements.
 
 ## How it's organized
-- **`components/login-page`** — step machine (`credentials` → optional `totp`). The v1 handshake validates the bootstrap, derives once before TOTP, and verifies the authenticated account KDF state before unlock.
+- **`components/login-page`** — step machine (`credentials` → optional `totp`, or `qr` for `QrSignInCard` / `use-qr-sign-in`; see key-flows § Passwordless QR sign-in). The v1 handshake validates the bootstrap, derives once before TOTP, and verifies the authenticated account KDF state before unlock.
 - **`register/`** — credentials followed by recovery phrase display/confirmation. `use-register` generates a client AccountId, posts only v1 AuthCredential plus wrapped key material, and lands the user unlocked. Route `/register`.
 - **`verify-email/`** — `/verify-email?token=` result screen (verifying / verified / expired / invalid) via `use-verify-email`. `VerifyEmailBanner` (soft, server-authoritative on `account.emailVerified === false`) is pinned in the authenticated layout with a throttled resend (`use-resend-verification`, fires `fe:auth:verification-email-resent`). Verification never hard-blocks the app — the backend gates sensitive actions independently.
 - **Waitlist Developer benefit** — a celebratory acknowledgement dialog appears while the backend-reported personal benefit is active and stays open until its CTA is used. The authenticated shell presents the active level as Premium (including the sidebar label and avatar border), shows a human-readable end date and removes that presentation at expiry. Exact benefit timestamps remain memory-only; after explicit acknowledgement, `sessionStorage` holds only an opaque hash scoped to the user and exact benefit period, and session cleanup removes it.
 - **`security/`** — `SecurityPage` (route `/_authenticated/security`, linked from Settings): change master password (`use-change-master-password` — verify current AuthCredential and rewrap under a fresh-salt MK; recovery phrase untouched) and TOTP 2FA (`use-totp` enroll/confirm/disable; each step sends `currentAuthCredential` derived from the current login password via `deriveCurrentAuthCredential`, 403 maps to `IncorrectCurrentPasswordError`; the section is hidden until the account reports a password credential (`kdf.credentialRevision > 0`); QR via `shared/components/qr-code`, recovery codes shown once).
 
 ## Key patterns
-- **Landing brand proportions:** login uses `AuthBrandHeader`, shared with unlock, for the responsive shield, wordmark and rotating welcome line. Email-verification gate/result screens use `AuthStepShell showBrand` with the same hero shield and wordmark proportions, without the rotating welcome line. Form behavior and density are independent of these brand dimensions.
-- **Auth-surface conventions:** the persisted app theme flows through `.auth-surface` and `--cv-auth-*` tokens; no auth route creates a nested dark scope. `AppWordmark` / `AuthSubmitButton` / `AuthStepShell` (shared) provide the hero chrome. Master-password fields use `FormInput type="password"` (the browser *should* offer to save the account password), unlike vault secrets which use `SecretInput`. Step-up current-password fields that never set a password (TOTP enroll/disable) use `SecretInput`.
+- **Landing brand proportions:** login uses `AuthBrandHeader`, shared with unlock, for the responsive shield, wordmark and rotating welcome line. Every auth step, including email verification and invitations, uses `AuthStepShell` with the same shield column and rotating lines. Form behavior and density are independent of these brand dimensions.
+- **Auth-surface conventions:** the persisted app theme flows through `.auth-shell` (landing gradient, grain and bloom); no auth route creates a nested dark scope. `AuthStepShell` provides the layout: one accent primary action that validates on submit, ghost secondary actions (QR ↔ password, create account/sign in) and `AuthLegalNotice` pinned to the bottom of sign-in and registration. Master-password fields use `FormInput type="password"` (the browser *should* offer to save the account password), unlike vault secrets which use `SecretInput`. Step-up current-password fields that never set a password (TOTP enroll/disable) use `SecretInput`.
 - **Crypto isolation:** every derive/wrap/unwrap happens in a feature hook calling `shared/crypto` helpers; MK and private key land in Zustand memory only, are excluded from `persist.partialize`, and owned temporary buffers are wiped in `finally`.
 - **`useAuthStore` (Zustand) is the session source of truth:** JWT, userId, permission bits, `isVaultLocked`, `isOnboarded`, `emailVerified` (never regresses true→false), and the active waitlist Developer start/end window. The benefit window is memory-only and is restored by the next session response, never by persistence. Session mutations write straight to Zustand, not through queries.
-- **Login/logout cleanup:** a new password or OAuth login first clears the previous auth state, in-memory keys, TanStack query/mutation caches, decrypted member-sync state, and analytics identity. Logout performs the same cleanup centrally and then hard-reloads `/login`, which also terminates pending browser work. Unlocking an existing session does not run this cleanup.
-- **Pre-login transport:** registration, password/KDF bootstrap, TOTP and Google login use an anonymous transport with no bearer, cookies, redirects or retries. A rejected proof returns to the form without refreshing, clearing the client generation or reloading the document; a correct TOTP can retry the same bounded RAM challenge. Authenticated account/security requests retain the session-aware API client and its 401 recovery.
+- **Login/logout cleanup:** a new password login first clears the previous auth state, in-memory keys, TanStack query/mutation caches, decrypted member-sync state, and analytics identity. Logout performs the same cleanup centrally and then hard-reloads `/login`, which also terminates pending browser work. Unlocking an existing session does not run this cleanup.
+- **Pre-login transport:** registration, password/KDF bootstrap and TOTP use an anonymous transport with no bearer, cookies, redirects or retries. A rejected proof returns to the form without refreshing, clearing the client generation or reloading the document; a correct TOTP can retry the same bounded RAM challenge. Authenticated account/security requests retain the session-aware API client and its 401 recovery.
 - **Refresh hand-off:** refresh responses are accepted only by the client-session generation that started them, so a delayed response from the previous account cannot restore its tokens after cleanup. The encrypted IndexedDB Vault cache remains user-scoped while the account is locked, but logout and account switching delete every active and staging namespace for the previous profile before the next session starts.
 - **Verification/session binding:** consuming an e-mail token mutates the current browser session only when the response `userId` matches it. The verified response applies any active benefit window to memory immediately, then a matching session refreshes so the new plan claim and permissions take effect; generation, user and refresh-token fences reject stale refresh responses. A failed refresh is retried once. If both attempts fail, verification still succeeds but that same fenced client session is cleared before navigation, so the next login obtains current authorization claims instead of presenting Premium with stale permissions.
 - **Crypto-session cache namespace:** `cryptoSessionGeneration` is a non-secret, non-persisted counter advanced on every unlock, lock, expiry and logout. Queries containing authenticated Vault/Entry ciphertext include it in their cache key so a new in-memory key session never reuses a crypto envelope fetched by an older session. Raw keys are never query-key material.
@@ -207,17 +206,18 @@ browser acceptance remain unfinished. No incoming page message invokes it yet.
 installation → final synchronous route check/ACK. It captures the existing locked
 or signed-out session, client/crypto/manual-attempt generations, API environment
 and a copy of the browser adapter's independently established route/link binding
-before generating public DH/proof offers. The adapter must supply current trusted
+before generating its X-Wing recipient/proof offers. The adapter must supply current trusted
 account/org/document/extension/generation/link/epoch/preference authority, never
 build those expected fields from the offer or encrypted envelope being checked.
 It must reject navigation, OFF, revoke, peer loss and changed local scope in its
 synchronous route fence. The transaction cannot authenticate a browser itself.
 
-All signing, transcript hashing, ephemeral DH and envelope/key recovery stay in
-`shared/crypto/shared-unlock-receiver` and the published crypto package. The public
-source key must come from the verified browser channel; recipient DH and proof
-keys are generated locally. The offered transcript is bound before consume is
-signed. Identity's own consume response supplies the descriptor and expected
+All signing, transcript hashing, X-Wing decapsulation and envelope/key recovery stay in
+`shared/crypto/shared-unlock-receiver` and the published crypto package.
+`palladin.shared-unlock.v2` gives the source no key: its KEM ciphertext arrives with
+the handoff on the verified browser channel; recipient X-Wing and proof keys are
+generated locally. The offered transcript, including that ciphertext, is bound
+before consume is signed. Identity's own consume response supplies the descriptor and expected
 crypto context; it must match that proof and the independent route/participants.
 The received envelope is checked against that authority, and the commit transcript
 is checked before any key/token publication. No AuthCredential or source bearer
@@ -319,7 +319,7 @@ lock/logout and UI still require implementation. Hello/ready is not feature comp
 
 `shared-unlock/source.ts` now captures the independently selected browser/link
 route, own current Identity session, manual/client/crypto generation and original
-source authorization before generating its DH offer. A browser nonce cannot
+source authorization. It encapsulates once, only after the verified recipient key arrives. A browser nonce cannot
 replace the own source generation. The route owner must abort on peer loss,
 closing intent, OFF/revoke and document retirement; every async boundary also
 checks current own keys/tokens, account/organization, root identity/key revisions,
@@ -340,7 +340,7 @@ ability to recover the independently held own member private key. Even a
 self-consistent substituted descriptor with a new matching digest is rejected
 when its recovered key differs from the already unlocked source. Only then does
 it seal one encrypted MK for the verified recipient. Temporary key copies are
-wiped and DH state disposed after success, failure, cancellation or timeout.
+wiped and KEM state disposed after success, failure, cancellation or timeout.
 The source's own keys/session remain intact unless a separate local action erased
 them. Before delivery the transaction awaits the browser adapter's fresh recipient
 verification, rechecks its own full authority, then invokes a synchronous send
@@ -350,7 +350,7 @@ exact generations; it does not expose a prepared packet for a later unfenced sen
 The source retains its cancellation/timer/session fences through this send. A
 failed or lost send is not retried; a new attempt needs a fresh one-shot offer.
 
-Tests use real DH/encryption, recover the recipient's member/Vault key and decrypt
+Tests use real X-Wing/encryption, recover the recipient's member/Vault key and decrypt
 a synthetic Entry primitive; Identity is mocked. They reject substituted scope,
 participants, transcript/descriptor and current-root changes, plus pending API
 results after lock/logout/expiry/manual/peer/OFF/revision/refresh/cancel. Source
@@ -362,7 +362,7 @@ acceptance remain open.
 ## Browser operation transport (implementation increment)
 
 The established Chromium route now supports strict bounded operation frames:
-source offer, receiver DH/proof offer, encrypted handoff, ACK and cancellation.
+value-free source offer, receiver X-Wing/proof offer, encrypted handoff, ACK and cancellation.
 The outer attempt ID is separate from the ACK payload, which still contains only
 operation ID and Web/Extension generations. API, handshake nonce, channel ID and
 browser document binding must match the live route. Extra fields and oversized
@@ -811,7 +811,7 @@ publishing keys and revokes only the newly issued receiver session.
 
 `LoginPage` reacts to an authenticated, unlocked store transition and replaces the
 login route with its previously validated deep link. Token-only locked state does
-not redirect. Pending password/TOTP/OAuth work keeps its own navigation ownership,
+not redirect. Pending password/TOTP work keeps its own navigation ownership,
 so installing manual keys cannot interrupt awaited source preparation; manual
 success and reactive navigation share a one-navigation fence.
 
@@ -820,35 +820,6 @@ cross-document denials after link confirmation and cancellation while waiting;
 `publication-guards.test.ts` covers lock ordering, queued writers, retained idle
 ceilings, synchronous own pause and failed reads; `login-page.test.tsx` covers
 reactive deep-link navigation and pending manual work.
-
-### Google popup ownership during shared unlock
-
-`useGoogleSignIn` holds a RAM-only manual-admission owner from synchronous client
-clearing through asynchronous profile cleanup, the Google popup and the backend
-exchange. New shared receivers are denied for that whole interval, not only while
-a TanStack mutation is pending. The original client/key generations, a per-request
-Google `state` value and a five-minute wall-clock ceiling fence callbacks. The SDK
-uses the latest callback ref, so a returned token must match the state of its own
-request before an exchange starts. Closing, cancelling, navigating away or a
-newer manual attempt prevents an old result from publishing. A lost callback is
-bounded by a timer; the wall-clock check also applies if timers were suspended.
-
-`useLogin` checks that captured owner after the OAuth response and publishes only
-into a locked, keyless client. The final check, token publication and navigation
-have no intervening await. A response superseded by another session is revoked
-through `/api/browser/auth/discard` using its newly issued JWT with a signed
-`browser_session_id` claim, without cookies or any `Set-Cookie` response,
-without clearing/refreshing the current client or revoking Google account scopes.
-A cleanup from an older attempt cannot release a newer popup's admission barrier.
-The Google button remains pending for the full popup lifetime; explicit password
-login cancels that popup owner before beginning its own flow.
-
-The state/override/response fields and non-OAuth popup errors follow the
-[Google token-client reference](https://developers.google.com/identity/oauth2/web/reference/js-reference).
-Regression tests cover SDK callback correlation, close/unmount/expiry, profile
-cleanup failure, real shared receiver denial, and a late account-B response while
-account A holds keys. They exercise the real client state and synthetic provider
-responses; they do not claim a live Google account authorization test.
 
 Account consent and analytics activation use the shared [privacy feature](privacy.md),
 with a first-entry dialog over the ready authenticated application and a Settings → Privacy surface. Only session-guarded
