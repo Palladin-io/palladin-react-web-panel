@@ -160,7 +160,7 @@ When creating a resource that requires a server-assigned ID before a secondary a
 3. Use `blob:` URLs (via `URL.createObjectURL`) for local preview during step 1 — never upload to S3 without an ID.
 
 ### Theme-Aware Auth Pages
-Full-screen authentication pages (`/login`, `/unlock`, onboarding, recovery and verification) must use the shared `auth-surface` class and `--cv-auth-*` tokens. Never add a nested `class="dark"` or a hardcoded dark gradient to these pages: logout and vault lock preserve the user's persisted theme, so every auth surface must render in that same theme.
+Full-screen authentication pages (`/login`, `/unlock`, registration, first setup, recovery, QR and Secret Key pairing, verification and invitations) render through `AuthStepShell`: the brand shield with rotating lines on the left, one borderless form on the right, the landing's brand grain and light bloom (`.auth-shell`, `--cv-auth-bg`, `--cv-auth-logo-glow`), one primary `Button variant="accent"`, light ghost secondary actions in one row, and `InfoZone` for kit/phrase notes. Never use glass, cards with headers or a stepper on these pages, and never add a nested `class="dark"`: logout and vault lock preserve the user's persisted theme.
 
 ### API Client
 - Base URL from env: `VITE_API_URL`
@@ -259,8 +259,8 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 | Password generator | `PasswordGeneratorPopover` | In-field "generate" affordance for secret inputs; via `SecretInput`'s `onGenerate`. See `forms-and-validation.md` |
 | Error panel | `ErrorState` | Failed-query panel with Retry |
 | Route error boundary | `ErrorBoundary` | Wrap feature routes |
-| Password strength | `PasswordStrengthBar` | Master-password fields |
-| Auth CTA / wordmark | `AuthSubmitButton` / `AppWordmark` | Auth surfaces only |
+| Password strength | `PasswordStrengthZone` / `PasswordStrengthBar` | Auth master-password steps / settings password change |
+| Auth step layout | `AuthStepShell` | Every full-screen auth step |
 
 The catalog distinguishes implemented controls from proposed extractions. Never create a second implementation of a listed control; ask before designing a missing pattern.
 
