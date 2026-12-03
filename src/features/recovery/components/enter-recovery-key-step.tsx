@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clipboard, FileText } from 'lucide-react'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthSecondaryButton } from '../../../shared/components/auth-secondary-button'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
-import { FieldFeedback } from '../../../shared/components/form-field'
+import { AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { Button } from '../../../shared/components/button'
+import { FeedbackSlot } from '../../../shared/components/form-field'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { MNEMONIC_WORD_COUNT } from '../../../shared/lib/mnemonic'
-import { RecoveryShell } from './recovery-shell'
 
 export interface EnterRecoveryKeyStepProps {
   initialWords: string[]
@@ -39,6 +39,7 @@ export function EnterRecoveryKeyStep({
   onSubmit,
 }: EnterRecoveryKeyStepProps) {
   const { t } = useTranslation()
+  const progress = useAuthStepProgress('recovery', 0)
   const [value, setValue] = useState(initialWords.join(' '))
   const [localError, setLocalError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -52,8 +53,7 @@ export function EnterRecoveryKeyStep({
   const displayedError = localError ?? errorMessage
   const hasError = displayedError !== null
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleSubmit = () => {
     if (!wordCountValid) {
       setLocalError(t('recovery.errorWordCount'))
       return
@@ -92,55 +92,53 @@ export function EnterRecoveryKeyStep({
   }
 
   return (
-    <RecoveryShell
+    <AuthStepShell
       title={t('recovery.enterKeyTitle')}
-      subtitle={t('recovery.enterKeySubtitle')}
+      progress={progress}
+      onSubmit={handleSubmit}
+      actions={<Button type="submit" variant="accent" size="sm">
+        {t('recovery.next')}
+      </Button>}
+      links={<>
+        <Button variant="ghost" size="sm" onClick={handlePaste}>
+          <Clipboard size={14} />
+          {t('recovery.pasteFromClipboard')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()}>
+          <FileText size={14} />
+          {t('recovery.importFromFile')}
+        </Button>
+      </>}
     >
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="-mb-3">
-          <FormTextarea
-            id="recovery-key-input"
-            label={t('recovery.enterKeyLabel')}
-            autoFocus
-            rows={4}
-            spellCheck={false}
-            autoComplete="off"
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
-              if (localError) setLocalError(null)
-            }}
-            placeholder={t('recovery.enterKeyPlaceholder')}
-            hasError={hasError}
-            monospace
-          />
-          <FieldFeedback visible={hasError} color="red">
-            {displayedError}
-          </FieldFeedback>
-        </div>
+      <div>
+        <FormTextarea
+          id="recovery-key-input"
+          label={t('recovery.enterKeyLabel')}
+          autoFocus
+          rows={4}
+          spellCheck={false}
+          autoComplete="off"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            if (localError) setLocalError(null)
+          }}
+          placeholder={t('recovery.enterKeyPlaceholder')}
+          hasError={hasError}
+          monospace
+        />
+        <FeedbackSlot visible={hasError} color="red">
+          {displayedError}
+        </FeedbackSlot>
+      </div>
 
-        <div className="flex gap-2">
-          <AuthSecondaryButton className="flex-1" onClick={handlePaste}>
-            <Clipboard size={14} />
-            {t('recovery.pasteFromClipboard')}
-          </AuthSecondaryButton>
-          <AuthSecondaryButton className="flex-1" onClick={() => fileInputRef.current?.click()}>
-            <FileText size={14} />
-            {t('recovery.importFromFile')}
-          </AuthSecondaryButton>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            className="hidden"
-            onChange={handleFilePick}
-          />
-        </div>
-
-        <AuthSubmitButton className="mt-2" disabled={!wordCountValid}>
-          {t('recovery.next')}
-        </AuthSubmitButton>
-      </form>
-    </RecoveryShell>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".txt,text/plain"
+        className="hidden"
+        onChange={handleFilePick}
+        />
+    </AuthStepShell>
   )
 }

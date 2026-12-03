@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Trans, useTranslation } from 'react-i18next'
-import { AuthBrandHeader } from '../../../shared/components/auth-brand-header'
-import { Icon } from '../../../shared/components/icon'
+import { useTranslation } from 'react-i18next'
 import { AuthRateLimitError } from '../api/auth-api'
 import { usePasswordLogin } from '../hooks/use-password-login'
 import { useAuthStore } from '../stores/auth-store'
+import { AuthLegalNotice } from '../../../shared/components/auth-legal-notice'
 import { EmailPasswordForm } from './email-password-form'
 import { TotpChallengeStep } from './totp-challenge-step'
 import { SecretKeyRequiredStep } from './secret-key-required-step'
@@ -133,75 +132,29 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     )
   }
 
+  if (step === 'totp') {
+    return (
+      <TotpChallengeStep
+        isPending={submitTotp.isPending}
+        errorMessage={totpError}
+        onSubmit={handleTotp}
+        onBack={handleBackToCredentials}
+        onFieldChange={() => setTotpError(null)}
+      />
+    )
+  }
+
   return (
-    <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
-      <div className="auth-logo-glow w-full max-w-[27.5rem] px-6">
-        <div className="text-center">
-          <AuthBrandHeader />
-
-          {step === 'totp' ? (
-            <TotpChallengeStep
-              isPending={submitTotp.isPending}
-              errorMessage={totpError}
-              onSubmit={handleTotp}
-              onBack={handleBackToCredentials}
-              onFieldChange={() => setTotpError(null)}
-            />
-          ) : (
-            <>
-              <EmailPasswordForm
-                redirectTo={destination}
-                initialEmail={retryCredentials?.email}
-                initialPassword={retryCredentials?.password}
-                isPending={start.isPending}
-                errorMessage={passwordError}
-                onSubmit={handleCredentials}
-                onFieldChange={() => setPasswordError(null)}
-              />
-
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
-                <span className="text-micro text-[var(--cv-auth-muted)]">{t('login.or')}</span>
-                <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => { cancel(); setPasswordError(null); setStep('qr') }}
-                className="auth-glass-button flex h-control w-full items-center justify-center gap-3 rounded-lg border
-                  px-3.5 text-heading-sm font-medium"
-              >
-                <Icon name="qr_code_scanner" size={18} />
-                <span>{t('login.signInWithQr')}</span>
-              </button>
-
-              <p className="mt-5 text-micro text-[var(--cv-auth-muted)]">
-                <Trans
-                  i18nKey="auth.legalFooter"
-                  components={{
-                    terms: (
-                      <a
-                        href="https://palladin.io/terms/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline transition-colors hover:text-[var(--cv-t1)]"
-                      />
-                    ),
-                    privacy: (
-                      <a
-                        href="https://palladin.io/privacy/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline transition-colors hover:text-[var(--cv-t1)]"
-                      />
-                    ),
-                  }}
-                />
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <EmailPasswordForm
+      redirectTo={destination}
+      initialEmail={retryCredentials?.email}
+      initialPassword={retryCredentials?.password}
+      isPending={start.isPending}
+      errorMessage={passwordError}
+      onSubmit={handleCredentials}
+      onFieldChange={() => setPasswordError(null)}
+      onUseQr={() => { cancel(); setPasswordError(null); setStep('qr') }}
+      legal={<AuthLegalNotice />}
+    />
   )
 }

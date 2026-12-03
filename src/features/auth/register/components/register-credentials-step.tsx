@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
+import { AuthLegalNotice } from '../../../../shared/components/auth-legal-notice'
 import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
-import { AuthSubmitButton } from '../../../../shared/components/auth-submit-button'
+import { useAuthStepProgress } from '../../../../shared/hooks/use-auth-step-progress'
+import { Button, GHOST_BUTTON_SM_CLASS } from '../../../../shared/components/button'
 import { FeedbackSlot, FormInput } from '../../../../shared/components/form-field'
-import { PasswordStrengthBar } from '../../../../shared/components/password-strength-bar'
+import { PasswordStrengthZone } from '../../../../shared/components/password-strength-zone'
 import { WarningZone } from '../../../../shared/components/warning-zone'
 import { checkPasswordPwned } from '../../../../shared/lib/hibp'
 import { parseAuthRedirect } from '../../../../shared/lib/auth-redirect'
@@ -34,9 +36,11 @@ export function RegisterCredentialsStep({
   onContinue,
 }: RegisterCredentialsStepProps) {
   const { t } = useTranslation()
+  const progress = useAuthStepProgress('register', 0)
   const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState(initialPassword ?? '')
   const [confirm, setConfirm] = useState(initialPassword ?? '')
+  const [attempted, setAttempted] = useState(false)
   // Count of breach occurrences from HIBP: null = unknown/not-checked.
   const [pwnedCount, setPwnedCount] = useState<number | null>(null)
 
@@ -72,89 +76,72 @@ export function RegisterCredentialsStep({
   return (
     <AuthStepShell
       title={t('register.title')}
-      subtitle={t('register.subtitle')}
-      progress={{ current: 0, total: 4 }}
+      progress={progress}
+      legal={<AuthLegalNotice />}
+      onSubmit={() => { if (canSubmit) onContinue({ email: email.trim(), password }); else setAttempted(true) }}
+      actions={<Button type="submit" variant="accent" size="sm">
+        {t('register.continue')}
+      </Button>}
+      links={<span className="flex items-center pl-3 text-ui text-[var(--cv-t3)]">
+        {t('register.haveAccount')}
+        <Link to="/login" search={{ redirect: parseAuthRedirect(redirectTo) }} className={`${GHOST_BUTTON_SM_CLASS} px-1.5`}>
+          {t('register.signIn')}
+        </Link>
+      </span>}
     >
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (canSubmit) onContinue({ email: email.trim(), password })
-        }}
-      >
-        <div>
-          <FormInput
-            id="register-email"
-            label={t('register.emailLabel')}
-            type="email"
-            autoFocus
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t('register.emailPlaceholder')}
-            error={email.length > 0 && !emailValid}
-          />
-          <FeedbackSlot visible={email.length > 0 && !emailValid} color="red">
-            {t('register.emailInvalid')}
-          </FeedbackSlot>
+      <div>
+        <FormInput
+          id="register-email"
+          label={t('register.emailLabel')}
+          type="email"
+          autoFocus
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder={t('register.emailPlaceholder')}
+          error={(email.length > 0 || attempted) && !emailValid}
+        />
+        <FeedbackSlot visible={(email.length > 0 || attempted) && !emailValid} color="red">
+          {t('register.emailInvalid')}
+        </FeedbackSlot>
+      </div>
+
+      <div>
+        <FormInput
+          id="register-password"
+          label={t('register.passwordLabel')}
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={t('register.passwordPlaceholder')}
+        />
+      </div>
+      <PasswordStrengthZone password={password} score={score} attempted={attempted} />
+
+      <div>
+        <FormInput
+          id="register-password-confirm"
+          label={t('register.confirmPasswordLabel')}
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder={t('register.confirmPasswordPlaceholder')}
+          error={(confirm.length > 0 || attempted) && !passwordsMatch}
+        />
+        <FeedbackSlot visible={(confirm.length > 0 || attempted) && !passwordsMatch} color="red">
+          {t('register.passwordsDoNotMatch')}
+        </FeedbackSlot>
+      </div>
+
+      {pwnedCount !== null && (
+        <div className="step-enter">
+          <WarningZone title={t('register.pwnedTitle')}>
+            {t('register.pwnedBody')}
+          </WarningZone>
         </div>
-
-        <div>
-          <FormInput
-            id="register-password"
-            label={t('register.passwordLabel')}
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t('register.passwordPlaceholder')}
-          />
-          <PasswordStrengthBar score={score} />
-        </div>
-
-        <div>
-          <FormInput
-            id="register-password-confirm"
-            label={t('register.confirmPasswordLabel')}
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder={t('register.confirmPasswordPlaceholder')}
-            error={confirm.length > 0 && !passwordsMatch}
-          />
-          <FeedbackSlot visible={confirm.length > 0 && !passwordsMatch} color="red">
-            {t('register.passwordsDoNotMatch')}
-          </FeedbackSlot>
-        </div>
-
-        {pwnedCount !== null && (
-          <div className="step-enter">
-            <WarningZone title={t('register.pwnedTitle')}>
-              {t('register.pwnedBody')}
-            </WarningZone>
-          </div>
-        )}
-
-        <div className="rounded-lg border border-[var(--cv-auth-control-border)] bg-[var(--cv-auth-control-bg)] px-3 py-2">
-          <p className="text-meta text-[var(--cv-t1)]">{t('register.encryptionNote')}</p>
-        </div>
-
-        <AuthSubmitButton disabled={!canSubmit}>
-          {t('register.continue')}
-        </AuthSubmitButton>
-
-        <p className="mt-1 text-center text-ui text-[var(--cv-auth-muted)]">
-          {t('register.haveAccount')}{' '}
-          <Link
-            to="/login"
-            search={{ redirect: parseAuthRedirect(redirectTo) }}
-            className="font-semibold text-[var(--cv-t1)] transition-colors hover:text-[var(--cv-primary)]"
-          >
-            {t('register.signIn')}
-          </Link>
-        </p>
-      </form>
+      )}
     </AuthStepShell>
   )
 }

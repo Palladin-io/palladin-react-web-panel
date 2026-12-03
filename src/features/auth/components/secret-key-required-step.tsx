@@ -49,30 +49,26 @@ function ApproveWithPhone({ accountId, onReceived, onUseKit, onBack }: {
   return (
     <PairingCard
       title={t('secretKey.newBrowser.title')}
-      actions={<>
-        <Button size="sm" variant="subtle" className="min-w-0 flex-1" onClick={onBack}>{t('common.back')}</Button>
-        {ended ? <Button size="sm" variant="accent" className="min-w-0 flex-[2]" onClick={() => void restart()}>
-          {t('secretKey.newCode')}
-        </Button> : null}
-      </>}
-      footer={{ hint: t('secretKey.newBrowser.haveKit'), action: t('secretKey.newBrowser.useKit'), onAction: onUseKit }}
+      onBack={onBack}
+      actions={ended ? <Button size="sm" variant="accent" onClick={() => void restart()}>{t('secretKey.newCode')}</Button> : undefined}
+      links={<Button size="sm" variant="ghost" onClick={onUseKit}>{t('secretKey.newBrowser.useKit')}</Button>}
     >
       {state.step === 'waiting' || state.step === 'starting' ? (
         <PairingPanel>
-          <div className="flex flex-col items-center gap-2 px-4 pb-3 pt-4">
+          <div className="flex flex-col items-start gap-2 pb-3 pt-1">
             {state.step === 'waiting'
               ? <QrCode value={state.qr} size={208} alt={t('secretKey.newBrowser.qrAlt')} />
               : <div className="h-52 w-52 animate-pulse rounded-lg bg-[var(--cv-bg-subtle)]" role="status" aria-label={t('common.loading')} />}
             <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.scan')}</p>
           </div>
           {state.step === 'waiting' ? (
-            <div className="flex flex-col items-center gap-1 border-t border-[var(--cv-share-line)] px-4 py-4">
-              <span className="share-field-label">{t('qrSignIn.codeLabel')}</span>
+            <div className="flex flex-col items-start gap-1 py-3">
+              <span className="text-micro text-[var(--cv-t3)]">{t('qrSignIn.codeLabel')}</span>
               <p className="font-mono text-heading font-semibold tracking-wide text-[var(--cv-t1)]" data-testid="pairing-sas">{state.sas}</p>
-              <p className="max-w-[18rem] text-center text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
+              <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
             </div>
           ) : null}
-          <div className="border-t border-[var(--cv-share-line)]">
+          <div>
             <PairingStatusRow status={t('secretKey.newBrowser.waiting')}
               trailing={remaining ? <><Timer size={12} /> {t('secretKey.expiresIn', { time: remaining })}</> : null} />
           </div>
@@ -126,11 +122,9 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   return (
     <PairingCard
       title={t('secretKey.kit.title')}
-      actions={<>
-        <Button size="sm" variant="subtle" className="min-w-0 flex-1" onClick={onUsePhone}>{t('common.back')}</Button>
-        <Button size="sm" variant="accent" className="min-w-0 flex-[2]" disabled={saving || value.trim().length === 0}
-          onClick={() => void submit()}>{t('common.continue')}</Button>
-      </>}
+      onBack={onUsePhone}
+      actions={<Button size="sm" variant="accent" disabled={saving}
+        onClick={() => void submit()}>{t('common.continue')}</Button>}
     >
       <form className="ph-no-capture" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <FormTextarea

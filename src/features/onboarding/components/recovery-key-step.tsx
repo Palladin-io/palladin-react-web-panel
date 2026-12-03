@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { RecoveryKeyDisplay } from '../../../shared/components/recovery-key-display'
-import { OnboardingShell } from './onboarding-shell'
+import { AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { Button } from '../../../shared/components/button'
+import { RecoveryMnemonicPanel } from '../../../shared/components/recovery-mnemonic-panel'
 
 export interface RecoveryKeyStepProps {
   mnemonic: string[]
@@ -12,24 +14,23 @@ export interface RecoveryKeyStepProps {
 
 export function RecoveryKeyStep({ mnemonic, onContinue, onBack }: RecoveryKeyStepProps) {
   const { t } = useTranslation()
+  const progress = useAuthStepProgress('setup', 1)
 
   useEffect(() => {
     analytics.capture('onboarding', 'recovery-key-page-viewed')
   }, [])
 
   return (
-    <OnboardingShell
+    <AuthStepShell
+      wide
       title={t('onboarding.recoveryKeyTitle')}
-      subtitle={t('onboarding.recoveryKeySubtitle')}
-      stepIndex={1}
-      totalSteps={4}
+      progress={progress}
       onBack={onBack}
+      actions={<Button variant="accent" size="sm" onClick={onContinue}>
+          {t('onboarding.savedRecoveryKey')}
+        </Button>}
     >
-      <RecoveryKeyDisplay
-        mnemonic={mnemonic}
-        continueLabel={t('onboarding.savedRecoveryKey')}
-        onContinue={onContinue}
-      />
-    </OnboardingShell>
+      <RecoveryMnemonicPanel mnemonic={mnemonic} />
+    </AuthStepShell>
   )
 }

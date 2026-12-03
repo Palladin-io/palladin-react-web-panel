@@ -3,9 +3,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AuthBrandHeader } from '../../shared/components/auth-brand-header'
-import { AuthSubmitButton } from '../../shared/components/auth-submit-button'
-import { Icon } from '../../shared/components/icon'
+import { AuthStepShell } from '../../shared/components/auth-step-shell'
+import { Button, GHOST_BUTTON_SM_CLASS } from '../../shared/components/button'
 import { QrSignInCard } from '../auth/components/qr-sign-in-card'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { analytics } from '../../shared/lib/analytics'
@@ -62,11 +61,7 @@ export function UnlockPage({ redirectTo = '/' }: UnlockPageProps) {
   }
 
   if (account.isPending) {
-    return (
-      <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
-        <p className="text-ui text-[var(--cv-auth-muted)]">{t('common.loading')}</p>
-      </div>
-    )
+    return <AuthStepShell title={t('unlock.title')} message={t('common.loading')} />
   }
 
   // Fail closed: a transport/auth/server failure must never be interpreted as
@@ -106,31 +101,14 @@ function AccountLoadError({
   }
 
   return (
-    <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-[27.5rem] px-6 text-center">
-        <h1 className="mb-2 text-display font-bold leading-tight text-[var(--cv-t1)]">
-          {t('unlock.accountLoadErrorTitle')}
-        </h1>
-        <p className="mb-7 text-heading-sm text-[var(--cv-auth-muted)]">
-          {t('unlock.accountLoadErrorDescription')}
-        </p>
-        <button
-          type="button"
-          className="flex h-control w-full items-center justify-center rounded-lg bg-[var(--cv-primary)] px-4 text-ui font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={isRetrying}
-          onClick={onRetry}
-        >
-          {isRetrying ? t('common.loading') : t('unlock.retry')}
-        </button>
-        <button
-          type="button"
-          className="mt-3 text-ui text-[var(--cv-auth-muted)] transition-colors hover:text-[var(--cv-t1)]"
-          onClick={handleLogout}
-        >
-          {t('common.logout')}
-        </button>
-      </div>
-    </div>
+    <AuthStepShell
+      title={t('unlock.accountLoadErrorTitle')}
+      message={t('unlock.accountLoadErrorDescription')}
+      actions={<Button variant="accent" size="sm" disabled={isRetrying} onClick={onRetry}>
+        {isRetrying ? t('common.loading') : t('unlock.retry')}
+      </Button>}
+      links={<Button variant="ghost" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
+    />
   )
 }
 
@@ -140,6 +118,7 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   const unlock = useUnlock()
   const [password, setPassword] = useState('')
   const [hasError, setHasError] = useState(false)
+  const [missing, setMissing] = useState(false)
   const [secretKeyAccountId, setSecretKeyAccountId] = useState<string | null>(null)
   const [qrUnlock, setQrUnlock] = useState(false)
 
@@ -176,9 +155,9 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
     })
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (isPending || password.length === 0) return
+  const handleSubmit = () => {
+    if (isPending) return
+    if (password.length === 0) { setMissing(true); return }
     submitUnlock()
   }
 
@@ -206,82 +185,41 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   }
 
   return (
-    <div className="auth-surface auth-canvas-grain flex min-h-screen items-center justify-center">
-      <div className="auth-logo-glow w-full max-w-[27.5rem] px-6">
-        <div className="text-center">
-          <AuthBrandHeader />
-          <h2 className="sr-only">{t('unlock.title')}</h2>
-          <p className="mb-7 text-heading-sm text-[var(--cv-auth-muted)]">
-            {t('unlock.subtitle')}
-          </p>
-        </div>
-
-        <form className="flex flex-col" onSubmit={handleSubmit}>
-          <div>
-            <FormInput
-              id="unlock-password"
-              label={t('unlock.passwordLabel')}
-              type="password"
-              autoFocus
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                if (hasError) setHasError(false)
-              }}
-              placeholder={t('unlock.passwordPlaceholder')}
-              disabled={isPending}
-              aria-invalid={hasError}
-              aria-describedby={hasError ? 'unlock-password-error' : undefined}
-              borderClass={
-                hasError
-                  ? 'border-[var(--cv-primary)] focus:border-[var(--cv-primary)]'
-                  : 'border-[var(--cv-input-border)] focus:border-[var(--cv-t1)]'
-              }
-            />
-            <FeedbackSlot visible={hasError} color="red">
-              <span id="unlock-password-error">{t('unlock.errorIncorrect')}</span>
-            </FeedbackSlot>
-          </div>
-
-          <AuthSubmitButton className="mt-4" disabled={isPending || password.length === 0}>
-            {isPending ? t('unlock.unlocking') : t('unlock.button')}
-          </AuthSubmitButton>
-
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
-            <span className="text-micro text-[var(--cv-auth-muted)]">{t('login.or')}</span>
-            <span className="h-px flex-1 bg-[var(--cv-auth-divider)]" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setQrUnlock(true)}
-            disabled={isPending}
-            className="auth-glass-button flex h-control w-full items-center justify-center gap-3 rounded-lg border
-              px-3.5 text-heading-sm font-medium disabled:cursor-not-allowed"
-          >
-            <Icon name="qr_code_scanner" size={18} />
-            <span>{t('unlock.withQr')}</span>
-          </button>
-
-          <div className="mt-6 flex flex-col items-center gap-3 text-ui">
-            <Link
-              to="/recovery"
-              className="text-[var(--cv-auth-muted)] transition-colors hover:text-[var(--cv-t1)]"
-            >
-              {t('unlock.forgotPassword')}
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="text-[var(--cv-auth-muted)] transition-colors hover:text-[var(--cv-t1)]"
-            >
-              {t('common.logout')}
-            </button>
-          </div>
-        </form>
+    <AuthStepShell
+      title={t('unlock.title')}
+      onSubmit={handleSubmit}
+      actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
+        {isPending ? t('unlock.unlocking') : t('unlock.button')}
+      </Button>}
+      method={{ active: 'password', unlock: true, onChange: () => setQrUnlock(true) }}
+      links={<>
+        <Link to="/recovery" className={GHOST_BUTTON_SM_CLASS}>{t('unlock.forgotPassword')}</Link>
+        <Button variant="ghost" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>
+      </>}
+    >
+      <div>
+        <FormInput
+          id="unlock-password"
+          label={t('unlock.passwordLabel')}
+          type="password"
+          autoFocus
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setMissing(false)
+            if (hasError) setHasError(false)
+          }}
+          placeholder={t('unlock.passwordPlaceholder')}
+          disabled={isPending}
+          aria-invalid={hasError}
+          aria-describedby={hasError ? 'unlock-password-error' : undefined}
+          error={hasError || missing}
+        />
+        <FeedbackSlot visible={hasError || missing} color="red">
+          <span id="unlock-password-error">{t(missing ? 'validation.required' : 'unlock.errorIncorrect')}</span>
+        </FeedbackSlot>
       </div>
-    </div>
+    </AuthStepShell>
   )
 }

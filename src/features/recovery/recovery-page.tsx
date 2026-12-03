@@ -6,7 +6,7 @@ import { EnterRecoveryKeyStep } from './components/enter-recovery-key-step'
 import { NewPasswordStep } from './components/new-password-step'
 import { NewRecoveryKeyStep } from './components/new-recovery-key-step'
 import { InvalidRecoveryKeyError, RecoveryProofInvalidError, useRecover } from './use-recover'
-import { RecoveryShell } from './components/recovery-shell'
+import { useAuthStepProgress } from '../../shared/hooks/use-auth-step-progress'
 import { EmergencyKitPanel } from '../../shared/components/emergency-kit-panel'
 import type { EmergencyKitMaterial } from '../../shared/crypto/secret-key'
 
@@ -26,6 +26,7 @@ export function RecoveryPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const recover = useRecover()
+  const kitProgress = useAuthStepProgress('recovery', 2)
 
   const [step, setStep] = useState<Step>('enter-key')
   const [mnemonic, setMnemonic] = useState<string[]>([])
@@ -97,13 +98,13 @@ export function RecoveryPage() {
 
   if (step === 'new-kit' && kit) {
     return (
-      <RecoveryShell title={t('recovery.newKitTitle')} subtitle={t('recovery.newKitSubtitle')}>
-        <EmergencyKitPanel
-          kit={kit}
-          continueLabel={t('emergencyKit.continue')}
-          onContinue={() => { setKit(null); setStep('new-recovery-key') }}
-        />
-      </RecoveryShell>
+      <EmergencyKitPanel
+        kit={kit}
+        title={t('recovery.newKitTitle')}
+        progress={kitProgress}
+        warning={t('recovery.newKitSubtitle')}
+        onContinue={() => { setKit(null); setStep('new-recovery-key') }}
+      />
     )
   }
 

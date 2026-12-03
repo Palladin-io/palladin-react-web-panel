@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
+import { AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { Button } from '../../../shared/components/button'
 import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
-import { PasswordStrengthBar } from '../../../shared/components/password-strength-bar'
+import { PasswordStrengthZone } from '../../../shared/components/password-strength-zone'
 import {
   evaluatePasswordStrength,
   isPasswordAcceptable,
 } from '../../../shared/lib/password-strength'
-import { OnboardingShell } from './onboarding-shell'
 
 export interface MasterPasswordStepProps {
   onContinue: (password: string) => void
@@ -17,8 +18,10 @@ export interface MasterPasswordStepProps {
 
 export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswordStepProps) {
   const { t } = useTranslation()
+  const progress = useAuthStepProgress('setup', 0)
   const [password, setPassword] = useState(initialPassword ?? '')
   const [confirm, setConfirm] = useState(initialPassword ?? '')
+  const [attempted, setAttempted] = useState(false)
 
   useEffect(() => {
     analytics.capture('onboarding', 'setup-page-viewed')
@@ -29,67 +32,43 @@ export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswo
   const canSubmit = isPasswordAcceptable(score) && passwordsMatch
 
   return (
-    <OnboardingShell
+    <AuthStepShell
       title={t('onboarding.masterPasswordTitle')}
-      subtitle={
-        <>
-          {t('onboarding.masterPasswordSubtitle1')}
-          <br />
-          {t('onboarding.masterPasswordSubtitle2')}
-        </>
-      }
-      stepIndex={0}
-      totalSteps={4}
+      progress={progress}
+      onSubmit={() => { if (canSubmit) onContinue(password); else setAttempted(true) }}
+      actions={<Button type="submit" variant="accent" size="sm">
+        {t('onboarding.masterPasswordButton')}
+      </Button>}
     >
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (canSubmit) {
-            onContinue(password)
-          }
-        }}
-      >
-        <div>
-          <FormInput
-            id="master-password"
-            label={t('onboarding.masterPasswordLabel')}
-            type="password"
-            autoFocus
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t('onboarding.masterPasswordPlaceholder')}
-          />
-          <PasswordStrengthBar score={score} />
-        </div>
+      <div>
+        <FormInput
+          id="master-password"
+          label={t('onboarding.masterPasswordLabel')}
+          type="password"
+          autoFocus
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={t('onboarding.masterPasswordPlaceholder')}
+        />
+      </div>
+      <PasswordStrengthZone password={password} score={score} attempted={attempted} />
 
-        <div>
-          <FormInput
-            id="master-password-confirm"
-            label={t('onboarding.confirmPasswordLabel')}
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder={t('onboarding.confirmPasswordPlaceholder')}
-            error={confirm.length > 0 && !passwordsMatch}
-          />
-          <FeedbackSlot visible={confirm.length > 0 && !passwordsMatch} color="red">
-            {t('onboarding.passwordsDoNotMatch')}
-          </FeedbackSlot>
-        </div>
-
-        <div className="rounded-lg border border-[var(--cv-auth-control-border)] bg-[var(--cv-auth-control-bg)] px-3 py-2">
-          <p className="text-meta text-[var(--cv-t1)]">
-            {t('onboarding.encryptionNote')}
-          </p>
-        </div>
-
-        <AuthSubmitButton disabled={!canSubmit}>
-          {t('onboarding.masterPasswordButton')}
-        </AuthSubmitButton>
-      </form>
-    </OnboardingShell>
+      <div>
+        <FormInput
+          id="master-password-confirm"
+          label={t('onboarding.confirmPasswordLabel')}
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder={t('onboarding.confirmPasswordPlaceholder')}
+          error={(confirm.length > 0 || attempted) && !passwordsMatch}
+        />
+        <FeedbackSlot visible={(confirm.length > 0 || attempted) && !passwordsMatch} color="red">
+          {t('onboarding.passwordsDoNotMatch')}
+        </FeedbackSlot>
+      </div>
+    </AuthStepShell>
   )
 }

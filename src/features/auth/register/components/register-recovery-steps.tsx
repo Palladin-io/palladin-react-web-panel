@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
-import { RecoveryKeyConfirmationForm } from '../../../../shared/components/recovery-key-confirmation-form'
-import { RecoveryKeyDisplay } from '../../../../shared/components/recovery-key-display'
+import { useAuthStepProgress } from '../../../../shared/hooks/use-auth-step-progress'
+import { Button } from '../../../../shared/components/button'
 import { EmergencyKitPanel } from '../../../../shared/components/emergency-kit-panel'
+import { RecoveryKeyConfirmationForm } from '../../../../shared/components/recovery-key-confirmation-form'
+import { RecoveryMnemonicPanel } from '../../../../shared/components/recovery-mnemonic-panel'
 import type { EmergencyKitMaterial } from '../../../../shared/crypto/secret-key'
 
 interface RegisterRecoveryStepProps {
@@ -11,26 +13,19 @@ interface RegisterRecoveryStepProps {
   onContinue: () => void
 }
 
-export function RegisterRecoveryStep({
-  mnemonic,
-  onBack,
-  onContinue,
-}: RegisterRecoveryStepProps) {
+export function RegisterRecoveryStep({ mnemonic, onBack, onContinue }: RegisterRecoveryStepProps) {
   const { t } = useTranslation()
-
   return (
     <AuthStepShell
+      wide
       title={t('onboarding.recoveryKeyTitle')}
-      subtitle={t('onboarding.recoveryKeySubtitle')}
-      progress={{ current: 1, total: 4 }}
+      progress={useAuthStepProgress('register', 1)}
       onBack={onBack}
-      backLabel={t('common.back')}
+      actions={<Button variant="accent" size="sm" onClick={onContinue}>
+          {t('onboarding.savedRecoveryKey')}
+        </Button>}
     >
-      <RecoveryKeyDisplay
-        mnemonic={mnemonic}
-        continueLabel={t('onboarding.savedRecoveryKey')}
-        onContinue={onContinue}
-      />
+      <RecoveryMnemonicPanel mnemonic={mnemonic} />
     </AuthStepShell>
   )
 }
@@ -50,41 +45,26 @@ export function RegisterRecoveryConfirmStep({
   onBack,
   onConfirmed,
 }: RegisterRecoveryConfirmStepProps) {
-  const { t } = useTranslation()
-
   return (
-    <AuthStepShell
-      title={t('onboarding.confirmTitle')}
-      subtitle={t('onboarding.confirmSubtitle')}
-      progress={{ current: 2, total: 4 }}
-      onBack={isSubmitting ? undefined : onBack}
-      backLabel={t('common.back')}
-    >
-      <RecoveryKeyConfirmationForm
-        mnemonic={mnemonic}
-        isSubmitting={isSubmitting}
-        error={error}
-        onConfirmed={onConfirmed}
-      />
-    </AuthStepShell>
+    <RecoveryKeyConfirmationForm
+      mnemonic={mnemonic}
+      progress={useAuthStepProgress('register', 2)}
+      isSubmitting={isSubmitting}
+      error={error}
+      onBack={onBack}
+      onConfirmed={onConfirmed}
+    />
   )
 }
 
-interface RegisterEmergencyKitStepProps {
-  kit: EmergencyKitMaterial
-  onContinue: () => void
-}
-
-export function RegisterEmergencyKitStep({ kit, onContinue }: RegisterEmergencyKitStepProps) {
+export function RegisterEmergencyKitStep({ kit, onContinue }: { kit: EmergencyKitMaterial; onContinue: () => void }) {
   const { t } = useTranslation()
-
   return (
-    <AuthStepShell
+    <EmergencyKitPanel
+      kit={kit}
       title={t('emergencyKit.title')}
-      subtitle={t('emergencyKit.subtitle')}
-      progress={{ current: 3, total: 4 }}
-    >
-      <EmergencyKitPanel kit={kit} continueLabel={t('emergencyKit.continue')} onContinue={onContinue} />
-    </AuthStepShell>
+      progress={useAuthStepProgress('register', 3)}
+      onContinue={onContinue}
+    />
   )
 }

@@ -31,21 +31,22 @@ export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }:
     <PairingCard
       title={t(state.step === 'compare' ? 'qrSignIn.compareTitle' : purpose === 'unlock' ? 'unlock.withQr' : 'qrSignIn.title')}
       actions={ended
-        ? <Button size="sm" variant="accent" className="min-w-0 flex-1" onClick={() => void restart()}>{t('secretKey.newCode')}</Button>
-        : state.step === 'compare'
-          ? <Button size="sm" variant="subtle" className="min-w-0 flex-1" onClick={usePassword}>{t('common.cancel')}</Button>
-          : undefined}
-      footer={state.step === 'compare' ? undefined : { hint: t('qrSignIn.preferPassword'), action: t(purpose === 'unlock' ? 'qrSignIn.useMasterPassword' : 'qrSignIn.usePassword'), onAction: usePassword }}
+        ? <Button size="sm" variant="accent" onClick={() => void restart()}>{t('secretKey.newCode')}</Button>
+        : undefined}
+      links={state.step === 'compare'
+        ? <Button size="sm" variant="ghost" onClick={usePassword}>{t('common.cancel')}</Button>
+        : undefined}
+      method={state.step === 'compare' ? undefined : { active: 'qr', unlock: purpose === 'unlock', onChange: usePassword }}
     >
       {state.step === 'starting' || state.step === 'waiting' ? (
         <PairingPanel>
-          <div className="flex flex-col items-center gap-2 px-4 pb-3 pt-4">
+          <div className="flex flex-col items-start gap-2 pb-3 pt-1">
             {state.step === 'waiting'
               ? <QrCode value={state.qr} size={208} alt={t('secretKey.newBrowser.qrAlt')} />
               : <div className="h-52 w-52 animate-pulse rounded-lg bg-[var(--cv-bg-subtle)]" role="status" aria-label={t('common.loading')} />}
             <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.scan')}</p>
           </div>
-          <div className="border-t border-[var(--cv-share-line)]">
+          <div>
             <PairingStatusRow status={t('qrSignIn.waitingPhone')}
               trailing={remaining ? <><Timer size={12} /> {t('secretKey.expiresIn', { time: remaining })}</> : null} />
           </div>
@@ -54,12 +55,12 @@ export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }:
 
       {state.step === 'compare' ? (
         <PairingPanel>
-          <div className="flex flex-col items-center gap-2 px-4 py-6">
-            <span className="share-field-label">{t('qrSignIn.codeLabel')}</span>
+          <div className="flex flex-col items-start gap-2 py-2">
+            <span className="text-micro text-[var(--cv-t3)]">{t('qrSignIn.codeLabel')}</span>
             <p className="font-mono text-auth-title font-semibold tracking-wide text-[var(--cv-t1)]" data-testid="pairing-sas">{state.sas}</p>
-            <p className="max-w-[18rem] text-center text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
+            <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
           </div>
-          <div className="border-t border-[var(--cv-share-line)]">
+          <div>
             <PairingStatusRow status={t('qrSignIn.waitingApproval')} />
           </div>
         </PairingPanel>

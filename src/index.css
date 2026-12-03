@@ -34,30 +34,23 @@ html {
   --cv-label-text: #5A6478;
   /* Auth light matches mobile AuthBrandBackground; the app shell stays unchanged. */
   --cv-auth-bg: radial-gradient(125% 100% at 72% 0%, #F8FAFC 0%, #E3E7EC 46%, #C8CDD6 100%);
+  /* Light bloom tokens shared with the landing hero (landing-page tokens.css). */
+  --cv-logo-glow: rgba(255, 255, 255, 0.98);
+  --cv-logo-glow-soft: rgba(255, 255, 255, 0.68);
+  --cv-logo-glow-fade: rgba(255, 255, 255, 0.16);
+  --cv-logo-glow-whisper: rgba(255, 255, 255, 0.055);
   --cv-auth-logo-glow: radial-gradient(
     ellipse 69vw max(900px, 110svh) at 50% 22%,
-    rgba(255, 255, 255, 0.98) 0%,
-    rgba(255, 255, 255, 0.98) 14%,
-    rgba(255, 255, 255, 0.68) 30%,
-    rgba(255, 255, 255, 0.16) 44%,
-    rgba(255, 255, 255, 0.055) 54%,
+    var(--cv-logo-glow) 0%,
+    var(--cv-logo-glow) 14%,
+    var(--cv-logo-glow-soft) 30%,
+    var(--cv-logo-glow-fade) 44%,
+    var(--cv-logo-glow-whisper) 54%,
     transparent 68%
   );
-  --cv-auth-secondary: #3D4E66;
   --cv-auth-muted: #69758A;
-  --cv-auth-divider: rgba(12, 14, 18, 0.1);
   --cv-password-strength-track: #D9DEE6;
   --cv-password-strength-medium: #FFB84F;
-  --cv-auth-control-bg: #FFFFFF;
-  --cv-auth-control-border: #D9DEE6;
-  --cv-auth-control-hover: #F8FAFC;
-  --cv-auth-control-disabled-bg: #EEF1F4;
-  --cv-auth-control-disabled-border: #E0E4EA;
-  --cv-auth-control-disabled-text: #8A95A6;
-  --cv-auth-control-shadow: 0 1px 4px rgba(35, 45, 61, 0.08);
-  --cv-auth-primary-disabled-bg: #EFA3A3;
-  --cv-auth-primary-disabled-text: #FFFFFF;
-  --cv-auth-tooltip-bg: #FFFFFF;
   --cv-btn-accent-bg: var(--cv-primary);
   --cv-btn-accent-hover: #E54343;
   --cv-btn-accent-shadow: 0 3px 12px rgb(var(--cv-primary-rgb) / 0.16);
@@ -123,22 +116,13 @@ html {
   --cv-input-text: #E8EAED;
   --cv-input-placeholder: #6B7A8E;
   --cv-label-text: #B8C5D4;
-  --cv-auth-bg: var(--cv-page-bg);
-  --cv-auth-secondary: #B8C5D4;
+  --cv-auth-bg: linear-gradient(160deg, #15171B 0%, #212429 30%, #1A1D22 60%, #15171B 100%);
+  --cv-logo-glow: rgba(232, 234, 237, 0.11);
+  --cv-logo-glow-soft: rgba(232, 234, 237, 0.045);
+  --cv-logo-glow-fade: rgba(232, 234, 237, 0.012);
   --cv-auth-muted: #6B7A8E;
-  --cv-auth-divider: rgba(232, 234, 237, 0.1);
   --cv-password-strength-track: rgba(232, 234, 237, 0.06);
   --cv-password-strength-medium: #FFB84F;
-  --cv-auth-control-bg: rgba(232, 234, 237, 0.04);
-  --cv-auth-control-border: rgba(232, 234, 237, 0.06);
-  --cv-auth-control-hover: rgba(232, 234, 237, 0.07);
-  --cv-auth-control-disabled-bg: #1C1F24;
-  --cv-auth-control-disabled-border: #292D34;
-  --cv-auth-control-disabled-text: #5F6977;
-  --cv-auth-control-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-  --cv-auth-primary-disabled-bg: #713637;
-  --cv-auth-primary-disabled-text: #A7A9AD;
-  --cv-auth-tooltip-bg: #20242C;
   --cv-btn-accent-bg: var(--cv-primary);
   --cv-btn-accent-hover: #E54343;
   --cv-btn-accent-shadow: 0 3px 12px rgb(var(--cv-primary-rgb) / 0.14);
@@ -231,50 +215,6 @@ button,
   );
   mask-composite: intersect;
   opacity: 0.18;
-}
-
-/* Login/unlock: the workspace grain crosses the open space diagonally,
-   with a quiet centre behind the form. Other auth flows retain their surface. */
-.auth-surface.auth-canvas-grain {
-  --cv-auth-canvas-base: #FFFFFF;
-  --cv-auth-canvas-cover: 90%;
-  background-color: var(--cv-auth-canvas-base);
-  background-image:
-    radial-gradient(ellipse 28rem 32rem at 50% 45%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) 80%, transparent) 0%,
-      transparent 75%),
-    linear-gradient(135deg,
-      color-mix(in srgb, var(--cv-auth-canvas-base) 99%, transparent) 0%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) var(--cv-auth-canvas-cover), transparent) 35%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) var(--cv-auth-canvas-cover), transparent) 65%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) 99%, transparent) 100%),
-    url('/textures/brand-grain.svg');
-  background-size: auto, auto, 9rem 9rem;
-}
-
-/* Match the authenticated light canvas without changing the dark auth surface. */
-:root:not(.dark) .auth-surface.auth-canvas-grain {
-  --cv-auth-canvas-cover: 92%;
-  --cv-auth-canvas-shade: #5A6478;
-  background-image:
-    linear-gradient(135deg,
-      color-mix(in srgb, var(--cv-auth-canvas-base) 99%, transparent) 0%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) var(--cv-auth-canvas-cover), transparent) 35%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) var(--cv-auth-canvas-cover), transparent) 65%,
-      color-mix(in srgb, var(--cv-auth-canvas-base) 99%, transparent) 100%),
-    url('/textures/brand-grain.svg'),
-    linear-gradient(150deg,
-      color-mix(in srgb, var(--cv-auth-canvas-shade) 5%, var(--cv-auth-canvas-base)), var(--cv-auth-canvas-base));
-  background-size: auto, 9rem 9rem, auto;
-}
-
-.dark .auth-surface.auth-canvas-grain {
-  --cv-auth-canvas-base: #191C20;
-  --cv-auth-canvas-cover: 91%;
-}
-
-.auth-surface.auth-canvas-grain::before {
-  content: none;
 }
 
 .auth-logo-glow {
@@ -510,25 +450,54 @@ button,
   }
 }
 
-.auth-glass-button {
-  border-color: var(--cv-auth-control-border);
-  background: var(--cv-auth-control-bg);
-  color: var(--cv-t1);
-  box-shadow: var(--cv-auth-control-shadow);
-  backdrop-filter: blur(20px);
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+/* Auth steps: the landing hero surface. Page gradient, brand grain masked like the landing
+   sections (both themes, landing opacities) and the landing's light bloom centred on the shield. */
+.auth-shell {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--cv-auth-bg);
 }
 
-.auth-glass-button:hover:not(:disabled) {
-  background: var(--cv-auth-control-hover);
+.auth-shell::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+  background: url('/textures/brand-grain.svg') repeat;
+  background-size: 9rem 9rem;
+  mask-image: radial-gradient(
+    ellipse 120vw max(40rem, 95svh) at 50% 50%,
+    #000 0%,
+    rgb(0 0 0 / 0.96) 10%,
+    rgb(0 0 0 / 0.85) 20%,
+    rgb(0 0 0 / 0.68) 30%,
+    rgb(0 0 0 / 0.49) 40%,
+    rgb(0 0 0 / 0.31) 50%,
+    rgb(0 0 0 / 0.16) 60%,
+    rgb(0 0 0 / 0.065) 70%,
+    rgb(0 0 0 / 0.018) 80%,
+    rgb(0 0 0 / 0.002) 90%,
+    transparent 100%
+  );
+  opacity: 0.14;
 }
 
-.auth-glass-button:disabled {
-  border-color: var(--cv-auth-control-disabled-border);
-  background: var(--cv-auth-control-disabled-bg);
-  color: var(--cv-auth-control-disabled-text);
-  box-shadow: none;
-  opacity: 1;
+.dark .auth-shell::before {
+  opacity: 0.18;
+}
+
+/* Oversized so the bloom never ends on a visible edge; its 50% 22% centre lands on the shield. */
+.auth-brand-glow {
+  position: absolute;
+  z-index: -1;
+  left: calc(20% - 100vw);
+  width: 200vw;
+  top: calc(50% - 66svh);
+  height: 300svh;
+  pointer-events: none;
+  background: var(--cv-auth-logo-glow);
 }
 
 /* Premium button — sweep fill from left to right on hover */

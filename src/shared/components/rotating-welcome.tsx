@@ -15,7 +15,12 @@ export function RotatingWelcome({ className = 'mb-7' }: { className?: string }) 
 
   useEffect(() => {
     let fadeTimeout: ReturnType<typeof setTimeout> | undefined
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const id = setInterval(() => {
+      if (reducedMotion) {
+        setIndex((prev) => (prev + 1) % WELCOME_MESSAGE_KEYS.length)
+        return
+      }
       setVisible(false)
       fadeTimeout = setTimeout(() => {
         setIndex((prev) => (prev + 1) % WELCOME_MESSAGE_KEYS.length)
@@ -30,7 +35,7 @@ export function RotatingWelcome({ className = 'mb-7' }: { className?: string }) 
 
   return (
     <p
-      className={`h-4 text-ui text-[var(--cv-auth-muted)] transition-opacity duration-300 ${className}`}
+      className={`h-4 text-ui text-[var(--cv-t3)] transition-opacity duration-300 motion-reduce:transition-none ${className}`}
       style={{ opacity: visible ? 1 : 0 }}
     >
       {t(WELCOME_MESSAGE_KEYS[index])}

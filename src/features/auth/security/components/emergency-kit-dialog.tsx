@@ -93,7 +93,7 @@ function KitReady({ kit, onClose }: { kit: EmergencyKitMaterial; onClose: () => 
         </DialogFooter>
       }
     >
-      <EmergencyKitSummary kit={kit} surface="panel" />
+      <EmergencyKitSummary kit={kit} />
       <p className="mt-3 text-meta text-[var(--cv-t3)]">{t('emergencyKit.storeSeparatelyBody')}</p>
     </ModalShell>
   )
