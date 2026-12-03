@@ -8,7 +8,7 @@ The Notification Center inbox plus the app's real-time plumbing. Surfaces grant/
 
 ## How it's organized
 
-A segmented inbox (All / To-do / History / Grants) with search and the shared filter dropdown. Cards are immutable log entries; pending-grant and pending-agent cards embed inline approve/deny actions. A preferences dialog manages per-channel settings. The real-time layer is a singleton SignalR provider plus an invalidation hook that turns hub events into TanStack Query cache invalidations, and a Web Push hook for VAPID subscription registration.
+A segmented inbox (All / To-do / History / Grants) with search and the shared filter dropdown. Cards are immutable log entries; pending-grant and pending-agent cards embed inline approve/deny actions. A preferences dialog manages per-channel settings and the account-level "show agent name in push notifications" setting. The real-time layer is a singleton SignalR provider plus an invalidation hook that turns hub events into TanStack Query cache invalidations, and a Web Push hook for VAPID subscription registration.
 
 ## Key patterns
 

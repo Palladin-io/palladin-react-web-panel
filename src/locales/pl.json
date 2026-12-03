@@ -1278,6 +1278,7 @@
   "notifications.prefs.locked": "Wymagane — nie można wyłączyć",
   "notifications.prefs.errorLoad": "Nie udało się załadować ustawień",
   "notifications.prefs.saveError": "Nie udało się zapisać ustawień",
+  "notifications.prefs.showAgentNameInPush": "Pokazuj nazwę Agenta w powiadomieniach push",
   "notifications.prefs.type.agent_pending": "Nowi agenci",
   "notifications.prefs.typeHint.agent_pending": "Agent czeka na Twoją akceptację",
   "notifications.prefs.type.grant_pending": "Prośby o dostęp",

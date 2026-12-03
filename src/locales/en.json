@@ -1254,6 +1254,7 @@
   "notifications.prefs.locked": "Required — can't be turned off",
   "notifications.prefs.errorLoad": "Could not load preferences",
   "notifications.prefs.saveError": "Could not save preferences",
+  "notifications.prefs.showAgentNameInPush": "Show agent name in push notifications",
   "notifications.prefs.type.agent_pending": "New agents",
   "notifications.prefs.typeHint.agent_pending": "An agent is awaiting your approval",
   "notifications.prefs.type.grant_pending": "Access requests",
