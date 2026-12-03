@@ -1,4 +1,4 @@
-import native from './session-api-v1.json'
+import native from './session-api-v2.json'
 
 // Native provider fixtures remain byte-for-byte unchanged. The browser adapter
 // replaces only the session transport; the signed operation context is shared.

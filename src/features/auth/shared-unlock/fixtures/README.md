@@ -1,9 +1,8 @@
-`session-api-v1.json` is an unchanged copy of
-`contracts/shared-unlock/v1/session-api-fixtures.json` from Palladin protocol
-commit `942f3bb9c416f6df8db94fd1c72c81c3602bd93b`
-([PR #18](https://github.com/Palladin-io/palladin-protocol/pull/18)).
+`session-api-v2.json` is an unchanged copy of
+`contracts/shared-unlock/v2/session-api-fixtures.json` from Palladin protocol
+commit `5b97f3a120c05ec45ffe1413af59844fdb7d72a3`.
 All values are deterministic synthetic data, including invalid placeholder tokens.
-SHA-256: `fe83534c9636f44243b5421ab28e173b11ec386898ae7e6b7b27ff5c329250f8`.
+SHA-256: `b6ae30d8d299e5c72f646012be31775cabef3b9cb443c28ca740ab31f6ba9399`.
 Gitleaks exempts only this exact file from its generic-api-key heuristic, matching
 the existing deterministic-vector policy; other detection rules remain enabled.
 

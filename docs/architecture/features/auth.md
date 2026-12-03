@@ -206,17 +206,18 @@ browser acceptance remain unfinished. No incoming page message invokes it yet.
 installation → final synchronous route check/ACK. It captures the existing locked
 or signed-out session, client/crypto/manual-attempt generations, API environment
 and a copy of the browser adapter's independently established route/link binding
-before generating public DH/proof offers. The adapter must supply current trusted
+before generating its X-Wing recipient/proof offers. The adapter must supply current trusted
 account/org/document/extension/generation/link/epoch/preference authority, never
 build those expected fields from the offer or encrypted envelope being checked.
 It must reject navigation, OFF, revoke, peer loss and changed local scope in its
 synchronous route fence. The transaction cannot authenticate a browser itself.
 
-All signing, transcript hashing, ephemeral DH and envelope/key recovery stay in
-`shared/crypto/shared-unlock-receiver` and the published crypto package. The public
-source key must come from the verified browser channel; recipient DH and proof
-keys are generated locally. The offered transcript is bound before consume is
-signed. Identity's own consume response supplies the descriptor and expected
+All signing, transcript hashing, X-Wing decapsulation and envelope/key recovery stay in
+`shared/crypto/shared-unlock-receiver` and the published crypto package.
+`palladin.shared-unlock.v2` gives the source no key: its KEM ciphertext arrives with
+the handoff on the verified browser channel; recipient X-Wing and proof keys are
+generated locally. The offered transcript, including that ciphertext, is bound
+before consume is signed. Identity's own consume response supplies the descriptor and expected
 crypto context; it must match that proof and the independent route/participants.
 The received envelope is checked against that authority, and the commit transcript
 is checked before any key/token publication. No AuthCredential or source bearer
@@ -318,7 +319,7 @@ lock/logout and UI still require implementation. Hello/ready is not feature comp
 
 `shared-unlock/source.ts` now captures the independently selected browser/link
 route, own current Identity session, manual/client/crypto generation and original
-source authorization before generating its DH offer. A browser nonce cannot
+source authorization. It encapsulates once, only after the verified recipient key arrives. A browser nonce cannot
 replace the own source generation. The route owner must abort on peer loss,
 closing intent, OFF/revoke and document retirement; every async boundary also
 checks current own keys/tokens, account/organization, root identity/key revisions,
@@ -339,7 +340,7 @@ ability to recover the independently held own member private key. Even a
 self-consistent substituted descriptor with a new matching digest is rejected
 when its recovered key differs from the already unlocked source. Only then does
 it seal one encrypted MK for the verified recipient. Temporary key copies are
-wiped and DH state disposed after success, failure, cancellation or timeout.
+wiped and KEM state disposed after success, failure, cancellation or timeout.
 The source's own keys/session remain intact unless a separate local action erased
 them. Before delivery the transaction awaits the browser adapter's fresh recipient
 verification, rechecks its own full authority, then invokes a synchronous send
@@ -349,7 +350,7 @@ exact generations; it does not expose a prepared packet for a later unfenced sen
 The source retains its cancellation/timer/session fences through this send. A
 failed or lost send is not retried; a new attempt needs a fresh one-shot offer.
 
-Tests use real DH/encryption, recover the recipient's member/Vault key and decrypt
+Tests use real X-Wing/encryption, recover the recipient's member/Vault key and decrypt
 a synthetic Entry primitive; Identity is mocked. They reject substituted scope,
 participants, transcript/descriptor and current-root changes, plus pending API
 results after lock/logout/expiry/manual/peer/OFF/revision/refresh/cancel. Source
@@ -361,7 +362,7 @@ acceptance remain open.
 ## Browser operation transport (implementation increment)
 
 The established Chromium route now supports strict bounded operation frames:
-source offer, receiver DH/proof offer, encrypted handoff, ACK and cancellation.
+value-free source offer, receiver X-Wing/proof offer, encrypted handoff, ACK and cancellation.
 The outer attempt ID is separate from the ACK payload, which still contains only
 operation ID and Web/Extension generations. API, handshake nonce, channel ID and
 browser document binding must match the live route. Extra fields and oversized

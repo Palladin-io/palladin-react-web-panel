@@ -136,7 +136,7 @@ Key terms: **MK** = master key, **VK** = vault key, **EntryDEK** = per-entry dat
 2. Validate the authenticated account KDF state (a password-only account fails with `AccountRecreationRequiredError`), load the Secret Key from the device wrapper (missing → new-browser step) and derive MK through the registered Identity profile.
 3. Decrypt `encryptedPrivateKey` with MK → member private key.
 4. Store independent copies of MK, private key and the account's Member key suite in Zustand memory only, then navigate to the dashboard.
-5. Shared unlock accepts only security version 2 key contexts: the received private key must reproduce the committed 1216-byte X-Wing Member public key. The ephemeral X25519 transport is unchanged.
+5. Shared unlock accepts only security version 2 key contexts: the received private key must reproduce the committed 1216-byte X-Wing Member public key. The transport is `palladin.shared-unlock.v2` (X-Wing KEM); v1 and any other protocol fail closed without negotiation.
 
 ## Protocol 2 Grant Approval — FULL and GRANULAR
 1. Resolve the Agent's authoritative encryption public key and its suite, recipient key version, fingerprint and access epoch from the backend, then open the Member's current VK package in browser memory.
