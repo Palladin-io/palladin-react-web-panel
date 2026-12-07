@@ -71,7 +71,7 @@ function methodLabel({ active, unlock }: AuthMethodSwitch): string {
     : (unlock ? 'qrSignIn.useMasterPassword' : 'qrSignIn.usePassword')
 }
 
-/** Every auth step: a brand-header card on the auth canvas; one footer row of icon, secondary and primary actions. */
+/** Every auth step: a brand-header card on the auth canvas; one footer row of small icon actions, then text actions sharing the width equally with the primary. */
 export function AuthStepShell({
   title, message, children, actions, secondary, links, onBack, method, issues, error, feedback, below, wide, legal, onSubmit,
 }: AuthStepShellProps) {
@@ -99,10 +99,10 @@ export function AuthStepShell({
         <h1 className="min-w-0 truncate text-meta font-semibold text-[var(--cv-t1)]">{title}</h1>
       </header>}
       footer={hasFooter
-        ? <div className={`flex items-center gap-2 *:shrink-0 [&>button]:whitespace-nowrap ${actions ? '' : '[&>button]:flex-1'}`}>
+        ? <div className="flex items-center gap-2 *:shrink-0">
           {onBack ? <AuthIconButton label={t('common.back')} icon={<ArrowLeft size={16} />} onClick={onBack} /> : null}
           {methodSwitch}
-          {secondary}
+          {secondary ? <div className="flex min-w-0 flex-1 items-center gap-2 *:shrink-0 [&>a]:min-w-0 [&>a]:flex-1 [&>a]:whitespace-nowrap [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-nowrap">{secondary}</div> : null}
           {actions ? <div className="flex min-w-0 flex-1 *:w-full">{actions}</div> : null}
         </div>
         : undefined}
