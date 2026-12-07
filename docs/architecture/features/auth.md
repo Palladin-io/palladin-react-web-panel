@@ -524,8 +524,9 @@ starts before observing the receipt in storage; it invokes ordinary local cleanu
 and does not echo another shared mutation. Late responses lose to own account,
 token, root/generation and route changes. A peer hint alone never orders a logout.
 
-Repair runs when the route/source becomes available, on an invalidation hint and
-every fifteen seconds while the route lives; duplicates are coalesced with at
+Repair runs when the route/source becomes available, on a browser or SignalR
+`ReceiveSharedUnlockInvalidation` hint, on SignalR reconnect, when the document
+becomes visible and every five minutes while the route lives; duplicates are coalesced with at
 most one read per second and a two-second pending request deadline. Route teardown
 retires subscriptions/timers and leaves a valid own session intact. Best-effort
 hint delivery is awaited within the sender's existing deadline before Web reload.
@@ -547,7 +548,7 @@ and the paired Chromium channel probe do not close those gates.
 The Security page reads and writes the single Identity account preference, with
 own-session/account/generation fences, revision CAS and no automatic mutation
 retry. The switch works without an installed extension. GET refreshes while the
-settings surface is open (15 seconds/focus); background cross-client preference
+settings surface is open (five minutes/focus/SignalR hint); background cross-client preference
 repair is connected below. The source selection observes
 ON/OFF changes without extending its existing authority or deadlines.
 
@@ -569,7 +570,8 @@ trust presentation and the real browser artifact matrix remain open.
 ## Background account preference repair
 
 Every verified browser route reads its own Identity preference on connection,
-own session/token changes, focus/online/visibility and a fifteen-second interval.
+own session/token changes, focus/online/visibility, a SignalR shared-unlock hint
+or reconnect, and a five-minute backstop interval.
 A successful own settings write sends only a strict `preference-invalidated`
 hint; its recipient reads with its own JWT. The hint contains no preference value,
 account selector or credentials, and observations do not echo it. Reads coalesce
@@ -758,7 +760,7 @@ in backend PR55.
 
 Replies remain tied to the own account, access token, session ID, generation, document and
 route. The existing 2-second timer/wall-clock, 1 start/second coalescing and
-15-second repair bound apply. A late reply cannot close a replacement session.
+five-minute backstop repair bound apply. A late reply cannot close a replacement session.
 Logout clears an already-locked own login; a lock response does not repeatedly
 retire an already-locked generation. Neither action echoes a group mutation.
 `none` never unlocks keys or restores source authority. OFF does not erase an

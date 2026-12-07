@@ -5,6 +5,8 @@ import { SharedUnlockPreferenceGate } from './preference-gate'
 import { startSharedUnlockPreferenceMonitor } from './preference-monitor'
 import type { SharedUnlockCoordinatorRoute } from './browser-coordinator'
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from './browser-operation-message'
+import { emitRealtimeHint } from '../../../shared/lib/realtime-hints'
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS } from './refresh-hints'
 
 const scope = { apiUrl: 'https://api.test', accountId: '11111111-1111-4111-8111-111111111111' }
 const hint: SharedUnlockOperationMessage = { attemptId: 'A'.repeat(43), payload: { kind: 'preference-invalidated' } }
@@ -43,12 +45,20 @@ afterEach(() => { const pending = vi.getTimerCount(); vi.useRealTimers(); expect
 describe('own authenticated account preference repair', () => {
   it('refreshes outside Settings, including missed hints, without sending mutations or activity', async () => {
     const f = setup(); await tick()
-    f.setPreference({ sharedUnlockEnabled: false, revision: 2 }); await vi.advanceTimersByTimeAsync(15_000)
+    f.setPreference({ sharedUnlockEnabled: false, revision: 2 }); await vi.advanceTimersByTimeAsync(SHARED_UNLOCK_REPAIR_INTERVAL_MS - 1)
+    expect(f.state.isDisabled(scope)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
     expect(f.state.isDisabled(scope)).toBe(true)
     expect(f.fetcher).toHaveBeenCalledTimes(2)
     expect(f.fetcher.mock.calls.every(([url, init]) => url === scope.apiUrl + '/api/account/shared-unlock'
       && init?.method === 'GET' && (init.headers as Record<string, string>).authorization === 'Bearer own-access')).toBe(true)
     expect(f.route.sendOperation).not.toHaveBeenCalled(); f.close()
+  })
+  it('rereads its own preference immediately after a SignalR shared-unlock hint', async () => {
+    const f = setup(); await vi.advanceTimersByTimeAsync(1000)
+    f.setPreference({ sharedUnlockEnabled: false, revision: 2 }); emitRealtimeHint('shared-unlock'); await tick()
+    expect(f.state.isDisabled(scope)).toBe(true)
+    expect(f.fetcher).toHaveBeenCalledTimes(2); expect(f.route.sendOperation).not.toHaveBeenCalled(); f.close()
   })
   it('uses only a value-free saved hint and the recipient own JWT, without echo', async () => {
     const a = setup('own-web'), b = setup('own-extension'); await tick()

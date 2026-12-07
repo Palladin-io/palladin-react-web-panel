@@ -9,6 +9,7 @@ import { acceptSharedUnlockPreference, getSharedUnlockSourceSnapshot } from '../
 import { sharedUnlockPreferenceGate } from '../shared-unlock/preference-runtime'
 import { saveSharedUnlockPreference } from '../shared-unlock/save-preference'
 import { sharedUnlockPreferences } from '../shared-unlock/preference-state-runtime'
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS, subscribeSharedUnlockRefreshHints } from '../shared-unlock/refresh-hints'
 
 const api = new SharedUnlockApi((...args) => fetch(...args), () => env.apiUrl)
 
@@ -44,7 +45,7 @@ export function useSharedUnlockPreference() {
     queryKey,
     enabled: Boolean(accountId),
     retry: false,
-    refetchInterval: 15_000,
+    refetchInterval: SHARED_UNLOCK_REPAIR_INTERVAL_MS,
     queryFn: async ({ signal }) => {
       const own = captureOwnSession(accountId, generation)
       const timeout = AbortSignal.timeout(10_000)
@@ -74,6 +75,9 @@ export function useSharedUnlockPreference() {
     if (scope.accountId === accountId && scope.apiUrl === env.apiUrl) {
       void client.invalidateQueries({ queryKey: ['account', 'shared-unlock-preference', env.apiUrl, accountId, generation] })
     }
+  }), [accountId, generation, client])
+  useEffect(() => subscribeSharedUnlockRefreshHints(() => {
+    void client.invalidateQueries({ queryKey: ['account', 'shared-unlock-preference', env.apiUrl, accountId, generation] })
   }), [accountId, generation, client])
   useEffect(() => sharedUnlockPreferences.subscribe(({ scope }) => {
     if (scope.accountId === accountId && scope.apiUrl === env.apiUrl) {

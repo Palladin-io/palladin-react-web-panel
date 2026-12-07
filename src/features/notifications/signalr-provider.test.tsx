@@ -162,9 +162,10 @@ describe('SignalRProvider lifecycle', () => {
     const handler = (method: string) => conn.on.mock.calls.find(([name]) => name === method)?.[1] as (raw?: unknown) => void
 
     handler('ReceiveVaultSyncInvalidation')({ vaultId: 'not-trusted' })
+    handler('ReceiveSharedUnlockInvalidation')()
     ;(conn.onreconnected.mock.calls[0][0] as () => void)()
 
-    expect(hints).toEqual(['vault-sync', 'reconnected'])
+    expect(hints).toEqual(['vault-sync', 'shared-unlock', 'reconnected'])
     unsubscribe()
   })
 

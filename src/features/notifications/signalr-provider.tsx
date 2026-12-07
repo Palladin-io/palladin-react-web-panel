@@ -125,6 +125,8 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
       })
       // The payload is an untrusted hint; only the authoritative REST sync it schedules is used.
       conn.on('ReceiveVaultSyncInvalidation', () => emitRealtimeHint('vault-sync'))
+      // Zero-argument signal: shared-unlock monitors re-read their own Identity state.
+      conn.on('ReceiveSharedUnlockInvalidation', () => emitRealtimeHint('shared-unlock'))
 
       // Lifecycle diagnostics — make drops/reconnects visible instead of silent.
       conn.onreconnecting((err) =>
