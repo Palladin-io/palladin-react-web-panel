@@ -91,3 +91,15 @@ Already-unlocked Web sessions are not replacement recipients; browser cookie
 commit/discard semantics are unchanged. Firefox/Safari and mixed legacy versions
 retain v1 locked-receiver behavior. A document that selected v1 needs a reload to
 negotiate v2 after an extension update. The encrypted handoff protocol remains v1.
+
+### Shared-unlock state repair cadence
+
+The link, preference and reconnect monitors re-read their own Identity state
+immediately on the SignalR `ReceiveSharedUnlockInvalidation` signal (zero
+arguments) and on SignalR reconnect; the link monitor also re-reads when the
+document becomes visible. A five-minute interval is only a backstop for a lost
+signal. The signal grants no authority: every decision still comes from the
+existing own authenticated API read with its nonce, route/`assertCurrent`
+checks and the one-read-per-second guard. SignalR connects only while the Vault
+is unlocked, which is when lock propagation matters; a locked document relies on
+peer browser hints, visibility and the backstop.

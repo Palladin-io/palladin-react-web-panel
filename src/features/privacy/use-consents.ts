@@ -29,7 +29,6 @@ export function useConsents() {
     },
     enabled: sessionAllowed && !!userId && !!(accessToken || sessionId),
     staleTime: 0,
-    refetchInterval: 30_000,
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
     retry: false,

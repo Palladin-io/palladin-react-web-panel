@@ -3,6 +3,7 @@ import type { SharedUnlockCoordinatorRoute } from './browser-coordinator'
 import { SharedUnlockApiError, type SharedUnlockApi } from './api'
 import type { SharedUnlockPreferenceState } from './preference-state'
 import type { SharedUnlockPreferenceScope } from './preference-gate'
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS, subscribeSharedUnlockRefreshHints } from './refresh-hints'
 
 export interface SharedUnlockPreferenceMonitorClient {
   nonce(): Promise<string>
@@ -92,9 +93,10 @@ export function startSharedUnlockPreferenceMonitor(route: SharedUnlockCoordinato
   try {
     removers.push(client.subscribe(() => { reading?.abort(); request() }))
     removers.push(route.onOperation(message => { if (message.payload.kind === 'preference-invalidated') request() }))
+    removers.push(subscribeSharedUnlockRefreshHints(request))
     removers.push(state.subscribeSaved(scope => { announce(scope); if (scope.apiUrl === route.apiUrl) request() }))
     route.signal.addEventListener('abort', close, { once: true })
-    interval = setInterval(request, 15_000); request()
+    interval = setInterval(request, SHARED_UNLOCK_REPAIR_INTERVAL_MS); request()
   } catch (error) { close(); throw error }
   return { close, refresh: request }
 }

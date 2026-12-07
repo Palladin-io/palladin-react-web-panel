@@ -4,6 +4,7 @@ import { SharedUnlockApi } from "./api";
 import { subscribeSharedUnlockLinkChanges, type SharedUnlockClosingSession } from "./closing";
 import { SharedUnlockLinkStore } from "./link-store";
 import type { SharedUnlockManualLockCheckpoint } from './manual-lock-checkpoint';
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS, subscribeSharedUnlockRefreshHints } from './refresh-hints';
 
 export interface SharedUnlockLinkMonitorClient {
   nonce(): Promise<string>;
@@ -87,6 +88,10 @@ export function startSharedUnlockLinkMonitor(route: SharedUnlockCoordinatorRoute
   };
   try {
     removers.push(client.subscribe(request));
+    removers.push(subscribeSharedUnlockRefreshHints(request));
+    const requestWhenVisible = () => { if (document.visibilityState === "visible") request(); };
+    document.addEventListener("visibilitychange", requestWhenVisible);
+    removers.push(() => document.removeEventListener("visibilitychange", requestWhenVisible));
     removers.push(route.onOperation(message => {
       if (message.payload.kind === "link-invalidated") request();
     }));
@@ -101,7 +106,7 @@ export function startSharedUnlockLinkMonitor(route: SharedUnlockCoordinatorRoute
         finally { outgoing = false; }
       })();
     }));
-    timer = setInterval(request, 15_000);
+    timer = setInterval(request, SHARED_UNLOCK_REPAIR_INTERVAL_MS);
     route.signal.addEventListener("abort", close, { once: true });
     request();
   } catch (error) { close(); throw error; }

@@ -2,8 +2,10 @@ import { openVaultDerivedEnvelope, openMemberVaultKey } from '../../../shared/cr
 import { createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
 import { wipe } from '../../../shared/crypto/sodium'
 import {
+  DISCOVERY_STATUS_PENDING,
   getAgentDiscoveryProvisioning,
   provisionAgentDiscovery,
+  type AgentDiscoveryProvisioningItem,
 } from '../api/agent-discovery-api'
 import { getEncryptedVault, listEncryptedVaults } from './member-sync-api'
 
@@ -13,11 +15,28 @@ export const AGENT_DISCOVERY_RECONCILE_EVENT = 'palladin:agent-discovery-reconci
 
 let activeReconciliation: Promise<void> | null = null
 
+async function listPendingAgents(
+  vaultId: string,
+  signal: AbortSignal,
+): Promise<AgentDiscoveryProvisioningItem[]> {
+  const pending: AgentDiscoveryProvisioningItem[] = []
+  let afterId: string | undefined
+  do {
+    signal.throwIfAborted()
+    const page = await getAgentDiscoveryProvisioning(vaultId, afterId, signal)
+    pending.push(...page.items.filter((agent) => agent.status === DISCOVERY_STATUS_PENDING))
+    afterId = page.nextAfterId ?? undefined
+  } while (afterId)
+  return pending
+}
+
 /**
  * Reconciles organization-wide Discovery eligibility while the Vault is
- * unlocked. The server supplies only public Agent keys; every VDK wrapper and
- * manifest signature is produced in-browser and secret key material is wiped
- * after each Vault.
+ * unlocked. The lightweight provisioning list is read first; full Vault key
+ * material is fetched and opened only for a Vault with a pending Agent. The
+ * server supplies only public Agent keys; every VDK wrapper and manifest
+ * signature is produced in-browser and secret key material is wiped after
+ * each Vault.
  */
 async function reconcileAgentDiscoveryPass(
   memberPrivateKey: Uint8Array,
@@ -25,6 +44,8 @@ async function reconcileAgentDiscoveryPass(
 ): Promise<void> {
   const vaults = await listEncryptedVaults(signal)
   for (const summary of vaults) {
+    const pendingAgents = await listPendingAgents(summary.id, signal)
+    if (pendingAgents.length === 0) continue
     signal.throwIfAborted()
     const vault = await getEncryptedVault(summary.id, signal)
     let vaultKey: Uint8Array | undefined
@@ -50,25 +71,18 @@ async function reconcileAgentDiscoveryPass(
         throw new Error('Vault Discovery key material has an invalid length')
       }
 
-      let afterId: string | undefined
-      do {
+      for (const agent of pendingAgents) {
         signal.throwIfAborted()
-        const page = await getAgentDiscoveryProvisioning(vault.id, afterId, signal)
-        for (const agent of page.items) {
-          if (agent.status === 'current') continue
-          signal.throwIfAborted()
-          const material = await createAgentDiscoveryMaterial(agent, {
-            organizationId: vault.organizationId,
-            vaultId: vault.id,
-          }, {
-            vdkVersion: vault.currentKeyEpoch.vdkVersion,
-            agentMessageKeyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
-            manifestSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-          }, { vdk, agentMessagePrivateKey, manifestSigningPrivateKey })
-          await provisionAgentDiscovery(vault.id, agent.agentId, material, signal)
-        }
-        afterId = page.nextAfterId ?? undefined
-      } while (afterId)
+        const material = await createAgentDiscoveryMaterial(agent, {
+          organizationId: vault.organizationId,
+          vaultId: vault.id,
+        }, {
+          vdkVersion: vault.currentKeyEpoch.vdkVersion,
+          agentMessageKeyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
+          manifestSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
+        }, { vdk, agentMessagePrivateKey, manifestSigningPrivateKey })
+        await provisionAgentDiscovery(vault.id, agent.agentId, material, signal)
+      }
     } finally {
       if (vaultKey) wipe(vaultKey)
       if (vdk) wipe(vdk)

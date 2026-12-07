@@ -8,6 +8,7 @@ import {
   adjustPendingGrantNotificationSummary,
   resolvePendingGrantNotification,
 } from '../../shared/lib/pending-grant-notification-reconciliation'
+import { subscribeRealtimeHints, type RealtimeHint } from '../../shared/lib/realtime-hints'
 
 function setup() {
   const client = new QueryClient({
@@ -78,6 +79,17 @@ describe('useNotificationInvalidation', () => {
     const { invalidate, invalidateSpy } = setup()
     invalidate(payload('agent_pending'))
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['agents'] })
+  })
+
+  it('schedules Agent Discovery repair for agent_approved from any transport', () => {
+    const hints: RealtimeHint[] = []
+    const unsubscribe = subscribeRealtimeHints((hint) => hints.push(hint))
+    const { invalidate, invalidateSpy } = setup()
+    invalidate(payload('agent_pending'))
+    invalidate(payload('agent_approved'))
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['agents'] })
+    expect(hints).toEqual(['agent-approved'])
+    unsubscribe()
   })
 
   it('invalidates the entry detail when credential_accessed carries ids', () => {
