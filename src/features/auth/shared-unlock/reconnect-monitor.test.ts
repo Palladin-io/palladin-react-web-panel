@@ -4,6 +4,8 @@ import { SharedUnlockLinkStore, type StorageArea } from './link-store'
 import { startSharedUnlockReconnectMonitor } from './reconnect-monitor'
 import type { SharedUnlockCoordinatorRoute } from './browser-coordinator'
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from './browser-operation-message'
+import { emitRealtimeHint } from '../../../shared/lib/realtime-hints'
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS } from './refresh-hints'
 
 const scope = { apiUrl: 'https://api.test', webOrigin: 'https://web.test', extensionId: 'a'.repeat(32), accountId: '11111111-1111-4111-8111-111111111111' }
 const linkId = '22222222-2222-4222-8222-222222222222'
@@ -69,7 +71,14 @@ it('resends a durable own invitation after route restart and stops after matchin
   f.emit({ ...hint, payload: { ...hint.payload, kind: 'link-reconnect-ack' } as SharedUnlockOperationMessage['payload'] })
   await vi.advanceTimersByTimeAsync(1000)
   expect((await f.store.read(scope))?.reconnectRevision).toBeNull()
-  await vi.advanceTimersByTimeAsync(15_000); expect(f.route.sendOperation).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(SHARED_UNLOCK_REPAIR_INTERVAL_MS); expect(f.route.sendOperation).toHaveBeenCalledTimes(2)
+})
+it('resends a durable own invitation on a SignalR hint and otherwise waits for the five minute backstop', async () => {
+  const f = await setup(); await f.reconnect(); f.start(); await vi.advanceTimersByTimeAsync(1000)
+  expect(f.route.sendOperation).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(SHARED_UNLOCK_REPAIR_INTERVAL_MS - 1001); expect(f.route.sendOperation).toHaveBeenCalledOnce()
+  emitRealtimeHint('shared-unlock'); await tick(); expect(f.route.sendOperation).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(1000); expect(f.route.sendOperation).toHaveBeenCalledTimes(3)
 })
 it('ordinary repair never clears revocation without an explicit invitation', async () => {
   const f = await setup(); f.start(); await vi.advanceTimersByTimeAsync(30_000)

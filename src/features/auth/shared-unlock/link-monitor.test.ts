@@ -8,6 +8,8 @@ import { SharedUnlockLinkStore } from "./link-store";
 import type { SharedUnlockCoordinatorRoute } from "./browser-coordinator";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
 import type { SharedUnlockLink } from "./api-types";
+import { emitRealtimeHint } from "../../../shared/lib/realtime-hints";
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS } from "./refresh-hints";
 const accountId = "11111111-1111-4111-8111-111111111111", linkId = "22222222-2222-4222-8222-222222222222";
 const hint: SharedUnlockOperationMessage = { attemptId: "A".repeat(43), payload: { kind: "link-invalidated" } };
 const tick = () => vi.advanceTimersByTimeAsync(0);
@@ -68,9 +70,29 @@ describe("installed own root repair after a peer hint", () => {
     resolve(new Response(JSON.stringify({ ...f.state.link, lastLogoutSequence: 8, lastInvalidationSequence: 8 })));
     await tick(); expect(f.closeSession).not.toHaveBeenCalled(); f.close();
   });
-  it("repairs a missed hint through the bounded foreground interval", async () => {
+  it("repairs a missed hint only through the five minute backstop", async () => {
     const f = await setup(); await tick(); f.state.link = { ...f.state.link, lastInvalidationSequence: 8 };
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(SHARED_UNLOCK_REPAIR_INTERVAL_MS - 1);
+    expect(f.closeSession).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.closeSession).toHaveBeenCalledExactlyOnceWith("lock"); f.close();
+  });
+  it.each(["shared-unlock", "reconnected"] as const)("applies a lock immediately after a SignalR %s hint", async signal => {
+    const f = await setup(); await vi.advanceTimersByTimeAsync(1000); f.state.link = { ...f.state.link, lastInvalidationSequence: 8 };
+    emitRealtimeHint(signal); await tick();
+    expect(f.closeSession).toHaveBeenCalledExactlyOnceWith("lock"); f.close();
+  });
+  it("ignores unrelated realtime hints and stops listening after close", async () => {
+    const f = await setup(); await vi.advanceTimersByTimeAsync(1000); const reads = f.fetcher.mock.calls.length;
+    emitRealtimeHint("vault-sync"); await tick();
+    expect(f.fetcher).toHaveBeenCalledTimes(reads);
+    f.close(); emitRealtimeHint("shared-unlock"); await tick();
+    expect(f.fetcher).toHaveBeenCalledTimes(reads);
+  });
+  it("rereads its own link when the document becomes visible", async () => {
+    const f = await setup(); await vi.advanceTimersByTimeAsync(1000); f.state.link = { ...f.state.link, lastInvalidationSequence: 8 };
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange")); await tick();
     expect(f.closeSession).toHaveBeenCalledExactlyOnceWith("lock"); f.close();
   });
   it("coalesces a peer hint flood without a request per frame", async () => {
@@ -175,7 +197,7 @@ it.each(['newer-lock', 'logout', 'different-link', 'missing-link'] as const)(
       f.state.link = { ...f.state.link, lastInvalidationSequence: 3 }
       f.state.manualLockCheckpoints = [{ linkId, lastInvalidationSequence: 3 }]
       f.emit()
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(SHARED_UNLOCK_REPAIR_INTERVAL_MS)
       expect(f.closeSession).not.toHaveBeenCalled()
       expect(f.state.unlocked).toBe(true)
       if (change === 'newer-lock') f.state.link = { ...f.state.link, lastInvalidationSequence: 4 }

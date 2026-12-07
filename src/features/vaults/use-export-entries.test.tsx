@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import Papa from 'papaparse'
 import { renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
-import { ENTRY_TYPE_CREDENTIAL } from './types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { useExportEntries } from './use-export-entries'
 
@@ -149,6 +150,117 @@ describe('useExportEntries', () => {
     expect(plaintext).toContain('secret-deleted')
     expect(plaintext).toContain('secret-active-history')
     expect(plaintext).toContain('"historical": true')
+  })
+
+  describe('complete Entry data', () => {
+    const totp = { secret: 'JBSWY3DPEHPK3PXP', algorithm: 'SHA1', digits: 6, period: 30 }
+    const common = {
+      agentLabel: 'Agent label',
+      description: 'Entry description',
+      iconReference: 'builtin:key',
+      color: '#AABBCC',
+      agentVisibilityPolicy: { discoverable: true, fields: { 'custom:f1': 'never' } },
+    }
+    const views: Record<string, unknown> = {
+      active: {
+        ...common, memberLabel: 'Credential', entryType: ENTRY_TYPE_CREDENTIAL,
+        content: {
+          type: ENTRY_TYPE_CREDENTIAL, username: 'user', password: 'pass', url: 'https://example.com',
+          totp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP', notes: 'credential notes',
+          fields: [
+            { id: 'f1', label: 'Recovery code', type: 'concealed', value: 'custom-secret' },
+            { id: 'f2', label: 'Backup OTP', type: 'totp', value: totp },
+          ],
+        },
+      },
+      archived: {
+        ...common, memberLabel: 'Key', entryType: ENTRY_TYPE_KEY,
+        content: { type: ENTRY_TYPE_KEY, value: 'key-secret', url: 'https://api.example.com', notes: 'key notes', fields: [] },
+      },
+      deleted: {
+        ...common, memberLabel: 'Script', entryType: ENTRY_TYPE_SCRIPT,
+        content: {
+          type: ENTRY_TYPE_SCRIPT, script: 'echo $TOKEN', interpreter: 'bash', notes: 'script notes',
+          execution: { schema: 'palladin.script-execution.v1', resultMode: 'withheld' },
+          refs: [{ env: 'TOKEN', vaultId: 'vault', entryId: 'archived', field: 'value' }],
+          fields: [],
+        },
+      },
+      card: {
+        ...common, memberLabel: 'Card', entryType: ENTRY_TYPE_CREDIT_CARD,
+        content: {
+          type: ENTRY_TYPE_CREDIT_CARD, cardholderName: 'Ada', cardNumber: '4242424242424242', cvv: '123',
+          expiryMonth: '12', expiryYear: '2030', billingAddress: '1 Main Street', notes: 'card notes', fields: [],
+        },
+      },
+    }
+
+    beforeEach(() => {
+      const vault = useMemberSyncStore.getState().vaults.get('vault') as unknown as {
+        entries: Map<string, { entryId: string; state: string }>
+      }
+      vault.entries.set('card', { ...vault.entries.get('active')!, entryId: 'card', state: 'active' })
+      mocks.decryptCurrent.mockImplementation((detail: { id: string }) => Promise.resolve(views[detail.id]))
+    })
+
+    async function exportFile(format: 'json' | 'csv'): Promise<string> {
+      let plaintext = ''
+      const { result } = renderHook(useExportEntries, { wrapper })
+      result.current.mutate({
+        vaults: [{ id: 'vault', name: 'ignored' }],
+        format,
+        includeArchived: true,
+        includeDeleted: true,
+        includeHistory: false,
+        onFileReady: ({ content }) => { plaintext = new TextDecoder().decode(content) },
+      })
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      return plaintext
+    }
+
+    it('writes every Entry field, custom field, and Script setting to JSON', async () => {
+      const json = JSON.parse(await exportFile('json'))
+      const entries = Object.fromEntries(json.vaults[0].entries.map((entry: { name: string }) => [entry.name, entry]))
+
+      for (const entry of Object.values(entries)) {
+        expect(entry).toMatchObject({
+          agentLabel: 'Agent label', description: 'Entry description', icon: 'builtin:key', color: '#AABBCC',
+          agentFieldAccess: { 'custom:f1': 'never' },
+        })
+      }
+      expect(entries.Credential).toMatchObject({
+        username: 'user', password: 'pass', urlDomain: 'https://example.com', notes: 'credential notes',
+        totp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP',
+        customFields: [
+          { id: 'f1', label: 'Recovery code', type: 'concealed', value: 'custom-secret' },
+          { id: 'f2', label: 'Backup OTP', type: 'totp', value: totp },
+        ],
+      })
+      expect(entries.Key).toMatchObject({ value: 'key-secret', urlDomain: 'https://api.example.com', notes: 'key notes' })
+      expect(entries.Script).toMatchObject({
+        value: 'echo $TOKEN', interpreter: 'bash', notes: 'script notes',
+        execution: { schema: 'palladin.script-execution.v1', resultMode: 'withheld' },
+        refs: [{ env: 'TOKEN', vaultId: 'vault', entryId: 'archived', field: 'value' }],
+      })
+      expect(entries.Card).toMatchObject({
+        cardholderName: 'Ada', cardNumber: '4242424242424242', cvv: '123', expiryMonth: '12',
+        expiryYear: '2030', billingAddress: '1 Main Street', notes: 'card notes',
+      })
+    })
+
+    it('writes descriptions, custom fields, and Script settings to CSV', async () => {
+      const rows = Papa.parse<Record<string, string>>(await exportFile('csv'), { header: true }).data
+      const byName = Object.fromEntries(rows.map((row) => [row.name, row]))
+
+      expect(byName.Credential.description).toBe('Entry description')
+      expect(JSON.parse(byName.Credential.customFields)).toEqual([
+        { id: 'f1', label: 'Recovery code', type: 'concealed', value: 'custom-secret' },
+        { id: 'f2', label: 'Backup OTP', type: 'totp', value: totp },
+      ])
+      expect(byName.Key.url).toBe('https://api.example.com')
+      expect(byName.Script.interpreter).toBe('bash')
+      expect(JSON.parse(byName.Script.scriptRefs)).toEqual([{ env: 'TOKEN', vaultId: 'vault', entryId: 'archived', field: 'value' }])
+    })
   })
 
   it('fails closed without creating a file when the Vault locks during export', async () => {

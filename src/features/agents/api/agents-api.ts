@@ -22,6 +22,7 @@ export const AGENT_TYPE_CURSOR = 'cursor' as const
 export const AGENT_TYPE_COPILOT = 'copilot' as const
 export const AGENT_TYPE_GEMINI = 'gemini' as const
 export const AGENT_TYPE_CODEX = 'codex' as const
+export const AGENT_TYPE_GROK = 'grok' as const
 export const AGENT_TYPE_KIMI_CODE = 'kimiCode' as const
 export const AGENT_TYPE_DEVIN = 'devin' as const
 export const AGENT_TYPE_AIDER = 'aider' as const
@@ -41,6 +42,7 @@ export const BUILTIN_AGENT_TYPES: string[] = [
   AGENT_TYPE_CURSOR,
   AGENT_TYPE_DEVIN,
   AGENT_TYPE_GEMINI,
+  AGENT_TYPE_GROK,
   AGENT_TYPE_HERMES,
   AGENT_TYPE_KIMI_CODE,
   AGENT_TYPE_OPEN_CLAW,

@@ -7,6 +7,7 @@ import {
   AGENT_TYPE_CURSOR,
   AGENT_TYPE_DEVIN,
   AGENT_TYPE_GEMINI,
+  AGENT_TYPE_GROK,
   AGENT_TYPE_HERMES,
   AGENT_TYPE_KIMI_CODE,
   AGENT_TYPE_OPEN_CLAW,
@@ -117,6 +118,7 @@ export function agentTypeLabelKey(type: string): string | null {
     case AGENT_TYPE_CURSOR:     return 'agents.typeCursor'
     case AGENT_TYPE_COPILOT:    return 'agents.typeCopilot'
     case AGENT_TYPE_GEMINI:     return 'agents.typeGemini'
+    case AGENT_TYPE_GROK:       return 'agents.typeGrok'
     case AGENT_TYPE_CODEX:      return 'agents.typeCodex'
     case AGENT_TYPE_KIMI_CODE:  return 'agents.typeKimiCode'
     case AGENT_TYPE_DEVIN:      return 'agents.typeDevin'

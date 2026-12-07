@@ -32,6 +32,7 @@ vi.mock('./agent-discovery-reconciler', () => ({
 }))
 
 import { MemberSyncProvider } from './member-sync-provider'
+import { emitRealtimeHint } from '../../../shared/lib/realtime-hints'
 import { useMemberSyncStore } from './member-sync-store'
 
 describe('MemberSyncProvider refresh lifecycle', () => {
@@ -46,7 +47,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('polls a visible online tab without overlapping an in-flight synchronization', async () => {
+  it('polls a visible online tab only as a 15 minute backstop', async () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
     render(
       <MemberSyncProvider
@@ -61,10 +62,91 @@ describe('MemberSyncProvider refresh lifecycle', () => {
     expect(probe.synchronize).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 1)
+    })
+    expect(probe.synchronize).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
     })
 
     expect(probe.synchronize).toHaveBeenCalledTimes(2)
+  })
+
+  it('coalesces a burst of Vault invalidation hints into one follow-up synchronization', async () => {
+    let finishFirst!: () => void
+    probe.synchronize.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishFirst = resolve
+    }))
+    render(
+      <MemberSyncProvider
+        enabled
+        userId="11111111-1111-4111-8111-111111111111"
+        memberPrivateKey={new Uint8Array(32)}
+      >
+        <span>child</span>
+      </MemberSyncProvider>,
+    )
+    await act(async () => { await Promise.resolve() })
+    expect(probe.synchronize).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      for (let index = 0; index < 5; index += 1) emitRealtimeHint('vault-sync')
+    })
+    expect(probe.synchronize).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      finishFirst()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(probe.synchronize).toHaveBeenCalledTimes(2)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(probe.synchronize).toHaveBeenCalledTimes(2)
+  })
+
+  it('synchronizes and reconciles Discovery after a SignalR reconnect', async () => {
+    render(
+      <MemberSyncProvider
+        enabled
+        userId="11111111-1111-4111-8111-111111111111"
+        memberPrivateKey={new Uint8Array(32)}
+      >
+        <span>child</span>
+      </MemberSyncProvider>,
+    )
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(probe.synchronize).toHaveBeenCalledTimes(1)
+    expect(probe.reconcileDiscovery).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      emitRealtimeHint('reconnected')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(probe.synchronize).toHaveBeenCalledTimes(2)
+    expect(probe.reconcileDiscovery).toHaveBeenCalledTimes(2)
+  })
+
+  it('reconciles Discovery for an approved Agent without a Vault synchronization', async () => {
+    render(
+      <MemberSyncProvider
+        enabled
+        userId="11111111-1111-4111-8111-111111111111"
+        memberPrivateKey={new Uint8Array(32)}
+      >
+        <span>child</span>
+      </MemberSyncProvider>,
+    )
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+
+    await act(async () => {
+      emitRealtimeHint('agent-approved')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(probe.synchronize).toHaveBeenCalledTimes(1)
+    expect(probe.reconcileDiscovery).toHaveBeenCalledTimes(2)
   })
 
   it('finishes initial lease cleanup before starting synchronization', async () => {
@@ -388,7 +470,7 @@ describe('MemberSyncProvider refresh lifecycle', () => {
     expect(probe.synchronize).toHaveBeenCalledTimes(2)
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
       useMemberSyncStore.getState().complete()
       await Promise.resolve()
     })

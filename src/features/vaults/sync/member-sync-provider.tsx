@@ -5,10 +5,12 @@ import { useMemberSyncStore } from './member-sync-store'
 import { DefaultVaultReconciler } from './default-vault-reconciler'
 import { AGENT_DISCOVERY_RECONCILE_EVENT, reconcileAgentDiscovery } from './agent-discovery-reconciler'
 import { purgeInvalidMemberSyncGenerations } from './member-sync-lifecycle'
+import { subscribeRealtimeHints } from '../../../shared/lib/realtime-hints'
 
 const memberSyncEngine = memberSyncCache ? new MemberSyncEngine(memberSyncCache) : null
-const MEMBER_DELTA_POLL_INTERVAL_MS = 60_000
-const AGENT_DISCOVERY_RECONCILE_INTERVAL_MS = 60_000
+// SignalR hints drive freshness; these only backstop lost hints.
+const MEMBER_DELTA_POLL_INTERVAL_MS = 15 * 60_000
+const AGENT_DISCOVERY_RECONCILE_INTERVAL_MS = 15 * 60_000
 
 interface MemberSyncProviderProps {
   children: ReactNode
@@ -33,6 +35,7 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
     let leaseTimer: number | null = null
     let leaseScheduleGeneration = 0
     let disposed = false
+    let rerunRequested = false
     const scheduleLeaseExpiry = async (connected?: boolean) => {
       const generation = ++leaseScheduleGeneration
       if (leaseTimer !== null) window.clearTimeout(leaseTimer)
@@ -51,6 +54,7 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
     }
     const synchronize = (replaceActive = true) => {
       if (activeCompletion && !replaceActive) return
+      rerunRequested = false
       const previousCompletion = synchronizationQueue.current
       active?.abort()
       const controller = new AbortController()
@@ -67,9 +71,15 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
           if (activeCompletion !== completion) return
           active = null
           activeCompletion = null
+          if (rerunRequested && !disposed) synchronize()
         })
       activeCompletion = completion
       synchronizationQueue.current = completion
+    }
+    // An in-flight pass may have read before the hinted change, so run once more afterwards.
+    const synchronizeAfterHint = () => {
+      if (activeCompletion) rerunRequested = true
+      else synchronize()
     }
     const synchronizeWhenVisible = () => {
       if (document.visibilityState === 'visible') synchronize()
@@ -88,6 +98,9 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
     window.addEventListener('online', synchronizeWhenOnline)
     window.addEventListener('offline', purgeWhenOffline)
     document.addEventListener('visibilitychange', synchronizeWhenVisible)
+    const unsubscribeHints = subscribeRealtimeHints((hint) => {
+      if (hint === 'vault-sync' || hint === 'reconnected') synchronizeAfterHint()
+    })
     const pollTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) synchronize(false)
     }, MEMBER_DELTA_POLL_INTERVAL_MS)
@@ -95,6 +108,8 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
       disposed = true
       leaseScheduleGeneration += 1
       retrySync.current = null
+      rerunRequested = false
+      unsubscribeHints()
       active?.abort()
       if (leaseTimer !== null) window.clearTimeout(leaseTimer)
       window.clearInterval(pollTimer)
@@ -140,6 +155,9 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
     reconcile()
     window.addEventListener(AGENT_DISCOVERY_RECONCILE_EVENT, reconcile)
     window.addEventListener('online', reconcile)
+    const unsubscribeHints = subscribeRealtimeHints((hint) => {
+      if (hint === 'vault-sync' || hint === 'agent-approved' || hint === 'reconnected') reconcile()
+    })
     document.addEventListener('visibilitychange', reconcileWhenVisible)
     const timer = window.setInterval(reconcileWhenVisible, AGENT_DISCOVERY_RECONCILE_INTERVAL_MS)
     return () => {
@@ -147,6 +165,7 @@ export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey
       rerunRequested = false
       active?.abort()
       window.clearInterval(timer)
+      unsubscribeHints()
       window.removeEventListener(AGENT_DISCOVERY_RECONCILE_EVENT, reconcile)
       window.removeEventListener('online', reconcile)
       document.removeEventListener('visibilitychange', reconcileWhenVisible)

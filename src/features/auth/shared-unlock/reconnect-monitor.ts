@@ -5,6 +5,7 @@ import type { SharedUnlockApi } from './api'
 import type { SharedUnlockPreferenceMonitorClient } from './preference-monitor'
 import type { SharedUnlockLinkStore } from './link-store'
 import type { SharedUnlockOperationMessage } from './browser-operation-message'
+import { SHARED_UNLOCK_REPAIR_INTERVAL_MS, subscribeSharedUnlockRefreshHints } from './refresh-hints'
 
 type Notice = Extract<SharedUnlockOperationMessage['payload'], { kind: 'link-reconnect' | 'link-reconnect-ack' }>
 
@@ -116,8 +117,9 @@ export function startSharedUnlockReconnectMonitor(route: SharedUnlockCoordinator
       if (payload.kind === 'link-reconnect') { invitation = payload; request() }
       else if (payload.kind === 'link-reconnect-ack') { acknowledgement = payload; request() }
     }))
+    removers.push(subscribeSharedUnlockRefreshHints(request))
     route.signal.addEventListener('abort', close, { once: true })
-    interval = setInterval(request, 15_000); request()
+    interval = setInterval(request, SHARED_UNLOCK_REPAIR_INTERVAL_MS); request()
   } catch (error) { close(); throw error }
   return { close, refresh: request }
 }
