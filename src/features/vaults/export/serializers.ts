@@ -1,4 +1,5 @@
-import { ENTRY_TYPE_CREDENTIAL, type EntryType } from '../types'
+import type { ScriptExecutionMetadataV1 } from '../../../shared/crypto/script-execution'
+import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type ScriptRef } from '../types'
 
 /**
  * A decrypted entry ready for export. `value` holds a KEY entry's single secret;
@@ -20,6 +21,15 @@ export interface ExportEntry {
   expiryMonth?: string
   expiryYear?: string
   billingAddress?: string
+  agentLabel?: string
+  description?: string
+  icon?: string
+  color?: string
+  agentFieldAccess?: Record<string, string>
+  customFields?: CustomField[]
+  interpreter?: string
+  execution?: ScriptExecutionMetadataV1
+  refs?: ScriptRef[]
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
@@ -33,7 +43,8 @@ export interface ExportVault {
 }
 
 const CSV_HEADERS = ['name', 'url', 'username', 'password', 'note', 'totp', 'folder', 'state', 'revision', 'historical',
-  'type', 'cardholderName', 'cardNumber', 'cvv', 'expiryMonth', 'expiryYear', 'billingAddress']
+  'type', 'cardholderName', 'cardNumber', 'cvv', 'expiryMonth', 'expiryYear', 'billingAddress',
+  'description', 'interpreter', 'scriptRefs', 'customFields']
 
 /** Quote a field per RFC 4180 when it contains a delimiter, quote, or newline. */
 function secretCsvField(value: string | undefined): string {
@@ -56,7 +67,7 @@ function csvField(value: string | undefined): string {
  * Bitwarden) plus `totp,folder`, which importers that don't know them ignore.
  *
  * KEY entries have no username/password, so their single secret is written to
- * the `password` column — the round-trip-lossless representation lives in the
+ * the `password` column — the complete representation lives in the
  * JSON export, not here.
  *
  * Metadata cells are neutralised against spreadsheet formula injection; secret
@@ -87,6 +98,10 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
         csvField(entry.expiryMonth),
         csvField(entry.expiryYear),
         csvField(entry.billingAddress),
+        csvField(entry.description),
+        csvField(entry.interpreter),
+        csvField(entry.refs?.length ? JSON.stringify(entry.refs) : undefined),
+        secretCsvField(entry.customFields?.length ? JSON.stringify(entry.customFields) : undefined),
       ].join(','),
     )
   }
@@ -95,9 +110,10 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
 }
 
 /**
- * Serialise vaults to the native Palladin JSON schema (v1). Field names mirror
- * our entry model (`urlDomain`, `totp`, `value`, numeric `type`) so re-importing
- * through the `palladin-json` profile is lossless. The file is plaintext —
+ * Serialise vaults to the native Palladin JSON schema (v1), a complete backup of
+ * every decrypted Entry field. The `palladin-json` importer currently restores the
+ * built-in Key, Credential and Credit Card fields only; custom fields, descriptions
+ * and Scripts are exported but not yet re-imported. The file is plaintext —
  * `encrypted:false` is explicit so a future encrypted variant is distinguishable.
  */
 export function toPalladinJson(vaults: ExportVault[]): string {
@@ -123,6 +139,15 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         expiryMonth: entry.expiryMonth,
         expiryYear: entry.expiryYear,
         billingAddress: entry.billingAddress,
+        agentLabel: entry.agentLabel,
+        description: entry.description,
+        icon: entry.icon,
+        color: entry.color,
+        interpreter: entry.interpreter,
+        execution: entry.execution,
+        refs: entry.refs,
+        customFields: entry.customFields,
+        agentFieldAccess: entry.agentFieldAccess,
         state: entry.state,
         revision: entry.revision,
         historical: entry.historical,
