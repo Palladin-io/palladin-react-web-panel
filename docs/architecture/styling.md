@@ -60,29 +60,25 @@ than the lighter, blue-grey modal surface.
 
 | Token | Role |
 |-------|------|
-| `--cv-auth-bg` | Landing page gradient: pale-to-gray radial in light, the 160-degree dark gradient in dark |
-| `--cv-logo-glow{,-soft,-fade,-whisper}` / `--cv-auth-logo-glow` | Landing light bloom (white in light, faint neutral light in dark), also behind `.auth-surface` pages |
+| `--cv-auth-bg` | Landing page gradient (light radial, dark 160-degree); `.auth-surface` pages and the dark auth canvas |
+| `--cv-auth-sand` / `--cv-auth-canvas` | Light auth canvas = mobile `AppColors.canvasGradient(light)` sand `#F1F0ED`; dark uses `--cv-auth-bg` |
+| `--cv-auth-bloom` | Light white bloom behind the card (mobile `authShieldBloom`); none in dark |
+| `--cv-auth-vignette` | Edge tone of the canvas vignette: deeper warm sand in light, near-black in dark |
+| `--cv-logo-glow{,-soft,-fade,-whisper}` / `--cv-auth-logo-glow` | Landing light bloom behind `.auth-surface` pages (share reception, startup error) |
 | `--cv-auth-muted` | Share-reception helper text |
 | `--cv-password-strength-{track,medium}` | Theme-aware empty track and medium-score fill for `PasswordStrengthBar` |
 | `--cv-google` | Google provider badge brand colour |
 
-`.auth-shell` (every `AuthStepShell` page) reproduces the landing hero surface:
-`--cv-auth-bg`, the local `brand-grain.svg` tile at 9rem under the landing's eased
-radial mask (14% light, 18% dark opacity) across both columns, and `.auth-brand-glow`,
-an oversized `--cv-auth-logo-glow` layer whose centre sits on the shield so its edges
-never show. Inputs inside it use `--cv-card-bg` so fields stay opaque over the grain.
-`.auth-surface` remains for share reception and startup errors. Neither creates a
-nested theme scope.
-
-Login and unlock use `AuthBrandHeader`: the same logo asset and rotating lines
-as the landing hero, with a 112px-wide shield (96px at widths up to 640px),
-32px wordmark (30px narrow), 24px shield-to-wordmark gap, 28px gap before the
-13px tagline, and 32px before the next content. Scoped `--cv-auth-brand-*`
-tokens normalize the panel's comfortable density so these brand proportions
-match the landing; form-control density and other wordmark variants stay intact.
+`.auth-shell` (every `AuthStepShell` page) layers the vignette, the light bloom and the
+canvas, plus the local `brand-grain.svg` tile at 3rem under the landing's eased radial
+mask: white particles (`mix-blend-mode: screen`, 35%) on sand in light, 10% in dark.
+Inputs inside use `--cv-card-bg`. The card's `.card-brand-header` and
+`.card-brand-footer` (panel-theme.css) share the panel header gradient (the footer
+reversed) and a finer 4.5rem grain, 3% in dark. `.auth-surface` remains for share
+reception and startup errors. Neither creates a nested theme scope.
 
 Public Entry reception uses centered `AppWordmark size="sharing"`, matching the
-extension's system-font wordmark without changing the auth hero. The scoped
+extension's system-font wordmark (also used in the auth card header). The scoped
 `--cv-share-{surface,shadow,data-bg,line}` tokens reproduce the approved landing
 Founder Program gradient in dark and white card in light. The card has one framed
 data stack, uniform 3.9rem minimum rows, and a joined product footer. Receiver-only
@@ -136,13 +132,13 @@ Sonner toasts wear the theme surface with a variant color as a left-border + ico
 | `INTERACTIVE_BADGE_CLASSES` | Hover/focus for a metadata badge that is a button (audit Reason and linked Agent/Entry/Vault chips): `--cv-card-hover` background lift and pointer, no underline or icon. Combine with `METADATA_BADGE_CLASSES`. |
 | `SELECTED_NAVIGATION_CARD_CLASSES` | Shared selected navigation card: primary-text border/text, preserving the ordinary card surface without a selected fill. Used by Vaults, Entries, Grants, API Keys, team members, invitations and roles. |
 
-Button class exports for `<Link>` elements that must look like buttons: `PREMIUM_BUTTON_SM_CLASS`, `POSITIVE_BUTTON_SM_CLASS`, `GHOST_BUTTON_SM_CLASS` (from `button.tsx`).
+Button class exports for `<Link>` elements that must look like buttons: `PREMIUM_BUTTON_SM_CLASS`, `POSITIVE_BUTTON_SM_CLASS`, `SUBTLE_BUTTON_SM_CLASS` (from `button.tsx`).
 
 ## Helper CSS classes (`index.css`)
 - `.secret-mask` — masks a `type=text` input with a disc font (used by `SecretInput`) so password managers never offer to save vault credentials. No real `type=password`.
 - `Icon` renders bundled Lucide SVGs through the central `icon-glyphs.ts` mapping. Stored Material-style names remain compatible; unknown names use a local question-mark SVG. SVG dimensions honor `--cv-density-scale`, color inherits `currentColor`, and decorative icons stay hidden from assistive technology. No icon-font CSS or remote font request is required.
 - `.step-enter` / `@keyframes step-enter` — wizard step entrance animation (fade + translateY).
-- `.auth-shell` / `.auth-brand-glow` — auth step surface (landing gradient, grain and shield bloom), see above.
+- `.auth-shell` — auth step canvas (vignette, bloom, grain), see above; `.card-brand-header` / `.card-brand-footer` in panel-theme.css.
 - `.auth-surface` / `.auth-logo-glow` — share reception and startup error surface.
 - `.btn-premium` — premium-button sweep-fill hover.
 - `.tab-strip-scroll` — keeps detail tabs horizontally scrollable without exposing an overlay scrollbar thumb beside the last tab.

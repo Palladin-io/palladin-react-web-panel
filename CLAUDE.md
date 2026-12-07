@@ -160,7 +160,7 @@ When creating a resource that requires a server-assigned ID before a secondary a
 3. Use `blob:` URLs (via `URL.createObjectURL`) for local preview during step 1 — never upload to S3 without an ID.
 
 ### Theme-Aware Auth Pages
-Full-screen authentication pages (`/login`, `/unlock`, registration, first setup, recovery, QR and Secret Key pairing, verification and invitations) render through `AuthStepShell`: the brand shield with rotating lines on the left, one borderless form on the right, the landing's brand grain and light bloom (`.auth-shell`, `--cv-auth-bg`, `--cv-auth-logo-glow`), one primary `Button variant="accent"`, light ghost secondary actions in one row, and `InfoZone` for kit/phrase notes. Never use glass, cards with headers or a stepper on these pages, and never add a nested `class="dark"`: logout and vault lock preserve the user's persisted theme.
+Full-screen authentication pages (`/login`, `/unlock`, registration, first setup, recovery, QR and Secret Key pairing, verification and invitations) render through `AuthStepShell`: one card centred on the auth canvas (landing grain and vignette; warm sand `--cv-auth-sand` with white grain and bloom in light, near-black edges in dark), a brand header and footer with the card gradient and grain, the step title in the header, only fields in the body, and one footer row `[icon: back or other sign-in method] | [one secondary action] | [primary Button variant="accent", remaining width]` (the primary alone takes 100%). Field issues and flow errors appear under the card as a DangerZone (`issues`/`error`, with `aria-invalid`/`aria-describedby`), the password strength zone with its checklist sits under the card too, rare links go under the card, and phrase/Kit steps confirm with `ConfirmCheckbox`. Height changes animate (200 ms, off with `prefers-reduced-motion`). Never use glass, steppers or a nested `class="dark"`: logout and vault lock preserve the user's persisted theme.
 
 ### API Client
 - Base URL from env: `VITE_API_URL`
@@ -259,7 +259,7 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 | Password generator | `PasswordGeneratorPopover` | In-field "generate" affordance for secret inputs; via `SecretInput`'s `onGenerate`. See `forms-and-validation.md` |
 | Error panel | `ErrorState` | Failed-query panel with Retry |
 | Route error boundary | `ErrorBoundary` | Wrap feature routes |
-| Password strength | `PasswordStrengthZone` / `PasswordStrengthBar` | Auth master-password steps / settings password change |
+| Password strength | `PasswordStrengthZone` / `PasswordStrengthBar` | Under the auth card (with checklist) / settings password change |
 | Auth step layout | `AuthStepShell` | Every full-screen auth step |
 
 The catalog distinguishes implemented controls from proposed extractions. Never create a second implementation of a listed control; ask before designing a missing pattern.

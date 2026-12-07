@@ -11,7 +11,7 @@ A three-step flow: (1) choose master password; (2) display the BIP39 recovery mn
 ## Key patterns
 - **Auth step layout:** every setup step renders through `AuthStepShell`, shared with registration and recovery.
 - **Crypto isolation:** key derivation, keypair generation, and key wrapping happen in the setup hook; keys land in Zustand memory only.
-- Form fields use `FormInput` / `PasswordStrengthZone` / `FeedbackSlot`; the primary action stays enabled and validates on submit.
+- Form fields use `FormInput`; strength (`PasswordStrengthZone`) and issues appear under the card. The primary action stays enabled and validates on submit; the phrase and Kit steps confirm with `ConfirmCheckbox`.
 
 ## Cross-feature deps
 - Shares the recovery-shell layout with `recovery`.
