@@ -11,6 +11,7 @@ import { useAuthStore } from '../auth'
 import { AGENTS_QUERY_KEY, type Agent } from '../agents'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
 import { env } from '../../shared/lib/env'
+import { emitRealtimeHint } from '../../shared/lib/realtime-hints'
 import { parseNotificationPayload } from './notification-types'
 import { showNotificationToast } from './notification-toast'
 import { signalrLog } from './signalr-log'
@@ -26,8 +27,8 @@ const ATTENTION_TYPES = new Set([
   'credential_stale',
 ])
 
-/** Initial-connect retry backoff (ms), capped. Used only for the FIRST start —
- *  drops after a successful start are handled by `withAutomaticReconnect`. */
+/** Start retry backoff (ms), capped. Used for the first start and after
+ *  `withAutomaticReconnect` gives up on a dropped connection. */
 const RETRY_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000]
 
 /**
@@ -83,6 +84,7 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
       })
       showNotificationToast(resolved, () => navigate(notificationOpenTarget(resolved)))
       invalidate(payload)
+      if (payload.type === 'agent_approved') emitRealtimeHint('agent-approved')
       // Attention-worthy pending events also chime + flash the tab title.
       if (ATTENTION_TYPES.has(payload.type)) {
         notifyPending()
@@ -96,6 +98,8 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
     let disposed = false
     let connection: HubConnection | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
+    // Distinguishes a restart after a dropped connection from the first start of an unlock.
+    let connectedBefore = false
     // Serialises start/stop — every transition chains onto the previous op so
     // they can never overlap (the root-cause fix for the negotiation race).
     let op: Promise<void> = Promise.resolve()
@@ -119,15 +123,25 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
       conn.on('ReceiveNotification', (type: string, payload: unknown) => {
         handlerRef.current(type, payload)
       })
+      // The payload is an untrusted hint; only the authoritative REST sync it schedules is used.
+      conn.on('ReceiveVaultSyncInvalidation', () => emitRealtimeHint('vault-sync'))
 
       // Lifecycle diagnostics — make drops/reconnects visible instead of silent.
       conn.onreconnecting((err) =>
         signalrLog.warn('reconnecting…', err?.message ?? ''),
       )
-      conn.onreconnected(() => signalrLog.info('reconnected'))
-      conn.onclose((err) =>
-        signalrLog.warn('connection closed', err?.message ?? ''),
-      )
+      conn.onreconnected(() => {
+        signalrLog.info('reconnected')
+        emitRealtimeHint('reconnected')
+      })
+      conn.onclose((err) => {
+        signalrLog.warn('connection closed', err?.message ?? '')
+        // Automatic reconnect gave up. Hints replace polling, so keep retrying
+        // while still wanted; an intentional stop has already dropped the handle.
+        if (connection !== conn || disposed) return
+        connection = null
+        if (wantsConnection()) scheduleStart(0)
+      })
       return conn
     }
 
@@ -154,24 +168,32 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
           return
         }
         signalrLog.info('connected — joined organization group, awaiting events')
+        if (connectedBefore) emitRealtimeHint('reconnected')
+        connectedBefore = true
       } catch (err) {
         // Start failed or was aborted mid-negotiate. Not fatal — drop the
         // handle and retry with backoff while we still want a connection.
         connection = null
         if (disposed || !wantsConnection()) return
-        const delay = RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]
+        const delay = scheduleStart(attempt)
         signalrLog.warn(
           `start failed (${(err as Error)?.message ?? 'unknown'}) — retrying in ${delay}ms`,
         )
-        clearRetry()
-        retryTimer = setTimeout(() => {
-          op = op.then(() => doStart(attempt + 1))
-        }, delay)
       }
+    }
+
+    function scheduleStart(attempt: number): number {
+      const delay = RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]
+      clearRetry()
+      retryTimer = setTimeout(() => {
+        op = op.then(() => doStart(attempt + 1))
+      }, delay)
+      return delay
     }
 
     async function doStop(): Promise<void> {
       clearRetry()
+      connectedBefore = false
       const conn = connection
       connection = null
       if (conn && conn.state !== HubConnectionState.Disconnected) {

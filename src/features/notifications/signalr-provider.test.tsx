@@ -78,6 +78,7 @@ vi.mock('./use-pending-alerts', () => ({
 }))
 
 import { SignalRProvider } from './signalr-provider'
+import { subscribeRealtimeHints, type RealtimeHint } from '../../shared/lib/realtime-hints'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
@@ -149,6 +150,41 @@ describe('SignalRProvider lifecycle', () => {
 
     const connected = connections.filter((c) => c.state === 'Connected')
     expect(connected.length).toBeGreaterThanOrEqual(1)
+    vi.useRealTimers()
+  })
+
+  it('turns hub invalidations and reconnects into value-free realtime hints', async () => {
+    const hints: RealtimeHint[] = []
+    const unsubscribe = subscribeRealtimeHints((hint) => hints.push(hint))
+    renderProvider()
+    await flush()
+    const conn = connections[0]
+    const handler = (method: string) => conn.on.mock.calls.find(([name]) => name === method)?.[1] as (raw?: unknown) => void
+
+    handler('ReceiveVaultSyncInvalidation')({ vaultId: 'not-trusted' })
+    ;(conn.onreconnected.mock.calls[0][0] as () => void)()
+
+    expect(hints).toEqual(['vault-sync', 'reconnected'])
+    unsubscribe()
+  })
+
+  it('restarts after automatic reconnect gives up and announces the reconnect', async () => {
+    vi.useFakeTimers()
+    const hints: RealtimeHint[] = []
+    const unsubscribe = subscribeRealtimeHints((hint) => hints.push(hint))
+    renderProvider()
+    await vi.advanceTimersByTimeAsync(0)
+    const first = connections[0]
+    first.state = 'Disconnected'
+    ;(first.onclose.mock.calls[0][0] as (error?: Error) => void)(new Error('gave up'))
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(connections).toHaveLength(2)
+    expect(connections[1].state).toBe('Connected')
+    expect(hints).toEqual(['reconnected'])
+    unsubscribe()
     vi.useRealTimers()
   })
 })
