@@ -21,7 +21,9 @@ export function EmergencyKitSummary({ kit, copyable = false }: { kit: EmergencyK
           ))}
         </ol>
       </div>
-      <QrCode value={kit.qrPayload} size={96} alt={t('emergencyKit.qrAlt')} />
+      <div className="flex flex-1 items-center justify-center self-stretch">
+        <QrCode value={kit.qrPayload} size={96} alt={t('emergencyKit.qrAlt')} />
+      </div>
     </div>
   )
 }

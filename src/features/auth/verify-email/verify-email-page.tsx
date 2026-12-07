@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
@@ -70,8 +70,8 @@ function VerifyEmailGate({ redirectTo }: { redirectTo?: string }) {
     <AuthStepShell
       title={t('verifyEmail.pendingTitle')}
       message={account?.email
-        ? <Trans i18nKey="verifyEmail.pendingBody" values={{ email: account.email }} />
-        : <Trans i18nKey="verifyEmail.pendingBodyNoEmail" />}
+        ? t('verifyEmail.pendingBody', { email: account.email })
+        : t('verifyEmail.pendingBodyNoEmail')}
       actions={<Button variant="accent" size="sm" onClick={resend} disabled={isPending || cooldown > 0}>
         {resendLabel}
       </Button>}
