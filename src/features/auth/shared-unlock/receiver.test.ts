@@ -7,8 +7,7 @@ import type { SharedUnlockInstalled } from "./receiver";
 import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes, toBase64Url, encryptEntry, decryptEntry, ENTRY_TYPE_KEY, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
-import { sealVaultKey, unsealVaultKey } from '../../../shared/crypto/vault-key'
+import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -196,10 +195,6 @@ describe('Web own receiver transaction with real crypto', () => {
 
   it('verifies both proofs, consumes before opening keys and commits its own session before a value-free ACK', async () => {
     const f = await setup()
-    const wrappedVaultKey = await sealVaultKey(f.member.privateKey)
-    const vaultKey = await unsealVaultKey(wrappedVaultKey, f.member.privateKey)
-    const sample = await encryptEntry({ type: ENTRY_TYPE_KEY, value: 'synthetic-test-only' }, vaultKey)
-    vaultKey.fill(0)
     const result = await f.receiver.receive(f.input)
     expect(f.events).toEqual(['consume', 'envelope', 'commit'])
     expect(f.ack).toHaveBeenCalledExactlyOnceWith({ operationId: result.operationId,
@@ -212,9 +207,6 @@ describe('Web own receiver transaction with real crypto', () => {
     } })
     expect(installed.masterKey).toEqual(f.masterKey)
     expect(installed.privateKey).toEqual(f.member.privateKey)
-    const recoveredVaultKey = await unsealVaultKey(wrappedVaultKey, installed.privateKey!)
-    expect(await decryptEntry(sample, recoveredVaultKey)).toEqual({ type: ENTRY_TYPE_KEY, value: 'synthetic-test-only' })
-    recoveredVaultKey.fill(0)
     f.receiver.cancel() // peer loss after successful completion is not a lock/logout.
     expect(useAuthStore.getState()).toBe(installed)
     expect(f.events).not.toContain('logout')

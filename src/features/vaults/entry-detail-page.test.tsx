@@ -248,7 +248,6 @@ const VAULT: Vault = {
   entryCount: 1,
   activeGrantCount: 0,
   memberCount: 1,
-  wrappedVK: 'WRAPPED_VK_BASE64',
 }
 
 const KEY_ENTRY = canonicalEntry('entry-1')

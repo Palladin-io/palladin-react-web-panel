@@ -55,7 +55,6 @@ const VAULT: Vault = {
   entryCount: 0,
   activeGrantCount: 0,
   memberCount: 1,
-  wrappedVK: 'AAAAAAAA',
 }
 
 function wrapper({ children }: { children: ReactNode }) {

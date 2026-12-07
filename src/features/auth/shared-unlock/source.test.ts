@@ -1,8 +1,7 @@
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url, type SharedUnlockEnvelope, encryptEntry, decryptEntry, ENTRY_TYPE_KEY, generateRecipientKeyPair } from '@palladin/crypto'
-import { sealVaultKey, unsealVaultKey } from '../../../shared/crypto/vault-key'
+import { createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -126,11 +125,8 @@ describe('Web one-shot source transaction with real crypto', () => {
     const mk = await receiver.open(result.envelope)
     const keys = await recoverSharedUnlockKeys(mk, result.operation.keyContext, result.operation.context.accountId,
       result.operation.context.keyContextDigest, () => {})
-    const wrapped = await sealVaultKey(f.member.privateKey); const vk = await unsealVaultKey(wrapped, f.member.privateKey)
-    const entry = await encryptEntry({ type: ENTRY_TYPE_KEY, value: 'synthetic-source-test' }, vk); vk.fill(0)
-    const receivedVk = await unsealVaultKey(wrapped, keys.privateKey)
-    expect(await decryptEntry(entry, receivedVk)).toEqual({ type: ENTRY_TYPE_KEY, value: 'synthetic-source-test' })
-    receivedVk.fill(0); keys.masterKey.fill(0); keys.privateKey.fill(0); receiver.dispose()
+    expect(keys.privateKey).toEqual(f.member.privateKey)
+    keys.masterKey.fill(0); keys.privateKey.fill(0); receiver.dispose()
     expect(useAuthStore.getState().masterKey).toBe(before.masterKey); expect(useAuthStore.getState().unlockLimits).toEqual(limits)
     await expect(f.run()).rejects.toMatchObject({ code: 'conflict' })
     f.routeAbort.abort(); expect(useAuthStore.getState().isVaultLocked).toBe(false)

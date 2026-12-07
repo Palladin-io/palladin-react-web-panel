@@ -36,7 +36,6 @@ describe('notificationGrantContext', () => {
       vaultId: 'v1',
       entryId: 'e1',
       agentId: 'a1',
-      agentPublicKey: 'pk',
     })
   })
 
@@ -48,7 +47,6 @@ describe('notificationGrantContext', () => {
 
   it('nulls absent optional fields rather than leaving them undefined', () => {
     const ctx = notificationGrantContext(makeItem({ grantId: 'g1', vaultId: 'v1' }))
-    expect(ctx?.agentPublicKey).toBeNull()
     expect(ctx?.entryId).toBeNull()
     expect(ctx?.agentId).toBeNull()
   })

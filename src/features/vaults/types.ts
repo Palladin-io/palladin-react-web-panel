@@ -53,14 +53,6 @@ export interface VaultSummary {
 
 export interface Vault extends VaultSummary {
   organizationId: string
-  /**
-   * The caller's wrapped Vault Key (sealed-box ciphertext) returned from
-   * `GET /vaults/{id}`. Optional because older backend builds and bare
-   * mocks may omit it; consumers must guard before unwrapping.
-   *
-   * Base64-encoded `crypto_box_seal(VK, userPublicKey)`.
-   */
-  wrappedVK?: string
 }
 
 /**
