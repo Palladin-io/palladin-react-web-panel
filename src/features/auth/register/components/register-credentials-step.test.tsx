@@ -52,7 +52,7 @@ describe('RegisterCredentialsStep', () => {
 
     await user.type(screen.getByLabelText(/^master password$/i), 'StrongPass123')
     expect(
-      await screen.findByText(/password found in a data breach/i),
+      await screen.findByText(/found in a data breach/i),
     ).toBeInTheDocument()
   })
 })

@@ -6,7 +6,6 @@ import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../../shared/components
 import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../../shared/components/button'
 import { FormInput } from '../../../../shared/components/form-field'
 import { PasswordStrengthZone } from '../../../../shared/components/password-strength-zone'
-import { WarningZone } from '../../../../shared/components/warning-zone'
 import { checkPasswordPwned } from '../../../../shared/lib/hibp'
 import { parseAuthRedirect } from '../../../../shared/lib/auth-redirect'
 import {
@@ -78,7 +77,7 @@ export function RegisterCredentialsStep({
 
   return (
     <AuthStepShell
-      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} issues={issues} /> : null}
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} breached={pwnedCount !== null} issues={issues} /> : null}
       issues={password || attempted ? [] : issues}
       title={t('register.title')}
       legal={<AuthLegalNotice />}
@@ -132,14 +131,6 @@ export function RegisterCredentialsStep({
           aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
         />
       </div>
-
-      {pwnedCount !== null && (
-        <div className="step-enter">
-          <WarningZone title={t('register.pwnedTitle')}>
-            {t('register.pwnedBody')}
-          </WarningZone>
-        </div>
-      )}
     </AuthStepShell>
   )
 }
