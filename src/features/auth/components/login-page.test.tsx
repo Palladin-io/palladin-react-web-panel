@@ -20,6 +20,11 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
+// The QR flow stays in its first state so the test exercises the method switch, not the network.
+vi.mock('../hooks/use-qr-sign-in', () => ({
+  useQrSignIn: () => ({ state: { step: 'starting' }, restart: vi.fn(), cancel: vi.fn() }),
+}))
+
 vi.mock('../hooks/use-password-login', () => ({
   usePasswordLogin: () => ({
     cancel: vi.fn(),
