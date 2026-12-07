@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { analytics } from '../../shared/lib/analytics'
 
-const mocks = vi.hoisted(() => ({ getConsents: vi.fn(), route: { routeId: '/vaults' } }))
+const mocks = vi.hoisted(() => ({ getConsents: vi.fn(), route: { routeId: '/vaults', href: '/vaults' } }))
 
 vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (state: unknown) => unknown }) =>
-    select({ matches: [{ routeId: mocks.route.routeId, staticData: { consentSession: true } }] }),
+    select({ matches: [{ routeId: mocks.route.routeId, staticData: { consentSession: true } }], location: { href: mocks.route.href } }),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }))
 vi.mock('../../shared/api/consents-api', async (importOriginal) => ({
@@ -30,6 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   mocks.getConsents.mockReset()
   mocks.route.routeId = '/vaults'
+  mocks.route.href = '/vaults'
   useAuthStore.getState().logout()
 })
 
@@ -37,7 +38,7 @@ function renderRuntime() {
   const client = new QueryClient()
   const tree = () => <QueryClientProvider client={client}><ConsentRuntime /></QueryClientProvider>
   const view = render(tree())
-  return { navigate(routeId: string) { mocks.route.routeId = routeId; view.rerender(tree()) }, client, view }
+  return { navigate(routeId: string, href = routeId) { mocks.route.routeId = routeId; mocks.route.href = href; view.rerender(tree()) }, client, view }
 }
 
 describe('ConsentRuntime on-demand consent refresh', () => {
@@ -71,6 +72,27 @@ describe('ConsentRuntime on-demand consent refresh', () => {
     expect(authorize.mock.calls[1][1]).toBeGreaterThan(Date.now())
 
     await act(async () => { runtime.navigate('/settings') })
+    expect(mocks.getConsents).toHaveBeenCalledTimes(2)
+    runtime.view.unmount()
+    runtime.client.clear()
+  })
+
+  it('treats navigation between entries of the same route template as activity', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(analytics, 'authorize').mockImplementation(() => {})
+    vi.spyOn(analytics, 'pageview').mockImplementation(() => {})
+    vi.spyOn(analytics, 'reset').mockImplementation(() => {})
+    mocks.getConsents.mockResolvedValue(grantedConsents)
+    mocks.route.routeId = '/vaults/$vaultId/entries/$entryId'
+    mocks.route.href = '/vaults/a/entries/x'
+    useAuthStore.setState({ userId: '11111111-1111-4111-8111-111111111111', accessToken: 'synthetic-access' })
+    const runtime = renderRuntime()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(mocks.getConsents).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000) })
+    await act(async () => { runtime.navigate('/vaults/$vaultId/entries/$entryId', '/vaults/a/entries/y') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(mocks.getConsents).toHaveBeenCalledTimes(2)
     runtime.view.unmount()
     runtime.client.clear()

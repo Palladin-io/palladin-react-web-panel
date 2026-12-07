@@ -170,7 +170,8 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
           return
         }
         signalrLog.info('connected — joined organization group, awaiting events')
-        if (connectedBefore) emitRealtimeHint('reconnected')
+        // A first connection that needed retries may have missed hints sent during the gap.
+        if (connectedBefore || attempt > 0) emitRealtimeHint('reconnected')
         connectedBefore = true
       } catch (err) {
         // Start failed or was aborted mid-negotiate. Not fatal — drop the

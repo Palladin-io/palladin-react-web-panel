@@ -13,6 +13,8 @@ export function ConsentRuntime() {
   const paused = useAnalyticsPaused(consents.userId)
   const accessToken = useAuthStore(state => state.accessToken)
   const routeId = useRouterState({ select: state => state.matches.at(-1)?.routeId ?? '__root__' })
+  // The route template stays the same between entries/vaults; any location change counts as activity.
+  const locationHref = useRouterState({ select: state => state.location.href })
   const consent = consents.data?.consents.find(value => value.purpose === 'product_analytics')
   const granted = consent?.status === 'granted' && !!consent.currentNotice
     && consent.noticeVersion === consent.currentNotice.version
@@ -49,7 +51,7 @@ export function ConsentRuntime() {
     void refetch()
     // Navigation is the activity signal; other dependency changes must not start a read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeId])
+  }, [locationHref])
 
   useEffect(() => {
     if (consents.sessionAllowed) analytics.pageview(routeId)

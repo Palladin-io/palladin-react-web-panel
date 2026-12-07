@@ -188,4 +188,34 @@ describe('SignalRProvider lifecycle', () => {
     unsubscribe()
     vi.useRealTimers()
   })
+
+  it('announces a repair after a first connection that needed retries', async () => {
+    vi.useFakeTimers()
+    const hints: RealtimeHint[] = []
+    const unsubscribe = subscribeRealtimeHints((hint) => hints.push(hint))
+    let fail = true
+    startBehaviour = () => (fail ? Promise.reject(new Error('down')) : Promise.resolve())
+    renderProvider()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hints).toEqual([])
+
+    fail = false
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(connections.some((c) => c.state === 'Connected')).toBe(true)
+    expect(hints).toEqual(['reconnected'])
+    unsubscribe()
+    vi.useRealTimers()
+  })
+
+  it('does not announce a repair for a first connection that succeeds immediately', async () => {
+    const hints: RealtimeHint[] = []
+    const unsubscribe = subscribeRealtimeHints((hint) => hints.push(hint))
+    renderProvider()
+    await flush()
+    expect(connections[0].state).toBe('Connected')
+    expect(hints).toEqual([])
+    unsubscribe()
+  })
 })
