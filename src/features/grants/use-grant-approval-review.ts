@@ -63,7 +63,8 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
         || reasonScope.entryId !== grant.entryId || reasonScope.agentId !== grant.agentId
         || reasonScope.grantOrRequestId !== grant.id
         || reason.descriptor.binding.recipientKeyVersion !== vault.currentKeyEpoch.agentMessageKeyVersion
-        || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint) {
+        || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint
+        || !grant.agentSigningKey) {
         throw new GrantReviewUnavailableError('preflight')
       }
       let vaultKey: Uint8Array
@@ -92,6 +93,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
             publicKey: grant.agentSigningPublicKey,
             keyVersion: grant.agentSigningKeyVersion,
             keyFingerprint: grant.agentSigningKeyFingerprint,
+            current: grant.agentSigningKey,
           }, {
             organizationId: detail.organizationId, vaultId: grant.vaultId,
             entryId: grant.entryId, grantId: grant.id, agentId: grant.agentId,

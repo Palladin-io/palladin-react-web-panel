@@ -1,4 +1,4 @@
-import type { EncryptedReasonContract } from '../../../shared/crypto/reason-protocol'
+import type { EncryptedReasonContract, SigningKeyPublication } from '../../../shared/crypto/reason-protocol'
 import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 
 import { api } from "../../../shared/api/client";
@@ -95,6 +95,7 @@ export interface OrgGrant {
   agentSigningPublicKey?: string | null
   agentSigningKeyVersion?: number | null
   agentSigningKeyFingerprint?: string | null
+  agentSigningKey?: SigningKeyPublication | null
   methods?: string | null
   entryId?: string | null
   scriptEntryId?: string | null

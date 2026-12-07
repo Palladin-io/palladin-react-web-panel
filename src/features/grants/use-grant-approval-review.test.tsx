@@ -41,6 +41,9 @@ const grant = {
   agentSigningPublicKey: 'signing-public-key',
   agentSigningKeyVersion: 2,
   agentSigningKeyFingerprint: 'fingerprint',
+  agentSigningKey: {
+    signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyKind: 2, keyVersion: 2, publicKey: 'hybrid-public-key',
+  },
   encryptedReason: {
     descriptor: {
       scope: {
@@ -108,5 +111,27 @@ describe('useGrantApprovalReview', () => {
     expect(mocks.openReason).not.toHaveBeenCalled()
     expect(mocks.listFields).not.toHaveBeenCalled()
     expect(mocks.wipe).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses approval review when the grant has no current Agent signing key publication', async () => {
+    const { result } = renderHook(() => useGrantApprovalReview({ ...grant, agentSigningKey: null }), { wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as GrantReviewUnavailableError).stage).toBe('preflight')
+    expect(mocks.openVaultKey).not.toHaveBeenCalled()
+    expect(mocks.openReason).not.toHaveBeenCalled()
+  })
+
+  it('verifies the reason with the current key publication and never accepts a frozen reason after rotation', async () => {
+    mocks.openMemberSecret.mockResolvedValue({ schemaVersion: 1, entryType: 'login', content: {} })
+    mocks.openReason.mockRejectedValue(new Error('frozen Ed25519 format'))
+    const { result } = renderHook(() => useGrantApprovalReview(grant), { wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as GrantReviewUnavailableError).stage).toBe('encryptedReason')
+    const agentSigning = mocks.openReason.mock.calls[0]?.[3] as Record<string, unknown>
+    expect(agentSigning.current).toEqual(grant.agentSigningKey)
+    expect(agentSigning).not.toHaveProperty('acceptFrozenAfterRotation')
+    expect(mocks.listFields).not.toHaveBeenCalled()
   })
 })

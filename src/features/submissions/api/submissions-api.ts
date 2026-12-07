@@ -1,3 +1,4 @@
+import type { SigningKeyPublication } from '../../../shared/crypto/reason-protocol'
 import { api } from '../../../shared/api/client'
 import type {
   AgentEntrySubmission,
@@ -83,9 +84,8 @@ export interface SubmissionListItem {
 
 export interface SubmissionDetailResponse {
   submission: AgentEntrySubmission
-  /** The submitting Agent's Ed25519 key from the Agent directory, base64url. */
-  agentEd25519PublicKey: string
-  agentEd25519KeyVersion: number
+  /** The Agent's current signing key: a v3 submission verifies only with it, a frozen one only while it is Ed25519. */
+  agentSigningKey: SigningKeyPublication
 }
 
 export async function listSubmissions(state: SubmissionListState): Promise<SubmissionListItem[]> {

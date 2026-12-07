@@ -119,12 +119,16 @@ async function approverKeysFor(version: 1 | 2): Promise<SubmissionApproverAuthor
   }
 }
 
+function ed25519Publication(publicKey: string) {
+  return { signatureSuiteId: 'palladin-ed25519-v1', keyKind: 2, keyVersion: 1, publicKey }
+}
+
 async function authority(version: 1 | 2 = 1): Promise<SubmissionApproverAuthority> {
   return {
     organizationId: fixture.context.organizationId,
     submissionId: fixture.submissions[0].submissionId,
     agentId: fixture.context.agentId,
-    agentEd25519PublicKey: decodeBase64Url(fixture.context.agentEd25519PublicKey),
+    agentSigningKey: ed25519Publication(fixture.context.agentEd25519PublicKey),
     approverKeys: await approverKeysFor(version),
   }
 }
@@ -333,7 +337,7 @@ describe('opening submissions as the approver group', () => {
       ['unknown target field', () => resign({ ...submission, target: { ...submission.target, label: 'x' } }), 'unknown-field'],
       ['missing transport field', async () => omit(submission, ['agentAccessEpoch']), 'missing-field'],
       ['stale approver key version', () => resign({ ...submission, approverKeyVersion: 2 }), 'recipient-key-mismatch'],
-      ['unknown transport schema', () => resign({ ...submission, schema: 'palladin.agent-entry-submission.v3' }), 'unsupported-version'],
+      ['unknown transport schema', () => resign({ ...submission, schema: 'palladin.agent-entry-submission.v4' }), 'unsupported-version'],
       ['successor schema without its suite fields', () => resign({ ...submission, schema: 'palladin.agent-entry-submission.v2' }), 'missing-field'],
       ['unknown contract version', () => resign({ ...submission, contractVersion: 2 }), 'unsupported-version'],
       ['noncanonical submission revision', () => resign({ ...submission, submissionRevision: '01' }), 'invalid-field'],
@@ -390,7 +394,7 @@ describe('opening submissions as the approver group', () => {
 
   it('rejects a submission signed by a different Agent key', async () => {
     const other = sodium.crypto_sign_keypair()
-    await expectCode(openSubmissionAsApprover(fixture.submissions[0], { ...await authority(1), agentEd25519PublicKey: other.publicKey }),
+    await expectCode(openSubmissionAsApprover(fixture.submissions[0], { ...await authority(1), agentSigningKey: ed25519Publication(encodeBase64Url(other.publicKey)) }),
       'invalid-agent-signature')
     await expectCode(openSubmissionAsApprover(fixture.submissions[0], { ...await authority(1), agentId: '1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b' }),
       'context-mismatch')
@@ -434,7 +438,7 @@ describe('successor submissions (agent-entry-submission.v2)', () => {
   function successorAuthority(approver: RecipientKeyPair, fingerprint: string): SubmissionApproverAuthority {
     return {
       organizationId: fixture.context.organizationId, submissionId: fixture.submissions[0].submissionId,
-      agentId: fixture.context.agentId, agentEd25519PublicKey: decodeBase64Url(fixture.context.agentEd25519PublicKey),
+      agentId: fixture.context.agentId, agentSigningKey: ed25519Publication(fixture.context.agentEd25519PublicKey),
       approverKeys: { keyVersion: fixture.submissions[0].approverKeyVersion, messagePublicKey: approver.publicKey,
         messagePrivateKey: approver.privateKey, messageKeyFingerprint: fingerprint, messageKeySuiteId: approver.keySuiteId },
     }

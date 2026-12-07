@@ -54,6 +54,9 @@ import { runApproverKeyChange } from './approver-keys'
 import { useSubmissionReview } from './use-submissions'
 
 const hex = (value: string) => Uint8Array.from(Buffer.from(value, 'hex'))
+const AGENT_SIGNING_KEY = {
+  signatureSuiteId: 'palladin-ed25519-v1', keyKind: 2, keyVersion: 1, publicKey: fixture.context.agentEd25519PublicKey,
+}
 let member: { publicKey: Uint8Array; privateKey: Uint8Array }
 let memberFingerprint: string
 const secretsSeen: Uint8Array[] = []
@@ -112,7 +115,7 @@ beforeEach(() => {
   mocks.getAccount.mockResolvedValue({ userId: fixture.context.memberId, memberKeyVersion: fixture.context.memberKeyVersion })
   mocks.getApproverKeys.mockResolvedValue(readyState())
   mocks.getSubmission.mockResolvedValue({
-    submission: fixture.submissions[0], agentEd25519PublicKey: fixture.context.agentEd25519PublicKey, agentEd25519KeyVersion: 1,
+    submission: fixture.submissions[0], agentSigningKey: AGENT_SIGNING_KEY,
   })
   spies.push(vi.spyOn(indexedDB, 'open'), vi.spyOn(analytics, 'capture'))
   for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) spies.push(vi.spyOn(console, method))
@@ -139,7 +142,7 @@ describe('submission review pipeline with the real crypto layer', () => {
   it('refuses a server-tampered envelope with a value-free code', async () => {
     mocks.getSubmission.mockResolvedValue({
       submission: { ...fixture.submissions[0], target: { ...fixture.submissions[0].target, expectedEntryRevision: '6' } },
-      agentEd25519PublicKey: fixture.context.agentEd25519PublicKey, agentEd25519KeyVersion: 1,
+      agentSigningKey: AGENT_SIGNING_KEY,
     })
     const { result } = renderHook(() => useSubmissionReview(item), { wrapper })
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -163,7 +166,7 @@ describe('submission review pipeline with the real crypto layer', () => {
     const agentSigning = sodium.crypto_sign_seed_keypair(hex(fixture.deterministicInputs.agentEd25519Seed))
     mocks.getSubmission.mockResolvedValue({
       submission: { ...unsigned, agentSignature: await signVaultObject('PLDNSUB1SIG:AGENT-SUBMISSION:', unsigned as CanonicalJson, agentSigning.privateKey) },
-      agentEd25519PublicKey: fixture.context.agentEd25519PublicKey, agentEd25519KeyVersion: 1,
+      agentSigningKey: AGENT_SIGNING_KEY,
     })
     const { result } = renderHook(() => useSubmissionReview(item), { wrapper })
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -178,7 +181,7 @@ describe('submission review pipeline with the real crypto layer', () => {
     const agentSigning = sodium.crypto_sign_seed_keypair(hex(fixture.deterministicInputs.agentEd25519Seed))
     mocks.getSubmission.mockResolvedValue({
       submission: { ...unsigned, agentSignature: await signVaultObject('PLDNSUB1SIG:AGENT-SUBMISSION:', unsigned as CanonicalJson, agentSigning.privateKey) },
-      agentEd25519PublicKey: fixture.context.agentEd25519PublicKey, agentEd25519KeyVersion: 1,
+      agentSigningKey: AGENT_SIGNING_KEY,
     })
     const { result } = renderHook(() => useSubmissionReview(item), { wrapper })
     await waitFor(() => expect(result.current.isError).toBe(true))

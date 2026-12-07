@@ -42,9 +42,14 @@ export const encryptedReasonEnvelopeSchema = z.object({
   encodedSuitePayload: z.string().min(1),
   wrappedReasonDek: wrappedKeySchema,
   agentSignature: z.string().min(1),
+  signatureSuiteId: z.string().min(1).optional(),
+  agentSigningKeyVersion: z.number().int().min(1).max(0xffffffff).optional(),
 }).strict().superRefine((envelope, context) => {
   if (envelope.descriptor.purpose !== 9 || envelope.wrappedReasonDek.descriptor.purpose !== 3) {
     context.addIssue({ code: 'custom', message: 'Encrypted Reason purpose mismatch' })
+  }
+  if ((envelope.signatureSuiteId === undefined) !== (envelope.agentSigningKeyVersion === undefined)) {
+    context.addIssue({ code: 'custom', message: 'Encrypted Reason signing key is incomplete' })
   }
 })
 

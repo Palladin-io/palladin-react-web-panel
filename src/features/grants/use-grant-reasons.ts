@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { openEncryptedReason, type EncryptedReasonContract } from '../../shared/crypto/reason-protocol'
+import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication } from '../../shared/crypto/reason-protocol'
 import { wipe } from '../../shared/crypto/sodium'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
@@ -16,6 +16,7 @@ export interface GrantReasonSource extends GrantReasonCoordinate {
   agentSigningPublicKey?: string | null
   agentSigningKeyVersion?: number | null
   agentSigningKeyFingerprint?: string | null
+  agentSigningKey?: SigningKeyPublication | null
 }
 
 const EMPTY_REASONS: ReadonlyMap<string, string> = new Map()
@@ -34,6 +35,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
       grantReasonCoordinateKey(grant),
       grant.encryptedReason!.descriptor.resourceRevision,
       grant.agentSigningKeyFingerprint,
+      grant.agentSigningKey?.publicKey ?? null,
     ] as const),
     [eligible],
   )
@@ -69,6 +71,10 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
                   publicKey: grant.agentSigningPublicKey!,
                   keyVersion: grant.agentSigningKeyVersion!,
                   keyFingerprint: grant.agentSigningKeyFingerprint!,
+                  current: grant.agentSigningKey ?? undefined,
+                  // Read-only display: a frozen reason accepted before the Agent's hybrid rotation
+                  // stays readable with its Ed25519 key. Approval never sets this.
+                  acceptFrozenAfterRotation: true,
                 },
                 {
                   organizationId: vault.organizationId,
