@@ -75,7 +75,7 @@ function VerifyEmailGate({ redirectTo }: { redirectTo?: string }) {
       actions={<Button variant="accent" size="sm" onClick={resend} disabled={isPending || cooldown > 0}>
         {resendLabel}
       </Button>}
-      links={<Button variant="ghost" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
+      secondary={<Button variant="subtle" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
     >
       {verification.isError ? <ErrorState message={t('verifyEmail.sessionError')} retryLabel={t('verifyEmail.retrySession')}
         onRetry={() => { void verification.refetch() }} /> : null}

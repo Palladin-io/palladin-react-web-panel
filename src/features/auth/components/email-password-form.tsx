@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { AuthStepShell } from '../../../shared/components/auth-step-shell'
-import { Button, GHOST_BUTTON_SM_CLASS } from '../../../shared/components/button'
-import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../shared/components/button'
+import { FormInput } from '../../../shared/components/form-field'
 import { parseAuthRedirect } from '../../../shared/lib/auth-redirect'
 
 export interface EmailPasswordFormProps {
@@ -43,13 +43,15 @@ export function EmailPasswordForm({
   return (
     <AuthStepShell
       title={t('login.title')}
+      issues={[emailMissing && t('auth.issues.emailRequired'), passwordMissing && t('auth.issues.masterPasswordRequired')].filter((issue): issue is string => Boolean(issue))}
+      error={errorMessage}
       legal={legal}
       onSubmit={() => { if (canSubmit) onSubmit(email.trim(), password); else if (!isPending) setAttempted(true) }}
       actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
         {isPending ? t('login.signingIn') : t('login.signIn')}
       </Button>}
       method={{ active: 'password', onChange: onUseQr }}
-      links={<Link to="/register" search={{ redirect: parseAuthRedirect(redirectTo) }} className={GHOST_BUTTON_SM_CLASS}>
+      secondary={<Link to="/register" search={{ redirect: parseAuthRedirect(redirectTo) }} className={SUBTLE_BUTTON_SM_CLASS}>
         {t('login.createAccount')}
       </Link>}
     >
@@ -67,8 +69,9 @@ export function EmailPasswordForm({
         placeholder={t('login.emailPlaceholder')}
         disabled={isPending}
         error={hasError || emailMissing}
+        aria-invalid={hasError || emailMissing}
+        aria-describedby={hasError || emailMissing ? AUTH_STEP_ERROR_ID : undefined}
       />
-      <FeedbackSlot visible={emailMissing} color="red">{t('validation.required')}</FeedbackSlot>
       </div>
       <div>
         <FormInput
@@ -84,10 +87,9 @@ export function EmailPasswordForm({
           placeholder={t('login.passwordPlaceholder')}
           disabled={isPending}
           error={hasError || passwordMissing}
+          aria-invalid={hasError || passwordMissing}
+          aria-describedby={hasError || passwordMissing ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FeedbackSlot visible={hasError || passwordMissing} color="red">
-          {errorMessage ?? t('validation.required')}
-        </FeedbackSlot>
       </div>
     </AuthStepShell>
   )

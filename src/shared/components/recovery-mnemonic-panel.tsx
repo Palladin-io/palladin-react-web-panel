@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import { Button } from './button'
@@ -7,34 +6,16 @@ import { InfoZone } from './info-zone'
 
 export interface RecoveryMnemonicPanelProps {
   mnemonic: string[]
-  exportFileName?: string
   /** Overrides the danger-zone text, e.g. after recovery replaced the old phrase. */
   warning?: string
-  /** Rendered between the words and the danger zone, e.g. a confirmation checkbox. */
-  children?: ReactNode
 }
 
-/** Numbered recovery words with copy/export inside the danger zone. `ph-no-capture` keeps the phrase out of analytics. */
+/** Numbered recovery words with icon copy and the storage note. `ph-no-capture` keeps the phrase out of analytics. */
 export function RecoveryMnemonicPanel({
   mnemonic,
-  exportFileName = 'palladin-recovery-key.txt',
   warning,
-  children,
 }: RecoveryMnemonicPanelProps) {
   const { t } = useTranslation()
-  const handleExport = () => {
-    const content = mnemonic.map((word, i) => `${i + 1}. ${word}`).join('\n')
-    const blob = new Blob([content], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = exportFileName
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-  }
-
   return (
     <>
       <div className="-mb-2 flex min-h-action items-center justify-between">
@@ -49,14 +30,33 @@ export function RecoveryMnemonicPanel({
           </li>
         ))}
       </ol>
-      {children}
       <InfoZone title={t('recovery.enterKeyLabel')}>
         <p>{warning ?? t('recoveryPhrase.warning')}</p>
-        <div><Button variant="subtle" size="sm" onClick={handleExport}>
-          <Download size={14} />
-          {t('recoveryPhrase.exportAsTxt')}
-        </Button></div>
       </InfoZone>
     </>
+  )
+}
+
+/** Footer action that saves the phrase as a numbered .txt file. */
+export function RecoveryExportButton({ mnemonic, fileName = 'palladin-recovery-key.txt' }: { mnemonic: string[]; fileName?: string }) {
+  const { t } = useTranslation()
+  const handleExport = () => {
+    const content = mnemonic.map((word, i) => `${i + 1}. ${word}`).join('\n')
+    const blob = new Blob([content], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <Button variant="subtle" size="sm" onClick={handleExport}>
+      <Download size={14} />
+      {t('recoveryPhrase.exportAsTxt')}
+    </Button>
   )
 }

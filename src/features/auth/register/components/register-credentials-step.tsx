@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
 import { AuthLegalNotice } from '../../../../shared/components/auth-legal-notice'
-import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
-import { useAuthStepProgress } from '../../../../shared/hooks/use-auth-step-progress'
-import { Button, GHOST_BUTTON_SM_CLASS } from '../../../../shared/components/button'
-import { FeedbackSlot, FormInput } from '../../../../shared/components/form-field'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../../shared/components/auth-step-shell'
+import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../../shared/components/button'
+import { FormInput } from '../../../../shared/components/form-field'
 import { PasswordStrengthZone } from '../../../../shared/components/password-strength-zone'
 import { WarningZone } from '../../../../shared/components/warning-zone'
 import { checkPasswordPwned } from '../../../../shared/lib/hibp'
@@ -36,7 +35,6 @@ export function RegisterCredentialsStep({
   onContinue,
 }: RegisterCredentialsStepProps) {
   const { t } = useTranslation()
-  const progress = useAuthStepProgress('register', 0)
   const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState(initialPassword ?? '')
   const [confirm, setConfirm] = useState(initialPassword ?? '')
@@ -73,21 +71,24 @@ export function RegisterCredentialsStep({
     }
   }, [password, score])
 
+  const emailError = (email.length > 0 || attempted) && !emailValid
+  const mismatch = (confirm.length > 0 || attempted) && !passwordsMatch
+
+  const issues = [emailError && t('register.emailInvalid'), mismatch && t('register.passwordsDoNotMatch')].filter((issue): issue is string => Boolean(issue))
+
   return (
     <AuthStepShell
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} issues={issues} /> : null}
+      issues={password || attempted ? [] : issues}
       title={t('register.title')}
-      progress={progress}
       legal={<AuthLegalNotice />}
       onSubmit={() => { if (canSubmit) onContinue({ email: email.trim(), password }); else setAttempted(true) }}
       actions={<Button type="submit" variant="accent" size="sm">
         {t('register.continue')}
       </Button>}
-      links={<span className="flex items-center pl-3 text-ui text-[var(--cv-t3)]">
-        {t('register.haveAccount')}
-        <Link to="/login" search={{ redirect: parseAuthRedirect(redirectTo) }} className={`${GHOST_BUTTON_SM_CLASS} px-1.5`}>
-          {t('register.signIn')}
-        </Link>
-      </span>}
+      secondary={<Link to="/login" search={{ redirect: parseAuthRedirect(redirectTo) }} className={SUBTLE_BUTTON_SM_CLASS}>
+        {t('register.signIn')}
+      </Link>}
     >
       <div>
         <FormInput
@@ -99,11 +100,10 @@ export function RegisterCredentialsStep({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={t('register.emailPlaceholder')}
-          error={(email.length > 0 || attempted) && !emailValid}
+          error={emailError}
+          aria-invalid={emailError}
+          aria-describedby={emailError ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FeedbackSlot visible={(email.length > 0 || attempted) && !emailValid} color="red">
-          {t('register.emailInvalid')}
-        </FeedbackSlot>
       </div>
 
       <div>
@@ -117,7 +117,6 @@ export function RegisterCredentialsStep({
           placeholder={t('register.passwordPlaceholder')}
         />
       </div>
-      <PasswordStrengthZone password={password} score={score} attempted={attempted} />
 
       <div>
         <FormInput
@@ -128,11 +127,10 @@ export function RegisterCredentialsStep({
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder={t('register.confirmPasswordPlaceholder')}
-          error={(confirm.length > 0 || attempted) && !passwordsMatch}
+          error={mismatch}
+          aria-invalid={mismatch}
+          aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FeedbackSlot visible={(confirm.length > 0 || attempted) && !passwordsMatch} color="red">
-          {t('register.passwordsDoNotMatch')}
-        </FeedbackSlot>
       </div>
 
       {pwnedCount !== null && (

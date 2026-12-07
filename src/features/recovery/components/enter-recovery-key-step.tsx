@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clipboard, FileText } from 'lucide-react'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthStepShell } from '../../../shared/components/auth-step-shell'
-import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { AUTH_STEP_ERROR_ID, AuthIconButton, AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
-import { FeedbackSlot } from '../../../shared/components/form-field'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { MNEMONIC_WORD_COUNT } from '../../../shared/lib/mnemonic'
 
@@ -39,7 +37,6 @@ export function EnterRecoveryKeyStep({
   onSubmit,
 }: EnterRecoveryKeyStepProps) {
   const { t } = useTranslation()
-  const progress = useAuthStepProgress('recovery', 0)
   const [value, setValue] = useState(initialWords.join(' '))
   const [localError, setLocalError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -93,20 +90,17 @@ export function EnterRecoveryKeyStep({
 
   return (
     <AuthStepShell
+      error={displayedError}
       title={t('recovery.enterKeyTitle')}
-      progress={progress}
       onSubmit={handleSubmit}
       actions={<Button type="submit" variant="accent" size="sm">
         {t('recovery.next')}
       </Button>}
-      links={<>
-        <Button variant="ghost" size="sm" onClick={handlePaste}>
+      secondary={<>
+        <AuthIconButton label={t('recovery.importFromFile')} icon={<FileText size={16} />} onClick={() => fileInputRef.current?.click()} />
+        <Button variant="subtle" size="sm" onClick={handlePaste}>
           <Clipboard size={14} />
           {t('recovery.pasteFromClipboard')}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()}>
-          <FileText size={14} />
-          {t('recovery.importFromFile')}
         </Button>
       </>}
     >
@@ -125,11 +119,10 @@ export function EnterRecoveryKeyStep({
           }}
           placeholder={t('recovery.enterKeyPlaceholder')}
           hasError={hasError}
+          aria-invalid={hasError}
+          aria-describedby={hasError ? AUTH_STEP_ERROR_ID : undefined}
           monospace
         />
-        <FeedbackSlot visible={hasError} color="red">
-          {displayedError}
-        </FeedbackSlot>
       </div>
 
       <input

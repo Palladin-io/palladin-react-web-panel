@@ -29,18 +29,19 @@ export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }:
 
   return (
     <PairingCard
+      error={ended ? t(ENDED[state.step]) : null}
       title={t(state.step === 'compare' ? 'qrSignIn.compareTitle' : purpose === 'unlock' ? 'unlock.withQr' : 'qrSignIn.title')}
       actions={ended
         ? <Button size="sm" variant="accent" onClick={() => void restart()}>{t('secretKey.newCode')}</Button>
         : undefined}
-      links={state.step === 'compare'
-        ? <Button size="sm" variant="ghost" onClick={usePassword}>{t('common.cancel')}</Button>
+      secondary={state.step === 'compare'
+        ? <Button size="sm" variant="subtle" onClick={usePassword}>{t('common.cancel')}</Button>
         : undefined}
       method={state.step === 'compare' ? undefined : { active: 'qr', unlock: purpose === 'unlock', onChange: usePassword }}
     >
       {state.step === 'starting' || state.step === 'waiting' ? (
         <PairingPanel>
-          <div className="flex flex-col items-start gap-2 pb-3 pt-1">
+          <div className="flex flex-col items-center gap-2 pb-3 pt-1">
             {state.step === 'waiting'
               ? <QrCode value={state.qr} size={208} alt={t('secretKey.newBrowser.qrAlt')} />
               : <div className="h-52 w-52 animate-pulse rounded-lg bg-[var(--cv-bg-subtle)]" role="status" aria-label={t('common.loading')} />}
@@ -55,10 +56,10 @@ export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }:
 
       {state.step === 'compare' ? (
         <PairingPanel>
-          <div className="flex flex-col items-start gap-2 py-2">
+          <div className="flex flex-col items-center gap-2 py-2">
             <span className="text-micro text-[var(--cv-t3)]">{t('qrSignIn.codeLabel')}</span>
             <p className="font-mono text-auth-title font-semibold tracking-wide text-[var(--cv-t1)]" data-testid="pairing-sas">{state.sas}</p>
-            <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
+            <p className="text-center text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
           </div>
           <div>
             <PairingStatusRow status={t('qrSignIn.waitingApproval')} />
@@ -66,7 +67,6 @@ export function QrSignInCard({ purpose = 'sign-in', onSignedIn, onUsePassword }:
         </PairingPanel>
       ) : null}
 
-      {ended ? <p role="alert" className="text-ui text-[var(--cv-t2)]">{t(ENDED[state.step])}</p> : null}
     </PairingCard>
   )
 }

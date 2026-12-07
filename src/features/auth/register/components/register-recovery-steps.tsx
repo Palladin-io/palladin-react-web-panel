@@ -1,10 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
-import { useAuthStepProgress } from '../../../../shared/hooks/use-auth-step-progress'
-import { Button } from '../../../../shared/components/button'
 import { EmergencyKitPanel } from '../../../../shared/components/emergency-kit-panel'
 import { RecoveryKeyConfirmationForm } from '../../../../shared/components/recovery-key-confirmation-form'
-import { RecoveryMnemonicPanel } from '../../../../shared/components/recovery-mnemonic-panel'
+import { RecoveryKeySaveStep } from '../../../../shared/components/recovery-key-save-step'
 import type { EmergencyKitMaterial } from '../../../../shared/crypto/secret-key'
 
 interface RegisterRecoveryStepProps {
@@ -16,17 +13,8 @@ interface RegisterRecoveryStepProps {
 export function RegisterRecoveryStep({ mnemonic, onBack, onContinue }: RegisterRecoveryStepProps) {
   const { t } = useTranslation()
   return (
-    <AuthStepShell
-      wide
-      title={t('onboarding.recoveryKeyTitle')}
-      progress={useAuthStepProgress('register', 1)}
-      onBack={onBack}
-      actions={<Button variant="accent" size="sm" onClick={onContinue}>
-          {t('onboarding.savedRecoveryKey')}
-        </Button>}
-    >
-      <RecoveryMnemonicPanel mnemonic={mnemonic} />
-    </AuthStepShell>
+    <RecoveryKeySaveStep mnemonic={mnemonic} title={t('onboarding.recoveryKeyTitle')} continueLabel={t('common.continue')}
+      onBack={onBack} onContinue={onContinue} />
   )
 }
 
@@ -48,7 +36,6 @@ export function RegisterRecoveryConfirmStep({
   return (
     <RecoveryKeyConfirmationForm
       mnemonic={mnemonic}
-      progress={useAuthStepProgress('register', 2)}
       isSubmitting={isSubmitting}
       error={error}
       onBack={onBack}
@@ -63,7 +50,6 @@ export function RegisterEmergencyKitStep({ kit, onContinue }: { kit: EmergencyKi
     <EmergencyKitPanel
       kit={kit}
       title={t('emergencyKit.title')}
-      progress={useAuthStepProgress('register', 3)}
       onContinue={onContinue}
     />
   )

@@ -7,15 +7,16 @@ export interface PairingCardProps {
   children: ReactNode
   /** The one primary action, e.g. a new code after expiry. */
   actions?: ReactNode
-  links?: ReactNode
+  secondary?: ReactNode
   onBack?: () => void
   method?: AuthMethodSwitch
+  error?: string | null
 }
 
 /** QR pairing flows (sign-in, unlock, Secret Key) on the shared auth step surface. */
-export function PairingCard({ title, children, actions, links, onBack, method }: PairingCardProps) {
+export function PairingCard({ title, children, actions, secondary, onBack, method, error }: PairingCardProps) {
   return (
-    <AuthStepShell title={title} actions={actions} links={links} onBack={onBack} method={method}>
+    <AuthStepShell title={title} actions={actions} secondary={secondary} onBack={onBack} method={method} error={error}>
       {children}
     </AuthStepShell>
   )
@@ -27,7 +28,7 @@ export function PairingPanel({ children }: { children: ReactNode }) {
 
 export function PairingStatusRow({ status, trailing }: { status: string; trailing?: ReactNode }) {
   return (
-    <div role="status" className="flex items-center gap-4 py-2">
+    <div role="status" className="flex items-center justify-center gap-4 py-2">
       <span className="flex min-w-0 items-center gap-2 text-meta text-[var(--cv-t1)]">
         <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--cv-pending)]" aria-hidden />
         {status}

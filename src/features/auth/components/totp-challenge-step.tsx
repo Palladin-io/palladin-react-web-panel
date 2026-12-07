@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { AUTH_STEP_ERROR_ID, AuthStepShell, AuthTextLink } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
-import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
+import { FormInput } from '../../../shared/components/form-field'
 
 export interface TotpChallengeStepProps {
   isPending: boolean
@@ -54,15 +54,17 @@ export function TotpChallengeStep({
 
   return (
     <AuthStepShell
+      issues={attempted && !trimmed ? [t('auth.issues.codeRequired')] : []}
+      error={errorMessage ?? (attempted && trimmed ? t('totpChallenge.errorInvalid') : null)}
       title={t('totpChallenge.title')}
       onSubmit={() => { if (canSubmit) onSubmit(trimmed); else if (!isPending) setAttempted(true) }}
       onBack={isPending ? undefined : onBack}
       actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
         {isPending ? t('totpChallenge.verifying') : t('totpChallenge.verify')}
       </Button>}
-      links={<Button variant="ghost" size="sm" onClick={toggleMethod}>
+      links={<AuthTextLink onClick={toggleMethod}>
         {useRecoveryCode ? t('totpChallenge.useAuthenticator') : t('totpChallenge.useRecoveryCode')}
-      </Button>}
+      </AuthTextLink>}
     >
       <div>
         <FormInput
@@ -78,10 +80,9 @@ export function TotpChallengeStep({
           placeholder={useRecoveryCode ? t('totpChallenge.recoveryPlaceholder') : t('totpChallenge.codePlaceholder')}
           disabled={isPending}
           error={hasError || attempted}
+          aria-invalid={hasError || attempted}
+          aria-describedby={hasError || attempted ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FeedbackSlot visible={hasError || attempted} color="red">
-          {errorMessage ?? t(trimmed ? 'totpChallenge.errorInvalid' : 'validation.required')}
-        </FeedbackSlot>
       </div>
     </AuthStepShell>
   )

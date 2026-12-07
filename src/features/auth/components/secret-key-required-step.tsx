@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Timer } from 'lucide-react'
 import { Button } from '../../../shared/components/button'
+import { AUTH_STEP_ERROR_ID } from '../../../shared/components/auth-step-shell'
 import { PairingCard, PairingPanel, PairingStatusRow } from '../../../shared/components/pairing-card'
-import { FeedbackSlot } from '../../../shared/components/form-field'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { QrCode } from '../../../shared/components/qr-code'
 import { useCountdown } from '../../../shared/hooks/use-countdown'
@@ -49,23 +49,24 @@ function ApproveWithPhone({ accountId, onReceived, onUseKit, onBack }: {
   return (
     <PairingCard
       title={t('secretKey.newBrowser.title')}
+      error={ended ? t(TRANSFER_ENDED_MESSAGE[state.step]) : null}
       onBack={onBack}
       actions={ended ? <Button size="sm" variant="accent" onClick={() => void restart()}>{t('secretKey.newCode')}</Button> : undefined}
-      links={<Button size="sm" variant="ghost" onClick={onUseKit}>{t('secretKey.newBrowser.useKit')}</Button>}
+      secondary={<Button size="sm" variant="subtle" onClick={onUseKit}>{t('secretKey.newBrowser.useKit')}</Button>}
     >
       {state.step === 'waiting' || state.step === 'starting' ? (
         <PairingPanel>
-          <div className="flex flex-col items-start gap-2 pb-3 pt-1">
+          <div className="flex flex-col items-center gap-2 pb-3 pt-1">
             {state.step === 'waiting'
               ? <QrCode value={state.qr} size={208} alt={t('secretKey.newBrowser.qrAlt')} />
               : <div className="h-52 w-52 animate-pulse rounded-lg bg-[var(--cv-bg-subtle)]" role="status" aria-label={t('common.loading')} />}
             <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.scan')}</p>
           </div>
           {state.step === 'waiting' ? (
-            <div className="flex flex-col items-start gap-1 py-3">
+            <div className="flex flex-col items-center gap-1 py-3">
               <span className="text-micro text-[var(--cv-t3)]">{t('qrSignIn.codeLabel')}</span>
               <p className="font-mono text-heading font-semibold tracking-wide text-[var(--cv-t1)]" data-testid="pairing-sas">{state.sas}</p>
-              <p className="text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
+              <p className="text-center text-meta text-[var(--cv-t2)]">{t('qrSignIn.compareWarning')}</p>
             </div>
           ) : null}
           <div>
@@ -74,7 +75,6 @@ function ApproveWithPhone({ accountId, onReceived, onUseKit, onBack }: {
           </div>
         </PairingPanel>
       ) : null}
-      {ended ? <p role="alert" className="text-ui text-[var(--cv-t2)]">{t(TRANSFER_ENDED_MESSAGE[state.step])}</p> : null}
     </PairingCard>
   )
 }
@@ -122,6 +122,7 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   return (
     <PairingCard
       title={t('secretKey.kit.title')}
+      error={error}
       onBack={onUsePhone}
       actions={<Button size="sm" variant="accent" disabled={saving}
         onClick={() => void submit()}>{t('common.continue')}</Button>}
@@ -135,11 +136,12 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
           autoComplete="off"
           spellCheck={false}
           hasError={error !== null}
+          aria-invalid={error !== null}
+          aria-describedby={error !== null ? AUTH_STEP_ERROR_ID : undefined}
           value={value}
           placeholder="PSK2-"
           onChange={(event) => { setValue(event.target.value); if (error) setError(null) }}
         />
-        <FeedbackSlot visible={error !== null} color="red">{error}</FeedbackSlot>
       </form>
     </PairingCard>
   )

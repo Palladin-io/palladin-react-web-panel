@@ -49,6 +49,11 @@ html {
     transparent 68%
   );
   --cv-auth-muted: #69758A;
+  /* Mobile AppColors.canvasGradient(light) centre: warm sand auth canvas with white grain and bloom. */
+  --cv-auth-sand: #F1F0ED;
+  --cv-auth-canvas: var(--cv-auth-sand);
+  --cv-auth-vignette: color-mix(in srgb, var(--cv-auth-sand) 70%, black);
+  --cv-auth-bloom: radial-gradient(ellipse 42% 50% at 50% 50%, rgb(255 255 255 / 0.98) 0%, rgb(255 255 255 / 0.84) 18%, rgb(255 255 255 / 0.36) 52%, transparent 100%);
   --cv-password-strength-track: #D9DEE6;
   --cv-password-strength-medium: #FFB84F;
   --cv-btn-accent-bg: var(--cv-primary);
@@ -117,10 +122,10 @@ html {
   --cv-input-placeholder: #6B7A8E;
   --cv-label-text: #B8C5D4;
   --cv-auth-bg: linear-gradient(160deg, #15171B 0%, #212429 30%, #1A1D22 60%, #15171B 100%);
-  --cv-logo-glow: rgba(232, 234, 237, 0.11);
-  --cv-logo-glow-soft: rgba(232, 234, 237, 0.045);
-  --cv-logo-glow-fade: rgba(232, 234, 237, 0.012);
   --cv-auth-muted: #6B7A8E;
+  --cv-auth-canvas: var(--cv-auth-bg);
+  --cv-auth-vignette: #050607;
+  --cv-auth-bloom: none;
   --cv-password-strength-track: rgba(232, 234, 237, 0.06);
   --cv-password-strength-medium: #FFB84F;
   --cv-btn-accent-bg: var(--cv-primary);
@@ -397,66 +402,17 @@ button,
   .share-product-footer a svg { transition: none; transform: none !important; }
 }
 
-/* Brand dimensions match the landing, independently of the panel's 125%
-   control density. Rem units still follow the user's browser font size. */
-.auth-brand-header {
-  --cv-auth-brand-logo-size: calc(7rem / var(--cv-density-scale));
-  --cv-auth-brand-title-size: calc(2rem / var(--cv-density-scale));
-  --cv-auth-brand-logo-gap: calc(1.5rem / var(--cv-density-scale));
-  --cv-auth-brand-tagline-gap: calc(1.75rem / var(--cv-density-scale));
-  --cv-auth-brand-content-gap: calc(2rem / var(--cv-density-scale));
-  margin-bottom: var(--cv-auth-brand-content-gap);
-  text-align: center;
-}
-
-.auth-brand-lockup {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--cv-auth-brand-logo-gap);
-  margin-bottom: var(--cv-auth-brand-tagline-gap);
-}
-
-.auth-brand-header[data-welcome="false"] .auth-brand-lockup {
-  margin-bottom: 0;
-}
-
-.auth-brand-logo {
-  width: var(--cv-auth-brand-logo-size);
-  height: auto;
-}
-
-.auth-brand-wordmark {
-  margin: 0;
-  font-size: var(--cv-auth-brand-title-size);
-  font-weight: 800;
-  line-height: normal;
-  letter-spacing: -0.01em;
-}
-
-.auth-brand-header .auth-brand-tagline {
-  height: auto;
-  min-height: calc(1.125rem / var(--cv-density-scale));
-  margin: 0;
-  font-size: calc(0.8125rem / var(--cv-density-scale));
-  line-height: normal;
-  color: var(--cv-t3);
-}
-
-@media (max-width: 40rem) {
-  .auth-brand-header {
-    --cv-auth-brand-logo-size: calc(6rem / var(--cv-density-scale));
-    --cv-auth-brand-title-size: calc(1.875rem / var(--cv-density-scale));
-  }
-}
-
-/* Auth steps: the landing hero surface. Page gradient, brand grain masked like the landing
-   sections (both themes, landing opacities) and the landing's light bloom centred on the shield. */
+/* Auth steps: the landing hero surface. Page gradient and brand grain masked like the landing
+   sections (both themes, landing opacities). */
 .auth-shell {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: var(--cv-auth-bg);
+  /* Vignette: lighter behind the card, edges falling to near-black (dark) or a deeper warm sand (light). */
+  background:
+    radial-gradient(ellipse 72% 72% at 50% 50%, transparent 28%, color-mix(in srgb, var(--cv-auth-vignette) 65%, transparent) 70%, var(--cv-auth-vignette) 100%),
+    var(--cv-auth-bloom),
+    var(--cv-auth-canvas);
 }
 
 .auth-shell::before {
@@ -466,7 +422,7 @@ button,
   inset: 0;
   pointer-events: none;
   background: url('/textures/brand-grain.svg') repeat;
-  background-size: 9rem 9rem;
+  background-size: 3rem 3rem;
   mask-image: radial-gradient(
     ellipse 120vw max(40rem, 95svh) at 50% 50%,
     #000 0%,
@@ -481,23 +437,14 @@ button,
     rgb(0 0 0 / 0.002) 90%,
     transparent 100%
   );
-  opacity: 0.14;
+  /* Light: the texture's bright particles only, as white grain on sand (mobile authWhiteGrainFilter). */
+  mix-blend-mode: screen;
+  opacity: 0.35;
 }
 
 .dark .auth-shell::before {
-  opacity: 0.18;
-}
-
-/* Oversized so the bloom never ends on a visible edge; its 50% 22% centre lands on the shield. */
-.auth-brand-glow {
-  position: absolute;
-  z-index: -1;
-  left: calc(20% - 100vw);
-  width: 200vw;
-  top: calc(50% - 66svh);
-  height: 300svh;
-  pointer-events: none;
-  background: var(--cv-auth-logo-glow);
+  mix-blend-mode: normal;
+  opacity: 0.1;
 }
 
 /* Premium button — sweep fill from left to right on hover */

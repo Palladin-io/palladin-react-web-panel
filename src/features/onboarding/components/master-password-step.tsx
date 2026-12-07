@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthStepShell } from '../../../shared/components/auth-step-shell'
-import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
-import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
+import { FormInput } from '../../../shared/components/form-field'
 import { PasswordStrengthZone } from '../../../shared/components/password-strength-zone'
 import {
   evaluatePasswordStrength,
@@ -18,7 +17,6 @@ export interface MasterPasswordStepProps {
 
 export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswordStepProps) {
   const { t } = useTranslation()
-  const progress = useAuthStepProgress('setup', 0)
   const [password, setPassword] = useState(initialPassword ?? '')
   const [confirm, setConfirm] = useState(initialPassword ?? '')
   const [attempted, setAttempted] = useState(false)
@@ -31,10 +29,15 @@ export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswo
   const passwordsMatch = password.length > 0 && password === confirm
   const canSubmit = isPasswordAcceptable(score) && passwordsMatch
 
+  const mismatch = (confirm.length > 0 || attempted) && !passwordsMatch
+
+  const issues = mismatch ? [t('onboarding.passwordsDoNotMatch')] : []
+
   return (
     <AuthStepShell
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} issues={issues} /> : null}
+      issues={password || attempted ? [] : issues}
       title={t('onboarding.masterPasswordTitle')}
-      progress={progress}
       onSubmit={() => { if (canSubmit) onContinue(password); else setAttempted(true) }}
       actions={<Button type="submit" variant="accent" size="sm">
         {t('onboarding.masterPasswordButton')}
@@ -52,7 +55,6 @@ export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswo
           placeholder={t('onboarding.masterPasswordPlaceholder')}
         />
       </div>
-      <PasswordStrengthZone password={password} score={score} attempted={attempted} />
 
       <div>
         <FormInput
@@ -63,11 +65,10 @@ export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswo
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder={t('onboarding.confirmPasswordPlaceholder')}
-          error={(confirm.length > 0 || attempted) && !passwordsMatch}
+          error={mismatch}
+          aria-invalid={mismatch}
+          aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FeedbackSlot visible={(confirm.length > 0 || attempted) && !passwordsMatch} color="red">
-          {t('onboarding.passwordsDoNotMatch')}
-        </FeedbackSlot>
       </div>
     </AuthStepShell>
   )

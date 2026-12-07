@@ -68,8 +68,22 @@
   background: var(--cv-panel-header-bg);
 }
 
+/* Card brand header: the extension capture-notice header (gradient + masked grain) on web tokens. */
+.card-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+  height: 3.8rem;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--cv-border);
+  position: relative;
+  background: var(--cv-panel-header-bg);
+}
+
 /* Texture is contained by the header; it never overlays data or controls. */
-.app-navbar::before {
+.app-navbar::before, .card-brand-header::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -79,7 +93,27 @@
   opacity: var(--cv-panel-grain-opacity);
   mask-image: radial-gradient(ellipse at 50% 0%, #000, transparent 90%);
 }
-.app-brand-header > *, .app-navbar > * { position: relative; }
+.app-brand-header > *, .app-navbar > *, .card-brand-header > * { position: relative; }
+
+/* Auth card: the footer mirrors the brand header (reversed gradient, grain fading upwards);
+   both use a finer, quieter grain than the workspace navbar. */
+.card-brand-footer {
+  position: relative;
+  background: linear-gradient(290deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-card-bg)), var(--cv-card-bg));
+}
+.card-brand-footer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('/textures/brand-grain.svg') repeat;
+  background-size: 4.5rem;
+  opacity: var(--cv-panel-grain-opacity);
+  mask-image: radial-gradient(ellipse at 50% 100%, #000, transparent 90%);
+}
+.card-brand-footer > * { position: relative; }
+.card-brand-header::before { background-size: 4.5rem; }
+.dark .card-brand-header::before, .dark .card-brand-footer::before { opacity: .03; }
 .app-brand-header { height: 3.8rem; justify-content: center; }
 .app-brand-header > div { gap: .85rem; }
 .app-brand-header img { height: 2.2rem; position: relative; left: -.2rem; }

@@ -3,10 +3,10 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AuthStepShell } from '../../shared/components/auth-step-shell'
-import { Button, GHOST_BUTTON_SM_CLASS } from '../../shared/components/button'
+import { AUTH_STEP_ERROR_ID, AuthStepShell, AUTH_TEXT_LINK_CLASSES } from '../../shared/components/auth-step-shell'
+import { Button } from '../../shared/components/button'
 import { QrSignInCard } from '../auth/components/qr-sign-in-card'
-import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
+import { FormInput } from '../../shared/components/form-field'
 import { analytics } from '../../shared/lib/analytics'
 import { logoutAndReload, SecretKeyRequiredStep, useAuthStore } from '../auth'
 import { AccountRecreationRequiredError, SecretKeyRequiredError } from '../../shared/crypto/identity-kdf'
@@ -107,7 +107,7 @@ function AccountLoadError({
       actions={<Button variant="accent" size="sm" disabled={isRetrying} onClick={onRetry}>
         {isRetrying ? t('common.loading') : t('unlock.retry')}
       </Button>}
-      links={<Button variant="ghost" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
+      secondary={<Button variant="subtle" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
     />
   )
 }
@@ -186,16 +186,16 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
 
   return (
     <AuthStepShell
+      issues={missing ? [t('auth.issues.masterPasswordRequired')] : []}
+      error={hasError ? t('unlock.errorIncorrect') : null}
+      below={<Link to="/recovery" className={AUTH_TEXT_LINK_CLASSES}>{t('unlock.forgotPassword')}</Link>}
       title={t('unlock.title')}
       onSubmit={handleSubmit}
       actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
         {isPending ? t('unlock.unlocking') : t('unlock.button')}
       </Button>}
       method={{ active: 'password', unlock: true, onChange: () => setQrUnlock(true) }}
-      links={<>
-        <Link to="/recovery" className={GHOST_BUTTON_SM_CLASS}>{t('unlock.forgotPassword')}</Link>
-        <Button variant="ghost" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>
-      </>}
+      secondary={<Button variant="subtle" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
     >
       <div>
         <FormInput
@@ -212,13 +212,10 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
           }}
           placeholder={t('unlock.passwordPlaceholder')}
           disabled={isPending}
-          aria-invalid={hasError}
-          aria-describedby={hasError ? 'unlock-password-error' : undefined}
+          aria-invalid={hasError || missing}
+          aria-describedby={hasError || missing ? AUTH_STEP_ERROR_ID : undefined}
           error={hasError || missing}
         />
-        <FeedbackSlot visible={hasError || missing} color="red">
-          <span id="unlock-password-error">{t(missing ? 'validation.required' : 'unlock.errorIncorrect')}</span>
-        </FeedbackSlot>
       </div>
     </AuthStepShell>
   )

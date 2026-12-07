@@ -63,9 +63,9 @@ const BASE_CLASS =
   'inline-flex items-center justify-center leading-none transition-[background-color,border-color,box-shadow,color] duration-150 ease-out focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[rgb(var(--cv-primary-rgb)/0.28)] disabled:cursor-not-allowed'
 
 /** Ready-made class string for the `sm` premium button — apply to `<Link>` elements. */
-/** Ready-made class string for an `sm` ghost button — for router `<Link>`s among ghost actions. */
-export const GHOST_BUTTON_SM_CLASS =
-  `${BASE_CLASS} disabled:opacity-60 ${SIZE_CLASS.sm} ${VARIANT_CLASS.ghost}`
+/** Ready-made class string for an `sm` subtle button — for router `<Link>`s among footer actions. */
+export const SUBTLE_BUTTON_SM_CLASS =
+  `${BASE_CLASS} ${SIZE_CLASS.sm} ${VARIANT_CLASS.subtle}`
 
 export const PREMIUM_BUTTON_SM_CLASS =
   `${BASE_CLASS} disabled:opacity-60 ${SIZE_CLASS.sm} ${VARIANT_CLASS.premium}`

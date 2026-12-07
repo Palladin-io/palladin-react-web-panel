@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AuthStepShell } from './auth-step-shell'
-import type { AuthStepProgressValue } from './auth-step-progress'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from './auth-step-shell'
 import { Button } from './button'
-import { FeedbackSlot, FormInput } from './form-field'
+import { FormInput } from './form-field'
 import { pickVerificationIndices } from '../lib/mnemonic'
 
 export interface RecoveryKeyConfirmationFormProps {
   mnemonic: string[]
-  progress: AuthStepProgressValue
   onConfirmed: () => void
   onBack?: () => void
   isSubmitting: boolean
@@ -19,7 +17,6 @@ export interface RecoveryKeyConfirmationFormProps {
 /** Three-word challenge step shared by every recovery-key setup flow. */
 export function RecoveryKeyConfirmationForm({
   mnemonic,
-  progress,
   onConfirmed,
   onBack,
   isSubmitting,
@@ -51,10 +48,13 @@ export function RecoveryKeyConfirmationForm({
     }
   }, [allCorrect, onValidated])
 
+  const anyWrong = correctness.some((state) => state === 'wrong' || (attempted && state === 'empty'))
+
   return (
     <AuthStepShell
+      issues={anyWrong ? [t('onboarding.confirmIncorrect')] : []}
+      error={error}
       title={t('onboarding.confirmTitle')}
-      progress={progress}
       onSubmit={() => { if (allCorrect && !isSubmitting) onConfirmed(); else setAttempted(true) }}
       onBack={isSubmitting ? undefined : onBack}
       actions={<Button type="submit" variant="accent" size="sm" disabled={isSubmitting}>
@@ -80,15 +80,13 @@ export function RecoveryKeyConfirmationForm({
                 setInputs(next)
               }}
               borderClass={borderClassForState(state)}
+              aria-invalid={state === 'wrong'}
+              aria-describedby={state === 'wrong' ? AUTH_STEP_ERROR_ID : undefined}
               placeholder={t('onboarding.confirmWordPlaceholder', { index: mnemonicIndex + 1 })}
             />
-            <FeedbackSlot visible={state === 'wrong'} color="red">
-              {t('onboarding.confirmIncorrect')}
-            </FeedbackSlot>
           </div>
         )
       })}
-      {error ? <FeedbackSlot visible color="red">{error}</FeedbackSlot> : null}
     </AuthStepShell>
   )
 }

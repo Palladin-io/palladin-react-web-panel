@@ -1,5 +1,4 @@
 import { analytics } from '../../../shared/lib/analytics'
-import { useAuthStepProgress } from '../../../shared/hooks/use-auth-step-progress'
 import { RecoveryKeyConfirmationForm } from '../../../shared/components/recovery-key-confirmation-form'
 
 export interface RecoveryKeyConfirmStepProps {
@@ -14,7 +13,6 @@ export function RecoveryKeyConfirmStep({ mnemonic, onConfirmed, onBack, isSubmit
   return (
     <RecoveryKeyConfirmationForm
       mnemonic={mnemonic}
-      progress={useAuthStepProgress('setup', 2)}
       isSubmitting={isSubmitting}
       error={error}
       onBack={onBack}
