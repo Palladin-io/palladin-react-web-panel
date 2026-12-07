@@ -53,6 +53,7 @@ async function openSubmission(item: SubmissionListItem, signal: AbortSignal): Pr
       submissionId: item.submissionId,
       agentId: item.agentId,
       agentEd25519PublicKey: decodeBase64Url(detail.agentEd25519PublicKey),
+      agentSigningKey: detail.agentSigningKey,
       approverKeys: keys,
     })
     return { submission: detail.submission, payload }

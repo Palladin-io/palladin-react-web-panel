@@ -1,11 +1,14 @@
 import { SUBMISSION_PAYLOAD_V2_SCHEMA, submissionPayloadV2, type SubmissionCustomField } from './agent-submission-v2'
-import { deriveRecipientPublicKey, encodeKeyWrapperContext, generateRecipientKeyPair, KeyWrapperError, openKey, sha256Digest } from '@palladin/crypto'
+import {
+  deriveRecipientPublicKey, encodeKeyWrapperContext, generateRecipientKeyPair, KeyWrapperError, openKey, sha256Digest,
+  SIGNATURE_SUITE, signingKeyFingerprint as signingKeyPublicationFingerprint, verifyWithSuite, type SigningKeyPublication,
+} from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types/entry-type'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import { loadSodium, wipe } from './sodium'
 import type { MemberSecretV1 } from './vault-plaintext'
 import { concatBytes, decodeBase64Url, decodeUuid, encodeBase64Url, encodeU32, encodeUtf8 } from './vault-v2-bytes'
-import { canonicalizeVaultJson, signVaultObject, verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
+import { canonicalizeVaultJson, signVaultObject, vaultSignatureInput, verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
 import {
   computeSigningKeyFingerprint,
   derivePublicKeyFor,
@@ -26,6 +29,8 @@ const PROTOCOL_VERSION = 2
 export const SUBMISSION_SCHEMA = 'palladin.agent-entry-submission.v1'
 // recipient-key-publication successors: same transcripts, plus signed suite fields.
 export const SUBMISSION_SCHEMA_V2 = 'palladin.agent-entry-submission.v2'
+// agent-structure-signatures/v1: v2 plus the Agent's hybrid signing key inside the signed bytes.
+export const SUBMISSION_SCHEMA_V3 = 'palladin.agent-entry-submission.v3'
 export const SUBMISSION_PAYLOAD_SCHEMA = 'palladin.agent-submission-payload.v1'
 export const APPROVER_MANIFEST_SCHEMA = 'palladin.organization-approver-manifest.v1'
 export const APPROVER_MANIFEST_SCHEMA_V2 = 'palladin.organization-approver-manifest.v2'
@@ -94,6 +99,11 @@ const MESSAGE_PUBLIC_KEY_BYTES: Readonly<Record<string, number>> = {
   [KEY_WRAPPER_SUITE.active]: 1216,
 }
 const SUBMISSION_SUITE_FIELDS = ['agentWrappedDekSuiteId', 'approverWrappedDekSuiteId'] as const
+const SUBMISSION_SIGNING_FIELDS = ['signatureSuiteId', 'agentSigningKeyVersion'] as const
+// A hybrid submission never names the Ed25519 suite: an Ed25519 Agent keeps the frozen schemas.
+const HYBRID_SIGNATURE_BYTES: Readonly<Record<string, number>> = {
+  [SIGNATURE_SUITE.ed25519MlDsa65]: 3373,
+}
 const MANIFEST_FIELDS = [
   'schema', 'contractVersion', 'protocolVersion', 'organizationId', 'keyVersion', 'manifestRevision',
   'approverSetRevision', 'approverSetDigest', 'messagePublicKey', 'messageKeyFingerprint', 'signingPublicKey',
@@ -155,9 +165,12 @@ export interface AgentEntrySubmission {
   encodedAgentWrappedDek: string
   encodedApproverWrappedDek: string
   agentSignature: string
-  /** Successor (v2) only. */
+  /** Successor (v2, v3) only. */
   agentWrappedDekSuiteId?: string
   approverWrappedDekSuiteId?: string
+  /** Hybrid (v3) only: the Agent signing key that signed the submission. */
+  signatureSuiteId?: string
+  agentSigningKeyVersion?: number
 }
 
 export interface OrganizationApproverManifest {
@@ -341,11 +354,20 @@ function assertBinary(value: unknown, bytes?: number): Uint8Array {
 /** `wireEncoding` and the closed transport shape, checked before any key or signature use. */
 export function assertSubmissionTransportShape(submission: unknown): asserts submission is AgentEntrySubmission {
   assertObject(submission)
-  const successor = submission.schema === SUBMISSION_SCHEMA_V2
-  const allowed = new Set<string>([...SUBMISSION_TRANSPORT_FIELDS, ...(successor ? SUBMISSION_SUITE_FIELDS : [])])
+  const hybrid = submission.schema === SUBMISSION_SCHEMA_V3
+  const successor = hybrid || submission.schema === SUBMISSION_SCHEMA_V2
+  const allowed = new Set<string>([
+    ...SUBMISSION_TRANSPORT_FIELDS, ...(successor ? SUBMISSION_SUITE_FIELDS : []), ...(hybrid ? SUBMISSION_SIGNING_FIELDS : []),
+  ])
   for (const key of Object.keys(submission)) if (!allowed.has(key)) fail('unknown-field')
   for (const key of allowed) if (!(key in submission)) fail('missing-field')
-  assertHeader(submission, successor ? SUBMISSION_SCHEMA_V2 : SUBMISSION_SCHEMA)
+  assertHeader(submission, hybrid ? SUBMISSION_SCHEMA_V3 : successor ? SUBMISSION_SCHEMA_V2 : SUBMISSION_SCHEMA)
+  if (hybrid) {
+    if (typeof submission.signatureSuiteId !== 'string' || !Object.hasOwn(HYBRID_SIGNATURE_BYTES, submission.signatureSuiteId)) {
+      fail('unsupported-version')
+    }
+    assertPositiveU32(submission.agentSigningKeyVersion)
+  }
   const agentSuite = successor ? submission.agentWrappedDekSuiteId : KEY_WRAPPER_SUITE.legacy
   const approverSuite = successor ? submission.approverWrappedDekSuiteId : KEY_WRAPPER_SUITE.legacy
   if (typeof agentSuite !== 'string' || typeof approverSuite !== 'string'
@@ -360,7 +382,7 @@ export function assertSubmissionTransportShape(submission: unknown): asserts sub
   assertBinary(submission.approverMessageKeyFingerprint, 32)
   assertBinary(submission.encodedAgentWrappedDek, SEALED_KEY_PACKAGE_BYTES[agentSuite])
   assertBinary(submission.encodedApproverWrappedDek, SEALED_KEY_PACKAGE_BYTES[approverSuite])
-  assertBinary(submission.agentSignature, 64)
+  assertBinary(submission.agentSignature, hybrid ? HYBRID_SIGNATURE_BYTES[submission.signatureSuiteId as string] : 64)
   if (assertBinary(submission.encodedPayload).length < AEAD_NONCE_BYTES + AEAD_TAG_BYTES) fail('invalid-field')
   const target = submission.target
   const kind = isNonNegativeInteger(submission.submissionKind) ? submissionKindName(submission.submissionKind) : null
@@ -471,7 +493,9 @@ function approverSubmissionContextHash(submission: AgentEntrySubmission): Uint8A
 /**
  * Independent authority for opening a submission as an approver:
  * - `organizationId` from the authenticated JWT;
- * - `agentId` + `agentEd25519PublicKey` from the Agent directory row matched to the submission;
+ * - `agentId`, `agentEd25519PublicKey` and `agentSigningKey` (the Agent's current signing key) from the
+ *   Agent directory row matched to the submission. A v3 submission verifies only with `agentSigningKey`;
+ *   a frozen v1/v2 submission is refused once that key is not Ed25519 (no downgrade);
  * - `approverKeys` opened from the caller's own wraps and bound to a self-verified manifest.
  */
 export interface SubmissionApproverAuthority {
@@ -480,8 +504,43 @@ export interface SubmissionApproverAuthority {
   submissionId: string
   agentId: string
   agentEd25519PublicKey: Uint8Array
+  agentSigningKey?: SigningKeyPublication
   approverKeys: Pick<OpenedApproverKeys, 'keyVersion' | 'messagePublicKey' | 'messagePrivateKey' | 'messageKeyFingerprint'>
     & { messageKeySuiteId?: string }
+}
+
+async function verifyAgentSignature(
+  submission: AgentEntrySubmission,
+  authority: SubmissionApproverAuthority,
+): Promise<boolean> {
+  const current = authority.agentSigningKey
+  const unsigned = omit(submission, SIGNATURE_FIELDS)
+  try {
+    if (submission.signatureSuiteId === undefined) {
+      if (current && current.signatureSuiteId !== SIGNATURE_SUITE.ed25519) return false
+      return await verifyVaultSignature(SUBMISSION_SIGNATURE_DOMAIN, unsigned, submission.agentSignature,
+        authority.agentEd25519PublicKey)
+    }
+    if (!current || submission.signatureSuiteId !== current.signatureSuiteId
+      || submission.agentSigningKeyVersion !== current.keyVersion) {
+      return false
+    }
+    await verifyWithSuite({
+      pinned: {
+        signatureSuiteId: current.signatureSuiteId,
+        keyKind: current.keyKind,
+        keyVersion: current.keyVersion,
+        fingerprint: encodeBase64Url(signingKeyPublicationFingerprint(current)),
+      },
+      publication: current,
+      envelope: { signatureSuiteId: submission.signatureSuiteId, signature: submission.agentSignature },
+      context: SUBMISSION_SIGNATURE_DOMAIN,
+      message: vaultSignatureInput(SUBMISSION_SIGNATURE_DOMAIN, unsigned),
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -493,18 +552,7 @@ export async function openSubmissionAsApprover(
   authority: SubmissionApproverAuthority,
 ): Promise<AgentSubmissionPayload> {
   assertSubmissionTransportShape(submission)
-  let signatureValid = false
-  try {
-    signatureValid = await verifyVaultSignature(
-      SUBMISSION_SIGNATURE_DOMAIN,
-      omit(submission, SIGNATURE_FIELDS),
-      submission.agentSignature,
-      authority.agentEd25519PublicKey,
-    )
-  } catch {
-    signatureValid = false
-  }
-  if (!signatureValid) fail('invalid-agent-signature')
+  if (!await verifyAgentSignature(submission, authority)) fail('invalid-agent-signature')
   if (submission.organizationId !== authority.organizationId || submission.submissionId !== authority.submissionId
     || submission.agentId !== authority.agentId) {
     fail('context-mismatch')
@@ -514,7 +562,7 @@ export async function openSubmissionAsApprover(
     fail('recipient-key-mismatch')
   }
   const approverSuite = authority.approverKeys.messageKeySuiteId ?? KEY_WRAPPER_SUITE.legacy
-  if (submission.schema === SUBMISSION_SCHEMA_V2) {
+  if (submission.schema !== SUBMISSION_SCHEMA) {
     // The suite the Agent signed must be the one the verified approver manifest publishes.
     if (submission.approverWrappedDekSuiteId !== approverSuite) fail('recipient-key-mismatch')
     const dek = await openSuccessorDek(submission, approverSuite, authority.approverKeys)

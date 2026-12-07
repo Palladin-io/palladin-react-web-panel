@@ -92,6 +92,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
             publicKey: grant.agentSigningPublicKey,
             keyVersion: grant.agentSigningKeyVersion,
             keyFingerprint: grant.agentSigningKeyFingerprint,
+            current: grant.agentSigningKey ?? undefined,
           }, {
             organizationId: detail.organizationId, vaultId: grant.vaultId,
             entryId: grant.entryId, grantId: grant.id, agentId: grant.agentId,

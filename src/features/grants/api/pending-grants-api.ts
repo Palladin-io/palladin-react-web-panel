@@ -1,7 +1,7 @@
 import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 import { api } from '../../../shared/api/client'
 import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
-import type { EncryptedReasonContract } from '../../../shared/crypto/reason-protocol'
+import type { EncryptedReasonContract, SigningKeyPublication } from '../../../shared/crypto/reason-protocol'
 import type { buildCompleteScriptExecutionPackage } from '../../vaults/script-execution-package'
 import { encryptedReasonEnvelopeSchema } from '../../vaults/sync/entry-envelope-schema'
 
@@ -45,6 +45,8 @@ export interface PendingGrant {
   agentSigningPublicKey: string | null
   agentSigningKeyVersion: number | null
   agentSigningKeyFingerprint: string | null
+  /** The Agent's current signing key; the only key that verifies a hybrid reason. */
+  agentSigningKey?: SigningKeyPublication | null
   type: string
   status: 'pending'
   methods: string
