@@ -153,7 +153,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent()
         keys = await receiver.open(envelope)
         assertCurrent()
-        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, receiver.commitProof(), abort.signal, response => {
+        const commitSignature = await wait(receiver.commitProof())
+        assertCurrent()
+        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, commitSignature, abort.signal, response => {
           issued = response
           if (closed) void revoke().then(() => { if (issued === response) issued = null })
         }, initial.sessionId))

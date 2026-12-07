@@ -7,7 +7,7 @@ import type { SharedUnlockInstalled } from "./receiver";
 import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
+import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair, SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, verifyWithSuite } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -34,6 +34,14 @@ beforeEach(() => {
   useAuthStore.getState().setTokens(oldSession)
 })
 afterEach(() => { for (const cancel of cancels.splice(0)) cancel(); useAuthStore.getState().logout(); vi.restoreAllMocks() })
+async function verifyReceiverProof(publicKey: string, signature: string, message: Uint8Array) {
+  const publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: SIGNING_KEY_KIND.sharedUnlockProofSigning, keyVersion: 1, publicKey }
+  await verifyWithSuite({
+    pinned: { ...publication, fingerprint: toBase64Url(signingKeyFingerprint(publication)) },
+    publication, envelope: { signatureSuiteId: publication.signatureSuiteId, signature },
+    context: 'PLDNV2SIG:SHARED-UNLOCK-PROOF:', message,
+  })
+}
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }
 
 async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?: SharedUnlockReceiverRoute["publishWithLocalGuards"]; confirmLocalLink?: SharedUnlockReceiverRoute["confirmLocalLink"]; assertFreshAuthorization?: SharedUnlockReceiverRoute["assertFreshAuthorization"]; onInstalled?: SharedUnlockInstalled; pause?: 'consume' | 'commit'; transformConsume?: (op: SharedUnlockOperation) => SharedUnlockOperation;
@@ -73,9 +81,8 @@ async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?:
     const purpose = action as 'consume' | 'commit'
     const proof = { operationId: operation.context.operationId, challenge: operation.challenge,
       transcriptHash: operation.transcriptHash, issuedAtMs: operation.context.issuedAtMs, expiresAtMs: operation.context.expiresAtMs }
-    const sodium = await loadSodium()
-    expect(sodium.crypto_sign_verify_detached(fromBase64Url(JSON.parse(String(init?.body)).signature),
-      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose), fromBase64Url(operation.recipientProofPublicKey))).toBe(true)
+    await verifyReceiverProof(operation.recipientProofPublicKey, JSON.parse(String(init?.body)).signature,
+      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose))
     if (action === options.pause) return pendingResponse.promise
     return new Response(JSON.stringify(action === 'consume' ? (options.transformConsume?.(operation) ?? operation) : (options.transformCommit?.(ownCommit) ?? ownCommit)))
   })
