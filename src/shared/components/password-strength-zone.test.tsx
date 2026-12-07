@@ -3,37 +3,37 @@ import { describe, expect, it } from 'vitest'
 import { evaluatePasswordStrength } from '../lib/password-strength'
 import { PasswordStrengthZone } from './password-strength-zone'
 
-function renderZone(password: string, attempted = false) {
+function renderZone(password: string, issues: string[] = []) {
   const { score } = evaluatePasswordStrength(password)
-  return render(<PasswordStrengthZone password={password} score={score} attempted={attempted} />)
+  return render(<PasswordStrengthZone password={password} score={score} issues={issues} />)
+}
+
+function requirement(name: RegExp) {
+  return screen.getByText(name).closest('li')
 }
 
 describe('PasswordStrengthZone', () => {
-  it('stays hidden until the user types or tries to submit', () => {
-    const { container } = renderZone('')
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it('shows the minimum length requirement after an empty submit', () => {
-    renderZone('', true)
-    expect(screen.getByText('Too short')).toBeInTheDocument()
-    expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument()
-  })
-
   it.each([
-    ['abcdefgh', 'Weak', 'var(--cv-primary)', /12\+ characters/i],
-    ['abcdefghijkl', 'Fair', 'var(--cv-premium)', /mix of letters, digits and symbols/i],
-  ])('colours %s as %s and lists what is missing', (password, label, tone, missing) => {
+    ['short', 'Too short', 'var(--cv-primary)'],
+    ['abcdefgh', 'Weak', 'var(--cv-primary)'],
+    ['abcdefghijkl', 'Fair', 'var(--cv-premium)'],
+    ['Correct-horse-91!', 'Very strong', 'var(--cv-success)'],
+  ])('labels %s as %s and recolours the zone', (password, label, tone) => {
     renderZone(password)
-    const zone = screen.getByText(label).closest('section')
-    expect(zone?.getAttribute('style')).toContain(tone)
-    expect(screen.getByText(missing)).toBeInTheDocument()
+    expect(screen.getByText(label).closest('section')?.getAttribute('style')).toContain(tone)
   })
 
-  it('turns success green with nothing left to add for a strong password', () => {
-    renderZone('Correct-horse-91!')
-    const zone = screen.getByText('Very strong').closest('section')
-    expect(zone?.getAttribute('style')).toContain('var(--cv-success)')
-    expect(zone?.querySelector('p')).toBeNull()
+  it('ticks only the requirements the password meets', () => {
+    renderZone('abcdefghijkl')
+    expect(requirement(/at least 8 characters/i)).toContainElement(screen.getAllByLabelText('Met')[0])
+    expect(requirement(/at least 12 characters/i)).toContainElement(screen.getAllByLabelText('Met')[1])
+    expect(requirement(/mix of letters, digits and symbols/i)).toContainElement(screen.getByLabelText('Not met'))
+  })
+
+  it('carries the step issues as an alert in the same zone', () => {
+    renderZone('Correct-horse-91!', ["Passwords don't match"])
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent("Passwords don't match")
+    expect(alert.id).toBe('auth-step-error')
   })
 })

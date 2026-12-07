@@ -77,9 +77,11 @@ async function reachRecoveryConfirmation(user: ReturnType<typeof userEvent.setup
   await user.type(screen.getByLabelText(/^confirm master password$/i), 'StrongPass123!')
   await user.click(screen.getByRole('button', { name: /^continue$/i }))
 
-  expect(await screen.findByRole('button', { name: /saved my recovery key/i })).toBeEnabled()
-  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: /saved my recovery key/i }))
+  const saved = await screen.findByRole('checkbox', { name: /saved my recovery key/i })
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
+  expect(screen.getByRole('alert')).toHaveTextContent(/confirm that your recovery key is saved/i)
+  await user.click(saved)
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
 
   const inputs = await screen.findAllByLabelText(/^word #\d+$/i)
   expect(inputs).toHaveLength(3)
@@ -89,12 +91,14 @@ async function reachRecoveryConfirmation(user: ReturnType<typeof userEvent.setup
 async function completeEmergencyKit(user: ReturnType<typeof userEvent.setup>) {
   const secretKey = await screen.findByRole('list', { name: /secret key/i })
   expect(within(secretKey).getAllByRole('listitem').map((group) => group.textContent).join('-')).toBe(KIT.secretKey)
-  const finish = screen.getByRole('button', { name: /saved my emergency kit/i })
-  await user.click(finish)
+  const saved = screen.getByRole('checkbox', { name: /saved my emergency kit/i })
+  expect(saved).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
   expect(navigateMock).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: /download pdf/i }))
   expect(pdfMocks.download).toHaveBeenCalledOnce()
-  await user.click(finish)
+  await user.click(saved)
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
 }
 
 async function enterRequestedWords(

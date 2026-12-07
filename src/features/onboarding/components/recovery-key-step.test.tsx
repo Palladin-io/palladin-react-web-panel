@@ -54,14 +54,17 @@ describe('RecoveryKeyStep', () => {
     ).toBeInTheDocument()
   })
 
-  it('calls onContinue when the user proceeds', async () => {
+  it('continues only after the saved-phrase acknowledgement', async () => {
     const onContinue = vi.fn()
     const user = userEvent.setup()
     render(<RecoveryKeyStep mnemonic={SAMPLE_WORDS} onContinue={onContinue} />)
 
-    await user.click(
-      screen.getByRole('button', { name: /i've saved my recovery key/i }),
-    )
+    await user.click(screen.getByRole('button', { name: /^continue$/i }))
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(screen.getByRole('checkbox', { name: /saved my recovery key/i })).toHaveAttribute('aria-invalid', 'true')
+
+    await user.click(screen.getByRole('checkbox', { name: /saved my recovery key/i }))
+    await user.click(screen.getByRole('button', { name: /^continue$/i }))
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 

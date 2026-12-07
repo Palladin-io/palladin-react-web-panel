@@ -106,18 +106,17 @@ describe('UnlockPage', () => {
     expect(
       await screen.findByRole('link', { name: /forgot password/i }),
     ).toHaveAttribute('href', '/recovery')
-    expect(screen.getByRole('heading', { name: 'Palladin.io' })).toBeInTheDocument()
-    expect(screen.getByText('Zero-knowledge by design.')).toBeInTheDocument()
+    expect(screen.getByText('Palladin')).toBeInTheDocument()
     expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-brand-glow')).toBeInTheDocument()
   })
 
   it('asks for the master password instead of unlocking with an empty field', async () => {
     const user = userEvent.setup()
     render(<UnlockPage />, { wrapper })
     await user.click(await screen.findByRole('button', { name: /^unlock$/i }))
-    expect(screen.getByText(/this field is required/i)).toBeInTheDocument()
+    expect(screen.getByText(/master password is required/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/master password/i)).toHaveAttribute('aria-invalid', 'true')
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
@@ -234,7 +233,7 @@ describe('UnlockPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(input).toHaveAttribute('aria-invalid', 'false')
     expect(input).not.toHaveAttribute('aria-describedby')
-    expect(feedback).toHaveAttribute('aria-hidden', 'true')
+    expect(feedback.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(feedback).toHaveTextContent(/incorrect master password/i)
   })
 

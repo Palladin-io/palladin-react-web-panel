@@ -19,21 +19,29 @@ beforeEach(() => {
   pdf.download.mockReset()
 })
 
-it('completes only after the kit PDF was downloaded', async () => {
+it('gates the saved acknowledgement on a downloaded PDF and completion on the acknowledgement', async () => {
   const user = userEvent.setup()
   const onContinue = renderPanel()
-  const finish = screen.getByRole('button', { name: /saved my emergency kit/i })
+  const saved = screen.getByRole('checkbox', { name: /saved my emergency kit/i })
+  expect(saved).toBeDisabled()
 
-  await user.click(finish)
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
   expect(onContinue).not.toHaveBeenCalled()
-  expect(screen.getByText(/download the emergency kit first/i)).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent(/download the emergency kit first/i)
 
   await user.click(screen.getByRole('button', { name: /download pdf/i }))
   expect(pdf.create).toHaveBeenCalledWith(expect.objectContaining({
     email: kit.email, secretKey: kit.secretKey, qrPayload: kit.qrPayload, signInAddress: window.location.origin,
   }))
   expect(pdf.download).toHaveBeenCalledOnce()
-  await user.click(finish)
+  expect(saved).toBeEnabled()
+
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
+  expect(onContinue).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert')).toHaveTextContent(/confirm that your emergency kit is saved/i)
+
+  await user.click(saved)
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
   expect(onContinue).toHaveBeenCalledOnce()
 })
 
@@ -42,7 +50,8 @@ it('stays gated when the PDF cannot be created', async () => {
   const user = userEvent.setup()
   const onContinue = renderPanel()
   await user.click(screen.getByRole('button', { name: /download pdf/i }))
-  await user.click(screen.getByRole('button', { name: /saved my emergency kit/i }))
+  expect(screen.getByRole('checkbox', { name: /saved my emergency kit/i })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
   expect(onContinue).not.toHaveBeenCalled()
   expect(pdf.download).not.toHaveBeenCalled()
 })

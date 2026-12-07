@@ -51,7 +51,7 @@ describe('RecoveryKeyConfirmStep', () => {
     await user.type(inputs[0], SAMPLE_WORDS[indices[0]])
     await user.click(submit)
     expect(onConfirmed).not.toHaveBeenCalled()
-    expect(screen.getAllByRole('alert')).toHaveLength(2)
+    expect(screen.getByRole('alert')).toHaveTextContent(/doesn't match/i)
 
     await user.type(inputs[1], SAMPLE_WORDS[indices[1]])
     await user.type(inputs[2], SAMPLE_WORDS[indices[2]])

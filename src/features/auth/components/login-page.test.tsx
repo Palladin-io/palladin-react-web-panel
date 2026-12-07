@@ -115,13 +115,12 @@ describe('LoginPage', () => {
 
   it('renders the wordmark and the email/password fields', () => {
     const { container } = render(<LoginPage />)
-    expect(screen.getByRole('heading', { name: /palladin/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /sign in/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/account secret/i)).not.toBeInTheDocument()
     expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-brand-glow')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute('href', expect.stringMatching(/^\/register/))
   })
 
@@ -138,10 +137,17 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument()
   })
 
-  it('renders the rotating welcome line and terms footer', () => {
+  it('renders the terms footer and lists every missing field under the card', async () => {
+    const user = userEvent.setup()
     render(<LoginPage />)
-    expect(screen.getByText(/zero-knowledge by design/i)).toBeInTheDocument()
     expect(screen.getByText(/by continuing, you agree to our/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(startMutate).not.toHaveBeenCalled()
+    const issues = screen.getByRole('alert')
+    expect(issues).toHaveTextContent(/email is required/i)
+    expect(issues).toHaveTextContent(/master password is required/i)
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-describedby', issues.id)
   })
 
   it('submits email + password through the login handshake', async () => {
