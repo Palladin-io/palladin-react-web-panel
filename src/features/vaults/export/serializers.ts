@@ -111,9 +111,8 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
 
 /**
  * Serialise vaults to the native Palladin JSON schema (v1), a complete backup of
- * every decrypted Entry field. The `palladin-json` importer currently restores the
- * built-in Key, Credential and Credit Card fields only; custom fields, descriptions
- * and Scripts are exported but not yet re-imported. The file is plaintext —
+ * every decrypted Entry field. The `palladin-json` importer restores everything except
+ * Scripts and the Agent access policy, which restarts from new-Entry defaults. The file is plaintext —
  * `encrypted:false` is explicit so a future encrypted variant is distinguishable.
  */
 export function toPalladinJson(vaults: ExportVault[]): string {

@@ -3,6 +3,7 @@ import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, defaultCredentialAgentFieldA
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type EntryType } from '../types/entry-type'
 import { formatOtpauthUri, parseOtpauthUri } from './totp'
 import {
+  encodeMemberSecret,
   parsePublicAssetIconReference,
   publicAssetIconReference,
   type AgentFieldAccess,
@@ -358,4 +359,41 @@ export function toMemberSecret(input: {
       notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
     },
   }
+}
+
+function isStorableDraft(draft: EntryDraft): boolean {
+  try {
+    encodeMemberSecret(toMemberSecret({
+      label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
+      iconReference: draft.iconReference, color: draft.color,
+      type: draft.entryType, payload: draft.content, policy: draft.policy,
+    }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Untrusted import data is checked against the canonical MemberSecret schema before
+ * encryption: metadata and custom fields it rejects are dropped instead of failing the
+ * whole import, and Agent access always starts from the new-Entry defaults.
+ */
+export function toStorableImportDraft(draft: EntryDraft): EntryDraft {
+  const withPolicy = (candidate: EntryDraft): EntryDraft => ({
+    ...candidate,
+    policy: defaultAgentVisibilityPolicy(candidate.entryType, candidate.content.fields ?? []),
+  })
+  let storable = withPolicy({
+    ...draft, agentLabel: draft.memberLabel, description: undefined, iconReference: undefined, color: undefined,
+    content: { ...draft.content, fields: [] },
+  })
+  for (const key of ['agentLabel', 'description', 'iconReference', 'color'] as const) {
+    const candidate = { ...storable, [key]: draft[key] }
+    if (draft[key] !== undefined && isStorableDraft(candidate)) storable = candidate
+  }
+  const fields = (draft.content.fields ?? []).filter((field) => isStorableDraft(withPolicy({
+    ...storable, content: { ...storable.content, fields: [field] },
+  })))
+  return withPolicy({ ...storable, content: { ...storable.content, fields } })
 }

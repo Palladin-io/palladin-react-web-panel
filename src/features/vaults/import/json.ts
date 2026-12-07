@@ -1,4 +1,4 @@
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { normalizeEntry, type RawEntry } from './normalize'
 import type { ImportFormat, ParsedEntry, SkippedTally } from './types'
 
@@ -189,9 +189,9 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 }
 
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
-// { version:1, vaults:[{ entries:[{ name, username, password, urlDomain,
-//   notes, totp, value, type }] }] } — built-in fields of our own export; custom
-//   fields, descriptions and Scripts in that file are not re-imported yet.
+// { version:1, vaults:[{ entries:[{ name, type, username, password, value, urlDomain, notes,
+//   totp, card fields, agentLabel, description, icon, color, customFields }] }] } — our own
+//   export. Scripts are skipped: their refs point at Entry ids of the exporting Vault.
 const palladin: JsonProfile = {
   id: 'palladin-json',
   detect: (data) =>
@@ -208,8 +208,9 @@ const palladin: JsonProfile = {
         if (!isObject(entry)) continue
         const isKey = entry.type === ENTRY_TYPE_KEY || entry.type === 'key'
         const isCard = entry.type === ENTRY_TYPE_CREDIT_CARD || entry.type === 'creditCard'
+        const isScript = entry.type === ENTRY_TYPE_SCRIPT || entry.type === 'script'
         out.push({
-          type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_CREDENTIAL,
+          type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
           label: str(entry.name),
           username: str(entry.username),
           password: str(entry.password),
@@ -220,6 +221,11 @@ const palladin: JsonProfile = {
           cardholderName: str(entry.cardholderName), cardNumber: str(entry.cardNumber), cvv: str(entry.cvv),
           expiryMonth: str(entry.expiryMonth), expiryYear: str(entry.expiryYear),
           billingAddress: str(entry.billingAddress),
+          agentLabel: str(entry.agentLabel),
+          description: str(entry.description),
+          icon: str(entry.icon),
+          color: str(entry.color),
+          fields: entry.customFields,
         })
       }
     }
