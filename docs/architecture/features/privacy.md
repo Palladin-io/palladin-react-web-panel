@@ -41,8 +41,11 @@ Invalidating a snapshot immediately removes its capture authority. A mutation th
 finishes on a public route cannot reuse the cached grant on return: a completed
 authenticated GET in the current login generation is required.
 On eligible routes `useConsents` fetches after login and on focus/reconnect; there
-is no periodic refetch. When a snapshot expires without a new focus/reconnect read,
-capture stops (fail closed) until the next read. A snapshot expires according to server `maxAgeSeconds` (60 by default,
+is no periodic refetch, so an idle visible tab makes no consent requests. When the
+snapshot has expired, the next route change in `ConsentRuntime` re-reads consent
+once, at most once per `maxAgeSeconds`. The deadline is never extended without that
+fresh server read; capture stays off and events in the meantime are dropped until
+the read re-authorizes it. A snapshot expires according to server `maxAgeSeconds` (60 by default,
 maximum 300); the deadline starts before the read, not after a slow response.
 Unavailable, expired, denied, withdrawn or mismatched notice version
 means no collection. Offline/pagehide, logout and account replacement reset the
