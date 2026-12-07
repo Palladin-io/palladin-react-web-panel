@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
-import { defaultAgentVisibilityPolicy, toMemberSecret, type EntryDraft } from '../../shared/crypto/entry-draft'
+import { toMemberSecret, toStorableImportDraft, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
   buildCanonicalGrantEnvelope,
   GRANT_DELIVERY_POLICY,
@@ -120,14 +120,14 @@ async function readErrorReason(error: unknown): Promise<string> {
 /** Map a parsed entry to the plaintext payload that gets encrypted under VK. */
 function toPlaintext(entry: ParsedEntry): EntryPlaintext {
   if (entry.type === ENTRY_TYPE_KEY) {
-    return { type: ENTRY_TYPE_KEY, value: entry.value ?? '', notes: entry.notes }
+    return { type: ENTRY_TYPE_KEY, value: entry.value ?? '', url: entry.url, notes: entry.notes, fields: entry.fields }
   }
   if (entry.type === ENTRY_TYPE_CREDIT_CARD) return {
     type: ENTRY_TYPE_CREDIT_CARD,
     cardholderName: entry.cardholderName ?? '', cardNumber: entry.cardNumber ?? '',
     ...(entry.cvv ? { cvv: entry.cvv } : {}),
     expiryMonth: entry.expiryMonth ?? '', expiryYear: entry.expiryYear ?? '',
-    billingAddress: entry.billingAddress, notes: entry.notes,
+    billingAddress: entry.billingAddress, notes: entry.notes, fields: entry.fields,
   }
   // Remaining parsed entries are credentials; key and card payloads return above.
   return {
@@ -137,23 +137,25 @@ function toPlaintext(entry: ParsedEntry): EntryPlaintext {
     url: entry.url,
     notes: entry.notes,
     totp: entry.totp,
+    fields: entry.fields,
   }
 }
 
-function toDraft(entry: ParsedEntry, publicAsset?: PublicAsset): EntryDraft {
-  const content = toPlaintext(entry)
-  return {
+export function toImportDraft(entry: ParsedEntry, publicAsset?: PublicAsset): EntryDraft {
+  const websiteIcon = publicAsset
+    ? publicAssetIconReference({ assetId: publicAsset.id, revision: publicAsset.revision, url: publicAsset.url })
+    : undefined
+  return toStorableImportDraft({
     memberLabel: entry.label,
-    agentLabel: entry.label,
+    agentLabel: entry.agentLabel ?? entry.label,
+    description: entry.description,
+    // An encrypted asset belongs to the exporting Vault and cannot be opened here.
+    iconReference: entry.icon && !entry.icon.startsWith('vault-asset:') ? entry.icon : websiteIcon,
+    color: entry.color,
     entryType: entry.type,
-    content,
-    policy: defaultAgentVisibilityPolicy(entry.type, content.fields ?? []),
-    ...(publicAsset ? { iconReference: publicAssetIconReference({
-      assetId: publicAsset.id,
-      revision: publicAsset.revision,
-      url: publicAsset.url,
-    }) } : {}),
-  }
+    content: toPlaintext(entry),
+    policy: { discoverable: true, fields: {} },
+  })
 }
 
 async function activeCoveringGrants(vaultId: string, entryId: string): Promise<OrgGrant[]> {
@@ -269,11 +271,11 @@ export function useImportEntries() {
               const entryId = challenges[index]?.entryId
               if (!entryId) throw new Error('Entry creation challenge count mismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
-              const draft = toDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
+              const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
               const memberSecret = toMemberSecret({
-                label: draft.memberLabel, agentLabel: draft.agentLabel,
+                label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
                 type: draft.entryType, payload: draft.content, policy: draft.policy,
-                iconReference: draft.iconReference,
+                iconReference: draft.iconReference, color: draft.color,
                 vaultId: vault.id,
               })
               const material = await sealCanonicalEntry({
@@ -312,11 +314,11 @@ export function useImportEntries() {
               entryId: detail.id, revision: detail.currentRevision,
             })
             const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
-            const draft = toDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
+            const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
             const nextSecret = toMemberSecret({
-              label: draft.memberLabel, agentLabel: draft.agentLabel,
+              label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
               type: draft.entryType, payload: draft.content, policy: draft.policy,
-              iconReference: draft.iconReference,
+              iconReference: draft.iconReference, color: draft.color,
               vaultId: input.vaultId,
             })
             const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()

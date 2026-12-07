@@ -1,5 +1,8 @@
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD } from '../types'
+import { randomUuid } from '../../../shared/crypto/random-uuid'
+import { parseOtpauthUri } from '../../../shared/crypto/totp'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, isTotpField, type CustomField } from '../types'
 import { extractDomain } from '../components/entry-presentation'
+import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
 import type { ParsedEntry } from './types'
 
 /**
@@ -22,6 +25,12 @@ export interface RawEntry {
   expiryMonth?: string
   expiryYear?: string
   billingAddress?: string
+  agentLabel?: string
+  description?: string
+  icon?: string
+  color?: string
+  /** Untrusted custom field candidates; only well-shaped items survive normalisation. */
+  fields?: unknown
 }
 
 function clean(value: string | undefined | null): string | undefined {
@@ -67,12 +76,42 @@ export function normalizeTotp(
  * Returns null when the entry carries no usable secret material (no password,
  * value, or username) — the caller counts those as skipped.
  */
+function importedCustomFields(raw: unknown): CustomField[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const fields = raw.flatMap((item): CustomField[] => {
+    if (typeof item !== 'object' || item === null) return []
+    const { label, type, value } = item as Record<string, unknown>
+    if (typeof label !== 'string' || typeof type !== 'string') return []
+    if (typeof value !== 'string' && (typeof value !== 'object' || value === null || Array.isArray(value))) return []
+    const totp = type === 'totp' && typeof value === 'string' ? parseOtpauthUri(value) : null
+    // Source ids belong to the exporting Vault; every imported field gets a fresh identity.
+    const field: CustomField = { id: randomUuid(), label: label.trim(), type, value: (totp ?? value) as CustomField['value'] }
+    if (type === 'totp' && !isTotpField(field)) return []
+    if (isSignInMethodField(field) && !parseSignInBinding(field.value)) return []
+    return [field]
+  })
+  return fields.length > 0 ? fields : undefined
+}
+
+function importedMetadata(raw: RawEntry): Pick<ParsedEntry, 'agentLabel' | 'description' | 'icon' | 'color' | 'fields'> {
+  const metadata = {
+    agentLabel: clean(raw.agentLabel),
+    description: clean(raw.description),
+    icon: clean(raw.icon),
+    color: clean(raw.color),
+    fields: importedCustomFields(raw.fields),
+  }
+  return Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined))
+}
+
 export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
   const url = clean(raw.url)
   const host = extractDomain(url)
   const label = clean(raw.label) || host || 'Untitled'
 
   const type = raw.type ?? ENTRY_TYPE_CREDENTIAL
+  if (type === ENTRY_TYPE_SCRIPT) return null
+  const metadata = importedMetadata(raw)
   const username = clean(raw.username)
   const password = clean(raw.password)
   const value = clean(raw.value)
@@ -90,7 +129,7 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
       || !expiryMonth || !/^(0[1-9]|1[0-2])$/.test(expiryMonth)
       || !expiryYear || !/^\d{4}$/.test(expiryYear)) return null
     return { label, type, cardholderName, cardNumber, cvv, expiryMonth, expiryYear,
-      billingAddress: clean(raw.billingAddress), notes }
+      billingAddress: clean(raw.billingAddress), notes, ...metadata }
   }
 
   if (type === ENTRY_TYPE_CREDENTIAL) {
@@ -105,9 +144,10 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
       url,
       notes,
       totp,
+      ...metadata,
     }
   }
 
   if (!value) return null
-  return { label, type, value, notes }
+  return { label, type, value, url, notes, ...metadata }
 }

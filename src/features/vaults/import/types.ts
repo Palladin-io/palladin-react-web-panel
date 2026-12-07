@@ -1,4 +1,4 @@
-import type { EntryType } from '../types'
+import type { CustomField, EntryType } from '../types'
 
 /**
  * Stable identifiers for every source format the wizard understands. The
@@ -50,6 +50,11 @@ export interface ParsedEntry {
   expiryMonth?: string
   expiryYear?: string
   billingAddress?: string
+  agentLabel?: string
+  description?: string
+  icon?: string
+  color?: string
+  fields?: CustomField[]
 }
 
 /** Non-login rows we deliberately drop, tallied by reason for the preview step. */

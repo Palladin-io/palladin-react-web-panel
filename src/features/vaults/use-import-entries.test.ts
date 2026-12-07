@@ -308,6 +308,33 @@ describe('useImportEntries', () => {
     expect(openVaultKeyMock).not.toHaveBeenCalled()
   })
 
+  it('stores imported description, color, and custom fields on created and overwritten entries', async () => {
+    const imported = {
+      ...credential('GitHub'), description: 'Work account', color: '#AABBCC',
+      fields: [{ id: '22222222-2222-4222-8222-222222222222', label: 'Tenant', type: 'text', value: 'Acme' }],
+    }
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1',
+      format: 'palladin-json',
+      creates: [imported],
+      overwrites: [{ entryId: 'old-1', entry: imported }],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const stored = expect.objectContaining({
+      description: 'Work account',
+      color: '#AABBCC',
+      payload: expect.objectContaining({
+        fields: [expect.objectContaining({ label: 'Tenant', type: 'text', value: 'Acme' })],
+      }),
+    })
+    expect(toMemberSecretMock).toHaveBeenNthCalledWith(1, stored)
+    expect(toMemberSecretMock).toHaveBeenNthCalledWith(2, stored)
+  })
+
   it('sends overwrites as individual updates and invalidates list keys', async () => {
     activeGrantsMock.mockResolvedValue({
       items: [{
