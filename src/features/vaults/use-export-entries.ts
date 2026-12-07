@@ -85,13 +85,25 @@ function toExportEntry(
     name: secret.memberLabel,
     type: secret.entryType,
     notes: secret.content.notes,
+    agentLabel: secret.agentLabel || undefined,
+    description: secret.description,
+    icon: secret.iconReference,
+    color: secret.color,
+    agentFieldAccess: { ...secret.agentVisibilityPolicy.fields },
+    customFields: secret.content.fields?.map((field) => ({ ...field })),
     folder,
     state,
     revision,
     ...(historical ? { historical: true } : {}),
   }
-  if (secret.content.type === ENTRY_TYPE_KEY) return { ...common, value: secret.content.value }
-  if (secret.content.type === ENTRY_TYPE_SCRIPT) return { ...common, value: secret.content.script }
+  if (secret.content.type === ENTRY_TYPE_KEY) return { ...common, value: secret.content.value, url: secret.content.url }
+  if (secret.content.type === ENTRY_TYPE_SCRIPT) return {
+    ...common,
+    value: secret.content.script,
+    interpreter: secret.content.interpreter,
+    execution: secret.content.execution,
+    refs: secret.content.refs?.map((ref) => ({ ...ref })),
+  }
   if (secret.content.type === ENTRY_TYPE_CREDIT_CARD) return {
     ...common,
     cardholderName: secret.content.cardholderName,
@@ -159,6 +171,10 @@ function clearPlaintext(vaults: ExportVault[]) {
       entry.expiryMonth = ''
       entry.expiryYear = ''
       entry.billingAddress = ''
+      entry.agentLabel = ''
+      entry.description = ''
+      entry.customFields?.splice(0)
+      entry.refs?.splice(0)
       entry.folder = ''
     }
     vault.entries.length = 0

@@ -190,7 +190,8 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
 // { version:1, vaults:[{ entries:[{ name, username, password, urlDomain,
-//   notes, totp, value, type }] }] } — lossless round-trip of our own export.
+//   notes, totp, value, type }] }] } — built-in fields of our own export; custom
+//   fields, descriptions and Scripts in that file are not re-imported yet.
 const palladin: JsonProfile = {
   id: 'palladin-json',
   detect: (data) =>
