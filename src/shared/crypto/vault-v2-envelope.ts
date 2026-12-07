@@ -83,6 +83,7 @@ export async function encryptVaultEnvelope(
   }
 }
 
+// Kept only for vault-v2-fixtures.test.ts, which verifies the legacy sealed-package format of the cross-client vectors.
 export async function openVaultProtocolPackage(ciphertext: Uint8Array, recipientPublicKey: Uint8Array, recipientPrivateKey: Uint8Array): Promise<Uint8Array> {
   if (recipientPublicKey.length !== 32 || recipientPrivateKey.length !== 32) throw new Error('invalid recipient key length')
   const sodium = await loadSodium()
