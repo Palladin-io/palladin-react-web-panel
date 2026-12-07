@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { confirmPendingGrantNotificationProjection } from '../../shared/lib/pending-grant-notification-reconciliation'
+import { emitRealtimeHint } from '../../shared/lib/realtime-hints'
 import { AGENTS_QUERY_KEY } from '../agents/use-agents'
 import { GRANTS_QUERY_KEY } from '../grants'
 import { SUBMISSIONS_QUERY_KEY } from '../submissions/use-submissions'
@@ -42,9 +43,16 @@ export function useNotificationInvalidation() {
           break
         }
 
-        case 'agent_pending':
+        case 'agent_pending': {
+          queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY })
+          break
+        }
+
         case 'agent_approved': {
           queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY })
+          // Emitted here, not per transport, so whichever of FCM/SignalR wins
+          // deduplication still schedules the Agent Discovery repair.
+          emitRealtimeHint('agent-approved')
           break
         }
 

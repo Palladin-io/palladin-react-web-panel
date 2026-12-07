@@ -84,7 +84,6 @@ export function SignalRProvider({ children }: { children: ReactNode }) {
       })
       showNotificationToast(resolved, () => navigate(notificationOpenTarget(resolved)))
       invalidate(payload)
-      if (payload.type === 'agent_approved') emitRealtimeHint('agent-approved')
       // Attention-worthy pending events also chime + flash the tab title.
       if (ATTENTION_TYPES.has(payload.type)) {
         notifyPending()
