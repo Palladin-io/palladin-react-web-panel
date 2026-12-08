@@ -23,8 +23,9 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
   allow-listed type and a UUID subject.
 - `ApproverKeyReconciler` (mounted in the authenticated shell) maintains the
   organization approver key set without clicks: bootstrap when absent, wrap the
-  current keys for new approvers, rotate after a removed approver or a changed
-  Member key. Compare-and-swap losers refetch and re-evaluate; each observed
+  current keys for new approvers, rotate after a removed approver, a changed
+  Member key or a frozen v1/v2 key set (every new key set is the hybrid
+  manifest v3, see `key-flows.md`). Compare-and-swap losers refetch and re-evaluate; each observed
   state is attempted at most three times per unlock session. Re-bootstrap of an
   `unavailable` set is always explicit (Settings → Security or the decision
   view) behind a `WarningZone`, because Agents must re-trust the new key.
