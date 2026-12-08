@@ -1,8 +1,7 @@
 import { api } from '../../../shared/api/client'
 import { z } from 'zod'
-import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
+import type { buildCanonicalGrantEnvelopeV2, ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto'
 import type { CreateVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
-import type { ScriptExecutionEncryptedPackageV1 } from '../../../shared/crypto/script-execution'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
 import {
   agentDiscoveryEnvelopeSchema,
@@ -156,7 +155,7 @@ const canonicalEntryDetailSchema = z.object({
 })
 
 export type CanonicalEntryDetail = z.infer<typeof canonicalEntryDetailSchema>
-export type CanonicalGrantEnvelope = Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>
+export type CanonicalGrantEnvelope = Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>
 export interface EntryUpdateMaterial {
   baseRevision: string
   newEntryKey?: CanonicalEntryEnvelopes['entryKey']

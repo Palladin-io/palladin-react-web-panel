@@ -5,9 +5,8 @@ import {
 } from '../../shared/crypto/agent-submission'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { sealEntryShareCopy } from '../../shared/crypto/entry-share-copy-encryption'
-import { buildCanonicalGrantEnvelope, listGrantableFields } from '../../shared/crypto/grant-protocol'
+import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe } from '@palladin/crypto'
 import { randomUuid } from '../../shared/crypto/random-uuid'
-import { wipe } from '../../shared/crypto/sodium'
 import type { MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
 import { openVaultProjection } from '../../shared/crypto/vault-protocol'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
@@ -64,7 +63,7 @@ async function buildDefaultGrant(
   const grantId = randomUuid()
   const approvedFieldIds = listGrantableFields(secret).map((field) => field.id)
   if (approvedFieldIds.length === 0) throw new Error('The Entry has no grantable field')
-  const grantEntry = await buildCanonicalGrantEnvelope({
+  const grantEntry = await buildCanonicalGrantEnvelopeV2({
     secret,
     agentPublicKey: agent.publicKey,
     agentKeySuiteId: agent.publicKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

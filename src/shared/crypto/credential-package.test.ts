@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createCapturedCredentialSecret, defaultCredentialAgentFieldAccess,
-  projectCanonicalCredentialDiscovery, projectCanonicalGrantPayload,
-  sealCanonicalCredentialEntry, openMemberSecret as openSharedMemberSecret,
-  randomBytes, wipe } from '@palladin/crypto'
+import {
+  createCapturedCredentialSecret, defaultCredentialAgentFieldAccess, projectCanonicalCredentialDiscovery,
+  projectCanonicalGrantPayload, sealCanonicalCredentialEntry, openMemberSecret as openSharedMemberSecret,
+  randomBytes, wipe, parseOtpauthUri, totpParamsFromSecret,
+} from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import { openMemberSecret, sealCanonicalEntry } from './entry-protocol'
 import { projectAgentDiscovery, projectGrantPayload } from './vault-plaintext'
-import { parseOtpauthUri, totpParamsFromSecret } from './totp'
 
 describe('CVT-573 Credential web / extension package contract', () => {
   it.each([

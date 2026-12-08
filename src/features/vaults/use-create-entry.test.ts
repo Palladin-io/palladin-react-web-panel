@@ -45,7 +45,10 @@ vi.mock('../../shared/crypto/entry-draft', async (original) => ({
   ...(await original<typeof import('../../shared/crypto/entry-draft')>()),
   toMemberSecret: (value: unknown) => value,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 
 const vault = {
   id: '11112233-4455-4677-8899-aabbccddeeff',

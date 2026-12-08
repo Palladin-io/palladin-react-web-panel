@@ -13,7 +13,10 @@ vi.mock('../../vaults/api/vault-api', () => ({ getCanonicalEntry: cryptoMocks.ge
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: cryptoMocks.getVault }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: cryptoMocks.openVaultKey }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: cryptoMocks.openSecret }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: cryptoMocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: cryptoMocks.wipe,
+}))
 
 import { useAuthStore } from '../../auth'
 import { ScriptGrantSummary } from './script-grant-summary'

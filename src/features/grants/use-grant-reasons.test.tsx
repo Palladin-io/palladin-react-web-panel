@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   openVaultKey: vi.fn(),
   sessionKey: new Uint8Array(32).fill(7),
 }))
-vi.mock('../../shared/crypto/reason-protocol', () => ({ openEncryptedReason: mocks.openReason }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  openEncryptedReason: mocks.openReason,
+}))
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../auth', () => {

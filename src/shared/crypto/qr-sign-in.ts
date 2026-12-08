@@ -1,18 +1,8 @@
 import {
-  assertQrSignInMemberKey,
-  computeQrSignInSas,
-  encodeQrSignInQr,
-  generateQrSignInKeyPair,
-  openQrSignInEnvelope,
-  qrSignInRecipientKeyDigest,
-  QrSignInError,
-  type QrSignInApprovedClaim,
-  type QrSignInKeyPair,
-  type QrSignInMaterial,
-  type QrSignInRequest,
+  assertQrSignInMemberKey, computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair,
+  openQrSignInEnvelope, qrSignInRecipientKeyDigest, QrSignInError, type QrSignInApprovedClaim,
+  type QrSignInKeyPair, type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe,
 } from '@palladin/crypto'
-import { toBase64Url } from './encoding'
-import { wipe } from './sodium'
 import { decodeBase64Url } from './vault-v2-bytes'
 
 /**
@@ -44,22 +34,16 @@ export function qrSignInSas(request: QrSignInRequest, boundAccountId: string): s
   })
 }
 
-const APPROVED_CLAIM_FIELDS = 'accountId,ciphertext,kemCiphertext,state'
-
 /**
- * `claim` is the approved response without its session fields. qr-sign-in v1
- * browserRules: it carries exactly state = approved, accountId, kemCiphertext
- * and ciphertext, otherwise malformed-envelope before decapsulation. The bound
- * accountId that entered the SAS is the authority; the claim's must equal it.
+ * `claim` is the approved response without its session fields; the package
+ * rejects any other field set as malformed-envelope before decapsulation. The
+ * bound accountId that entered the SAS is the authority.
  */
 export async function openQrSignInMaterial(
   request: QrSignInRequest,
   boundAccountId: string,
   claim: object,
 ): Promise<QrSignInMaterial> {
-  if (Object.keys(claim).sort().join() !== APPROVED_CLAIM_FIELDS || (claim as { state?: unknown }).state !== 'approved') {
-    throw new QrSignInError('malformed-envelope')
-  }
   return openQrSignInEnvelope(request, boundAccountId, claim as QrSignInApprovedClaim)
 }
 

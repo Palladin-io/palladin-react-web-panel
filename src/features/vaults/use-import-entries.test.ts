@@ -99,18 +99,19 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({
   })),
   openMemberSecret: vi.fn(async () => ({ memberLabel: 'old' })),
 }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({
-  buildCanonicalGrantEnvelope: grantEnvelopeMock,
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  buildCanonicalGrantEnvelopeV2: grantEnvelopeMock,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   GRANT_DELIVERY_POLICY_NAME: { standard: 'standard' },
   listGrantableFields: vi.fn(() => [{ id: 'credential.username' }, { id: 'credential.password' }]),
+  wipe: vi.fn(),
 }))
 vi.mock('../../shared/crypto/vault-plaintext', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/crypto/vault-plaintext')>(),
   projectAgentDiscovery: vi.fn(() => null),
 }))
 
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: vi.fn() }))
 
 function credential(label: string): ParsedEntry {
   return { label, type: ENTRY_TYPE_CREDENTIAL, username: 'u', password: 'p' }

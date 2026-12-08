@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
 import { AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, signAgentWrappedVaultKey, verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract } from './key-wrapper'
-import { SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN } from './script-execution'
+import { SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN } from '@palladin/crypto'
 import {
   openedVaultSigningKey,
   signVaultSigningKeyContinuity,

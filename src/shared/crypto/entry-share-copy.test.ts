@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { entryShareCopySecret, missingEntryShareCopyFields } from './entry-share-copy'
 import { encodeMemberSecret, parseMemberSecret } from './vault-plaintext'
-import type { EntryShareSnapshot } from './entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 import fixture from './fixtures/entry-share-v1.json'
 
 const snapshot = fixture.snapshot as EntryShareSnapshot

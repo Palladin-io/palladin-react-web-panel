@@ -1,7 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { startSharedUnlockBrowserLifecycle } from './browser-lifecycle'
 import type { SharedUnlockBrowserRoute, SharedUnlockNativeRuntime } from './browser-channel'
-vi.mock('../../../shared/crypto/sodium', () => ({ randomBytes: async () => new Uint8Array(32), wipe: (bytes: Uint8Array) => bytes.fill(0) }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  randomBytes: async () => new Uint8Array(32), wipe: (bytes: Uint8Array) => bytes.fill(0),
+}))
 function event<T extends unknown[]>() {
   const callbacks = new Set<(...args: T) => void>()
   return { addListener: (cb: (...args: T) => void) => callbacks.add(cb), removeListener: (cb: (...args: T) => void) => callbacks.delete(cb),

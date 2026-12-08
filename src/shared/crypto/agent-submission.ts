@@ -3,11 +3,10 @@ import {
   deriveApproverHybridSigningKey, deriveRecipientPublicKey, deriveSigningPublicKey, encodeKeyWrapperContext,
   generateRecipientKeyPair, KeyWrapperError, openKey, pinSigningKey, sha256Digest, SIGNATURE_SUITE,
   signingKeyFingerprint as signingKeyPublicationFingerprint, signVaultObjectWithSuite, verifyWithSuite,
-  type SignatureSuiteId, type SigningKeyPublication,
+  type SignatureSuiteId, type SigningKeyPublication, loadSodium, wipe,
 } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types/entry-type'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
-import { loadSodium, wipe } from './sodium'
 import type { MemberSecretV1 } from './vault-plaintext'
 import { concatBytes, decodeBase64Url, decodeUuid, encodeBase64Url, encodeU32, encodeUtf8 } from './vault-v2-bytes'
 import { canonicalizeVaultJson, vaultSignatureInput, verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'

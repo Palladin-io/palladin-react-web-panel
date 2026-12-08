@@ -15,7 +15,10 @@ vi.mock('../../../shared/crypto/vault-protocol', () => ({
 vi.mock('../../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: cryptoMocks.openMemberSecret,
 }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: cryptoMocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: cryptoMocks.wipe,
+}))
 
 import {
   isCurrentMemberEntryStructuralHeadMismatchError,

@@ -207,7 +207,8 @@ function memberSyncState() {
   }
 }
 
-vi.mock('../../shared/crypto/sodium', () => ({
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
   wipe: vi.fn(),
 }))
 

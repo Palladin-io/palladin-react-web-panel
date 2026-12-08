@@ -4,11 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import {
-  effectiveReturnResultToAgent,
-  normalizeScriptExecutionMetadata,
-  type ScriptExecutionMetadataV1,
-} from '../../../shared/crypto/script-execution'
-import { wipe } from '../../../shared/crypto/sodium'
+  effectiveReturnResultToAgent, normalizeScriptExecutionMetadata, type ScriptExecutionMetadataV1, wipe,
+} from '@palladin/crypto'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { memberKeyFor, useAuthStore } from '../../auth'

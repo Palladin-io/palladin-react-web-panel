@@ -2,10 +2,10 @@ import { renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deriveRecipientPublicKey, deriveIdentityV2, KEY_WRAPPER_SUITE, parseSecretKey } from '@palladin/crypto'
-import { deriveKey } from '../../../shared/crypto/argon2'
+import {
+  deriveRecipientPublicKey, deriveIdentityV2, KEY_WRAPPER_SUITE, parseSecretKey, deriveKey, decryptWithKey,
+} from '@palladin/crypto'
 import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey } from '../../../shared/crypto/sodium'
 import type { RegisterPayload } from '../api/auth-api'
 import { useRegister } from './use-register'
 

@@ -119,7 +119,7 @@ src/
     settings/              # Account settings, data export, deletion
   shared/
     api/                   # API client, interceptors, types
-    crypto/                # libsodium wrappers, key management
+    crypto/                # web glue over @palladin/crypto, key management
     hooks/                 # Shared React hooks
     components/            # Shared UI components
     lib/                   # Utilities, constants
@@ -137,7 +137,7 @@ src/
 - When the backend provides an authoritative discriminator such as `GrantType`, require and consume that exact field at the API boundary. Never infer it from nullable fields, payload shape, endpoint, aliases, or current UI behavior.
 
 ### Crypto Layer (`shared/crypto/`)
-- All encryption/decryption logic lives here — nowhere else
+- Cryptography lives in `@palladin/crypto`; this folder only adapts it to web state and APIs. Never reimplement a package operation locally
 - Keys (MK, private key, VK) exist **only in JS memory** (Zustand store)
 - Never persist keys to localStorage, sessionStorage, or IndexedDB. Sole exception: the identity v2 Secret Key, stored only as ciphertext under a non-extractable WebCrypto key through `shared/crypto/secret-key.ts` and deleted on sign-out and recovery
 - Closing the tab destroys all keys — this is by design

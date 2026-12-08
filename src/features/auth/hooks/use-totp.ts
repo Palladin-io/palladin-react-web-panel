@@ -3,7 +3,7 @@ import { HTTPError } from 'ky'
 import { ACCOUNT_QUERY_KEY, getAccount } from '../../../shared/api/account-api'
 import { deriveCurrentAuthCredential } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { confirmTotp, disableTotp, enrollTotp } from '../api/auth-api'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 

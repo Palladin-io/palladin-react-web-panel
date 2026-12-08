@@ -8,7 +8,7 @@ import {
 } from '../../../shared/crypto/account-security'
 import { emergencyKitMaterial, storeDeviceSecretKey, type EmergencyKitMaterial } from '../../../shared/crypto/secret-key'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { ACCOUNT_QUERY_KEY, getAccount, setupAccount } from '../../../shared/api/account-api'
 import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'

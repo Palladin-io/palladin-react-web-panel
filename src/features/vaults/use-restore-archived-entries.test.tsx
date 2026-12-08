@@ -29,7 +29,10 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
 vi.mock('../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: mocks.decrypt, sealCanonicalEntry: mocks.createMaterial,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 vi.mock('./sync/member-sync-store', () => ({
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map(), retry: mocks.retry, reconcileEntry: mocks.reconcile }),

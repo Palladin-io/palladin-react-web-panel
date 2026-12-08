@@ -1,5 +1,5 @@
 import { decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'
-import { loadSodium, wipe } from './sodium'
+import { loadSodium, wipe } from '@palladin/crypto'
 import { assertEnvelopeBindings, assertMinimumGeneration, encodeVaultAad, type VaultAadContext, type VaultAadProfile } from './vault-v2-protocol'
 
 export interface VaultCiphertextEnvelope extends VaultAadContext {

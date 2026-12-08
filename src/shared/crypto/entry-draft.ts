@@ -1,7 +1,10 @@
 import { isTotpField, type CustomField, type EntryPlaintext, type ScriptRef } from '../../features/vaults/types'
-import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, defaultCredentialAgentFieldAccess, signInAllowedAccess, signInV2AllowedAccess } from '@palladin/crypto'
+import {
+  SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, defaultCredentialAgentFieldAccess, signInAllowedAccess,
+  signInV2AllowedAccess, parseOtpauthUri,
+} from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type EntryType } from '../types/entry-type'
-import { formatOtpauthUri, parseOtpauthUri } from './totp'
+import { formatOtpauthUri } from './totp'
 import {
   encodeMemberSecret,
   parsePublicAssetIconReference,

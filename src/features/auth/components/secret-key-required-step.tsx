@@ -8,7 +8,7 @@ import { FormTextarea } from '../../../shared/components/form-textarea'
 import { QrCode } from '../../../shared/components/qr-code'
 import { useCountdown } from '../../../shared/hooks/use-countdown'
 import { parseSecretKeyInput, SecretKeyError, storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { useReceiveSecretKey } from '../hooks/use-receive-secret-key'
 
 const TRANSFER_ENDED_MESSAGE = {

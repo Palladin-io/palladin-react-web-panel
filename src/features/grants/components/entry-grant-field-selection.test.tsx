@@ -15,8 +15,11 @@ vi.mock('../../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openKey }))
-vi.mock('../../../shared/crypto/grant-protocol', () => ({ listGrantableFields: mocks.fields }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  listGrantableFields: mocks.fields,
+  wipe: mocks.wipe,
+}))
 const props = { vaultId: 'vault', entryId: 'entry', onChange: vi.fn(), disabled: false }
 beforeEach(() => {
   vi.clearAllMocks()

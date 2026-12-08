@@ -9,7 +9,7 @@ import {
   type PairingKeyPair,
 } from '../../../shared/crypto/device-transfer'
 import { storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import {
   cancelSecretKeyTransferAsRecipient,
   claimSecretKeyTransfer,

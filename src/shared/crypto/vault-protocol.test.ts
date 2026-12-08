@@ -1,11 +1,9 @@
-import { generateRecipientKeyPair, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, KEY_WRAPPER_SUITE, ENVELOPE_PURPOSE, VAULT_XCHACHA20_POLY1305_V1,
+  deriveVaultSubkey, loadSodium, wipe, sealVaultEnvelope,
+} from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { deriveVaultSubkey } from './hkdf'
-import { loadSodium, wipe } from './sodium'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
-import { sealVaultEnvelope } from './vault-envelope'
 import { openMemberVaultKey, openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
 import { KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, wrapKeyForRecipient } from './key-wrapper'
 

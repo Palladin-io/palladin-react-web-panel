@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routeTree } from '../../../routeTree.gen'
 import { useAuthStore } from '../../auth'
 import { captureEntryShareIngress, clearPendingEntryShare, readPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
-import { entryShareFragment } from '../../../shared/crypto/entry-share-link'
+import { entryShareFragment } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { installEntryShareNavigation } from '../../../shared/lib/entry-share-navigation'
 

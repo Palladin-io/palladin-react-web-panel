@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication } from '../../shared/crypto/reason-protocol'
-import { wipe } from '../../shared/crypto/sodium'
+import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication, wipe } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'

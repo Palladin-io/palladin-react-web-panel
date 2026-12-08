@@ -1,9 +1,7 @@
-import { ENVELOPE_PURPOSE } from './envelope'
-import { assertEnvelopeScope, type VaultEnvelopeContract } from './vault-envelope'
+import { ENVELOPE_PURPOSE, assertEnvelopeScope, type VaultEnvelopeContract, wipe } from '@palladin/crypto'
 import { openVaultProjection, openVaultDerivedEnvelope, type EncryptedVaultProjection } from './vault-protocol'
 import type { RecipientPrivateKey } from './key-wrapper'
 import { sealCanonicalEntry } from './entry-protocol'
-import { wipe } from './sodium'
 import type { MemberSecretV1 } from './vault-plaintext'
 
 export interface EntryShareCopyVault extends EncryptedVaultProjection {

@@ -1,5 +1,5 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
-import { parseOtpauthUri } from '../../../shared/crypto/totp'
+import { parseOtpauthUri } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, isTotpField, type CustomField } from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'

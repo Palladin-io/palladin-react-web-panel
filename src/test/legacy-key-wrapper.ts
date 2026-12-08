@@ -1,6 +1,6 @@
-import { encodeKeyWrapperContext, KEY_WRAPPER_SUITE, openKey, sha256Digest } from '@palladin/crypto'
-import { toBase64Url } from '../shared/crypto/encoding'
-import { loadSodium } from '../shared/crypto/sodium'
+import {
+  encodeKeyWrapperContext, KEY_WRAPPER_SUITE, openKey, sha256Digest, toBase64Url, loadSodium,
+} from '@palladin/crypto'
 import { concatBytes, encodeU16, encodeUtf8 } from '../shared/crypto/vault-v2-bytes'
 
 /**

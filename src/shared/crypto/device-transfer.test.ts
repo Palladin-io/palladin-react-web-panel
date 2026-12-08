@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toBase64Url } from './encoding'
+import { toBase64Url } from '@palladin/crypto'
 import {
   createTransferKeyPair,
   openTransferEnvelope,

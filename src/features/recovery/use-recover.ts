@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
-import { deriveKey } from '../../shared/crypto/argon2'
+import { deriveKey, decryptWithKey, wipe } from '@palladin/crypto'
 import { assertCurrentIdentityProfile } from '../../shared/crypto/identity-kdf'
 import { decodeBase64Url, encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey, wipe } from '../../shared/crypto/sodium'
 import { createAccountRecoveryProof } from '../../shared/crypto/account-recovery-proof'
 import {
   ACCOUNT_QUERY_KEY,

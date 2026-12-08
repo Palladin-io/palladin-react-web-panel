@@ -1,7 +1,6 @@
 import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 import { api } from '../../../shared/api/client'
-import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
-import type { EncryptedReasonContract, SigningKeyPublication } from '../../../shared/crypto/reason-protocol'
+import type { buildCanonicalGrantEnvelopeV2, EncryptedReasonContract, SigningKeyPublication } from '@palladin/crypto'
 import type { buildCompleteScriptExecutionPackage } from '../../vaults/script-execution-package'
 import { encryptedReasonEnvelopeSchema } from '../../vaults/sync/entry-envelope-schema'
 
@@ -107,7 +106,7 @@ export async function getPendingGrants(): Promise<PendingGrant[]> {
  */
 export interface ApproveGrantBody {
   fieldSelectionMode?: GrantFieldSelectionMode
-  grantEntry?: Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>
+  grantEntry?: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>
   scriptPackage?: Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>
   expiresAt?: string
   queryLimit?: number

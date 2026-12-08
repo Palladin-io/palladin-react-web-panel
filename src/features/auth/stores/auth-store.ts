@@ -7,7 +7,7 @@ import { IDLE_TIMEOUT_MS, sessionDeadline, unlockLimits, type SessionUnlockLimit
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { KEY_WRAPPER_SUITE, type RecipientPrivateKey } from '../../../shared/crypto/key-wrapper'
 import { isWaitlistDeveloperBenefitActive } from '../lib/waitlist-developer-benefit'
 

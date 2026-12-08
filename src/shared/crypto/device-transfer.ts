@@ -1,16 +1,7 @@
 import {
-  computePairingSas,
-  encodePairingQr,
-  generatePairingKeyPair,
-  openPairingEnvelope,
-  pairingRecipientKeyDigest,
-  PairingError,
-  sealAccountSecretForPairing,
-  type PairingEnvelope,
-  type PairingKeyPair,
+  computePairingSas, encodePairingQr, generatePairingKeyPair, openPairingEnvelope, pairingRecipientKeyDigest,
+  PairingError, sealAccountSecretForPairing, type PairingEnvelope, type PairingKeyPair, toBase64Url, wipe,
 } from '@palladin/crypto'
-import { toBase64Url } from './encoding'
-import { wipe } from './sodium'
 import { decodeBase64Url, decodeHex } from './vault-v2-bytes'
 
 /**

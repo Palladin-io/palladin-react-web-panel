@@ -6,7 +6,7 @@ import { decryptVaultEnvelope, openVaultProtocolPackage, type VaultCiphertextEnv
 import { deriveVaultProjectionKey, type VaultKdfPurpose } from './vault-v2-kdf'
 import { encodeVaultAad, type VaultAadContext, type VaultAadProfile } from './vault-v2-protocol'
 import { canonicalizeVaultJson, verifyVaultSignature, vaultSignatureInput } from './vault-v2-signatures'
-import { loadSodium } from './sodium'
+import { loadSodium } from '@palladin/crypto'
 import { parseGrantPayload } from './vault-plaintext'
 
 const PINNED_PROTOCOL_COMMIT = '856872168ff251e5e9e782e3403c1339586ab190'

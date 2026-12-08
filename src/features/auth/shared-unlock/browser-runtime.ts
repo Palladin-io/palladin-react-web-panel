@@ -6,7 +6,7 @@ import { startSharedUnlockReconnectMonitor } from './reconnect-monitor'
 import { subscribeOwnSessionRefreshTriggers } from './own-session-refresh-triggers'
 import { sharedUnlockPreferenceGate } from "./preference-runtime"
 import { sharedUnlockExpiry } from './expiry-runtime'
-import { randomBytes, wipe } from '../../../shared/crypto/sodium'
+import { randomBytes, wipe } from '@palladin/crypto'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { env } from '../../../shared/lib/env'
 import { sessionDeadline } from '../lib/session-limits'

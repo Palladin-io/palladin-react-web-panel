@@ -1,6 +1,6 @@
 import { sharedUnlockOperationFrameSchema, sharedUnlockOperationSchema, type SharedUnlockOperationFrame, type SharedUnlockOperationMessage } from './browser-operation-message'
 import { z } from 'zod'
-import { randomBytes, wipe } from '../../../shared/crypto/sodium'
+import { randomBytes, wipe } from '@palladin/crypto'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { isSharedUnlockExtensionId } from '../../../shared/lib/shared-unlock-extension-id'
 

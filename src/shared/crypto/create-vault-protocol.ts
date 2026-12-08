@@ -1,11 +1,9 @@
-import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { generateRecipientKeyPair } from '@palladin/crypto'
-import { toBase64Url } from './encoding'
-import { loadSodium, wipe } from './sodium'
+import {
+  VAULT_XCHACHA20_POLY1305_V1, ENVELOPE_PURPOSE, generateRecipientKeyPair, toBase64Url, randomBytes, wipe,
+  type EnvelopeDescriptorContract, type VaultEnvelopeContract,
+} from '@palladin/crypto'
 import { generateHybridVaultSigningKey, vaultSigningPublicKeyContract } from './vault-signing-key'
 import { encodeMemberVaultMetadata, type MemberVaultMetadataV1 } from './vault-plaintext'
-import type { EnvelopeDescriptorContract, VaultEnvelopeContract } from './vault-envelope'
 import { sealVaultDerivedEnvelope } from './vault-protocol'
 import {
   derivePublicKeyFor,
@@ -79,9 +77,8 @@ export async function createVaultProtocolPayload(
   if (!Number.isInteger(input.memberKeyVersion) || input.memberKeyVersion <= 0) {
     throw new RangeError('Member key version must be positive')
   }
-  const sodium = await loadSodium()
-  const vaultKey = sodium.randombytes_buf(32)
-  const discoveryKey = sodium.randombytes_buf(32)
+  const vaultKey = await randomBytes(32)
+  const discoveryKey = await randomBytes(32)
   const memberPublicKey = await derivePublicKeyFor(input.memberKey)
   const agentMessage = await generateRecipientKeyPair()
   const manifestSigning = await generateHybridVaultSigningKey(INITIAL_VERSION)

@@ -1,6 +1,6 @@
 import { concatBytes, decodeUuid, encodeU16, encodeU32, encodeUtf8 } from './vault-v2-bytes'
 import { deriveVaultProjectionKey } from './vault-v2-kdf'
-import { loadSodium, wipe } from './sodium'
+import { loadSodium, wipe } from '@palladin/crypto'
 
 export const MAXIMUM_ICON_PLAINTEXT_BYTES = 2 * 1024 * 1024
 export const MAXIMUM_ICON_DIMENSION = 2_048

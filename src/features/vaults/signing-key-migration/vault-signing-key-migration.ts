@@ -1,4 +1,4 @@
-import { ENVELOPE_PURPOSE } from '../../../shared/crypto/envelope'
+import { ENVELOPE_PURPOSE, wipe } from '@palladin/crypto'
 import {
   KEY_WRAPPER_PURPOSE,
   KEY_WRAPPER_SUITE,
@@ -6,7 +6,6 @@ import {
   verifyAgentWrappedVaultKey,
   type AgentWrappedVaultKeyContract,
 } from '../../../shared/crypto/key-wrapper'
-import { wipe } from '../../../shared/crypto/sodium'
 import { resignAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
 import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
 import {

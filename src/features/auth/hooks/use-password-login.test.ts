@@ -33,7 +33,10 @@ vi.mock('../../../shared/crypto/identity-kdf', async (importOriginal) => ({
 }))
 const loadDeviceSecretKey = vi.hoisted(() => vi.fn())
 vi.mock('../../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey }))
-vi.mock('../../../shared/crypto/sodium', () => ({ decryptWithKey, wipe: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  decryptWithKey, wipe: vi.fn(),
+}))
 vi.mock('../stores/auth-store', () => ({ useAuthStore: { subscribe: () => () => {}, getState: () => ({
   setTokens, unlockVault, logout,
 }) } }))

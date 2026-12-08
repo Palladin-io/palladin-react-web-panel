@@ -1,18 +1,13 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
-import {
-  buildCanonicalGrantEnvelope,
-  GRANT_DELIVERY_POLICY,
-  listGrantableFields,
-} from '../../shared/crypto/grant-protocol'
+import { buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, listGrantableFields, wipe } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import {
   grantPayloadPolicyFieldId,
   projectAgentDiscovery,
   type MemberSecretV1,
 } from '../../shared/crypto/vault-plaintext'
-import { wipe } from '../../shared/crypto/sodium'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   GRANT_STATUS_ACTIVE,
@@ -167,7 +162,7 @@ export async function prepareCanonicalEntryUpdate(
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
       deliveryPolicy: detail.deliveryPolicy,
-      grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>[],
+      grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }
     if (granularGrants.length > 0) {
@@ -187,7 +182,7 @@ export async function prepareCanonicalEntryUpdate(
             .filter((fieldId) => grantable.has(fieldId))
           if (approvedFieldIds.length === 0) throw new ActiveGrantRefreshRequiredError()
           const approvedMethods = grantMethodsMask(methods)
-          grantEnvelopes.push(await buildCanonicalGrantEnvelope({
+          grantEnvelopes.push(await buildCanonicalGrantEnvelopeV2({
             secret: nextSecret,
             agentPublicKey: grant.agentPublicKey,
             agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

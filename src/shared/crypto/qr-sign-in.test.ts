@@ -1,6 +1,5 @@
-import { generateQrSignInKeyPair, parseQrSignInQr, sealQrSignInEnvelope } from '@palladin/crypto'
+import { generateQrSignInKeyPair, parseQrSignInQr, sealQrSignInEnvelope, toBase64Url } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { toBase64Url } from './encoding'
 import { createQrSignInKeyPair, openQrSignInMaterial, qrSignInQr, type QrSignInRequest } from './qr-sign-in'
 
 const accountId = '00112233-4455-6677-8899-aabbccddeeff'

@@ -37,20 +37,21 @@ vi.mock('../../shared/crypto/vault-plaintext', () => ({
   grantPayloadPolicyFieldId: vi.fn((_type: string, fieldId: string) => fieldId),
   projectAgentDiscovery: vi.fn(() => null),
 }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({
-  buildCanonicalGrantEnvelope: mocks.produce,
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  buildCanonicalGrantEnvelopeV2: mocks.produce,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   listGrantableFields: vi.fn(() => [
     { id: 'value', label: 'value', access: 'onGrantValue' },
     { id: 'custom:new', label: 'New field', access: 'onGrantValue' },
   ]),
+  wipe: mocks.wipe,
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
 vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
 
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: {

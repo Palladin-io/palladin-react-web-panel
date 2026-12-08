@@ -1,4 +1,4 @@
-import type { ScriptExecutionMetadataV1 } from '../../../shared/crypto/script-execution'
+import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type ScriptRef } from '../types'
 
 /**

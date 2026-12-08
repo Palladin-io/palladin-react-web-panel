@@ -1,4 +1,4 @@
-import type { SigningKeyPublication } from '../../../shared/crypto/reason-protocol'
+import type { SigningKeyPublication, buildCanonicalGrantEnvelopeV2 } from '@palladin/crypto'
 import { api } from '../../../shared/api/client'
 import type {
   AgentEntrySubmission,
@@ -7,7 +7,6 @@ import type {
   OrganizationApproverManifest,
 } from '../../../shared/crypto/agent-submission'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
-import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
 import type { EntryUpdateMaterial } from '../../vaults/api/vault-api'
 
 export const APPROVER_KEY_STATUS_ABSENT = 'absent'
@@ -103,7 +102,7 @@ export interface SubmissionGrantBody {
   vaultId: string
   entryId: string
   agentId: string
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>
+  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>
   fieldSelectionMode: 'all'
   methods: string
 }

@@ -43,7 +43,7 @@ content are omitted without rejecting the REST row. A negative test rejects a
 secret-bearing URL in that slot. This is a content boundary shared with independent
 push decoding, not validation of backend lifecycle state.
 
-Individual Entry sharing (`shared/crypto/entry-share.ts`) validates decrypted
+Individual Entry sharing (`entry-share` in `@palladin/crypto`) validates decrypted
 snapshot JSON and AEAD scope, not backend-owned lifecycle metadata. The requested
 share ID is independent link authority; canonical source coordinates come from
 the explicit delivery contract. Tampering with any AAD field, a self-consistent

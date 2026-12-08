@@ -1,5 +1,5 @@
 import { concatBytes, decodeBase64Url, encodeBase64Url, encodeU16, encodeUtf8 } from './vault-v2-bytes'
-import { loadSodium } from './sodium'
+import { loadSodium } from '@palladin/crypto'
 import { VAULT_PROTOCOL_VERSION } from './vault-v2-protocol'
 
 export type CanonicalJson = null | boolean | number | string | CanonicalJson[] | { [key: string]: CanonicalJson }

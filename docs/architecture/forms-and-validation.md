@@ -124,7 +124,7 @@ A form body is a single vertical stack with a consistent gap:
     onClick: () => openExternalUrl(url), show: !!extractDomain(url) }} />
   ```
 
-`SecretInput` has its own in-field action cluster (reveal, optional `copyable`, optional `onGenerate`). The **password generator** is opted in with `onGenerate`: it renders the shared `PasswordGeneratorPopover` (portaled per `dialogs.md`) and hands back the generated value — the caller stores it **and** reveals the field so the user sees what they got (`onGenerate={(pw) => { setValue(pw); setShown(true) }}`). Generation uses `shared/crypto/password-generator` (`crypto.getRandomValues` + rejection sampling); the value is a secret — never log it or send it to analytics (only `length` + charset flags are tracked).
+`SecretInput` has its own in-field action cluster (reveal, optional `copyable`, optional `onGenerate`). The **password generator** is opted in with `onGenerate`: it renders the shared `PasswordGeneratorPopover` (portaled per `dialogs.md`) and hands back the generated value — the caller stores it **and** reveals the field so the user sees what they got (`onGenerate={(pw) => { setValue(pw); setShown(true) }}`). Generation uses `generatePassword` from `@palladin/crypto` (`crypto.getRandomValues` + rejection sampling); the value is a secret — never log it or send it to analytics (only `length` + charset flags are tracked).
 
 ## Add-on-demand sections (ghost affordance)
 

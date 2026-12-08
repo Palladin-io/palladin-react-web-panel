@@ -1,12 +1,11 @@
 import type { MemberVaultMetadataV1 } from './vault-plaintext'
 import { parseMemberVaultMetadata } from './vault-plaintext'
-import type { EnvelopeDescriptorContract, VaultEnvelopeContract } from './vault-envelope'
-import { assertEnvelopeScope, openVaultEnvelope, sealVaultEnvelope, toEnvelopeDescriptor } from './vault-envelope'
-import { deriveVaultSubkey } from './hkdf'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
+import {
+  type EnvelopeDescriptorContract, type VaultEnvelopeContract, assertEnvelopeScope, openVaultEnvelope,
+  sealVaultEnvelope, toEnvelopeDescriptor, deriveVaultSubkey, ENVELOPE_PURPOSE, VAULT_XCHACHA20_POLY1305_V1,
+  wipe,
+} from '@palladin/crypto'
 import { encodeMemberVaultMetadata } from './vault-plaintext'
-import { wipe } from './sodium'
 import {
   KEY_WRAPPER_PURPOSE,
   RECIPIENT_KEY_KIND,

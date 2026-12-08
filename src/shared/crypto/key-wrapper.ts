@@ -1,20 +1,9 @@
 import {
-  computeRecipientFingerprint,
-  deriveRecipientPublicKey,
-  KEY_WRAPPER_PROTOCOL_VERSION,
-  KEY_WRAPPER_PURPOSE,
-  KEY_WRAPPER_SUITE,
-  KeyWrapperError,
-  openKey,
-  RECIPIENT_KEY_KIND,
-  sealingSuiteForRecipientKey,
-  sealKey,
-  type KeyWrapperDescriptor,
+  computeRecipientFingerprint, deriveRecipientPublicKey, KEY_WRAPPER_PROTOCOL_VERSION, KEY_WRAPPER_PURPOSE,
+  KEY_WRAPPER_SUITE, KeyWrapperError, openKey, RECIPIENT_KEY_KIND, sealingSuiteForRecipientKey, sealKey,
+  type KeyWrapperDescriptor, fromBase64, toBase64Url, wipe, type SigningKeyPublication,
 } from '@palladin/crypto'
-import { fromBase64, toBase64Url } from './encoding'
-import { wipe } from './sodium'
 import type { CanonicalJson } from './vault-v2-signatures'
-import type { SigningKeyPublication } from '@palladin/crypto'
 import {
   isHybridVaultSigningKey,
   signingPublicationFingerprint,

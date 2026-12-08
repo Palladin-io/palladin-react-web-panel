@@ -4,7 +4,7 @@ import { HTTPError } from 'ky'
 import { useAuthStore } from '../../auth'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { useSaveShareCopy } from './use-save-share-copy'
-import type { EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), challenge: vi.fn(), create: vi.fn(), name: vi.fn(), seal: vi.fn(),

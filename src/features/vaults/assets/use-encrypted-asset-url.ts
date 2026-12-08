@@ -4,7 +4,7 @@ import {
   validatePresentationAssetDimensions,
   type EncryptedAssetScope,
 } from '../../../shared/crypto/vault-v2-assets'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { downloadEncryptedAsset } from './encrypted-asset-api'
 
 export function useEncryptedAssetUrl(scope: EncryptedAssetScope | null, baseKey: Uint8Array | null): {

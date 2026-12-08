@@ -1,5 +1,5 @@
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { memberKeyFor } from '../../auth'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import type { MemberSecretV1 } from '../../../shared/crypto/vault-plaintext'

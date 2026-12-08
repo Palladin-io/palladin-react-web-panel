@@ -13,7 +13,7 @@ import {
   generateAgentTestPassword,
   isValidAgentTestPassword,
 } from './agent-test'
-import { generateTotp, totpParamsFromSecret } from './totp'
+import { generateTotp, totpParamsFromSecret } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types/entry-type'
 
 const PASSWORD_A = 'owl-abcdefghjkmnpqrs2345-e00d'

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { generateRecipientKeyPair, openKey, RECIPIENT_KEY_KIND } from '@palladin/crypto'
-import { fromBase64Url, toBase64 } from './encoding'
-import { buildCanonicalGrantEnvelope } from './grant-protocol'
-import { deriveVaultSubkey } from './hkdf'
-import { wipe } from './sodium'
-import { openVaultEnvelope, toEnvelopeDescriptor } from './vault-envelope'
+import {
+  generateRecipientKeyPair, openKey, RECIPIENT_KEY_KIND, fromBase64Url, toBase64,
+  buildCanonicalGrantEnvelopeV2, deriveVaultSubkey, wipe, encodeDeliveryBoundGrantAad, requireCryptoSuite,
+  toEnvelopeDescriptor, type EncodedSuitePayload,
+} from '@palladin/crypto'
 import type { MemberSecretV1 } from './vault-plaintext'
 
 const secret: MemberSecretV1 = {
@@ -38,7 +37,7 @@ describe('canonical Grant protocol', () => {
       content: { ...secret.content, totp: { secret: source.secret, algorithm: source.algorithm, digits: source.digits, period: source.period, issuer: null, account: null } },
     } : secret
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV2({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -64,14 +63,18 @@ describe('canonical Grant protocol', () => {
       void resourceRevision
       const payloadKey = await deriveVaultSubkey(grantDek, kdfContext)
       try {
-        const plaintext = await openVaultEnvelope(envelope, payloadKey, {
-          entryRevision: 7n,
-          wrapperSuiteId: envelope.descriptor.binding.wrapperSuiteId,
-          recipientKeyVersion: envelope.descriptor.binding.recipientKeyVersion,
-          recipientKeyFingerprint: fromBase64Url(envelope.descriptor.binding.recipientKeyFingerprint),
-          methods: envelope.descriptor.binding.approvedMethods,
-          deliveryPolicy: envelope.descriptor.binding.deliveryPolicy,
-          fieldSetCommitment: fromBase64Url(envelope.descriptor.binding.fieldSetCommitment),
+        const plaintext = await requireCryptoSuite(envelope.descriptor.cryptoSuiteId).open({
+          payload: fromBase64Url(envelope.encodedSuitePayload) as EncodedSuitePayload,
+          key: payloadKey,
+          aad: encodeDeliveryBoundGrantAad(descriptor, {
+            entryRevision: 7n,
+            wrapperSuiteId: envelope.descriptor.binding.wrapperSuiteId,
+            recipientKeyVersion: envelope.descriptor.binding.recipientKeyVersion,
+            recipientKeyFingerprint: fromBase64Url(envelope.descriptor.binding.recipientKeyFingerprint),
+            methods: envelope.descriptor.binding.approvedMethods,
+            deliveryPolicy: envelope.descriptor.binding.deliveryPolicy,
+            fieldSetCommitment: fromBase64Url(envelope.descriptor.binding.fieldSetCommitment),
+          }),
         })
         expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
           entryType: 'credential', schema: 'palladin.grant-payload.v2',
@@ -103,7 +106,7 @@ describe('canonical Grant protocol', () => {
       content: { source: 'echo ok', interpreter: 'bash', refs: [], notes: null, customFields: [] },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV2({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -129,7 +132,7 @@ describe('canonical Grant protocol', () => {
       agentFieldAccess: { ...secret.agentFieldAccess, notes: 'onGrantValue' },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV2({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -165,7 +168,7 @@ describe('canonical Grant protocol', () => {
       },
     }
     try {
-      await expect(buildCanonicalGrantEnvelope({
+      await expect(buildCanonicalGrantEnvelopeV2({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -183,7 +186,7 @@ describe('canonical Grant protocol', () => {
   it('rejects fields outside the approved Agent policy', async () => {
     const agent = await generateRecipientKeyPair()
     try {
-      await expect(buildCanonicalGrantEnvelope({
+      await expect(buildCanonicalGrantEnvelopeV2({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',

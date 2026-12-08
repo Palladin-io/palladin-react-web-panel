@@ -2,7 +2,7 @@ import { openVaultDerivedEnvelope, openMemberVaultKey } from '../../../shared/cr
 import { AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
 import { wipeVaultSigningKey, type VaultSigningKey } from '../../../shared/crypto/vault-signing-key'
 import { loadVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import {
   DISCOVERY_STATUS_PENDING,
   getAgentDiscoveryProvisioning,

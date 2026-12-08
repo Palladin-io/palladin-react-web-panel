@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { openMemberIndex, openMemberSecret, sealCanonicalEntry } from './entry-protocol'
-import { deriveVaultSubkey } from './hkdf'
-import { randomBytes, wipe } from './sodium'
-import { openVaultEnvelope } from './vault-envelope'
+import { deriveVaultSubkey, randomBytes, wipe, openVaultEnvelope } from '@palladin/crypto'
 
 describe('canonical Entry protocol', () => {
   it('round-trips independently keyed MemberIndex and MemberSecret envelopes', async () => {

@@ -52,7 +52,7 @@ it('clears the presentation timeout after successful startup', async () => {
 
 async function captureShare() {
   const ingress = await import('./shared/lib/entry-share-ingress')
-  const { entryShareFragment } = await import('./shared/crypto/entry-share-link')
+  const { entryShareFragment } = await import('@palladin/crypto')
   const id = '00112233-4455-4677-8899-aabbccddeeff'
   window.history.replaceState(null, '', `/share/${id}${entryShareFragment({ key: new Uint8Array(32).fill(3), accessToken: new Uint8Array(32).fill(7) })}`)
   ingress.captureEntryShareIngress(window)

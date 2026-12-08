@@ -1,6 +1,6 @@
 import { createBrowserHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { entryShareFragment } from '../crypto/entry-share-link'
+import { entryShareFragment } from '@palladin/crypto'
 import { clearPendingEntryShare, readPendingEntryShare } from './entry-share-ingress'
 import { installEntryShareNavigation } from './entry-share-navigation'
 

@@ -1,81 +1,19 @@
-import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { deriveVaultSubkey } from './hkdf'
-import { randomBytes, wipe } from './sodium'
-import { sealCanonicalCredentialEntry } from '@palladin/crypto'
 import {
-  encodeAgentDiscovery, encodeMemberIndex, encodeMemberSecret,
-  parseMemberIndex, parseMemberSecret, projectAgentDiscovery, projectMemberIndex,
-  type MemberIndexV1, type MemberSecretV1,
-} from './vault-plaintext'
-import { assertEnvelopeScope, openVaultEnvelope, sealVaultEnvelope, type EnvelopeDescriptorContract, type VaultEnvelopeContract } from './vault-envelope'
+  assertEnvelopeScope, deriveVaultSubkey, ENVELOPE_PURPOSE, openCurrentMemberSecret, openVaultEnvelope,
+  sealCanonicalCredentialEntry, sealCurrentCanonicalEntry, VAULT_XCHACHA20_POLY1305_V1, wipe,
+  type CanonicalEntryEnvelopes, type EmptyBinding, type EntryCryptoCoordinates, type EnvelopeDescriptorContract,
+  type ExpectedEntryEnvelopeCoordinates, type VaultEnvelopeContract, type VaultKeyBinding,
+} from '@palladin/crypto'
+import { parseMemberIndex, type MemberIndexV1, type MemberSecretV1 } from './vault-plaintext'
 
-export type EmptyBinding = Record<string, never>
-export type MemberSecretBinding = { operation: 1 | 2 | 3 | 4 | 5 }
-export type VaultKeyBinding = { wrappingVaultKeyVersion: number }
+export type {
+  CanonicalEntryEnvelopes, EmptyBinding, EntryCryptoCoordinates, ExpectedEntryEnvelopeCoordinates,
+  MemberSecretBinding, VaultKeyBinding,
+} from '@palladin/crypto'
 
-export interface EntryCryptoCoordinates {
-  organizationId: string
-  vaultId: string
-  entryId: string
-  revision: string
-  entryKeyRevision?: string
-  entryKeyVersion?: number
-  memberIndexRevision?: string
-  agentDiscoveryRevision?: string
-  vaultKeyVersion: number
-  vdkVersion: number
-  memberKeyGeneration: number
-}
+export const openMemberSecret = openCurrentMemberSecret
 
-export interface CanonicalEntryEnvelopes {
-  entryKey: VaultEnvelopeContract<VaultKeyBinding>
-  memberIndex: VaultEnvelopeContract<EmptyBinding>
-  memberSecret: VaultEnvelopeContract<MemberSecretBinding>
-  agentDiscovery: VaultEnvelopeContract<EmptyBinding> | null
-}
-
-export interface ExpectedEntryEnvelopeCoordinates {
-  organizationId: string
-  vaultId: string
-  entryId: string
-  revision: string
-}
-
-function assertEntryEnvelope(
-  descriptor: EnvelopeDescriptorContract<unknown>,
-  expected: ExpectedEntryEnvelopeCoordinates,
-  purpose: EnvelopeDescriptorContract<unknown>['purpose'],
-): void {
-  assertEnvelopeScope(descriptor, {
-    organizationId: expected.organizationId,
-    vaultId: expected.vaultId,
-    entryId: expected.entryId,
-    purpose,
-  })
-  if (purpose !== ENVELOPE_PURPOSE.entryDekByVk && descriptor.resourceRevision !== expected.revision) {
-    throw new Error('Envelope descriptor does not match the outer Entry revision')
-  }
-}
-
-function makeDescriptor<T>(c: EntryCryptoCoordinates, purpose: number, keyVersion: number, binding: T): EnvelopeDescriptorContract<T> {
-  return {
-    protocolVersion: 2, cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: purpose as EnvelopeDescriptorContract<T>['purpose'],
-    scope: { organizationId: c.organizationId, vaultId: c.vaultId, entryId: c.entryId },
-    resourceRevision: c.revision, keyVersion, memberKeyGeneration: c.memberKeyGeneration, binding,
-  }
-}
-
-async function derived(root: Uint8Array, descriptor: EnvelopeDescriptorContract<unknown>): Promise<Uint8Array> {
-  return deriveVaultSubkey(root, {
-    protocolVersion: 2, cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: descriptor.purpose, organizationId: descriptor.scope.organizationId,
-    vaultId: descriptor.scope.vaultId, entryId: descriptor.scope.entryId ?? undefined,
-    keyVersion: descriptor.keyVersion, memberKeyGeneration: descriptor.memberKeyGeneration ?? undefined,
-  })
-}
-
+// The package Credential writer keeps the Credential discovery projection; every other type uses the current model.
 export async function sealCanonicalEntry(
   coordinates: EntryCryptoCoordinates,
   secret: MemberSecretV1,
@@ -83,41 +21,12 @@ export async function sealCanonicalEntry(
   vaultDiscoveryKey: Uint8Array,
   operation: 1 | 2 | 3 | 4 | 5,
 ): Promise<CanonicalEntryEnvelopes> {
-  if (secret.entryType === 'credential') {
-    return sealCanonicalCredentialEntry(coordinates, secret, vaultKey, vaultDiscoveryKey, operation)
-  }
-  const entryDek = await randomBytes(32)
-  const index = projectMemberIndex(secret)
-  const discovery = projectAgentDiscovery(secret)
-  const keyCoordinates = { ...coordinates, revision: coordinates.entryKeyRevision ?? coordinates.revision }
-  const indexCoordinates = { ...coordinates, revision: coordinates.memberIndexRevision ?? coordinates.revision }
-  const discoveryCoordinates = { ...coordinates, revision: coordinates.agentDiscoveryRevision ?? coordinates.revision }
-  const entryKeyVersion = coordinates.entryKeyVersion ?? 1
-  const keyDescriptor = makeDescriptor(keyCoordinates, ENVELOPE_PURPOSE.entryDekByVk, entryKeyVersion, { wrappingVaultKeyVersion: coordinates.vaultKeyVersion })
-  const indexDescriptor = makeDescriptor(indexCoordinates, ENVELOPE_PURPOSE.memberIndex, entryKeyVersion, {})
-  const secretDescriptor = makeDescriptor(coordinates, ENVELOPE_PURPOSE.memberSecret, entryKeyVersion, { operation })
-  const discoveryDescriptor = makeDescriptor(discoveryCoordinates, ENVELOPE_PURPOSE.agentDiscovery, coordinates.vdkVersion, {})
-  const [entryWrapKey, indexKey, secretKey, discoveryKey] = await Promise.all([
-    derived(vaultKey, keyDescriptor), derived(entryDek, indexDescriptor),
-    derived(entryDek, secretDescriptor), derived(vaultDiscoveryKey, discoveryDescriptor),
-  ])
-  const secretBytes = encodeMemberSecret(secret)
-  const indexBytes = encodeMemberIndex(index)
-  const discoveryBytes = discovery ? encodeAgentDiscovery(discovery) : null
-  try {
-    const [entryKey, memberIndex, memberSecret, agentDiscovery] = await Promise.all([
-      sealVaultEnvelope(keyDescriptor, entryDek, entryWrapKey, { wrappingVkVersion: coordinates.vaultKeyVersion }),
-      sealVaultEnvelope(indexDescriptor, indexBytes, indexKey),
-      sealVaultEnvelope(secretDescriptor, secretBytes, secretKey, { operation }),
-      discoveryBytes ? sealVaultEnvelope(discoveryDescriptor, discoveryBytes, discoveryKey) : Promise.resolve(null),
-    ])
-    return { entryKey, memberIndex, memberSecret, agentDiscovery }
-  } finally {
-    wipe(entryDek); wipe(entryWrapKey); wipe(indexKey); wipe(secretKey); wipe(discoveryKey)
-    secretBytes.fill(0); indexBytes.fill(0); discoveryBytes?.fill(0)
-  }
+  return secret.entryType === 'credential'
+    ? sealCanonicalCredentialEntry(coordinates, secret, vaultKey, vaultDiscoveryKey, operation)
+    : sealCurrentCanonicalEntry(coordinates, secret, vaultKey, vaultDiscoveryKey, operation)
 }
 
+// @palladin/crypto openMemberIndex parses with the legacy plaintext model; the current-model variant is not published yet.
 export async function openMemberIndex(
   entryKey: VaultEnvelopeContract<VaultKeyBinding>,
   envelope: VaultEnvelopeContract<EmptyBinding>,
@@ -145,27 +54,27 @@ export async function openMemberIndex(
   } finally { wipe(wrapKey) }
 }
 
-export async function openMemberSecret(
-  entryKey: VaultEnvelopeContract<VaultKeyBinding>,
-  memberSecret: VaultEnvelopeContract<MemberSecretBinding>,
-  vaultKey: Uint8Array,
+function assertEntryEnvelope(
+  descriptor: EnvelopeDescriptorContract<unknown>,
   expected: ExpectedEntryEnvelopeCoordinates,
-): Promise<MemberSecretV1> {
-  assertEntryEnvelope(entryKey.descriptor, expected, ENVELOPE_PURPOSE.entryDekByVk)
-  assertEntryEnvelope(memberSecret.descriptor, expected, ENVELOPE_PURPOSE.memberSecret)
-  if (entryKey.descriptor.keyVersion !== memberSecret.descriptor.keyVersion
-    || entryKey.descriptor.memberKeyGeneration !== memberSecret.descriptor.memberKeyGeneration) {
-    throw new Error('Entry key and Member Secret envelopes do not share the same key coordinates')
+  purpose: EnvelopeDescriptorContract<unknown>['purpose'],
+): void {
+  assertEnvelopeScope(descriptor, {
+    organizationId: expected.organizationId,
+    vaultId: expected.vaultId,
+    entryId: expected.entryId,
+    purpose,
+  })
+  if (purpose !== ENVELOPE_PURPOSE.entryDekByVk && descriptor.resourceRevision !== expected.revision) {
+    throw new Error('Envelope descriptor does not match the outer Entry revision')
   }
-  const wrapKey = await derived(vaultKey, entryKey.descriptor)
-  try {
-    const dek = await openVaultEnvelope(entryKey, wrapKey, { wrappingVkVersion: entryKey.descriptor.binding.wrappingVaultKeyVersion })
-    try {
-      const secretKey = await derived(dek, memberSecret.descriptor)
-      try {
-        const bytes = await openVaultEnvelope(memberSecret, secretKey, { operation: memberSecret.descriptor.binding.operation })
-        try { return parseMemberSecret(bytes) } finally { bytes.fill(0) }
-      } finally { wipe(secretKey) }
-    } finally { wipe(dek) }
-  } finally { wipe(wrapKey) }
+}
+
+async function derived(root: Uint8Array, descriptor: EnvelopeDescriptorContract<unknown>): Promise<Uint8Array> {
+  return deriveVaultSubkey(root, {
+    protocolVersion: 2, cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
+    purpose: descriptor.purpose, organizationId: descriptor.scope.organizationId,
+    vaultId: descriptor.scope.vaultId, entryId: descriptor.scope.entryId ?? undefined,
+    keyVersion: descriptor.keyVersion, memberKeyGeneration: descriptor.memberKeyGeneration ?? undefined,
+  })
 }

@@ -6,7 +6,7 @@ import {
 } from '../../shared/api/public-assets-api'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
-import { wipe } from '../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { publicAssetIconReference } from '../../shared/crypto/vault-plaintext'
 import { memberKeyFor, useAuthStore } from '../auth'

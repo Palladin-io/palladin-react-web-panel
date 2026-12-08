@@ -1,5 +1,5 @@
 import { randomUuid } from '../../shared/crypto/random-uuid'
-import type { ScriptParameterDefinition } from '../../shared/crypto/script-execution'
+import type { ScriptParameterDefinition } from '@palladin/crypto'
 
 export type ScriptParameterType = ScriptParameterDefinition['type']
 

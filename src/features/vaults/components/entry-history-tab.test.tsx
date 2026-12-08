@@ -31,7 +31,10 @@ vi.mock('../sync/member-sync-api', () => ({
     memberKeyGeneration: 1,
   })),
 }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: vi.fn(),
+}))
 vi.mock('../../../shared/hooks/use-organization-member-directory', () => ({
   useOrganizationMemberDirectory: () => ({
     nameById: { '33332233-4455-4677-8899-aabbccddeeff': 'Ada Admin' },

@@ -1,7 +1,6 @@
-import { openAccountRecoveryChallengeV2 } from '@palladin/crypto'
+import { openAccountRecoveryChallengeV2, wipe } from '@palladin/crypto'
 import { KEY_WRAPPER_SUITE, type RecipientPrivateKey } from './key-wrapper'
 import { encodeBase64Url } from './vault-v2-bytes'
-import { wipe } from './sodium'
 
 /**
  * Opens the identity-kdf v3 recovery challenge with the account's X-Wing Member

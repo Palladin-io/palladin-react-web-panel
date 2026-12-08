@@ -28,7 +28,10 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openVaultKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 vi.mock('./use-update-canonical-entry', () => ({
   updateCanonicalEntryNow: mocks.update,
   invalidateCanonicalEntryQueries: mocks.invalidate,

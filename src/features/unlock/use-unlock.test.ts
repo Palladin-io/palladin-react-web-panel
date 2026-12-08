@@ -20,7 +20,10 @@ vi.mock('../../shared/crypto/identity-kdf', async (importOriginal) => ({
   deriveAccountIdentity,
 }))
 vi.mock('../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey }))
-vi.mock('../../shared/crypto/sodium', () => ({ decryptWithKey, wipe: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  decryptWithKey, wipe: vi.fn(),
+}))
 vi.mock('../auth', async () => ({
   beginManualUnlockAttempt: (await import('../auth/session/manual-unlock-attempt')).beginManualUnlockAttempt,
   useAuthStore: { getState: () => ({ unlockVault }) },

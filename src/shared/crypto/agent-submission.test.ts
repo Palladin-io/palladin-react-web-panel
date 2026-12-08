@@ -1,4 +1,7 @@
-import { generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, SIGNATURE_SUITE, type RecipientKeyPair } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, SIGNATURE_SUITE, type RecipientKeyPair,
+  listGrantableFields,
+} from '@palladin/crypto'
 import { recipientFingerprint } from './key-wrapper'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -28,7 +31,6 @@ import {
 } from './agent-submission'
 import { toMemberSecret, defaultAgentVisibilityPolicy } from './entry-draft'
 import { encodeMemberSecret, parseMemberSecret } from './vault-plaintext'
-import { listGrantableFields } from './grant-protocol'
 import { VAULT_KEY_KIND, WRAPPER_PURPOSE, X25519_SEALED_BOX_V1, computeVaultKeyFingerprint } from '../../test/legacy-key-wrapper'
 import { canonicalizeVaultJson, signVaultObject, type CanonicalJson } from './vault-v2-signatures'
 import { concatBytes, decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'

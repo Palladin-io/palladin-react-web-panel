@@ -1,18 +1,9 @@
 import {
-  deriveSigningPublicKey,
-  generateSigningKeyPair,
-  pinSigningKey,
-  SIGNATURE_SUITE,
-  signVaultObjectWithSuite,
-  signWithSuite,
-  signingKeyFingerprint,
-  VAULT_SIGNING_KEY_CONTINUITY_CONTEXT,
-  vaultSigningKeyContinuityTranscript,
-  verifyVaultObjectWithSuite,
-  type SignatureSuiteId,
-  type SigningKeyPublication,
+  deriveSigningPublicKey, generateSigningKeyPair, pinSigningKey, SIGNATURE_SUITE, signVaultObjectWithSuite,
+  signWithSuite, signingKeyFingerprint, VAULT_SIGNING_KEY_CONTINUITY_CONTEXT,
+  vaultSigningKeyContinuityTranscript, verifyVaultObjectWithSuite, type SignatureSuiteId,
+  type SigningKeyPublication, loadSodium, wipe,
 } from '@palladin/crypto'
-import { loadSodium, wipe } from './sodium'
 import { encodeBase64Url } from './vault-v2-bytes'
 import type { CanonicalJson } from './vault-v2-signatures'
 

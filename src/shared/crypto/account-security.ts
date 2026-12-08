@@ -1,8 +1,9 @@
-import { deriveIdentityV2, generateRecipientKeyPair, type RecipientKeyPair } from '@palladin/crypto'
-import { deriveKey, RECOVERY_KEY_SALT_BYTES } from './argon2'
+import {
+  deriveIdentityV2, generateRecipientKeyPair, type RecipientKeyPair, deriveKey, RECOVERY_KEY_SALT_BYTES,
+  encryptWithKey, randomBytes, wipe,
+} from '@palladin/crypto'
 import { CURRENT_IDENTITY_PROFILE, IDENTITY_KDF_SALT_BYTES } from './identity-kdf'
 import { generateSecretKey } from './secret-key'
-import { encryptWithKey, randomBytes, wipe } from './sodium'
 import { encodeBase64Url } from './vault-v2-bytes'
 
 /**

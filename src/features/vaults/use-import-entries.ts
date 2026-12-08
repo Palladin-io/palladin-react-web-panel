@@ -3,11 +3,8 @@ import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, toStorableImportDraft, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelope,
-  GRANT_DELIVERY_POLICY,
-  GRANT_DELIVERY_POLICY_NAME,
-  listGrantableFields,
-} from '../../shared/crypto/grant-protocol'
+  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, wipe,
+} from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import {
   grantPayloadPolicyFieldId,
@@ -15,7 +12,6 @@ import {
   projectAgentDiscovery,
   publicAssetIconReference,
 } from '../../shared/crypto/vault-plaintext'
-import { wipe } from '../../shared/crypto/sodium'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   getOrgGrants,
@@ -434,7 +430,7 @@ export function useImportEntries() {
               agentDiscoveryChanged,
               ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
               deliveryPolicy: detail.deliveryPolicy,
-              grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>[],
+              grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>[],
             }
             const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
             for (const grant of grants) {
@@ -449,7 +445,7 @@ export function useImportEntries() {
                 .map((fieldId) => grantPayloadPolicyFieldId(nextSecret.entryType, fieldId))
                 .filter((fieldId) => grantable.has(fieldId))
               if (approvedFieldIds.length === 0) throw new Error('Active grant has no permitted fields')
-              material.grantEnvelopes.push(await buildCanonicalGrantEnvelope({
+              material.grantEnvelopes.push(await buildCanonicalGrantEnvelopeV2({
                 secret: nextSecret,
                 agentPublicKey: grant.agentPublicKey,
                 agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { decryptPresentationAsset, validatePresentationAssetDimensions } from '../../../shared/crypto/vault-v2-assets'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
 import { memberKeyFor, useAuthStore } from '../../auth'
 import { getEncryptedVault } from '../sync/member-sync-api'

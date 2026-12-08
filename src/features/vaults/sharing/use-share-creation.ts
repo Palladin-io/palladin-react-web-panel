@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../../auth'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
-import { prepareEntryShare, type PreparedEntryShare } from '../../../shared/crypto/entry-share'
-import { clearEntryShareLink, entryShareFragment, entrySharePath } from '../../../shared/crypto/entry-share-link'
-import { createEntryShareSnapshot } from '../../../shared/crypto/entry-share-selection'
+import {
+  prepareEntryShare, type PreparedEntryShare, clearEntryShareLink, entryShareFragment, entrySharePath,
+  createEntryShareSnapshot,
+} from '@palladin/crypto'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import type { MemberSecretV1 } from '../../../shared/crypto/vault-plaintext'
 import { openCurrentMemberEntrySecret } from '../sync/current-member-entry-reader'

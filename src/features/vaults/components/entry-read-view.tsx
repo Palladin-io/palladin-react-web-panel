@@ -24,7 +24,7 @@ import { extractDomain, openExternalUrl } from './entry-presentation'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
 import { useTotp } from '../../../shared/hooks/use-totp'
-import { parseOtpauthUri } from '../../../shared/crypto/totp'
+import { parseOtpauthUri } from '@palladin/crypto'
 import { expectedAgentPhrase, expectedExecFingerprint } from '../../../shared/crypto/agent-test'
 
 export interface EntryReadViewProps {

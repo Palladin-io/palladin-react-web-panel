@@ -14,7 +14,7 @@ import {
   normalizeEntryType,
   type EntryType,
 } from '../../shared/types/entry-type'
-import type { ScriptExecutionMetadataV1 } from '../../shared/crypto/script-execution'
+import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
 
 export {
   ENTRY_TYPE_CREDENTIAL,

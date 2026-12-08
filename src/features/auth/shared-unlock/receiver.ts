@@ -1,7 +1,6 @@
-import type { SharedUnlockContext } from '@palladin/crypto'
+import { type SharedUnlockContext, wipe } from '@palladin/crypto'
 import { SharedUnlockAuthorizationRetiredError } from './expiry-store'
 import { createSharedUnlockReceiverCrypto } from '../../../shared/crypto/shared-unlock-receiver'
-import { wipe } from '../../../shared/crypto/sodium'
 import type { SharedUnlockKeys } from '../../../shared/crypto/shared-unlock-keys'
 import { env } from '../../../shared/lib/env'
 import { ABSOLUTE_TIMEOUT_MS, sessionDeadline, unlockLimits } from '../lib/session-limits'

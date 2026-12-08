@@ -74,7 +74,8 @@ import {
   splitCredentialTotp,
   validateCustomFields,
 } from './entry-blob'
-import { formatOtpauthUri, parseOtpauthUri } from '../../shared/crypto/totp'
+import { parseOtpauthUri } from '@palladin/crypto'
+import { formatOtpauthUri } from '../../shared/crypto/totp'
 import { CustomFieldsEditor } from './components/custom-fields-editor'
 import { SignInMethodField } from './components/sign-in-method-field'
 import { hasRecognizedSignInMethod } from './sign-in-method'

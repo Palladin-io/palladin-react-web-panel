@@ -1,19 +1,14 @@
-import { generateRecipientKeyPair, KEY_WRAPPER_PURPOSE, openKey, RECIPIENT_KEY_KIND, toBase64Url } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, KEY_WRAPPER_PURPOSE, openKey, RECIPIENT_KEY_KIND, toBase64Url, requireCryptoSuite,
+  VAULT_XCHACHA20_POLY1305_V1, fromBase64Url, type CanonicalEnvelopeAad, type EncodedSuitePayload,
+  buildCanonicalScriptExecutionManifest, effectiveReturnResultToAgent, sealCanonicalScriptExecutionPackage,
+  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, loadSodium, wipe,
+} from '@palladin/crypto'
 import { recipientFingerprint } from './key-wrapper'
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { requireCryptoSuite, VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { fromBase64Url } from './encoding'
-import type { CanonicalEnvelopeAad, EncodedSuitePayload } from './envelope'
-import {
-  buildScriptExecutionManifest,
-  effectiveReturnResultToAgent,
-  sealScriptExecutionPackage,
-  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN,
-} from './script-execution'
 import { generateHybridVaultSigningKey, signingPublicationFingerprint, verifyProducerSignature } from './vault-signing-key'
-import { loadSodium, wipe } from './sodium'
 import { encodeMemberSecret, parseGrantPayload, type MemberSecretV1 } from './vault-plaintext'
 import { verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
 
@@ -81,7 +76,7 @@ describe('Script execution package', () => {
     let packageDek: Uint8Array | undefined
     let plaintext: Uint8Array | undefined
     try {
-      const manifest = buildScriptExecutionManifest({
+      const manifest = buildCanonicalScriptExecutionManifest({
         organizationId,
         agentId,
         agentAccessEpoch: 7,
@@ -91,7 +86,7 @@ describe('Script execution package', () => {
         memberSecret: scriptSecret(),
         referenceRevisions: { [referencedEntryId]: '9' },
       })
-      const sealed = await sealScriptExecutionPackage({
+      const sealed = await sealCanonicalScriptExecutionPackage({
         manifest,
         grantId,
         packageRevision: '3',
@@ -185,8 +180,8 @@ describe('Script execution package', () => {
     const signer = await generateHybridVaultSigningKey(5)
     const referencedSecret = encodeMemberSecret(referenceSecret())
     try {
-      const sealed = await sealScriptExecutionPackage({
-        manifest: buildScriptExecutionManifest({
+      const sealed = await sealCanonicalScriptExecutionPackage({
+        manifest: buildCanonicalScriptExecutionManifest({
           organizationId, agentId, agentAccessEpoch: 7, vaultId, scriptEntryId, scriptRevision: '12',
           memberSecret: scriptSecret(), referenceRevisions: { [referencedEntryId]: '9' },
         }),
@@ -223,7 +218,7 @@ describe('Script execution package', () => {
     const legacy = scriptSecret()
     if (legacy.entryType !== 'script') throw new Error('fixture')
     delete legacy.content.execution
-    const legacyManifest = buildScriptExecutionManifest({
+    const legacyManifest = buildCanonicalScriptExecutionManifest({
       organizationId, agentId, agentAccessEpoch: 1, vaultId, scriptEntryId, scriptRevision: '1',
       memberSecret: legacy, referenceRevisions: { [referencedEntryId]: '1' },
     })
@@ -237,11 +232,11 @@ describe('Script execution package', () => {
     const agent = await generateRecipientKeyPair()
     const signer = sodium.crypto_sign_keypair()
     try {
-      const manifest = buildScriptExecutionManifest({
+      const manifest = buildCanonicalScriptExecutionManifest({
         organizationId, agentId, agentAccessEpoch: 1, vaultId, scriptEntryId, scriptRevision: '1',
         memberSecret: scriptSecret(), referenceRevisions: { [referencedEntryId]: '1' },
       })
-      await expect(sealScriptExecutionPackage({
+      await expect(sealCanonicalScriptExecutionPackage({
         manifest, grantId, packageRevision: '1', recipientAgentKeyVersion: 1,
         recipientAgentKey: { keySuiteId: agent.keySuiteId, publicKey: agent.publicKey }, vaultSigningKeyVersion: 1,
         vaultSigningPrivateKey: signer.privateKey, entries: [],
@@ -268,7 +263,7 @@ describe('Script execution package', () => {
     })
     const encodedReference = encodeMemberSecret(referenceSecret())
     try {
-      const manifest = buildScriptExecutionManifest({
+      const manifest = buildCanonicalScriptExecutionManifest({
         organizationId,
         agentId,
         agentAccessEpoch: 1,
@@ -283,7 +278,7 @@ describe('Script execution package', () => {
         'DATABASE_USER_COPY',
       ])
 
-      const sealed = await sealScriptExecutionPackage({
+      const sealed = await sealCanonicalScriptExecutionPackage({
         manifest,
         grantId,
         packageRevision: '1',

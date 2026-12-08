@@ -1,9 +1,9 @@
-import { pinSigningKey, sha256Digest, verifyVaultObjectWithSuite, type SigningKeyPublication } from '@palladin/crypto'
+import {
+  pinSigningKey, sha256Digest, verifyVaultObjectWithSuite, type SigningKeyPublication, wipe, fromBase64,
+} from '@palladin/crypto'
 import type { CanonicalJson } from './vault-v2-signatures'
 import { concatBytes, decodeBase64Url, encodeBase64Url, encodeU16, encodeUtf8 } from './vault-v2-bytes'
 import { VAULT_PROTOCOL_VERSION } from './vault-v2-protocol'
-import { wipe } from './sodium'
-import { fromBase64 } from './encoding'
 import {
   AGENT_SIGNING_KEY_KIND,
   isHybridVaultSigningKey,

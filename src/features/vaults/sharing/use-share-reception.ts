@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { useAuthStore } from '../../auth'
-import { openEntryShare, type EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import { openEntryShare, type EntryShareSnapshot } from '@palladin/crypto'
 import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { clearPendingEntryShare, readPendingEntryShare, subscribePendingEntryShare } from '../../../shared/lib/entry-share-ingress'
 import {

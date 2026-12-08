@@ -3,12 +3,11 @@ import type { GrantFieldSelection } from '../../shared/types/grant-field-selecti
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelope, listGrantableFields } from '../../shared/crypto/grant-protocol'
+import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe } from '@palladin/crypto'
 import { grantPayloadPolicyFieldId } from '../../shared/crypto/vault-plaintext'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
-import { wipe } from '../../shared/crypto/sodium'
 import { buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
@@ -186,7 +185,7 @@ export function useCreateGrant() {
         if (approvedMethods === 0 || approvedFieldIds.length === 0) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelope({
+        const envelope = await buildCanonicalGrantEnvelopeV2({
           secret: memberSecret,
           agentPublicKey,
           agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

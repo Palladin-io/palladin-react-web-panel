@@ -1,11 +1,12 @@
-import { generateRecipientKeyPair, KEY_WRAPPER_SUITE, openKey, pinSigningKey, RECIPIENT_KEY_KIND, verifyVaultObjectWithSuite } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, KEY_WRAPPER_SUITE, openKey, pinSigningKey, RECIPIENT_KEY_KIND,
+  verifyVaultObjectWithSuite, toBase64, loadSodium, randomBytes, wipe,
+} from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
-import { toBase64 } from './encoding'
 import { encodeBase64Url } from './vault-v2-bytes'
 import { AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial, type DiscoveryAgent } from './vault-v2-rotation'
 import { generateHybridVaultSigningKey, openedVaultSigningKey, VaultSigningKeyMismatchError } from './vault-signing-key'
-import { loadSodium, randomBytes, wipe } from './sodium'
 
 const organizationId = '11111111-1111-4111-8111-111111111111'
 const vaultId = '22222222-2222-4222-8222-222222222222'

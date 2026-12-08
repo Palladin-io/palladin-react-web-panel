@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { encodeCanonicalEnvelopeAad, encodeCanonicalKdfContext } from './canonical-aad'
-import { requireCryptoSuite, VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import type { EncodedSuitePayload } from './envelope'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { deriveVaultSubkey } from './hkdf'
+import {
+  encodeDeliveryBoundGrantAad, encodeCanonicalKdfContext, requireCryptoSuite, VAULT_XCHACHA20_POLY1305_V1,
+  type EncodedSuitePayload, ENVELOPE_PURPOSE, deriveVaultSubkey,
+} from '@palladin/crypto'
 import envelopeVector from './vectors/envelope-xchacha-hkdf.json'
 import wrapperVector from './vectors/x25519-sealed-box.json'
 import {
@@ -36,7 +35,7 @@ describe(`shared Rust vector: ${envelopeVector.name}`, () => {
       keyVersion: descriptor.keyVersion,
       memberKeyGeneration: descriptor.memberKeyGeneration,
     } as const
-    const aad = encodeCanonicalEnvelopeAad(
+    const aad = encodeDeliveryBoundGrantAad(
       { ...descriptorBase, resourceRevision: descriptor.resourceRevision },
       {
         entryRevision: descriptor.entryRevision,

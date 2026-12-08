@@ -7,7 +7,7 @@ import {
   loadDeviceSecretKey,
   type EmergencyKitMaterial,
 } from '../../../shared/crypto/secret-key'
-import { decryptWithKey, wipe } from '../../../shared/crypto/sodium'
+import { decryptWithKey, wipe } from '@palladin/crypto'
 import { decodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 

@@ -1,9 +1,11 @@
-import { generateRecipientKeyPair, pinSigningKey, vaultSigningKeyContinuityTranscript, VAULT_SIGNING_KEY_CONTINUITY_CONTEXT, verifyVaultObjectWithSuite, verifyWithSuite } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, pinSigningKey, vaultSigningKeyContinuityTranscript,
+  VAULT_SIGNING_KEY_CONTINUITY_CONTEXT, verifyVaultObjectWithSuite, verifyWithSuite, toBase64,
+  ENVELOPE_PURPOSE, loadSodium, randomBytes,
+} from '@palladin/crypto'
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../shared/crypto/fixtures/client-signing-keys-v1/fixture.json'
-import { toBase64 } from '../../../shared/crypto/encoding'
-import { ENVELOPE_PURPOSE } from '../../../shared/crypto/envelope'
 import {
   AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
   KEY_WRAPPER_PURPOSE,
@@ -11,7 +13,6 @@ import {
   wrapKeyForRecipient,
   type AgentWrappedVaultKeyContract,
 } from '../../../shared/crypto/key-wrapper'
-import { loadSodium, randomBytes } from '../../../shared/crypto/sodium'
 import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
 import {
   openedVaultSigningKey,

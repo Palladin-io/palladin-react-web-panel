@@ -17,11 +17,14 @@ vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry })
 vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openMemberSecret }))
-vi.mock('../../shared/crypto/reason-protocol', () => ({ openEncryptedReason: mocks.openReason }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({ listGrantableFields: mocks.listFields }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  openEncryptedReason: mocks.openReason,
+  listGrantableFields: mocks.listFields,
+  wipe: mocks.wipe,
+}))
 
-import { ENVELOPE_PURPOSE } from '../../shared/crypto/envelope'
+import { ENVELOPE_PURPOSE } from '@palladin/crypto'
 import { useAuthStore } from '../auth'
 import type { PendingGrant } from './api/pending-grants-api'
 import { GrantReviewUnavailableError, useGrantApprovalReview } from './use-grant-approval-review'

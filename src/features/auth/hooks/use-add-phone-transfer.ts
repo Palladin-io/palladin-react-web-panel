@@ -8,7 +8,7 @@ import {
   type TransferSession,
 } from '../../../shared/crypto/device-transfer'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import {
   cancelSenderTransfer,
   createSenderTransfer,

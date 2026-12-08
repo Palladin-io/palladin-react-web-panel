@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
-import { ENVELOPE_PURPOSE } from './envelope'
-import { deriveVaultSubkey } from './hkdf'
+import { VAULT_XCHACHA20_POLY1305_V1, ENVELOPE_PURPOSE, deriveVaultSubkey } from '@palladin/crypto'
 
 const bytes = (hex: string): Uint8Array =>
   Uint8Array.from(hex.match(/../g)?.map((value) => Number.parseInt(value, 16)) ?? [])

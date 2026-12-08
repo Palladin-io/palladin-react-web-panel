@@ -1,12 +1,8 @@
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { fromBase64 } from '../../shared/crypto/encoding'
 import {
-  buildScriptExecutionManifest,
-  sealScriptExecutionPackage,
-  type ScriptExecutionEncryptedPackageV1,
-  type ScriptExecutionPackageReferenceInput,
-} from '../../shared/crypto/script-execution'
-import { wipe } from '../../shared/crypto/sodium'
+  fromBase64, buildCanonicalScriptExecutionManifest, sealCanonicalScriptExecutionPackage,
+  type ScriptExecutionEncryptedPackageV1, type ScriptExecutionPackageReferenceInput, wipe,
+} from '@palladin/crypto'
 import { encodeMemberSecret, type MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
 import { isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { getCanonicalEntry, type CanonicalEntryDetail } from './api/vault-api'
@@ -63,7 +59,7 @@ export async function buildCompleteScriptExecutionPackage(
         encodedMemberSecret,
       })
     }
-    const manifest = buildScriptExecutionManifest({
+    const manifest = buildCanonicalScriptExecutionManifest({
       organizationId: input.organizationId,
       agentId: input.agentId,
       agentAccessEpoch: input.agentAccessEpoch,
@@ -73,7 +69,7 @@ export async function buildCompleteScriptExecutionPackage(
       memberSecret: script.secret,
       referenceRevisions,
     })
-    return await sealScriptExecutionPackage({
+    return await sealCanonicalScriptExecutionPackage({
       manifest,
       grantId: input.grantId,
       packageRevision: input.packageRevision,

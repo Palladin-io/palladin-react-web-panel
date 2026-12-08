@@ -1,14 +1,12 @@
-import { generateRecipientKeyPair } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, deriveVaultSubkey, openVaultEnvelope, wipe, type EntryShareSnapshot,
+} from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createVaultProtocolPayload } from './create-vault-protocol'
 import { openMemberVaultKey } from './vault-protocol'
 import { openMemberSecret } from './entry-protocol'
-import { deriveVaultSubkey } from './hkdf'
-import { openVaultEnvelope } from './vault-envelope'
-import { wipe } from './sodium'
 import { entryShareCopySecret } from './entry-share-copy'
 import { readEntryShareCopyVaultName, sealEntryShareCopy, type EntryShareCopyVault } from './entry-share-copy-encryption'
-import type { EntryShareSnapshot } from './entry-share'
 import fixture from './fixtures/entry-share-v1.json'
 
 const authority = { organizationId: '11111111-1111-4111-8111-111111111111', vaultId: '22222222-2222-4222-8222-222222222222',

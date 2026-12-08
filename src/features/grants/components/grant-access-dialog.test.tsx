@@ -45,7 +45,10 @@ vi.mock('../../vaults/use-vaults', () => ({ useVaults: () => ({ data: { vaults: 
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: scriptCrypto.getVault }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: scriptCrypto.openVaultKey }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: scriptCrypto.openSecret }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: scriptCrypto.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: scriptCrypto.wipe,
+}))
 const localSearch = vi.hoisted(() => ({ entries: [] as Array<{
   id: string; vaultId: string; vaultName: string; label: string; type: number
 }> }))

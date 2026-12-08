@@ -1,4 +1,7 @@
-import { deriveIdentityV2, generateRecipientKeyPair, parseSecretKey } from '@palladin/crypto'
+import {
+  deriveIdentityV2, generateRecipientKeyPair, parseSecretKey, deriveKey, RECOVERY_KEY_SALT_BYTES,
+  decryptWithKey, encryptWithKey, randomBytes,
+} from '@palladin/crypto'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { HTTPError } from 'ky'
@@ -6,9 +9,7 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearClientSession } from '../auth/session/client-session'
 import { useAuthStore } from '../auth/stores/auth-store'
-import { deriveKey, RECOVERY_KEY_SALT_BYTES } from '../../shared/crypto/argon2'
 import { AccountRecreationRequiredError } from '../../shared/crypto/identity-kdf'
-import { decryptWithKey, encryptWithKey, randomBytes } from '../../shared/crypto/sodium'
 import { decodeBase64Url, encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
 import { generateRecoveryMnemonic, joinMnemonic } from '../../shared/lib/mnemonic'
 import { InvalidRecoveryKeyError, RecoveryProofInvalidError, useRecover } from './use-recover'

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { HTTPError } from 'ky'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTransferKeyPair, openTransferEnvelope, transferSas } from '../../../shared/crypto/device-transfer'
-import { toBase64Url } from '../../../shared/crypto/encoding'
+import { toBase64Url } from '@palladin/crypto'
 import { useAddPhoneTransfer } from './use-add-phone-transfer'
 
 const api = vi.hoisted(() => ({ create: vi.fn(), get: vi.fn(), deliver: vi.fn(), cancel: vi.fn() }))

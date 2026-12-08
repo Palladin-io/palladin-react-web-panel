@@ -7,10 +7,9 @@ import {
   type AgentWrappedVaultKeyContract,
   type KeyWrapperDescriptorContract,
 } from '../../../shared/crypto/key-wrapper'
-import type { ScriptExecutionEncryptedPackageV1 } from '../../../shared/crypto/script-execution'
+import type { ScriptExecutionEncryptedPackageV1, VaultEnvelopeContract } from '@palladin/crypto'
 import type { VaultSigningPublicKeyContract } from '../../../shared/crypto/vault-signing-key'
 import type { AgentDiscoveryEnvelope } from '../../../shared/crypto/vault-v2-rotation'
-import type { VaultEnvelopeContract } from '../../../shared/crypto/vault-envelope'
 import { agentDiscoveryProvisioningItemSchema } from '../api/agent-discovery-api'
 import { canonicalUuidSchema as uuid, u32Schema as u32 } from '../sync/vault-key-material-schema'
 
