@@ -27,9 +27,11 @@ Two split-view route pages — a per-vault grant master/detail view and an org-w
 ## Cross-feature deps
 
 CVT-573: Grant construction and grantable-field presentation delegate to
-`@palladin/crypto` 0.8.0. The shared web adapter uses `buildCanonicalGrantEnvelopeV2`
-for creation, approval and atomic refresh. Its encrypted `palladin.grant-payload.v2`
-contains typed TOTP source parameters for native runtime derivation, including
+`@palladin/crypto`. The shared web adapter uses `buildCanonicalGrantEnvelopeV3`
+for creation, approval and atomic refresh. Its encrypted `palladin.grant-payload.v3`
+is v2 plus the Member's label on each granted custom field, so an Agent can
+select custom fields by name; labels are never identifiers or authorization.
+It contains typed TOTP source parameters for native runtime derivation, including
 both primary and custom TOTP, only when the Entry policy and field selection permit it.
 Plaintext and complete
 ScriptExecution package producers are thin adapters to the shared current
