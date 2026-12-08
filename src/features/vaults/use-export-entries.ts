@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { HTTPError } from 'ky'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
@@ -41,6 +42,10 @@ const EXPORT_FETCH_CONCURRENCY = 8
 const MAXIMUM_EXPORT_ENTRIES = 20_000
 const MAXIMUM_HISTORY_VERSIONS_PER_ENTRY = 100
 const MAXIMUM_EXPORT_ROWS = 50_000
+
+function isPurgedOnServer(error: unknown): boolean {
+  return error instanceof HTTPError && error.response.status === 404
+}
 
 function throwIfCancelled(signal: AbortSignal | undefined, privateKey: Uint8Array) {
   signal?.throwIfAborted()
@@ -206,7 +211,7 @@ export function useExportEntries() {
       if (currentCount > MAXIMUM_EXPORT_ENTRIES) throw new ExportProjectionUnavailableError()
 
       let done = 0
-      let total = currentCount
+      const total = currentCount
       input.onProgress?.(0, total)
       const exportVaults: ExportVault[] = []
       const perVault: { id: string; count: number }[] = []
@@ -224,32 +229,29 @@ export function useExportEntries() {
               input.signal,
               async (record) => {
                 throwIfCancelled(input.signal, privateKey)
-                const detail = await getCanonicalEntry(target.id, record.entryId, input.signal)
-                const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
-                  organizationId: detail.organizationId, vaultId: detail.vaultId,
-                  entryId: detail.id, revision: detail.currentRevision,
-                })
-                const result = [toExportEntry(
-                  fromMemberSecret(secret),
-                  metadata.name,
-                  record.state,
-                  detail.currentRevision,
-                )]
-                input.onProgress?.(++done, total)
-                if (input.includeHistory) {
-                  const history = await loadHistory(
-                    detail,
-                    vaultKey,
+                try {
+                  const detail = await getCanonicalEntry(target.id, record.entryId, input.signal)
+                  const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
+                    organizationId: detail.organizationId, vaultId: detail.vaultId,
+                    entryId: detail.id, revision: detail.currentRevision,
+                  })
+                  const result = [toExportEntry(
+                    fromMemberSecret(secret),
                     metadata.name,
                     record.state,
-                    input.signal,
-                  )
-                  total += history.length
-                  result.push(...history)
-                  done += history.length
-                  input.onProgress?.(done, total)
+                    detail.currentRevision,
+                  )]
+                  if (input.includeHistory) {
+                    result.push(...await loadHistory(detail, vaultKey, metadata.name, record.state, input.signal))
+                  }
+                  return result
+                } catch (error) {
+                  // A purged Entry can linger in the local index until the next full sync; it has nothing to export.
+                  if (isPurgedOnServer(error)) return []
+                  throw error
+                } finally {
+                  input.onProgress?.(++done, total)
                 }
-                return result
               },
             )
             const flat = rows.flat()
