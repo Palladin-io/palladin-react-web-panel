@@ -9,12 +9,10 @@ import {
   RECIPIENT_KEY_KIND,
   sealingSuiteForRecipientKey,
   sealKey,
-  sha256Digest,
   type KeyWrapperDescriptor,
 } from '@palladin/crypto'
 import { fromBase64, toBase64Url } from './encoding'
 import { wipe } from './sodium'
-import { concatBytes, encodeU16, encodeUtf8 } from './vault-v2-bytes'
 import type { CanonicalJson } from './vault-v2-signatures'
 import {
   isHybridVaultSigningKey,
@@ -27,15 +25,6 @@ import {
 export { KEY_WRAPPER_PURPOSE, KEY_WRAPPER_SUITE, KeyWrapperError, RECIPIENT_KEY_KIND }
 
 export const AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN = 'PLDNV2SIG:AGENT-WRAPPED-VAULT-KEY:'
-
-/** Signing keys are outside the key-wrapper registry and keep the vault-v2 fingerprint. */
-export const SIGNING_KEY_KIND = {
-  agentSigning: 2,
-  vaultSigning: 3,
-  approverSigning: 7,
-} as const
-
-export type SigningKeyKind = (typeof SIGNING_KEY_KIND)[keyof typeof SIGNING_KEY_KIND]
 
 export type KeyWrapperDescriptorContract = KeyWrapperDescriptor
 
@@ -140,12 +129,6 @@ export async function unwrapKeyForRecipient(
 
 export async function derivePublicKeyFor(own: RecipientPrivateKey): Promise<Uint8Array> {
   return deriveRecipientPublicKey(own.keySuiteId, own.privateKey)
-}
-
-/** vault-v2 fingerprint of a 32-byte Ed25519 signing key. */
-export function computeSigningKeyFingerprint(publicKey: Uint8Array, keyKind: SigningKeyKind): Uint8Array {
-  if (publicKey.length !== 32) throw new RangeError('Signing public key must be 32 bytes')
-  return sha256Digest(concatBytes(encodeUtf8('PLDNV2FP'), encodeU16(2), encodeU16(keyKind), publicKey))
 }
 
 export async function buildAgentWrappedVaultKey(input: {

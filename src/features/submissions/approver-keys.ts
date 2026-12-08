@@ -1,5 +1,6 @@
 import { getAccount, memberKeySuiteOf } from '../../shared/api/account-api'
 import {
+  APPROVER_MANIFEST_SCHEMA_V3,
   buildApproverKeySetChange,
   openOwnApproverKeys,
   wipeApproverKeys,
@@ -65,11 +66,14 @@ export function isServedApprover(state: ApproverKeysResponse): boolean {
   return state.status === APPROVER_KEY_STATUS_READY && (state.myWraps?.length ?? 0) === 2 && state.manifest !== null
 }
 
-/** Automatic maintenance needs no decision; re-bootstrap is always explicit. */
+/**
+ * Automatic maintenance needs no decision; re-bootstrap is always explicit. A
+ * frozen v1/v2 key set (Ed25519 signing key) is rotated to v3 on unlock.
+ */
 export function nextApproverKeyAction(state: ApproverKeysResponse): ApproverKeySetChangeKind | null {
   if (state.status === APPROVER_KEY_STATUS_ABSENT) return 'bootstrap'
   if (!isServedApprover(state)) return null
-  if (state.rotationRequired) return 'rotate'
+  if (state.rotationRequired || state.manifest!.schema !== APPROVER_MANIFEST_SCHEMA_V3) return 'rotate'
   if (state.approvers.some((approver) => !approver.hasWrap)) return 'addApprovers'
   return null
 }

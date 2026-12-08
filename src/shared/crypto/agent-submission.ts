@@ -1,22 +1,22 @@
 import { SUBMISSION_PAYLOAD_V2_SCHEMA, submissionPayloadV2, type SubmissionCustomField } from './agent-submission-v2'
 import {
-  deriveRecipientPublicKey, encodeKeyWrapperContext, generateRecipientKeyPair, KeyWrapperError, openKey, sha256Digest,
-  SIGNATURE_SUITE, signingKeyFingerprint as signingKeyPublicationFingerprint, verifyWithSuite, type SigningKeyPublication,
+  deriveApproverHybridSigningKey, deriveRecipientPublicKey, deriveSigningPublicKey, encodeKeyWrapperContext,
+  generateRecipientKeyPair, KeyWrapperError, openKey, pinSigningKey, sha256Digest, SIGNATURE_SUITE,
+  signingKeyFingerprint as signingKeyPublicationFingerprint, signVaultObjectWithSuite, verifyWithSuite,
+  type SignatureSuiteId, type SigningKeyPublication,
 } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types/entry-type'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import { loadSodium, wipe } from './sodium'
 import type { MemberSecretV1 } from './vault-plaintext'
 import { concatBytes, decodeBase64Url, decodeUuid, encodeBase64Url, encodeU32, encodeUtf8 } from './vault-v2-bytes'
-import { canonicalizeVaultJson, signVaultObject, vaultSignatureInput, verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
+import { canonicalizeVaultJson, vaultSignatureInput, verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
 import {
-  computeSigningKeyFingerprint,
   derivePublicKeyFor,
   KEY_WRAPPER_PURPOSE,
   KEY_WRAPPER_SUITE,
   RECIPIENT_KEY_KIND,
   recipientFingerprint,
-  SIGNING_KEY_KIND,
   unwrapKeyForRecipient,
   wrapKeyForRecipient,
   type KeyWrapperDescriptorContract,
@@ -34,6 +34,8 @@ export const SUBMISSION_SCHEMA_V3 = 'palladin.agent-entry-submission.v3'
 export const SUBMISSION_PAYLOAD_SCHEMA = 'palladin.agent-submission-payload.v1'
 export const APPROVER_MANIFEST_SCHEMA = 'palladin.organization-approver-manifest.v1'
 export const APPROVER_MANIFEST_SCHEMA_V2 = 'palladin.organization-approver-manifest.v2'
+/** client-signing-keys v1: hybrid approver signing key (signingKeySuiteId, signatureSuiteId). */
+export const APPROVER_MANIFEST_SCHEMA_V3 = 'palladin.organization-approver-manifest.v3'
 const MANIFEST_SIGNATURE_DOMAIN = 'PLDNSUB1SIG:APPROVER-MANIFEST:'
 const CONTINUITY_SIGNATURE_DOMAIN = 'PLDNSUB1SIG:APPROVER-CONTINUITY:'
 const SUBMISSION_SIGNATURE_DOMAIN = 'PLDNSUB1SIG:AGENT-SUBMISSION:'
@@ -110,6 +112,17 @@ const MANIFEST_FIELDS = [
   'signingKeyFingerprint', 'issuedAt', 'signature',
 ]
 const MANIFEST_CONDITIONAL_FIELDS = ['continuitySignature', 'previousSigningKeyFingerprint']
+const MANIFEST_V3_FIELDS = ['messageKeySuiteId', 'signingKeySuiteId', 'signatureSuiteId']
+const MANIFEST_V3_CONDITIONAL_FIELDS = [...MANIFEST_CONDITIONAL_FIELDS, 'previousSigningKeySuiteId']
+const APPROVER_SIGNING_KEY_KIND = 7
+const SIGNING_PUBLIC_KEY_BYTES: Readonly<Record<string, number>> = {
+  [SIGNATURE_SUITE.ed25519]: 32,
+  [SIGNATURE_SUITE.ed25519MlDsa65]: 1984,
+}
+const SIGNATURE_BYTES: Readonly<Record<string, number>> = {
+  [SIGNATURE_SUITE.ed25519]: 64,
+  [SIGNATURE_SUITE.ed25519MlDsa65]: 3373,
+}
 
 /** Value-free failure codes shared with the contract's reference verifier. */
 export type AgentSubmissionErrorCode =
@@ -121,6 +134,7 @@ export type AgentSubmissionErrorCode =
   | 'manifest-continuity-invalid' | 'manifest-rollback' | 'manifest-key-version-skip'
   | 'manifest-reintroduction-required' | 'approver-wrap-invalid' | 'approver-not-recipient'
   | 'entry-type-mismatch' | 'secret-not-nfc'
+  | 'manifest-legacy-rejected' | 'manifest-key-reuse'
 
 export class AgentSubmissionCryptoError extends Error {
   readonly code: AgentSubmissionErrorCode
@@ -186,9 +200,15 @@ export interface OrganizationApproverManifest {
   messageKeyFingerprint: string
   /** Successor (v2) only; absent means the legacy suite. */
   messageKeySuiteId?: string
+  /** v3 only: the signing key's signature suite; v1/v2 keys are Ed25519. */
+  signingKeySuiteId?: string
   signingPublicKey: string
   signingKeyFingerprint: string
+  /** v3 only: equals `signingKeySuiteId`. */
+  signatureSuiteId?: string
   previousSigningKeyFingerprint?: string
+  /** v3 only, with `previousSigningKeyFingerprint`: the suite of the previous key version. */
+  previousSigningKeySuiteId?: string
   issuedAt: string
   signature: string
   continuitySignature?: string
@@ -245,12 +265,13 @@ export interface OpenedApproverKeys {
   messagePrivateKey: Uint8Array
   messageKeyFingerprint: string
   messageKeySuiteId: string
-  signingSeed: Uint8Array
+  /** v1/v2: the Ed25519 seed (purpose 9); v3: the hybrid seed root (purpose 10). */
+  signingSecret: Uint8Array
 }
 
 export function wipeApproverKeys(keys: OpenedApproverKeys): void {
   wipe(keys.messagePrivateKey)
-  wipe(keys.signingSeed)
+  wipe(keys.signingSecret)
 }
 
 function omit<T extends object>(value: T, keys: readonly string[]): CanonicalJson {
@@ -291,8 +312,31 @@ async function messageKeyFingerprint(publicKey: Uint8Array, keySuiteId: string):
   }), 'manifest-fingerprint-mismatch', 32)
 }
 
-async function signingKeyFingerprint(publicKey: Uint8Array): Promise<Uint8Array> {
-  return computeSigningKeyFingerprint(publicKey, SIGNING_KEY_KIND.approverSigning)
+function isFrozenApproverManifest(manifest: Pick<OrganizationApproverManifest, 'schema'>): boolean {
+  return manifest.schema !== APPROVER_MANIFEST_SCHEMA_V3
+}
+
+// v1/v2 keys are Ed25519; a v3 manifest names its suite (checked to be hybrid by the shape check).
+function approverSigningSuite(manifest: Pick<OrganizationApproverManifest, 'schema' | 'signingKeySuiteId'>): string {
+  return isFrozenApproverManifest(manifest) ? SIGNATURE_SUITE.ed25519 : manifest.signingKeySuiteId!
+}
+
+function approverPublication(signatureSuiteId: string, keyVersion: number, publicKey: string): SigningKeyPublication {
+  return { signatureSuiteId, keyKind: APPROVER_SIGNING_KEY_KIND, keyVersion, publicKey }
+}
+
+function manifestPublication(manifest: OrganizationApproverManifest): SigningKeyPublication {
+  return approverPublication(approverSigningSuite(manifest), manifest.keyVersion, manifest.signingPublicKey)
+}
+
+function publicationFingerprint(publication: SigningKeyPublication): string {
+  return encodeBase64Url(signingKeyPublicationFingerprint(publication))
+}
+
+/** The Ed25519 key of a publication: the key itself or the hybrid key's trailing Ed25519 component. */
+function ed25519Component(publication: SigningKeyPublication): Uint8Array {
+  const key = decodeBase64Url(publication.publicKey)
+  return publication.signatureSuiteId === SIGNATURE_SUITE.ed25519 ? key : key.subarray(key.length - 32)
 }
 
 export function submissionIdentity(submission: AgentEntrySubmission): Record<string, unknown> {
@@ -445,24 +489,34 @@ function assertPayloadShape(payload: unknown): asserts payload is AgentSubmissio
 
 function assertManifestShape(manifest: unknown): asserts manifest is OrganizationApproverManifest {
   assertObject(manifest)
-  const successor = manifest.schema === APPROVER_MANIFEST_SCHEMA_V2
-  const required = successor ? [...MANIFEST_FIELDS, 'messageKeySuiteId'] : MANIFEST_FIELDS
-  for (const key of Object.keys(manifest)) if (!required.includes(key) && !MANIFEST_CONDITIONAL_FIELDS.includes(key)) fail('unknown-field')
+  const v3 = manifest.schema === APPROVER_MANIFEST_SCHEMA_V3
+  const successor = v3 || manifest.schema === APPROVER_MANIFEST_SCHEMA_V2
+  const required = v3 ? [...MANIFEST_FIELDS, ...MANIFEST_V3_FIELDS]
+    : successor ? [...MANIFEST_FIELDS, 'messageKeySuiteId'] : MANIFEST_FIELDS
+  const conditional = v3 ? MANIFEST_V3_CONDITIONAL_FIELDS : MANIFEST_CONDITIONAL_FIELDS
+  for (const key of Object.keys(manifest)) if (!required.includes(key) && !conditional.includes(key)) fail('unknown-field')
   for (const key of required) if (!(key in manifest)) fail('missing-field')
-  assertHeader(manifest, successor ? APPROVER_MANIFEST_SCHEMA_V2 : APPROVER_MANIFEST_SCHEMA)
+  const continuityFields = conditional.filter((key) => key in manifest).length
+  if (continuityFields !== 0 && continuityFields !== conditional.length) fail('manifest-continuity-invalid')
+  assertHeader(manifest, v3 ? APPROVER_MANIFEST_SCHEMA_V3 : successor ? APPROVER_MANIFEST_SCHEMA_V2 : APPROVER_MANIFEST_SCHEMA)
   const suite = successor ? manifest.messageKeySuiteId : KEY_WRAPPER_SUITE.legacy
   if (typeof suite !== 'string' || !Object.hasOwn(MESSAGE_PUBLIC_KEY_BYTES, suite)) fail('unsupported-version')
+  // A successor approver key is always hybrid and signs in its own suite (client-signing-keys v1).
+  if (v3 && (manifest.signingKeySuiteId !== SIGNATURE_SUITE.ed25519MlDsa65
+    || manifest.signatureSuiteId !== manifest.signingKeySuiteId)) fail('unsupported-version')
+  const signingSuite = v3 ? SIGNATURE_SUITE.ed25519MlDsa65 : SIGNATURE_SUITE.ed25519
   assertBinary(manifest.messagePublicKey, MESSAGE_PUBLIC_KEY_BYTES[suite])
   assertUuid(manifest.organizationId)
   assertPositiveU32(manifest.keyVersion)
   assertU64(manifest.manifestRevision, true)
   assertU64(manifest.approverSetRevision, true)
-  for (const key of ['approverSetDigest', 'messageKeyFingerprint', 'signingPublicKey', 'signingKeyFingerprint']) {
-    assertBinary(manifest[key], 32)
-  }
+  for (const key of ['approverSetDigest', 'messageKeyFingerprint', 'signingKeyFingerprint']) assertBinary(manifest[key], 32)
+  assertBinary(manifest.signingPublicKey, SIGNING_PUBLIC_KEY_BYTES[signingSuite])
   if ('previousSigningKeyFingerprint' in manifest) assertBinary(manifest.previousSigningKeyFingerprint, 32)
-  assertBinary(manifest.signature, 64)
-  if ('continuitySignature' in manifest) assertBinary(manifest.continuitySignature, 64)
+  assertBinary(manifest.signature, SIGNATURE_BYTES[signingSuite])
+  // A v3 continuity signature is sized by the pinned predecessor's suite, checked in the chain.
+  if ('continuitySignature' in manifest) assertBinary(manifest.continuitySignature, v3 ? undefined : SIGNATURE_BYTES[signingSuite])
+  if ('previousSigningKeySuiteId' in manifest && typeof manifest.previousSigningKeySuiteId !== 'string') fail('invalid-field')
   if (typeof manifest.issuedAt !== 'string' || !INSTANT.test(manifest.issuedAt)
     || Number.isNaN(Date.parse(manifest.issuedAt))) fail('invalid-field')
 }
@@ -673,22 +727,33 @@ async function decryptPayload(submission: AgentEntrySubmission, dek: Uint8Array)
 }
 
 async function manifestFingerprintsMatch(manifest: OrganizationApproverManifest): Promise<boolean> {
-  const signing = decode(manifest.signingPublicKey, 'manifest-fingerprint-mismatch', 32)
   const suite = manifestMessageSuite(manifest)
   const message = decode(manifest.messagePublicKey, 'manifest-fingerprint-mismatch', MESSAGE_PUBLIC_KEY_BYTES[suite])
-  return equalBytes(await signingKeyFingerprint(signing),
-    decode(manifest.signingKeyFingerprint, 'manifest-fingerprint-mismatch', 32))
+  return publicationFingerprint(manifestPublication(manifest)) === manifest.signingKeyFingerprint
     && equalBytes(await messageKeyFingerprint(message, suite),
       decode(manifest.messageKeyFingerprint, 'manifest-fingerprint-mismatch', 32))
 }
 
+/** Verifies `field` with `signer` in the signer's suite; the frozen Ed25519 suite signs the transcript directly. */
 async function verifyManifestSignature(
   domain: string, manifest: OrganizationApproverManifest, field: 'signature' | 'continuitySignature',
-  publicKey: Uint8Array, code: AgentSubmissionErrorCode,
+  signer: SigningKeyPublication, code: AgentSubmissionErrorCode,
 ): Promise<void> {
+  const unsigned = omit(manifest, SIGNATURE_FIELDS)
   let valid = false
   try {
-    valid = await verifyVaultSignature(domain, omit(manifest, SIGNATURE_FIELDS), manifest[field] ?? '', publicKey)
+    if (signer.signatureSuiteId === SIGNATURE_SUITE.ed25519) {
+      valid = await verifyVaultSignature(domain, unsigned, manifest[field] ?? '', decodeBase64Url(signer.publicKey, 32))
+    } else {
+      await verifyWithSuite({
+        pinned: pinSigningKey(signer),
+        publication: signer,
+        envelope: { signatureSuiteId: signer.signatureSuiteId, signature: manifest[field] ?? '' },
+        context: domain,
+        message: vaultSignatureInput(domain, unsigned),
+      })
+      valid = true
+    }
   } catch {
     valid = false
   }
@@ -703,53 +768,67 @@ export async function verifyApproverManifest(
   assertManifestShape(manifest)
   if (manifest.organizationId !== organizationId) fail('manifest-organization-mismatch')
   if (!await manifestFingerprintsMatch(manifest)) fail('manifest-fingerprint-mismatch')
-  await verifyManifestSignature(MANIFEST_SIGNATURE_DOMAIN, manifest, 'signature',
-    decode(manifest.signingPublicKey, 'manifest-signature-invalid', 32), 'manifest-signature-invalid')
-  const hasContinuity = manifest.continuitySignature !== undefined
-  if (hasContinuity !== (manifest.previousSigningKeyFingerprint !== undefined)
-    || (hasContinuity && manifest.keyVersion === 1)) fail('manifest-continuity-invalid')
+  await verifyManifestSignature(MANIFEST_SIGNATURE_DOMAIN, manifest, 'signature', manifestPublication(manifest),
+    'manifest-signature-invalid')
+  if (manifest.continuitySignature !== undefined && manifest.keyVersion === 1) fail('manifest-continuity-invalid')
 }
 
+/** The trust anchor a manifest chain starts from: the last manifest the verifier accepted. */
 export interface PinnedApproverManifest {
+  signatureSuiteId: string
   keyVersion: number
   manifestRevision: string
-  signingKeyFingerprint: string
+  signingPublicKey: string
   messageKeyFingerprint: string
-  signingPublicKey: Uint8Array
 }
 
-/** Trust-on-first-use chain rules the Agent runtime applies; reused to self-check a rotation before upload. */
+/**
+ * Trust-on-first-use chain rules the Agent runtime applies (client-signing-keys v1); reused to
+ * self-check a change before upload. The signing suite of each step comes from the pinned
+ * predecessor: a frozen v1/v2 manifest is never accepted after a v3 one, and a rotation must
+ * be proven by the previous key in its own suite with a fresh Ed25519 component.
+ */
 export async function verifyApproverManifestChain(
   manifests: readonly OrganizationApproverManifest[],
   organizationId: string,
+  pin: PinnedApproverManifest | null = null,
 ): Promise<PinnedApproverManifest | null> {
-  let pinned: PinnedApproverManifest | null = null
+  let pinned = pin
   for (const manifest of manifests) {
+    const frozen = isFrozenApproverManifest(manifest)
+    if (pinned !== null && frozen && pinned.signatureSuiteId !== SIGNATURE_SUITE.ed25519) fail('manifest-legacy-rejected')
     await verifyApproverManifest(manifest, organizationId)
+    const publication = manifestPublication(manifest)
     const hasContinuity = manifest.continuitySignature !== undefined
     if (pinned !== null) {
       if (BigInt(manifest.manifestRevision) <= BigInt(pinned.manifestRevision)) fail('manifest-rollback')
+      const pinnedPublication = approverPublication(pinned.signatureSuiteId, pinned.keyVersion, pinned.signingPublicKey)
       if (manifest.keyVersion === pinned.keyVersion) {
-        if (manifest.signingKeyFingerprint !== pinned.signingKeyFingerprint || hasContinuity) {
+        if (manifest.signingPublicKey !== pinned.signingPublicKey
+          || publication.signatureSuiteId !== pinned.signatureSuiteId || hasContinuity) {
           fail('manifest-signature-invalid')
         }
         // A different message key under the same version would let a server substitute recipients.
         if (manifest.messageKeyFingerprint !== pinned.messageKeyFingerprint) fail('manifest-fingerprint-mismatch')
       } else if (manifest.keyVersion === pinned.keyVersion + 1) {
         if (!hasContinuity) fail('manifest-reintroduction-required')
-        if (manifest.previousSigningKeyFingerprint !== pinned.signingKeyFingerprint) fail('manifest-continuity-invalid')
+        if (manifest.previousSigningKeyFingerprint !== publicationFingerprint(pinnedPublication)
+          || (!frozen && manifest.previousSigningKeySuiteId !== pinned.signatureSuiteId)) fail('manifest-continuity-invalid')
+        if (!frozen && equalBytes(ed25519Component(publication), ed25519Component(pinnedPublication))) {
+          fail('manifest-key-reuse')
+        }
         await verifyManifestSignature(CONTINUITY_SIGNATURE_DOMAIN, manifest, 'continuitySignature',
-          pinned.signingPublicKey, 'manifest-continuity-invalid')
+          pinnedPublication, 'manifest-continuity-invalid')
       } else {
         fail('manifest-key-version-skip')
       }
     }
     pinned = {
+      signatureSuiteId: publication.signatureSuiteId,
       keyVersion: manifest.keyVersion,
       manifestRevision: manifest.manifestRevision,
-      signingKeyFingerprint: manifest.signingKeyFingerprint,
+      signingPublicKey: manifest.signingPublicKey,
       messageKeyFingerprint: manifest.messageKeyFingerprint,
-      signingPublicKey: decode(manifest.signingPublicKey, 'manifest-signature-invalid', 32),
     }
   }
   return pinned
@@ -783,6 +862,51 @@ function approverWrapDescriptor(descriptor: ApproverKeyWrapDescriptor, keySuiteI
   }
 }
 
+// v3 key sets distribute the hybrid seed root (purpose 10); v1/v2 the Ed25519 seed (purpose 9).
+function approverSigningPurpose(manifest: Pick<OrganizationApproverManifest, 'schema'>): number {
+  return isFrozenApproverManifest(manifest)
+    ? KEY_WRAPPER_PURPOSE.approverSigningPrivateKey : KEY_WRAPPER_PURPOSE.approverHybridSigningSeedRoot
+}
+
+/** The manifest's signing private key in its suite's seed form, derived from the distributed secret. The caller wipes it. */
+function approverSigningPrivateKey(
+  manifest: Pick<OrganizationApproverManifest, 'schema' | 'organizationId' | 'keyVersion'>,
+  signingSecret: Uint8Array,
+): Uint8Array {
+  if (signingSecret.length !== 32) fail('approver-wrap-invalid')
+  return isFrozenApproverManifest(manifest)
+    ? new Uint8Array(signingSecret)
+    : deriveApproverHybridSigningKey(signingSecret, manifest.organizationId, manifest.keyVersion)
+}
+
+async function signingSecretReproduces(manifest: OrganizationApproverManifest, signingSecret: Uint8Array): Promise<boolean> {
+  const privateKey = approverSigningPrivateKey(manifest, signingSecret)
+  let publicKey: Uint8Array | undefined
+  try {
+    publicKey = await deriveSigningPublicKey(approverSigningSuite(manifest) as SignatureSuiteId, privateKey)
+    return encodeBase64Url(publicKey) === manifest.signingPublicKey
+  } catch {
+    return false
+  } finally {
+    wipe(privateKey)
+    if (publicKey) wipe(publicKey)
+  }
+}
+
+/** Signs as `signer`, whose private key must reproduce its publication (checked before signing). */
+async function signApproverManifest(
+  signer: SigningKeyPublication,
+  privateKey: Uint8Array,
+  domain: string,
+  unsigned: CanonicalJson,
+): Promise<string> {
+  try {
+    return await signVaultObjectWithSuite(signer, privateKey, domain, unsigned)
+  } catch {
+    fail('manifest-fingerprint-mismatch')
+  }
+}
+
 /** Opens the caller's two approver wraps and binds them to a manifest whose public keys they must reproduce. */
 export async function openOwnApproverKeys(
   manifest: OrganizationApproverManifest,
@@ -790,13 +914,13 @@ export async function openOwnApproverKeys(
   authority: ApproverMemberAuthority,
 ): Promise<OpenedApproverKeys> {
   await verifyApproverManifest(manifest, authority.organizationId)
-  const sodium = await loadSodium()
   const memberPublicKey = await derivePublicKeyFor(authority.memberKey)
   const memberFingerprint = recipientFingerprint({
     keySuiteId: authority.memberKey.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, publicKey: memberPublicKey,
   })
   wipe(memberPublicKey)
-  const purposes = [KEY_WRAPPER_PURPOSE.approverMessagePrivateKey, KEY_WRAPPER_PURPOSE.approverSigningPrivateKey]
+  const signingPurpose = approverSigningPurpose(manifest)
+  const purposes = [KEY_WRAPPER_PURPOSE.approverMessagePrivateKey, signingPurpose]
   if (wraps.length !== 2 || purposes.some((purpose) => wraps.filter((wrap) => wrap.descriptor.purpose === purpose).length !== 1)) {
     fail('approver-not-recipient')
   }
@@ -827,7 +951,7 @@ export async function openOwnApproverKeys(
       }
     }
     const messagePrivateKey = opened.get(KEY_WRAPPER_PURPOSE.approverMessagePrivateKey)!
-    const signingSeed = opened.get(KEY_WRAPPER_PURPOSE.approverSigningPrivateKey)!
+    const signingSecret = opened.get(signingPurpose)!
     const messageKeySuiteId = manifestMessageSuite(manifest)
     let messagePublicKey: Uint8Array
     try {
@@ -835,14 +959,9 @@ export async function openOwnApproverKeys(
     } catch {
       fail('manifest-fingerprint-mismatch')
     }
-    const signing = sodium.crypto_sign_seed_keypair(signingSeed)
-    try {
-      if (encodeBase64Url(messagePublicKey) !== manifest.messagePublicKey
-        || encodeBase64Url(signing.publicKey) !== manifest.signingPublicKey) {
-        fail('manifest-fingerprint-mismatch')
-      }
-    } finally {
-      wipe(signing.privateKey)
+    if (encodeBase64Url(messagePublicKey) !== manifest.messagePublicKey
+      || !await signingSecretReproduces(manifest, signingSecret)) {
+      fail('manifest-fingerprint-mismatch')
     }
     opened.clear()
     return {
@@ -852,7 +971,7 @@ export async function openOwnApproverKeys(
       messagePrivateKey,
       messageKeyFingerprint: manifest.messageKeyFingerprint,
       messageKeySuiteId,
-      signingSeed,
+      signingSecret,
     }
   } finally {
     for (const key of opened.values()) wipe(key)
@@ -906,7 +1025,7 @@ export interface ApproverKeySetChange {
 
 async function sealApproverWraps(
   recipients: readonly ApproverRecipient[],
-  keys: { messagePrivateKey: Uint8Array; signingSeed: Uint8Array },
+  keys: { messagePrivateKey: Uint8Array; signingSecret: Uint8Array; signingPurpose: number },
   organizationId: string,
   keyVersion: number,
   approverSetRevision: string,
@@ -918,13 +1037,13 @@ async function sealApproverWraps(
     try {
       for (const [purpose, key] of [
         [KEY_WRAPPER_PURPOSE.approverMessagePrivateKey, keys.messagePrivateKey],
-        [KEY_WRAPPER_PURPOSE.approverSigningPrivateKey, keys.signingSeed],
+        [keys.signingPurpose, keys.signingSecret],
       ] as const) {
         const wrapped = await wrapKeyForRecipient(key, {
           keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption,
           keyVersion: recipient.memberKeyVersion, publicKey: recipientPublicKey,
         }, {
-          purpose,
+          purpose: purpose as KeyWrapperDescriptorContract['purpose'],
           scope: { organizationId, memberId: recipient.memberId },
           resourceRevision: approverSetRevision,
           wrappedKeyVersion: keyVersion,
@@ -955,8 +1074,12 @@ async function sealApproverWraps(
 }
 
 /**
- * Produces the manifest and wraps for one approver key-set change. Generated
- * private keys never leave this function except as wraps.
+ * Produces the manifest and wraps for one approver key-set change. Every new
+ * key set is schema v3 with an X-Wing message key and a hybrid signing key
+ * derived from a fresh 32-byte root (client-signing-keys v1). Adding
+ * approvers re-wraps the published v3 keys; a v1/v2 key set is rotated to v3
+ * first, with continuity signed by its Ed25519 key. Generated private keys
+ * never leave this function except as wraps.
  */
 export async function buildApproverKeySetChange(input: ApproverKeySetChangeInput): Promise<ApproverKeySetChange> {
   const sodium = await loadSodium()
@@ -970,24 +1093,26 @@ export async function buildApproverKeySetChange(input: ApproverKeySetChangeInput
     && approver.memberKeyFingerprint === memberFingerprint)) fail('approver-not-recipient')
   if (kind !== 'bootstrap' && !input.currentManifest) fail('missing-field')
   if ((kind === 'addApprovers' || kind === 'rotate') && !input.currentKeys) fail('missing-field')
-
+  const current = input.currentManifest
   const reuseKeys = kind === 'addApprovers'
-  // New key sets always use the active suite; adding approvers keeps the published key and its schema.
+  if (reuseKeys && isFrozenApproverManifest(current!)) fail('unsupported-version')
+
   const messageKeySuiteId = reuseKeys ? input.currentKeys!.messageKeySuiteId : KEY_WRAPPER_SUITE.active
   const messagePrivateKey = reuseKeys
     ? new Uint8Array(input.currentKeys!.messagePrivateKey) : (await generateRecipientKeyPair()).privateKey
-  const signingSeed = reuseKeys ? new Uint8Array(input.currentKeys!.signingSeed) : sodium.randombytes_buf(32)
-  const signing = sodium.crypto_sign_seed_keypair(signingSeed)
-  const previousSigning = kind === 'rotate' ? sodium.crypto_sign_seed_keypair(input.currentKeys!.signingSeed) : null
+  const signingSecret = reuseKeys ? new Uint8Array(input.currentKeys!.signingSecret) : sodium.randombytes_buf(32)
+  const keyVersion = kind === 'bootstrap' ? 1 : reuseKeys ? current!.keyVersion : current!.keyVersion + 1
+  const privateKeys: Uint8Array[] = []
   try {
+    const signingPrivateKey = deriveApproverHybridSigningKey(signingSecret, input.organizationId, keyVersion)
+    privateKeys.push(signingPrivateKey)
+    const signingPublicKey = await deriveSigningPublicKey(SIGNATURE_SUITE.ed25519MlDsa65, signingPrivateKey)
+    const signer = approverPublication(SIGNATURE_SUITE.ed25519MlDsa65, keyVersion, encodeBase64Url(signingPublicKey))
+    wipe(signingPublicKey)
     const messagePublicKey = await deriveRecipientPublicKey(messageKeySuiteId, messagePrivateKey)
-    const successor = messageKeySuiteId !== KEY_WRAPPER_SUITE.legacy
-    const keyVersion = kind === 'bootstrap' ? 1
-      : reuseKeys ? input.currentManifest!.keyVersion : input.currentManifest!.keyVersion + 1
-    const manifestRevision = kind === 'bootstrap' ? '1'
-      : (BigInt(input.currentManifest!.manifestRevision) + 1n).toString()
+    const manifestRevision = kind === 'bootstrap' ? '1' : (BigInt(current!.manifestRevision) + 1n).toString()
     const unsigned: Omit<OrganizationApproverManifest, 'signature' | 'continuitySignature'> = {
-      schema: successor ? APPROVER_MANIFEST_SCHEMA_V2 : APPROVER_MANIFEST_SCHEMA,
+      schema: APPROVER_MANIFEST_SCHEMA_V3,
       contractVersion: SUBMISSION_CONTRACT_VERSION,
       protocolVersion: PROTOCOL_VERSION,
       organizationId: input.organizationId,
@@ -997,22 +1122,34 @@ export async function buildApproverKeySetChange(input: ApproverKeySetChangeInput
       approverSetDigest: await computeApproverSetDigest(challenge.approvers),
       messagePublicKey: encodeBase64Url(messagePublicKey),
       messageKeyFingerprint: encodeBase64Url(await messageKeyFingerprint(messagePublicKey, messageKeySuiteId)),
-      ...(successor ? { messageKeySuiteId } : {}),
-      signingPublicKey: encodeBase64Url(signing.publicKey),
-      signingKeyFingerprint: encodeBase64Url(await signingKeyFingerprint(signing.publicKey)),
-      ...(kind === 'rotate' ? { previousSigningKeyFingerprint: input.currentManifest!.signingKeyFingerprint } : {}),
+      messageKeySuiteId,
+      signingKeySuiteId: SIGNATURE_SUITE.ed25519MlDsa65,
+      signingPublicKey: signer.publicKey,
+      signingKeyFingerprint: publicationFingerprint(signer),
+      signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65,
+      ...(kind === 'rotate' ? {
+        previousSigningKeyFingerprint: current!.signingKeyFingerprint,
+        previousSigningKeySuiteId: approverSigningSuite(current!),
+      } : {}),
       issuedAt: challenge.issuedAt,
+    }
+    wipe(messagePublicKey)
+    const unsignedJson = unsigned as unknown as CanonicalJson
+    let continuitySignature: string | undefined
+    if (kind === 'rotate') {
+      // The previous key version proves the successor in its own suite (Ed25519 for v1/v2).
+      const previousPrivateKey = approverSigningPrivateKey(current!, input.currentKeys!.signingSecret)
+      privateKeys.push(previousPrivateKey)
+      continuitySignature = await signApproverManifest(
+        manifestPublication(current!), previousPrivateKey, CONTINUITY_SIGNATURE_DOMAIN, unsignedJson)
     }
     const manifest: OrganizationApproverManifest = {
       ...unsigned,
-      signature: await signVaultObject(MANIFEST_SIGNATURE_DOMAIN, unsigned as unknown as CanonicalJson, signing.privateKey),
-      ...(previousSigning ? {
-        continuitySignature: await signVaultObject(
-          CONTINUITY_SIGNATURE_DOMAIN, unsigned as unknown as CanonicalJson, previousSigning.privateKey),
-      } : {}),
+      signature: await signApproverManifest(signer, signingPrivateKey, MANIFEST_SIGNATURE_DOMAIN, unsignedJson),
+      ...(continuitySignature ? { continuitySignature } : {}),
     }
     if (kind === 'rotate' || kind === 'addApprovers') {
-      await verifyApproverManifestChain([input.currentManifest!, manifest], input.organizationId)
+      await verifyApproverManifestChain([current!, manifest], input.organizationId)
     } else {
       await verifyApproverManifest(manifest, input.organizationId)
     }
@@ -1020,14 +1157,14 @@ export async function buildApproverKeySetChange(input: ApproverKeySetChangeInput
       ? challenge.approvers.filter((approver) => !approver.hasWrap)
       : challenge.approvers
     if (recipients.length === 0) fail('approver-not-recipient')
-    const wraps = await sealApproverWraps(
-      recipients, { messagePrivateKey, signingSeed }, input.organizationId, keyVersion, challenge.approverSetRevision)
+    const wraps = await sealApproverWraps(recipients, {
+      messagePrivateKey, signingSecret, signingPurpose: KEY_WRAPPER_PURPOSE.approverHybridSigningSeedRoot,
+    }, input.organizationId, keyVersion, challenge.approverSetRevision)
     return { manifest, wraps }
   } finally {
     wipe(messagePrivateKey)
-    wipe(signingSeed)
-    wipe(signing.privateKey)
-    if (previousSigning) wipe(previousSigning.privateKey)
+    wipe(signingSecret)
+    for (const key of privateKeys) wipe(key)
   }
 }
 

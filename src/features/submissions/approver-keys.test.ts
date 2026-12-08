@@ -49,7 +49,7 @@ const approver = (memberId: string, hasWrap: boolean) => ({
 function state(overrides: Partial<ApproverKeysResponse> = {}): ApproverKeysResponse {
   return {
     status: 'ready', keyVersion: 1, approverSetRevision: '1',
-    manifest: { keyVersion: 1, manifestRevision: '1' } as ApproverKeysResponse['manifest'],
+    manifest: { schema: 'palladin.organization-approver-manifest.v3', keyVersion: 1, manifestRevision: '1' } as ApproverKeysResponse['manifest'],
     myWraps: [{}, {}] as ApproverKeysResponse['myWraps'],
     approvers: [approver(USER, true)], approverSetDigest: 'd', rotationRequired: false,
     ...overrides,
@@ -63,7 +63,7 @@ beforeEach(() => {
   mocks.issueApproverKeyChallenge.mockResolvedValue({ challengeId: 'c1', issuedAt: 'now', approverSetRevision: '2', approvers: [] })
   mocks.buildApproverKeySetChange.mockResolvedValue({ manifest: { m: 1 }, wraps: [] })
   mocks.openOwnApproverKeys.mockImplementation(async () => ({
-    keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(5), signingSeed: new Uint8Array(32).fill(6),
+    keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(5), signingSecret: new Uint8Array(32).fill(6),
   }))
 })
 
@@ -75,6 +75,14 @@ describe('nextApproverKeyAction', () => {
     expect(nextApproverKeyAction(state({ rotationRequired: true, approvers: [approver('n', false)] }))).toBe('rotate')
     expect(nextApproverKeyAction(state({ status: 'unavailable' }))).toBeNull()
     expect(nextApproverKeyAction(state({ status: 'future-state' }))).toBeNull()
+  })
+
+  it('rotates a frozen v1 or v2 key set to the hybrid v3 schema before adding approvers', () => {
+    for (const schema of ['palladin.organization-approver-manifest.v1', 'palladin.organization-approver-manifest.v2']) {
+      const frozen = { keyVersion: 1, manifestRevision: '1', schema } as ApproverKeysResponse['manifest']
+      expect(nextApproverKeyAction(state({ manifest: frozen }))).toBe('rotate')
+      expect(nextApproverKeyAction(state({ manifest: frozen, approvers: [approver(USER, true), approver('n', false)] }))).toBe('rotate')
+    }
   })
 
   it('leaves a ready set alone when the caller holds no current wraps', () => {
@@ -119,7 +127,7 @@ describe('runApproverKeyChange', () => {
     }))
     expect(mocks.submitApproverKeySetChange).toHaveBeenCalledWith('rotate', { challengeId: 'c1', manifest: { m: 1 }, wraps: [] })
     expect(opened.messagePrivateKey.every((byte: number) => byte === 0)).toBe(true)
-    expect(opened.signingSeed.every((byte: number) => byte === 0)).toBe(true)
+    expect(opened.signingSecret.every((byte: number) => byte === 0)).toBe(true)
   })
 
   it('bootstraps and re-bootstraps without opening existing keys', async () => {

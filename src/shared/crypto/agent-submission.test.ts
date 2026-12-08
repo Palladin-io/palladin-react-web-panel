@@ -230,7 +230,7 @@ describe('approver manifest chain', () => {
   it('rejects manifests that violate the wire encoding before pinning them', async () => {
     const [v1] = fixture.approverManifests
     const cases: Array<[string, Record<string, unknown>, string]> = [
-      ['unknown manifest schema', { schema: 'palladin.organization-approver-manifest.v3' }, 'unsupported-version'],
+      ['unknown manifest schema', { schema: 'palladin.organization-approver-manifest.v4' }, 'unsupported-version'],
       ['successor manifest schema without its suite field', { schema: 'palladin.organization-approver-manifest.v2' }, 'missing-field'],
       ['unknown manifest protocol version', { protocolVersion: 3 }, 'unsupported-version'],
       ['additional manifest field', { note: 'x' }, 'unknown-field'],
@@ -275,11 +275,11 @@ describe('opening own approver wraps as a Member', () => {
     const opened = await openOwnApproverKeys(fixture.approverManifests[0], fixture.approverKeyWraps, memberAuthority())
     expect(opened.keyVersion).toBe(1)
     expect([...opened.messagePrivateKey]).toEqual([...keys.approverV1.privateKey])
-    expect([...opened.signingSeed]).toEqual([...hex(fixture.deterministicInputs.approverV1Ed25519Seed)])
+    expect([...opened.signingSecret]).toEqual([...hex(fixture.deterministicInputs.approverV1Ed25519Seed)])
     expect(opened.messageKeyFingerprint).toBe(fixture.approverManifests[0].messageKeyFingerprint)
     wipeApproverKeys(opened)
     expect(opened.messagePrivateKey.every((byte) => byte === 0)).toBe(true)
-    expect(opened.signingSeed.every((byte) => byte === 0)).toBe(true)
+    expect(opened.signingSecret.every((byte) => byte === 0)).toBe(true)
   })
 
   it('rejects wraps addressed to another principal, key version or organization', async () => {
@@ -519,10 +519,14 @@ describe('approver key-set lifecycle material', () => {
   it('bootstraps key version 1 that every approver can open', async () => {
     const { change, approvers, other, otherId } = await bootstrap()
     expect(change.manifest).toMatchObject({ keyVersion: 1, manifestRevision: '1', approverSetRevision: '1', issuedAt: '2026-10-29T08:00:00Z',
-      schema: 'palladin.organization-approver-manifest.v2', messageKeySuiteId: 'palladin-xwing-v1' })
+      schema: 'palladin.organization-approver-manifest.v3', messageKeySuiteId: 'palladin-xwing-v1',
+      signingKeySuiteId: 'palladin-ed25519-mldsa65-v1', signatureSuiteId: 'palladin-ed25519-mldsa65-v1' })
+    expect(change.manifest.signingPublicKey).toHaveLength(2646)
     expect(change.manifest.continuitySignature).toBeUndefined()
     expect(change.manifest.approverSetDigest).toBe(await computeApproverSetDigest(approvers))
     expect(change.wraps).toHaveLength(4)
+    // v3 distributes the 32-byte hybrid seed root with key-wrapper purpose 10, never an Ed25519 seed (purpose 9).
+    expect(change.wraps.map((wrap) => wrap.descriptor.purpose).sort()).toEqual([10, 10, 8, 8].sort())
     await verifyApproverManifest(change.manifest, org())
     const mine = await openOwnApproverKeys(change.manifest, ownWraps(change.wraps), selfAuthority())
     const theirs = await openOwnApproverKeys(change.manifest, ownWraps(change.wraps, otherId), authorityOf(otherId, other))

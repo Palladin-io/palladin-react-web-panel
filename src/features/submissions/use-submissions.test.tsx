@@ -58,7 +58,7 @@ const SIGNING_KEY = { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyKind: 
 
 describe('useSubmissionReview', () => {
   it('verifies with the JWT organization, the requested submission, the listed Agent and its directory key, then wipes the approver keys', async () => {
-    const keys = { keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(4), signingSeed: new Uint8Array(32).fill(5) }
+    const keys = { keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(4), signingSecret: new Uint8Array(32).fill(5) }
     mocks.loadOwnApproverKeys.mockResolvedValue({ keys, authority: { organizationId: 'org' } })
     mocks.getSubmission.mockResolvedValue({ submission: { s: 1 }, agentSigningKey: SIGNING_KEY })
     mocks.openSubmissionAsApprover.mockResolvedValue({ content: { password: 'x' } })
@@ -68,7 +68,7 @@ describe('useSubmissionReview', () => {
       organizationId: 'org', submissionId: item.submissionId, agentId: AGENT, agentSigningKey: SIGNING_KEY, approverKeys: keys,
     })
     expect(keys.messagePrivateKey.every((byte) => byte === 0)).toBe(true)
-    expect(keys.signingSeed.every((byte) => byte === 0)).toBe(true)
+    expect(keys.signingSecret.every((byte) => byte === 0)).toBe(true)
   })
 
   it('does not open anything while locked or for a trashed submission', async () => {

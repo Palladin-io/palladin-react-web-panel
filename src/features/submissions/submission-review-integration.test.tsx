@@ -234,16 +234,16 @@ describe('approver key changes with the real crypto layer', () => {
     expect(route).toBe('bootstrap')
     expect(body.challengeId).toBe('c1')
     expect(body.wraps.map((wrap) => `${wrap.descriptor.memberId}:${wrap.descriptor.purpose}`).sort())
-      .toEqual([`${colleagueId}:8`, `${colleagueId}:9`, `${fixture.context.memberId}:8`, `${fixture.context.memberId}:9`].sort())
+      .toEqual([`${colleagueId}:8`, `${colleagueId}:10`, `${fixture.context.memberId}:8`, `${fixture.context.memberId}:10`].sort())
     expect(body.manifest.continuitySignature).toBeUndefined()
     const opened = await openOwnApproverKeys(body.manifest, body.wraps.filter((wrap) => wrap.descriptor.memberId === fixture.context.memberId), {
       organizationId: fixture.context.organizationId, memberId: fixture.context.memberId,
       memberKeyVersion: 2, memberKey: { privateKey: caller.privateKey, keySuiteId: caller.keySuiteId },
     })
-    secretsSeen.push(new Uint8Array(opened.messagePrivateKey), new Uint8Array(opened.signingSeed))
+    secretsSeen.push(new Uint8Array(opened.messagePrivateKey), new Uint8Array(opened.signingSecret))
   })
 
-  it('adds only approvers that the challenge lists without a wrap and keeps the key version', async () => {
+  it('does not add approvers to a frozen v1 key set, which is rotated to v3 first', async () => {
     const newcomer = await generateRecipientKeyPair()
     const newcomerId = '4c4c4c4c-4c4c-4c4c-8c4c-4c4c4c4c4c4c'
     mocks.issueApproverKeyChallenge.mockResolvedValue({
@@ -254,11 +254,7 @@ describe('approver key changes with the real crypto layer', () => {
         recipient(newcomerId, newcomer, false),
       ],
     })
-    await runApproverKeyChange('addApprovers', readyState())
-    const [route, body] = mocks.submitApproverKeySetChange.mock.calls[0] as [string, ApproverKeySetChangeBody]
-    expect(route).toBe('add-approvers')
-    expect(body.manifest).toMatchObject({ keyVersion: 1, manifestRevision: '2', messagePublicKey: fixture.approverManifests[0].messagePublicKey })
-    expect(body.manifest.continuitySignature).toBeUndefined()
-    expect(body.wraps.map((wrap) => wrap.descriptor.memberId)).toEqual([newcomerId, newcomerId])
+    await expect(runApproverKeyChange('addApprovers', readyState())).rejects.toMatchObject({ code: 'unsupported-version' })
+    expect(mocks.submitApproverKeySetChange).not.toHaveBeenCalled()
   })
 })
