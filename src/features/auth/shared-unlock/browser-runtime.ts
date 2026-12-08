@@ -3,6 +3,7 @@ import { SharedUnlockReconnectStaging } from './reconnect-staging'
 import { sharedUnlockPreferences } from './preference-state-runtime'
 import { startSharedUnlockPreferenceMonitor, type SharedUnlockPreferenceMonitorClient } from './preference-monitor'
 import { startSharedUnlockReconnectMonitor } from './reconnect-monitor'
+import { subscribeOwnSessionRefreshTriggers } from './own-session-refresh-triggers'
 import { sharedUnlockPreferenceGate } from "./preference-runtime"
 import { sharedUnlockExpiry } from './expiry-runtime'
 import { randomBytes, wipe } from '../../../shared/crypto/sodium'
@@ -179,16 +180,7 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
   })
   const preferenceClient: SharedUnlockPreferenceMonitorClient = {
     nonce,
-    subscribe: changed => {
-      const remove = useAuthStore.subscribe((current, previous) => {
-        if (current.userId !== previous.userId || current.cryptoSessionGeneration !== previous.cryptoSessionGeneration
-          || current.accessToken !== previous.accessToken || current.sessionId !== previous.sessionId) changed()
-      })
-      const visible = () => { if (document.visibilityState === 'visible') changed() }
-      window.addEventListener('focus', changed); window.addEventListener('online', changed)
-      document.addEventListener('visibilitychange', visible)
-      return () => { remove(); window.removeEventListener('focus', changed); window.removeEventListener('online', changed); document.removeEventListener('visibilitychange', visible) }
-    },
+    subscribe: changed => subscribeOwnSessionRefreshTriggers(changed),
     capture: () => {
       const { userId, accessToken, sessionId, cryptoSessionGeneration } = useAuthStore.getState()
       if (!userId || !accessToken || !sessionId) return null

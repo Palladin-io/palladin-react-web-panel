@@ -569,8 +569,10 @@ trust presentation and the real browser artifact matrix remain open.
 ## Background account preference repair
 
 Every verified browser route reads its own Identity preference on connection,
-own session/token changes, focus/online/visibility, a SignalR shared-unlock hint
-or reconnect, and a five-minute backstop interval.
+own session/token changes, `online`, a SignalR shared-unlock hint or reconnect,
+visibility regain at most once per minute, and a five-minute backstop interval.
+Window `focus` (for example returning from DevTools) is deliberately not a trigger:
+hints deliver changes immediately and Identity enforces the preference server-side.
 A successful own settings write sends only a strict `preference-invalidated`
 hint; its recipient reads with its own JWT. The hint contains no preference value,
 account selector or credentials, and observations do not echo it. Reads coalesce
