@@ -35,7 +35,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
       grantReasonCoordinateKey(grant),
       grant.encryptedReason!.descriptor.resourceRevision,
       grant.agentSigningKeyFingerprint,
-      grant.agentSigningKey?.publicKey ?? null,
+      grant.agentSigningKey.publicKey,
     ] as const),
     [eligible],
   )
@@ -71,7 +71,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
                   publicKey: grant.agentSigningPublicKey!,
                   keyVersion: grant.agentSigningKeyVersion!,
                   keyFingerprint: grant.agentSigningKeyFingerprint!,
-                  current: grant.agentSigningKey ?? undefined,
+                  current: grant.agentSigningKey,
                   // Read-only display: a frozen reason accepted before the Agent's hybrid rotation
                   // stays readable with its Ed25519 key. Approval never sets this.
                   acceptFrozenAfterRotation: true,
@@ -118,12 +118,15 @@ function hasReasonMaterial(grant: GrantReasonSource): grant is GrantReasonSource
   agentSigningPublicKey: string
   agentSigningKeyVersion: number
   agentSigningKeyFingerprint: string
+  agentSigningKey: SigningKeyPublication
 } {
+  // Without the Agent's current key publication the reason has no independent signing authority (mobile parity).
   return Boolean(
     grant.agentId
     && grant.encryptedReason
     && grant.agentSigningPublicKey
     && grant.agentSigningKeyVersion
-    && grant.agentSigningKeyFingerprint,
+    && grant.agentSigningKeyFingerprint
+    && grant.agentSigningKey,
   )
 }
