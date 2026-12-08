@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT } from '../types'
 import { collectRaw, type RawEntry } from './normalize'
 import type {
   ColumnMapping,
@@ -209,6 +209,7 @@ function collect(
 }
 
 function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
+  if (row.type === String(ENTRY_TYPE_SCRIPT) || row.type?.trim().toLowerCase() === 'script') return { type: ENTRY_TYPE_SCRIPT }
   if (row.type === String(ENTRY_TYPE_CREDIT_CARD) || row.type?.trim().toLowerCase() === 'creditcard') return {
     type: ENTRY_TYPE_CREDIT_CARD, label: row.name, notes: row.note,
     cardholderName: row.cardholdername, cardNumber: row.cardnumber, cvv: row.cvv ?? row.cvc,

@@ -11,7 +11,7 @@ import { entriesQueryKey } from './use-entries'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 
-const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock } = vi.hoisted(() => ({
+const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock, assetsByIdsMock } = vi.hoisted(() => ({
   archiveEntryMock: vi.fn(async () => undefined),
   importEntriesMock: vi.fn(async (_vaultId: string, body: { entries: unknown[] }) => ({
     importedCount: body.entries.length,
@@ -48,6 +48,7 @@ const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, ac
     }]))
   }),
   openVaultKeyMock: vi.fn(async () => new Uint8Array(32)),
+  assetsByIdsMock: vi.fn(async (...ids: [string[]]) => { void ids; return [] as unknown[] }),
 }))
 
 vi.mock('../../shared/api/public-assets-api', () => ({
@@ -56,6 +57,7 @@ vi.mock('../../shared/api/public-assets-api', () => ({
     : value || null,
   ensureWebsiteIcons: ensureWebsiteIconsMock,
   ensureWebsiteIconsUntilSettled: ensureWebsiteIconsMock,
+  getPublicAssetsByIds: assetsByIdsMock,
 }))
 
 vi.mock('./api/vault-api', () => ({
@@ -561,5 +563,32 @@ describe('useImportEntries', () => {
       importedCount: 1, updatedCount: 0, archivedCount: 0,
       failed: [{ label: 'Archived', reason: 'conflict' }],
     })
+  })
+
+  it('confirms source-catalog icons only for Entries without a hostname icon', async () => {
+    const sourceIcon = (id: string) => `public-asset:${id}|3|${encodeURIComponent('https://assets.source.example/i.png')}`
+    const confirmedId = '00000000-0000-4000-8000-000000000001'
+    assetsByIdsMock.mockResolvedValueOnce([{
+      id: confirmedId, type: 'websiteIcon', name: 'legacy', revision: 4, url: 'https://assets.palladin.io/legacy.png',
+    }])
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1',
+      format: 'palladin-json',
+      creates: [
+        { ...credential('GitHub'), url: 'https://github.com', icon: sourceIcon('00000000-0000-4000-8000-000000000009') },
+        { ...credential('No URL'), icon: sourceIcon(confirmedId) },
+      ],
+      overwrites: [],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(assetsByIdsMock).toHaveBeenCalledWith([confirmedId])
+    expect(toMemberSecretMock.mock.calls.map(([input]) => (input as { iconReference?: string }).iconReference)).toEqual([
+      expect.stringMatching(/^public-asset:11111111-1111-4111-8111-111111111111\|1\|/),
+      `public-asset:${confirmedId}|4|${encodeURIComponent('https://assets.palladin.io/legacy.png')}`,
+    ])
   })
 })

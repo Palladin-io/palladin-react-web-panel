@@ -134,13 +134,14 @@ describe('palladin export lifecycle on import', () => {
       { ...credential('Deleted'), state: 'deleted', revision: '4' },
       { ...credential('Deleted'), state: 'deleted', revision: '1', historical: true },
       credential('Legacy without state'),
+      { name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi', interpreter: 'bash', state: 'active' },
     ],
   }]
 
   it.each([
     ['JSON', toPalladinJson(lifecycleVault)],
     ['CSV', toPalladinCsv(lifecycleVault.flatMap((vault) => vault.entries))],
-  ])('%s skips deleted and historical rows and keeps archived Entries archived', (_format, text) => {
+  ])('%s skips deleted, historical and Script rows and keeps archived Entries archived', (_format, text) => {
     const parsed = parseText(text)
 
     expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false }))).toEqual([
@@ -148,6 +149,37 @@ describe('palladin export lifecycle on import', () => {
       { label: 'Archived', archived: true },
       { label: 'Legacy without state', archived: false },
     ])
-    expect(parsed.skipped).toEqual({ count: 4, reasons: { historical: 3, deleted: 1 } })
+    expect(parsed.skipped).toEqual({ count: 5, reasons: { historical: 3, deleted: 1, script: 1 } })
+  })
+})
+
+it('imports a Credential whose only secret is a custom field', () => {
+  const parsed = parseText(toPalladinJson([{ id: 'source-vault', name: 'Prod', entries: [{
+    name: 'Custom only', type: ENTRY_TYPE_CREDENTIAL,
+    customFields: [{ id: 'f1', label: 'Recovery code', type: 'concealed', value: 'custom-secret' }],
+  }] }]))
+
+  expect(parsed.skipped.count).toBe(0)
+  expect(parsed.entries).toHaveLength(1)
+  expect(parsed.entries[0].fields?.map(({ label, value }) => ({ label, value })))
+    .toEqual([{ label: 'Recovery code', value: 'custom-secret' }])
+})
+
+describe('palladin import icons', () => {
+  const sourceIcon = 'public-asset:00000000-0000-4000-8000-000000000001|3|' + encodeURIComponent('https://assets.source.example/icons/source.png')
+  const entry = { label: 'GitHub', type: ENTRY_TYPE_CREDENTIAL, username: 'u', password: 'p', url: 'https://github.com', icon: sourceIcon } as const
+  const asset = (id: string, revision: number) => ({
+    id, type: 'websiteIcon', name: 'github.com', revision, url: `https://assets.palladin.io/icons/${id}.png`,
+  })
+
+  it('replaces a source-catalog reference with this catalog\'s hostname icon', () => {
+    expect(toImportDraft(entry, asset('00000000-0000-4000-8000-000000000002', 1)).iconReference)
+      .toBe('public-asset:00000000-0000-4000-8000-000000000002|1|' + encodeURIComponent('https://assets.palladin.io/icons/00000000-0000-4000-8000-000000000002.png'))
+  })
+
+  it('keeps a source asset only when this catalog confirms it', () => {
+    expect(toImportDraft(entry, undefined, new Map([['00000000-0000-4000-8000-000000000001', asset('00000000-0000-4000-8000-000000000001', 4)]])).iconReference)
+      .toBe('public-asset:00000000-0000-4000-8000-000000000001|4|' + encodeURIComponent('https://assets.palladin.io/icons/00000000-0000-4000-8000-000000000001.png'))
+    expect(toImportDraft(entry).iconReference).toBeUndefined()
   })
 })

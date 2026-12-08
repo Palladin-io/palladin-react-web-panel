@@ -136,9 +136,11 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
   }
 
   if (type === ENTRY_TYPE_CREDENTIAL) {
-    // A login needs at least a username or a password to be worth importing;
-    // note-only / url-only rows (secure notes, cards) are dropped by the caller.
-    if (!username && !password && !totp) return null
+    // A login needs a username, password, TOTP or custom field value to be worth
+    // importing; note-only / url-only rows (secure notes) are dropped by the caller.
+    const hasCustomValue = metadata.fields?.some((field) =>
+      typeof field.value !== 'string' || field.value.trim().length > 0) ?? false
+    if (!username && !password && !totp && !hasCustomValue) return null
     return {
       label,
       type: ENTRY_TYPE_CREDENTIAL,
@@ -174,6 +176,11 @@ export function collectRaw(raws: RawEntry[]): {
     }
     if (raw.state === 'deleted') {
       tally(skipped, 'deleted')
+      continue
+    }
+    // Script refs point at Entry ids of the exporting Vault.
+    if (raw.type === ENTRY_TYPE_SCRIPT) {
+      tally(skipped, 'script')
       continue
     }
     const entry = normalizeEntry(raw)

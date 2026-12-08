@@ -1686,6 +1686,7 @@
   "vault.import.countArchived": "zarchiwizowanych",
   "vault.import.countSkippedDeleted": "pominiętych (usunięte)",
   "vault.import.countSkippedHistorical": "pominiętych (starsze wersje)",
+  "vault.import.countSkippedScript": "pominiętych (skrypty)",
   "vault.import.noEntries": "Nie znaleziono wpisów do zaimportowania w tym pliku.",
   "vault.import.back": "Wstecz",
   "vault.import.importCta": "Importuj",

@@ -1638,6 +1638,7 @@
   "vault.import.countArchived": "archived",
   "vault.import.countSkippedDeleted": "skipped (deleted)",
   "vault.import.countSkippedHistorical": "skipped (older versions)",
+  "vault.import.countSkippedScript": "skipped (scripts)",
   "vault.import.noEntries": "No importable entries were found in this file.",
   "vault.import.back": "Back",
   "vault.import.importCta": "Import",

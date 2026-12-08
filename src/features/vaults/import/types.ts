@@ -59,7 +59,7 @@ export interface ParsedEntry {
   archived?: boolean
 }
 
-/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`), tallied by reason for the preview step. */
+/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, `script`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>

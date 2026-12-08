@@ -11,6 +11,7 @@ import {
 import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import {
   grantPayloadPolicyFieldId,
+  parsePublicAssetIconReference,
   projectAgentDiscovery,
   publicAssetIconReference,
 } from '../../shared/crypto/vault-plaintext'
@@ -46,6 +47,7 @@ import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import {
   ensureWebsiteIconsUntilSettled,
+  getPublicAssetsByIds,
   normalizePublicHostname,
   type PublicAsset,
 } from '../../shared/api/public-assets-api'
@@ -145,21 +147,65 @@ function toPlaintext(entry: ParsedEntry): EntryPlaintext {
   }
 }
 
-export function toImportDraft(entry: ParsedEntry, publicAsset?: PublicAsset): EntryDraft {
-  const websiteIcon = publicAsset
-    ? publicAssetIconReference({ assetId: publicAsset.id, revision: publicAsset.revision, url: publicAsset.url })
-    : undefined
+function iconReferenceFor(asset: PublicAsset): string {
+  return publicAssetIconReference({ assetId: asset.id, revision: asset.revision, url: asset.url })
+}
+
+/**
+ * A `public-asset:` reference names an asset of the exporting environment's
+ * catalog. Prefer this catalog's icon for the hostname; keep the source asset
+ * only when this catalog confirms it, using this catalog's revision and URL.
+ * An encrypted asset belongs to the exporting Vault and cannot be opened here.
+ */
+function importIconReference(
+  icon: string | undefined,
+  websiteAsset: PublicAsset | undefined,
+  catalogAssets: ReadonlyMap<string, PublicAsset> | undefined,
+): string | undefined {
+  if (icon?.startsWith('public-asset:')) {
+    const sourceAssetId = parsePublicAssetIconReference(icon)?.assetId
+    const asset = websiteAsset ?? (sourceAssetId ? catalogAssets?.get(sourceAssetId) : undefined)
+    return asset ? iconReferenceFor(asset) : undefined
+  }
+  if (icon && !icon.startsWith('vault-asset:')) return icon
+  return websiteAsset ? iconReferenceFor(websiteAsset) : undefined
+}
+
+export function toImportDraft(
+  entry: ParsedEntry,
+  publicAsset?: PublicAsset,
+  catalogAssets?: ReadonlyMap<string, PublicAsset>,
+): EntryDraft {
   return toStorableImportDraft({
     memberLabel: entry.label,
     agentLabel: entry.agentLabel ?? entry.label,
     description: entry.description,
-    // An encrypted asset belongs to the exporting Vault and cannot be opened here.
-    iconReference: entry.icon && !entry.icon.startsWith('vault-asset:') ? entry.icon : websiteIcon,
+    iconReference: importIconReference(entry.icon, publicAsset, catalogAssets),
     color: entry.color,
     entryType: entry.type,
     content: toPlaintext(entry),
     policy: { discoverable: true, fields: {} },
   })
+}
+
+/** Source catalog assets this catalog still serves, for entries without a hostname icon. */
+async function confirmSourceCatalogAssets(
+  entries: ParsedEntry[],
+  websiteAssets: ReadonlyMap<string, PublicAsset>,
+): Promise<Map<string, PublicAsset>> {
+  const assetIds = [...new Set(entries.flatMap((entry) => {
+    const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
+    if (hostname && websiteAssets.has(hostname)) return []
+    const assetId = parsePublicAssetIconReference(entry.icon)?.assetId
+    return assetId ? [assetId] : []
+  }))]
+  if (assetIds.length === 0) return new Map()
+  try {
+    return new Map((await getPublicAssetsByIds(assetIds)).map((asset) => [asset.id, asset]))
+  } catch {
+    // Catalog failure is presentational; the Entry imports without that icon.
+    return new Map()
+  }
 }
 
 async function activeCoveringGrants(vaultId: string, entryId: string): Promise<OrgGrant[]> {
@@ -218,6 +264,9 @@ export function useImportEntries() {
           assertUnlockSession,
         )
         : new Map<string, PublicAsset>()
+      assertUnlockSession()
+      const catalogAssets = await confirmSourceCatalogAssets(
+        [...input.creates, ...input.overwrites.map(({ entry }) => entry)], publicAssets)
       assertUnlockSession()
 
       let vaultKey: Uint8Array
@@ -278,7 +327,7 @@ export function useImportEntries() {
               const entryId = challenges[index]?.entryId
               if (!entryId) throw new Error('Entry creation challenge count mismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
-              const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
+              const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined, catalogAssets)
               const memberSecret = toMemberSecret({
                 label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
                 type: draft.entryType, payload: draft.content, policy: draft.policy,
@@ -356,7 +405,7 @@ export function useImportEntries() {
               entryId: detail.id, revision: detail.currentRevision,
             })
             const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
-            const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined)
+            const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined, catalogAssets)
             const nextSecret = toMemberSecret({
               label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
               type: draft.entryType, payload: draft.content, policy: draft.policy,
