@@ -25,6 +25,7 @@ import {
 import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
 import type { ParsedEntry } from './import'
 import {
+  archiveCanonicalEntry,
   importEntries,
   getCanonicalEntry,
   issueEntryCreationChallenges,
@@ -93,6 +94,8 @@ export interface ImportEntriesInput {
 export interface ImportEntriesResult {
   importedCount: number
   updatedCount: number
+  /** Created Entries moved to Archive because the source marked them archived. */
+  archivedCount: number
   /** Entries the server rejected — imported around via bisection, never silently dropped. */
   failed: { label: string; reason: string }[]
 }
@@ -228,6 +231,8 @@ export function useImportEntries() {
       try {
         discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
         const labelsByEntryId = new Map<string, string>()
+        const archiveCandidates = new Set<string>()
+        const savedArchiveIds: string[] = []
         let importedCount = 0
         const failed: { label: string; reason: string }[] = []
 
@@ -242,6 +247,7 @@ export function useImportEntries() {
               entries: chunk,
             })
             importedCount += response.importedCount
+            savedArchiveIds.push(...chunk.map((item) => item.entryId).filter((entryId) => archiveCandidates.has(entryId)))
             input.onProgress?.(importedCount + failed.length, total, 'save')
           } catch (error) {
             if (chunk.length === 1) {
@@ -294,12 +300,47 @@ export function useImportEntries() {
                 deliveryPolicy: GRANT_DELIVERY_POLICY_NAME.standard,
               })
               labelsByEntryId.set(entryId, entry.label)
+              if (entry.archived) archiveCandidates.add(entryId)
               input.onProgress?.(++encryptedCount, input.creates.length, 'encrypt')
             }
           } catch (error) {
             throw new ImportStepError('encrypt', error)
           }
           await saveChunk(encryptedChunk)
+        }
+
+        // The import batch creates Active Entries only; archived source rows
+        // then take the regular Archive lifecycle transition, one at a time.
+        let archivedCount = 0
+        for (const entryId of savedArchiveIds) {
+          try {
+            if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
+            const detail = await getCanonicalEntry(input.vaultId, entryId)
+            const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
+              organizationId: detail.organizationId, vaultId: detail.vaultId,
+              entryId, revision: detail.currentRevision,
+            })
+            const envelopes = await sealCanonicalEntry({
+              organizationId: detail.organizationId, vaultId: detail.vaultId, entryId,
+              revision: (BigInt(detail.currentRevision) + 1n).toString(),
+              entryKeyRevision: (BigInt(detail.entryKey.descriptor.resourceRevision) + 1n).toString(),
+              entryKeyVersion: detail.currentKeyVersion + 1,
+              memberIndexRevision: (BigInt(detail.memberIndexRevision) + 1n).toString(),
+              vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+              vdkVersion: vault.currentKeyEpoch.vdkVersion,
+              memberKeyGeneration: vault.memberKeyGeneration,
+            }, secret, vaultKey, discoveryKey, 3)
+            if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
+            await archiveCanonicalEntry(input.vaultId, entryId, {
+              baseRevision: detail.currentRevision,
+              newEntryKey: envelopes.entryKey,
+              memberSecret: envelopes.memberSecret,
+              memberIndex: envelopes.memberIndex,
+            })
+            archivedCount += 1
+          } catch (error) {
+            failed.push({ label: labelsByEntryId.get(entryId) ?? '', reason: await readErrorReason(error) })
+          }
         }
 
         let updatedCount = 0
@@ -388,7 +429,7 @@ export function useImportEntries() {
           input.onProgress?.(importedCount + updatedCount + failed.length, total, 'save')
         }
 
-        return { importedCount, updatedCount, failed }
+        return { importedCount, updatedCount, archivedCount, failed }
       } finally {
         wipe(vaultKey)
         if (discoveryKey) wipe(discoveryKey)

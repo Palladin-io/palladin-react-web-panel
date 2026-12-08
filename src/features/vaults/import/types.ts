@@ -55,9 +55,11 @@ export interface ParsedEntry {
   icon?: string
   color?: string
   fields?: CustomField[]
+  /** Created, then moved to Archive through the regular Entry lifecycle. */
+  archived?: boolean
 }
 
-/** Non-login rows we deliberately drop, tallied by reason for the preview step. */
+/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>

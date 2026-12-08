@@ -313,6 +313,17 @@ export async function restoreCanonicalEntry(
   return restoreEntryResponseSchema.parse(raw)
 }
 
+/** Archive never carries Agent Discovery: the backend removes the Entry from discovery. */
+export async function archiveCanonicalEntry(
+  vaultId: string,
+  entryId: string,
+  material: Omit<EntryLifecycleMaterial, 'agentDiscovery'> & {
+    memberIndex: CanonicalEntryEnvelopes['memberIndex']
+  },
+): Promise<void> {
+  await api.post(`api/vaults/${vaultId}/entries/${entryId}/archive`, { json: material })
+}
+
 export async function getRecentlyDeletedEntries(
   vaultId: string,
   cursor?: string,

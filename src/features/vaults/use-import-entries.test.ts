@@ -11,7 +11,8 @@ import { entriesQueryKey } from './use-entries'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 
-const { importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock } = vi.hoisted(() => ({
+const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock } = vi.hoisted(() => ({
+  archiveEntryMock: vi.fn(async () => undefined),
   importEntriesMock: vi.fn(async (_vaultId: string, body: { entries: unknown[] }) => ({
     importedCount: body.entries.length,
     entryIds: body.entries.map((_, i) => `e${i}`),
@@ -58,6 +59,7 @@ vi.mock('../../shared/api/public-assets-api', () => ({
 }))
 
 vi.mock('./api/vault-api', () => ({
+  archiveCanonicalEntry: archiveEntryMock,
   importEntries: importEntriesMock,
   updateCanonicalEntry: updateEntryMock,
   issueEntryCreationChallenges: challengesMock,
@@ -132,6 +134,8 @@ function makeWrapper() {
 describe('useImportEntries', () => {
   beforeEach(() => {
     importEntriesMock.mockClear()
+    archiveEntryMock.mockReset()
+    archiveEntryMock.mockResolvedValue(undefined)
     updateEntryMock.mockClear()
     grantEnvelopeMock.mockClear()
     fullGrantsMock.mockReset()
@@ -171,7 +175,7 @@ describe('useImportEntries', () => {
     expect(importEntriesMock.mock.calls[0][1].entries).toHaveLength(50)
     expect(importEntriesMock.mock.calls[0][1].entries[0]).not.toHaveProperty('entryType')
     expect(importEntriesMock.mock.calls[2][1].entries).toHaveLength(20)
-    expect(result.current.data).toEqual({ importedCount: 120, updatedCount: 0, failed: [] })
+    expect(result.current.data).toEqual({ importedCount: 120, updatedCount: 0, archivedCount: 0, failed: [] })
   })
 
   it('persists an encrypted website reference only after the catalog returns a ready asset', async () => {
@@ -362,7 +366,7 @@ describe('useImportEntries', () => {
     expect(updateEntryMock.mock.calls[0][0]).toBe('vault-1')
     expect(updateEntryMock.mock.calls[0][2].deliveryPolicy).toBe('injectOnly')
     expect(grantEnvelopeMock).toHaveBeenCalledWith(expect.objectContaining({ deliveryPolicy: 2 }))
-    expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, failed: [] })
+    expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, archivedCount: 0, failed: [] })
 
     const keys = invalidateSpy.mock.calls.map((c) => c[0]?.queryKey)
     expect(keys).toContainEqual(VAULTS_QUERY_KEY)
@@ -400,7 +404,7 @@ describe('useImportEntries', () => {
     expect(grantEnvelopeMock).toHaveBeenCalledWith(expect.objectContaining({ deliveryPolicy: 2,
       approvedFieldIds: mode === 'all' ? ['credential.username', 'credential.password'] : mode === 'selected' ? ['credential.username'] : ['credential.password'],
     }))
-    expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, failed: [] })
+    expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, archivedCount: 0, failed: [] })
 
     const keys = invalidateSpy.mock.calls.map((c) => c[0]?.queryKey)
     expect(keys).toContainEqual(VAULTS_QUERY_KEY)
@@ -518,5 +522,44 @@ describe('useImportEntries', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error).toMatchObject({ step: 'challenge' })
+  })
+
+  it('archives created Entries that the source marked archived', async () => {
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1',
+      format: 'palladin-json',
+      creates: [credential('Active'), { ...credential('Archived'), archived: true }],
+      overwrites: [],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(archiveEntryMock).toHaveBeenCalledTimes(1)
+    expect(archiveEntryMock).toHaveBeenCalledWith('vault-1', 'entry-1', expect.objectContaining({
+      baseRevision: '1', memberSecret: {}, memberIndex: {},
+    }))
+    expect(archiveEntryMock.mock.calls[0][2]).not.toHaveProperty('agentDiscovery')
+    expect(result.current.data).toEqual({ importedCount: 2, updatedCount: 0, archivedCount: 1, failed: [] })
+  })
+
+  it('reports an archived Entry whose Archive transition fails', async () => {
+    archiveEntryMock.mockRejectedValueOnce(new Error('conflict'))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1',
+      format: 'palladin-json',
+      creates: [{ ...credential('Archived'), archived: true }],
+      overwrites: [],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toEqual({
+      importedCount: 1, updatedCount: 0, archivedCount: 0,
+      failed: [{ label: 'Archived', reason: 'conflict' }],
+    })
   })
 })

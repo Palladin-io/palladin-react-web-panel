@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from '../../../shared/crypto/entry-draft'
 import { encodeMemberSecret, parseMemberSecret } from '../../../shared/crypto/vault-plaintext'
-import { toPalladinJson, type ExportVault } from '../export'
+import { toPalladinCsv, toPalladinJson, type ExportVault } from '../export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { toImportDraft } from '../use-import-entries'
 import { parseText } from './index'
@@ -118,5 +118,36 @@ describe('palladin-json export → import round-trip', () => {
     }]))
     expect(parsed.entries).toEqual([])
     expect(parsed.skipped.count).toBe(1)
+  })
+})
+
+describe('palladin export lifecycle on import', () => {
+  const credential = (name: string) => ({ name, type: ENTRY_TYPE_CREDENTIAL, username: 'user', password: 'pass' })
+  const lifecycleVault: ExportVault[] = [{
+    id: 'source-vault',
+    name: 'Prod',
+    entries: [
+      { ...credential('Active'), state: 'active', revision: '3' },
+      { ...credential('Active'), state: 'active', revision: '2', historical: true },
+      { ...credential('Archived'), state: 'archived', revision: '2' },
+      { ...credential('Archived'), state: 'archived', revision: '1', historical: true },
+      { ...credential('Deleted'), state: 'deleted', revision: '4' },
+      { ...credential('Deleted'), state: 'deleted', revision: '1', historical: true },
+      credential('Legacy without state'),
+    ],
+  }]
+
+  it.each([
+    ['JSON', toPalladinJson(lifecycleVault)],
+    ['CSV', toPalladinCsv(lifecycleVault.flatMap((vault) => vault.entries))],
+  ])('%s skips deleted and historical rows and keeps archived Entries archived', (_format, text) => {
+    const parsed = parseText(text)
+
+    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false }))).toEqual([
+      { label: 'Active', archived: false },
+      { label: 'Archived', archived: true },
+      { label: 'Legacy without state', archived: false },
+    ])
+    expect(parsed.skipped).toEqual({ count: 4, reasons: { historical: 3, deleted: 1 } })
   })
 })

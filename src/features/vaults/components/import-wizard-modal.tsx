@@ -17,6 +17,7 @@ import {
   type ColumnMapping,
   type ParsedEntry,
   type ParseResult,
+  type SkippedTally,
 } from '../import'
 import type { Vault } from '../types'
 import { useAuthStore } from '../../auth'
@@ -35,6 +36,13 @@ import { FileDropzone } from './file-dropzone'
 import { ImportColumnMapper } from './import-column-mapper'
 
 type ConflictStrategy = 'skip' | 'overwrite' | 'rename'
+
+const EMPTY_SKIPPED: SkippedTally = { count: 0, reasons: {} }
+
+const SKIPPED_REASON_LABEL: Record<string, string> = {
+  deleted: 'vault.import.countSkippedDeleted',
+  historical: 'vault.import.countSkippedHistorical',
+}
 type Step = 'upload' | 'preview' | 'importing' | 'done'
 
 export interface ImportWizardModalProps {
@@ -90,7 +98,8 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
   }, [result, mapping])
 
   const entries = useMemo(() => derived?.entries ?? [], [derived])
-  const skippedCount = derived?.skipped.count ?? 0
+  const skipped = derived?.skipped ?? EMPTY_SKIPPED
+  const skippedCount = skipped.count
 
   const existingByLabel = useMemo(() => {
     const map = new Map<string, string>()
@@ -307,7 +316,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
             result={result}
             entries={entries}
             existingLabels={existingLabels}
-            skippedCount={skippedCount}
+            skipped={skipped}
             conflictCount={conflictCount}
             mapping={mapping}
             onMappingChange={setMapping}
@@ -406,7 +415,7 @@ function PreviewStep({
   result,
   entries,
   existingLabels,
-  skippedCount,
+  skipped,
   conflictCount,
   mapping,
   onMappingChange,
@@ -416,7 +425,7 @@ function PreviewStep({
   result: ParseResult
   entries: ParsedEntry[]
   existingLabels: Set<string>
-  skippedCount: number
+  skipped: SkippedTally
   conflictCount: number
   mapping: ColumnMapping
   onMappingChange: (next: ColumnMapping) => void
@@ -425,6 +434,7 @@ function PreviewStep({
 }) {
   const { t } = useTranslation()
   const isManual = result.format === 'manual' && result.unmapped
+  const archivedCount = entries.filter((entry) => entry.archived).length
 
   return (
     <>
@@ -453,9 +463,17 @@ function PreviewStep({
         {conflictCount > 0 ? (
           <Counter color="var(--cv-premium)" label={t('vault.import.countConflicts')} value={conflictCount} />
         ) : null}
-        {skippedCount > 0 ? (
-          <Counter color="var(--cv-t3)" label={t('vault.import.countSkipped')} value={skippedCount} />
+        {archivedCount > 0 ? (
+          <Counter color="var(--cv-t2)" label={t('vault.import.countArchived')} value={archivedCount} />
         ) : null}
+        {Object.entries(skipped.reasons).map(([reason, count]) => (
+          <Counter
+            key={reason}
+            color="var(--cv-t3)"
+            label={t(SKIPPED_REASON_LABEL[reason] ?? 'vault.import.countSkipped')}
+            value={count}
+          />
+        ))}
       </div>
 
       {entries.length > 0 ? (

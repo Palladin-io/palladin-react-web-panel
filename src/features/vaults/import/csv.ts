@@ -1,6 +1,6 @@
 import Papa from 'papaparse'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD } from '../types'
-import { normalizeEntry, type RawEntry } from './normalize'
+import { collectRaw, type RawEntry } from './normalize'
 import type {
   ColumnMapping,
   CsvRow,
@@ -205,18 +205,17 @@ function collect(
   rows: CsvRow[],
   toRaw: (row: CsvRow) => RawEntry,
 ): { entries: ParsedEntry[]; skipped: SkippedTally } {
-  const entries: ParsedEntry[] = []
-  const skipped: SkippedTally = { count: 0, reasons: {} }
-  for (const row of rows) {
-    const entry = normalizeEntry(toRaw(row))
-    if (entry) {
-      entries.push(entry)
-    } else {
-      skipped.count += 1
-      skipped.reasons.nonLogin = (skipped.reasons.nonLogin ?? 0) + 1
-    }
+  return collectRaw(rows.map(toRaw))
+}
+
+function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
+  if (row.type === String(ENTRY_TYPE_CREDIT_CARD) || row.type?.trim().toLowerCase() === 'creditcard') return {
+    type: ENTRY_TYPE_CREDIT_CARD, label: row.name, notes: row.note,
+    cardholderName: row.cardholdername, cardNumber: row.cardnumber, cvv: row.cvv ?? row.cvc,
+    expiryMonth: row.expirymonth, expiryYear: row.expiryyear,
+    billingAddress: row.billingaddress,
   }
-  return { entries, skipped }
+  return rawFromColumns(row, map)
 }
 
 /** Extract entries from CSV rows using a matched profile's column map. */
@@ -224,15 +223,11 @@ export function extractCsvProfile(
   rows: CsvRow[],
   profile: CsvProfile,
 ): { entries: ParsedEntry[]; skipped: SkippedTally } {
-  if (profile.id === 'palladin-csv') return collect(rows, (row) => {
-    if (row.type === String(ENTRY_TYPE_CREDIT_CARD) || row.type?.trim().toLowerCase() === 'creditcard') return {
-      type: ENTRY_TYPE_CREDIT_CARD, label: row.name, notes: row.note,
-      cardholderName: row.cardholdername, cardNumber: row.cardnumber, cvv: row.cvv ?? row.cvc,
-      expiryMonth: row.expirymonth, expiryYear: row.expiryyear,
-      billingAddress: row.billingaddress,
-    }
-    return rawFromColumns(row, profile.map)
-  })
+  if (profile.id === 'palladin-csv') return collect(rows, (row) => ({
+    ...palladinCsvRaw(row, profile.map),
+    state: row.state === 'archived' || row.state === 'deleted' ? row.state : undefined,
+    historical: row.historical === 'true',
+  }))
   if (profile.id === 'nordpass-csv') return collect(rows, (row) => {
     if (row.cardnumber?.trim()) {
       const expiry = row.expirydate?.trim().match(/^(0?[1-9]|1[0-2])\s*\/\s*(\d{2}|\d{4})$/)

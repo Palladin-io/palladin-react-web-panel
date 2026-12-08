@@ -3,7 +3,7 @@ import { parseOtpauthUri } from '../../../shared/crypto/totp'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, isTotpField, type CustomField } from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
-import type { ParsedEntry } from './types'
+import type { ParsedEntry, SkippedTally } from './types'
 
 /**
  * A loosely-typed entry as produced by a format extractor, before normalisation.
@@ -31,6 +31,9 @@ export interface RawEntry {
   color?: string
   /** Untrusted custom field candidates; only well-shaped items survive normalisation. */
   fields?: unknown
+  /** Palladin export lifecycle: deleted and historical rows are skipped, archived rows stay archived. */
+  state?: 'active' | 'archived' | 'deleted'
+  historical?: boolean
 }
 
 function clean(value: string | undefined | null): string | undefined {
@@ -150,4 +153,35 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
 
   if (!value) return null
   return { label, type, value, url, notes, ...metadata }
+}
+
+function tally(skipped: SkippedTally, reason: string): void {
+  skipped.count += 1
+  skipped.reasons[reason] = (skipped.reasons[reason] ?? 0) + 1
+}
+
+/** Normalise raw entries, tallying skipped rows by reason for the preview step. */
+export function collectRaw(raws: RawEntry[]): {
+  entries: ParsedEntry[]
+  skipped: SkippedTally
+} {
+  const entries: ParsedEntry[] = []
+  const skipped: SkippedTally = { count: 0, reasons: {} }
+  for (const raw of raws) {
+    if (raw.historical) {
+      tally(skipped, 'historical')
+      continue
+    }
+    if (raw.state === 'deleted') {
+      tally(skipped, 'deleted')
+      continue
+    }
+    const entry = normalizeEntry(raw)
+    if (!entry) {
+      tally(skipped, 'nonLogin')
+      continue
+    }
+    entries.push(raw.state === 'archived' ? { ...entry, archived: true } : entry)
+  }
+  return { entries, skipped }
 }

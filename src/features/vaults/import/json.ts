@@ -1,6 +1,6 @@
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
-import { normalizeEntry, type RawEntry } from './normalize'
-import type { ImportFormat, ParsedEntry, SkippedTally } from './types'
+import type { RawEntry } from './normalize'
+import type { ImportFormat } from './types'
 
 /**
  * A JSON source profile: a structural `detect` on the parsed root plus an
@@ -190,8 +190,8 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
 // { version:1, vaults:[{ entries:[{ name, type, username, password, value, urlDomain, notes,
-//   totp, card fields, agentLabel, description, icon, color, customFields }] }] } — our own
-//   export. Scripts are skipped: their refs point at Entry ids of the exporting Vault.
+//   totp, card fields, agentLabel, description, icon, color, customFields, state, historical }] }] }
+//   — our own export. Scripts are skipped: their refs point at Entry ids of the exporting Vault.
 const palladin: JsonProfile = {
   id: 'palladin-json',
   detect: (data) =>
@@ -226,6 +226,8 @@ const palladin: JsonProfile = {
           icon: str(entry.icon),
           color: str(entry.color),
           fields: entry.customFields,
+          state: entry.state === 'archived' || entry.state === 'deleted' ? entry.state : undefined,
+          historical: entry.historical === true,
         })
       }
     }
@@ -244,23 +246,4 @@ export const JSON_PROFILES: JsonProfile[] = [
 
 export function detectJsonProfile(data: unknown): JsonProfile | null {
   return JSON_PROFILES.find((p) => p.detect(data)) ?? null
-}
-
-/** Normalise a profile's raw entries, tallying rows dropped for no secret material. */
-export function collectRaw(raws: RawEntry[]): {
-  entries: ParsedEntry[]
-  skipped: SkippedTally
-} {
-  const entries: ParsedEntry[] = []
-  const skipped: SkippedTally = { count: 0, reasons: {} }
-  for (const raw of raws) {
-    const entry = normalizeEntry(raw)
-    if (entry) {
-      entries.push(entry)
-    } else {
-      skipped.count += 1
-      skipped.reasons.nonLogin = (skipped.reasons.nonLogin ?? 0) + 1
-    }
-  }
-  return { entries, skipped }
 }

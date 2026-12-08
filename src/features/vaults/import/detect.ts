@@ -4,11 +4,11 @@ import {
   parseCsv,
 } from './csv'
 import {
-  collectRaw,
   detectJsonProfile,
   extractOnePasswordData,
 } from './json'
 import { extractKeePassXml, isKeePassXml } from './keepass'
+import { collectRaw } from './normalize'
 import { ImportParseError, type ParseResult } from './types'
 import {
   decodeText,
