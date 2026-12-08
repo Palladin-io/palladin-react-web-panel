@@ -2,17 +2,16 @@ import { VAULT_XCHACHA20_POLY1305_V1 } from './crypto-suite'
 import { ENVELOPE_PURPOSE } from './envelope'
 import { generateRecipientKeyPair } from '@palladin/crypto'
 import { toBase64Url } from './encoding'
-import { deriveVaultSubkey } from './hkdf'
 import { loadSodium, wipe } from './sodium'
+import { generateHybridVaultSigningKey, vaultSigningPublicKeyContract } from './vault-signing-key'
 import { encodeMemberVaultMetadata, type MemberVaultMetadataV1 } from './vault-plaintext'
-import { sealVaultEnvelope, type EnvelopeDescriptorContract, type VaultEnvelopeContract } from './vault-envelope'
+import type { EnvelopeDescriptorContract, VaultEnvelopeContract } from './vault-envelope'
+import { sealVaultDerivedEnvelope } from './vault-protocol'
 import {
-  computeSigningKeyFingerprint,
   derivePublicKeyFor,
   KEY_WRAPPER_PURPOSE,
   RECIPIENT_KEY_KIND,
   recipientFingerprint,
-  SIGNING_KEY_KIND,
   wrapKeyForRecipient,
   type MemberVaultKeyEnvelopeContract,
   type RecipientPrivateKey,
@@ -32,7 +31,7 @@ export interface CreateVaultProtocolInput {
 
 export interface VaultPublicKeyContract {
   protocolVersion: number
-  /** Key-wrapper suite id for the agent message key; `palladin-ed25519-v1` for the signing key. */
+  /** Key-wrapper suite id for the agent message key; the signature suite id for the signing key. */
   schemeId: string
   keyKind: 'agentMessage' | 'manifestSigning'
   keyVersion: number
@@ -74,30 +73,6 @@ function descriptor<TBinding>(
   }
 }
 
-async function sealWithVaultSubkey<TBinding>(
-  rootKey: Uint8Array,
-  envelopeDescriptor: EnvelopeDescriptorContract<TBinding>,
-  plaintext: Uint8Array,
-): Promise<VaultEnvelopeContract<TBinding>> {
-  const key = await deriveVaultSubkey(rootKey, {
-    protocolVersion: envelopeDescriptor.protocolVersion,
-    cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: envelopeDescriptor.purpose,
-    organizationId: envelopeDescriptor.scope.organizationId,
-    vaultId: envelopeDescriptor.scope.vaultId,
-    keyVersion: envelopeDescriptor.keyVersion,
-    memberKeyGeneration: envelopeDescriptor.memberKeyGeneration ?? undefined,
-  })
-  try {
-    return await sealVaultEnvelope(envelopeDescriptor, plaintext, key,
-      envelopeDescriptor.binding && 'wrappingVaultKeyVersion' in (envelopeDescriptor.binding as object)
-        ? { wrappingVkVersion: (envelopeDescriptor.binding as unknown as { wrappingVaultKeyVersion: number }).wrappingVaultKeyVersion }
-        : undefined)
-  } finally {
-    wipe(key)
-  }
-}
-
 export async function createVaultProtocolPayload(
   input: CreateVaultProtocolInput,
 ): Promise<CreateVaultProtocolPayload> {
@@ -109,7 +84,7 @@ export async function createVaultProtocolPayload(
   const discoveryKey = sodium.randombytes_buf(32)
   const memberPublicKey = await derivePublicKeyFor(input.memberKey)
   const agentMessage = await generateRecipientKeyPair()
-  const manifestSigning = sodium.crypto_sign_keypair()
+  const manifestSigning = await generateHybridVaultSigningKey(INITIAL_VERSION)
   const metadataPlaintext = encodeMemberVaultMetadata(input.metadata)
   try {
     const creatorWrappedVaultKey = await wrapKeyForRecipient(vaultKey, {
@@ -126,12 +101,11 @@ export async function createVaultProtocolPayload(
     })
     const wrapping = { wrappingVaultKeyVersion: INITIAL_VERSION }
     const [memberVaultMetadata, encryptedDiscoveryKey, encryptedAgentPrivate, encryptedSigningPrivate] = await Promise.all([
-      sealWithVaultSubkey(vaultKey, descriptor(input, ENVELOPE_PURPOSE.memberVaultMetadata, INITIAL_VERSION, {}), metadataPlaintext),
-      sealWithVaultSubkey(vaultKey, descriptor(input, ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk, INITIAL_VERSION, wrapping), discoveryKey),
-      sealWithVaultSubkey(vaultKey, descriptor(input, ENVELOPE_PURPOSE.agentMessagePrivateByVk, INITIAL_VERSION, wrapping), agentMessage.privateKey),
-      sealWithVaultSubkey(vaultKey, descriptor(input, ENVELOPE_PURPOSE.manifestPrivateByVk, INITIAL_VERSION, wrapping), manifestSigning.privateKey),
+      sealVaultDerivedEnvelope(vaultKey, descriptor(input, ENVELOPE_PURPOSE.memberVaultMetadata, INITIAL_VERSION, {}), metadataPlaintext),
+      sealVaultDerivedEnvelope(vaultKey, descriptor(input, ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk, INITIAL_VERSION, wrapping), discoveryKey),
+      sealVaultDerivedEnvelope(vaultKey, descriptor(input, ENVELOPE_PURPOSE.agentMessagePrivateByVk, INITIAL_VERSION, wrapping), agentMessage.privateKey),
+      sealVaultDerivedEnvelope(vaultKey, descriptor(input, ENVELOPE_PURPOSE.manifestPrivateByVk, INITIAL_VERSION, wrapping), manifestSigning.privateKey),
     ])
-    const signingFingerprint = computeSigningKeyFingerprint(manifestSigning.publicKey, SIGNING_KEY_KIND.vaultSigning)
     return {
       vaultId: input.vaultId,
       memberVaultMetadata,
@@ -146,16 +120,11 @@ export async function createVaultProtocolPayload(
           keySuiteId: agentMessage.keySuiteId, keyKind: RECIPIENT_KEY_KIND.vaultAgentMessage, publicKey: agentMessage.publicKey,
         }),
       },
-      vaultManifestSigningPublicKey: {
-        protocolVersion: 2, schemeId: 'palladin-ed25519-v1', keyKind: 'manifestSigning', keyVersion: 1,
-        encodedPublicKey: toBase64Url(manifestSigning.publicKey), fingerprint: toBase64Url(signingFingerprint),
-      },
+      vaultManifestSigningPublicKey: vaultSigningPublicKeyContract(manifestSigning.publication),
     }
   } finally {
     wipe(vaultKey); wipe(discoveryKey); wipe(memberPublicKey); wipe(agentMessage.privateKey)
-    // libsodium returns realm-owned views for keypair secrets; overwrite that
-    // exact backing store instead of passing it back through the wrapper.
-    manifestSigning.privateKey.fill(0)
+    wipe(manifestSigning.privateKey)
     metadataPlaintext.fill(0)
   }
 }

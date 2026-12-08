@@ -1,0 +1,282 @@
+import { ENVELOPE_PURPOSE } from '../../../shared/crypto/envelope'
+import {
+  AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
+  KEY_WRAPPER_PURPOSE,
+  signAgentWrappedVaultKey,
+  type AgentWrappedVaultKeyContract,
+} from '../../../shared/crypto/key-wrapper'
+import { wipe } from '../../../shared/crypto/sodium'
+import { createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
+import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
+import {
+  generateHybridVaultSigningKey,
+  isHybridVaultSigningKey,
+  openedVaultSigningKey,
+  signVaultSigningKeyContinuity,
+  vaultSigningPublication,
+  vaultSigningPublicKeyContract,
+  verifyProducerSignature,
+  wipeVaultSigningKey,
+  type VaultSigningKey,
+} from '../../../shared/crypto/vault-signing-key'
+import { buildCompleteScriptExecutionPackage } from '../script-execution-package'
+import { getEncryptedVault, type EncryptedVaultDetail } from '../sync/member-sync-api'
+import {
+  getVaultSigningKeyMigrationSource,
+  isSigningKeyChanged,
+  migrateVaultSigningKey,
+  type VaultSigningKeyMigrationRequest,
+  type VaultSigningKeyMigrationSource,
+} from './migration-api'
+
+export class VaultSigningMaterialError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'VaultSigningMaterialError'
+  }
+}
+
+function currentSigningPublication(vault: EncryptedVaultDetail) {
+  const publication = vaultSigningPublication(vault.vaultManifestSigningPublicKey)
+  if (publication.keyVersion !== vault.currentKeyEpoch.manifestSigningKeyVersion) {
+    throw new VaultSigningMaterialError('Vault signing publication does not match the current key epoch')
+  }
+  return publication
+}
+
+function vaultPrivateKeyEnvelope(vault: EncryptedVaultDetail, purpose: number, keyVersion: number) {
+  const envelope = vault.vaultPrivateKeys.find((candidate) =>
+    candidate.descriptor.purpose === purpose && candidate.descriptor.keyVersion === keyVersion)
+  if (!envelope) throw new VaultSigningMaterialError('Current Vault key material is unavailable')
+  return envelope
+}
+
+/**
+ * Opens the Vault's current signing key. The suite is the one the Vault
+ * publishes for that key version, and the key must reproduce that publication.
+ */
+export async function openCurrentVaultSigningKey(
+  vault: EncryptedVaultDetail,
+  vaultKey: Uint8Array,
+): Promise<VaultSigningKey> {
+  const publication = currentSigningPublication(vault)
+  const envelope = vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.manifestPrivateByVk, publication.keyVersion)
+  const plaintext = await openVaultDerivedEnvelope(envelope, vaultKey)
+  try {
+    return await openedVaultSigningKey(publication, plaintext)
+  } finally {
+    wipe(plaintext)
+  }
+}
+
+function assertSourceMatchesVault(vault: EncryptedVaultDetail, source: VaultSigningKeyMigrationSource): void {
+  const publication = currentSigningPublication(vault)
+  if (source.manifestSigningKeyVersion !== publication.keyVersion
+    || source.signatureSuiteId !== publication.signatureSuiteId) {
+    throw new VaultSigningMaterialError('Vault signing key changed while preparing the migration')
+  }
+}
+
+/** The stored wrapper must belong to this Vault, grant and Agent and carry the current VK version. */
+function assertFullGrantWrapper(
+  vault: EncryptedVaultDetail,
+  grant: VaultSigningKeyMigrationSource['fullGrants'][number],
+): void {
+  const descriptor = grant.agentWrappedVaultKey.wrappedVaultKey.descriptor
+  if (descriptor.purpose !== KEY_WRAPPER_PURPOSE.agentVaultKey
+    || descriptor.scope.organizationId !== vault.organizationId
+    || descriptor.scope.vaultId !== vault.id
+    || descriptor.scope.grantOrRequestId !== grant.grantId
+    || descriptor.scope.agentId !== grant.agentId
+    || descriptor.wrappedKeyVersion !== vault.currentKeyEpoch.vaultKeyVersion) {
+    throw new VaultSigningMaterialError('FULL grant wrapper does not match its grant')
+  }
+}
+
+async function resignFullGrant(
+  vault: EncryptedVaultDetail,
+  current: VaultSigningKey,
+  next: VaultSigningKey,
+  grant: VaultSigningKeyMigrationSource['fullGrants'][number],
+): Promise<AgentWrappedVaultKeyContract> {
+  assertFullGrantWrapper(vault, grant)
+  // Only a wrapper this Vault's current key signed is carried over to the new key.
+  await verifyProducerSignature(current.publication, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, grant.agentWrappedVaultKey)
+  return signAgentWrappedVaultKey(grant.agentWrappedVaultKey.wrappedVaultKey, next)
+}
+
+function sameScopes(
+  left: readonly { entryId: string; entryRevision: string }[],
+  right: readonly { entryId: string; entryRevision: string }[],
+): boolean {
+  const key = (scopes: readonly { entryId: string; entryRevision: string }[]) =>
+    scopes.map((scope) => `${scope.entryId}:${scope.entryRevision}`).sort().join(',')
+  return key(left) === key(right)
+}
+
+/**
+ * Builds the complete MigrateVaultManifestSigningKey request (client-signing-keys
+ * v1, decision D1): a fresh hybrid key as keyVersion + 1, the continuity proof
+ * by the current Ed25519 key, the new private-key envelope under the current VK
+ * and every object the backend requires re-signed with the new key.
+ */
+export async function buildVaultSigningKeyMigration(
+  vault: EncryptedVaultDetail,
+  source: VaultSigningKeyMigrationSource,
+  vaultKey: Uint8Array,
+): Promise<VaultSigningKeyMigrationRequest> {
+  assertSourceMatchesVault(vault, source)
+  const scope = { organizationId: vault.organizationId, vaultId: vault.id }
+  const epoch = vault.currentKeyEpoch
+  let current: VaultSigningKey | undefined
+  let next: VaultSigningKey | undefined
+  let vdk: Uint8Array | undefined
+  let agentMessagePrivateKey: Uint8Array | undefined
+  try {
+    current = await openCurrentVaultSigningKey(vault, vaultKey)
+    next = await generateHybridVaultSigningKey(current.publication.keyVersion + 1)
+    const continuitySignature = await signVaultSigningKeyContinuity(scope, current, next.publication)
+    const currentEnvelope = vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.manifestPrivateByVk, current.publication.keyVersion)
+    const manifestSigningPrivateKey = await sealVaultDerivedEnvelope(vaultKey, {
+      protocolVersion: currentEnvelope.descriptor.protocolVersion,
+      cryptoSuiteId: currentEnvelope.descriptor.cryptoSuiteId,
+      purpose: ENVELOPE_PURPOSE.manifestPrivateByVk,
+      scope,
+      resourceRevision: (BigInt(currentEnvelope.descriptor.resourceRevision) + 1n).toString(),
+      keyVersion: next.publication.keyVersion,
+      memberKeyGeneration: vault.memberKeyGeneration,
+      binding: { wrappingVaultKeyVersion: epoch.vaultKeyVersion },
+    }, next.privateKey)
+
+    const agentDiscoveryEnvelopes: VaultSigningKeyMigrationRequest['agentDiscoveryEnvelopes'] = []
+    if (source.discoveryAgents.length > 0) {
+      vdk = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+      agentMessagePrivateKey = await openVaultDerivedEnvelope(
+        vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.agentMessagePrivateByVk, epoch.agentMessageKeyVersion), vaultKey)
+      for (const agent of source.discoveryAgents) {
+        agentDiscoveryEnvelopes.push(await createAgentDiscoveryMaterial(agent, scope, {
+          vdkVersion: epoch.vdkVersion,
+          agentMessageKeyVersion: epoch.agentMessageKeyVersion,
+        }, {
+          vdk,
+          agentMessagePrivateKey,
+          agentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
+          manifestSigning: next,
+        }))
+      }
+    }
+
+    const agentWrappedVaultKeys: VaultSigningKeyMigrationRequest['agentWrappedVaultKeys'] = []
+    for (const grant of source.fullGrants) {
+      agentWrappedVaultKeys.push({
+        grantId: grant.grantId,
+        agentWrappedVaultKey: await resignFullGrant(vault, current, next, grant),
+      })
+    }
+
+    const scriptExecutionPackages: VaultSigningKeyMigrationRequest['scriptExecutionPackages'] = []
+    for (const grant of source.scriptExecutionGrants) {
+      const previous = grant.scriptExecutionPackage
+      const scriptExecutionPackage = await buildCompleteScriptExecutionPackage({
+        organizationId: vault.organizationId,
+        vaultId: vault.id,
+        scriptEntryId: previous.scriptEntryId,
+        agentId: grant.agentId,
+        agentAccessEpoch: previous.agentAccessEpoch,
+        grantId: grant.grantId,
+        packageRevision: (BigInt(previous.packageRevision) + 1n).toString(),
+        recipientAgentKeyVersion: grant.recipientKeyVersion,
+        agentPublicKey: grant.publicKey,
+        agentKeySuiteId: grant.keySuiteId,
+        vaultKey,
+        vaultSigning: next,
+      })
+      // The backend accepts only an in-place refresh of the same Script revision and scopes.
+      if (scriptExecutionPackage.scriptRevision !== previous.scriptRevision
+        || !sameScopes(scriptExecutionPackage.scopes, previous.scopes)) {
+        throw new VaultSigningMaterialError('Script package changed while preparing the migration')
+      }
+      scriptExecutionPackages.push({ grantId: grant.grantId, scriptExecutionPackage })
+    }
+
+    return {
+      expectedManifestSigningKeyVersion: current.publication.keyVersion,
+      vaultManifestSigningPublicKey: vaultSigningPublicKeyContract(next.publication),
+      continuitySignature,
+      manifestSigningPrivateKey,
+      agentDiscoveryEnvelopes,
+      agentWrappedVaultKeys,
+      scriptExecutionPackages,
+    }
+  } finally {
+    wipeVaultSigningKey(current)
+    wipeVaultSigningKey(next)
+    if (vdk) wipe(vdk)
+    if (agentMessagePrivateKey) wipe(agentMessagePrivateKey)
+  }
+}
+
+async function migrateOnce(vault: EncryptedVaultDetail, vaultKey: Uint8Array, signal?: AbortSignal): Promise<void> {
+  const source = await getVaultSigningKeyMigrationSource(vault.id, signal)
+  const request = await buildVaultSigningKeyMigration(vault, source, vaultKey)
+  signal?.throwIfAborted()
+  await migrateVaultSigningKey(vault.id, request, signal)
+}
+
+const activeMigrations = new Map<string, Promise<EncryptedVaultDetail>>()
+
+async function ensureHybridVaultSigningKey(
+  vaultId: string,
+  vaultKey: Uint8Array,
+  signal?: AbortSignal,
+): Promise<EncryptedVaultDetail> {
+  let vault = await getEncryptedVault(vaultId, signal)
+  for (let attempt = 0; !isHybridVaultSigningKey(currentSigningPublication(vault)); attempt += 1) {
+    try {
+      await migrateOnce(vault, vaultKey, signal)
+    } catch (error) {
+      // Another client won the compare-and-swap: reload once and use its key.
+      if (attempt > 0 || !await isSigningKeyChanged(error)) throw error
+    }
+    vault = await getEncryptedVault(vaultId, signal)
+    if (attempt > 0 && !isHybridVaultSigningKey(currentSigningPublication(vault))) {
+      throw new VaultSigningMaterialError('Vault signing key migration did not complete')
+    }
+  }
+  return vault
+}
+
+/**
+ * Returns the Vault with a hybrid signing key. A Vault still on the frozen
+ * Ed25519 key is migrated first (decision D1), so no Vault-key signature is
+ * ever produced in the frozen format again. Concurrent callers in this tab
+ * share one migration per Vault.
+ */
+export async function prepareVaultForSigning(
+  vaultId: string,
+  vaultKey: Uint8Array,
+  signal?: AbortSignal,
+): Promise<EncryptedVaultDetail> {
+  const running = activeMigrations.get(vaultId)
+  if (running) {
+    await running.catch(() => undefined)
+    return ensureHybridVaultSigningKey(vaultId, vaultKey, signal)
+  }
+  const migration = ensureHybridVaultSigningKey(vaultId, vaultKey, signal)
+  activeMigrations.set(vaultId, migration)
+  try {
+    return await migration
+  } finally {
+    if (activeMigrations.get(vaultId) === migration) activeMigrations.delete(vaultId)
+  }
+}
+
+/** The Vault's current hybrid signing key, after migrating a frozen Ed25519 key. The caller wipes it. */
+export async function loadVaultSigningKey(
+  vaultId: string,
+  vaultKey: Uint8Array,
+  signal?: AbortSignal,
+): Promise<{ vault: EncryptedVaultDetail; signing: VaultSigningKey }> {
+  const vault = await prepareVaultForSigning(vaultId, vaultKey, signal)
+  return { vault, signing: await openCurrentVaultSigningKey(vault, vaultKey) }
+}

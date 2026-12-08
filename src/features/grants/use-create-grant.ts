@@ -5,7 +5,9 @@ import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { buildCanonicalGrantEnvelope, listGrantableFields } from '../../shared/crypto/grant-protocol'
 import { grantPayloadPolicyFieldId } from '../../shared/crypto/vault-plaintext'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
+import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
+import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
+import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { wipe } from '../../shared/crypto/sodium'
 import { buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
@@ -35,8 +37,6 @@ import { MissingGrantMaterialError, VaultLockedError } from './use-approve-grant
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
-
-const MANIFEST_SIGNING_PRIVATE_PURPOSE = 4
 
 export interface CreateGrantInput {
   vaultId: string
@@ -93,30 +93,24 @@ export function useCreateGrant() {
       try {
         if (type === GRANT_TYPE_FULL) {
           assertCurrentUnlockSession(privateKey)
-          const signingEnvelope = vault.vaultPrivateKeys.find(
-            (candidate) => candidate.descriptor.purpose === MANIFEST_SIGNING_PRIVATE_PURPOSE
-              && candidate.descriptor.keyVersion === vault.currentKeyEpoch.manifestSigningKeyVersion,
-          )
-          if (!signingEnvelope) throw new MissingGrantMaterialError()
-          const vaultSigningPrivateKey = await openVaultDerivedEnvelope(signingEnvelope, vaultKey)
+          const { vault: signingVault, signing } = await loadVaultSigningKey(vaultId, vaultKey)
           let agentWrappedVaultKey
           try {
             agentWrappedVaultKey = await buildAgentWrappedVaultKey({
               vaultKey,
-              organizationId: vault.organizationId,
+              organizationId: signingVault.organizationId,
               vaultId,
               grantId,
               agentId,
               agentAccessEpoch,
-              vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+              vaultKeyVersion: signingVault.currentKeyEpoch.vaultKeyVersion,
               recipientAgentKeyVersion,
               agentPublicKey,
               agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
-              vaultSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-              vaultSigningPrivateKey,
+              vaultSigning: signing,
             })
           } finally {
-            wipe(vaultSigningPrivateKey)
+            wipeVaultSigningKey(signing)
           }
           const body: CreateFullGrantBody = {
             grantId,

@@ -22,6 +22,7 @@ export {
   vaultEntryKeyEnvelopeSchema,
 } from './entry-envelope-schema'
 import { KEY_WRAPPER_SUITE } from '../../../shared/crypto/key-wrapper'
+import { ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE } from '../../../shared/crypto/vault-signing-key'
 
 const MAXIMUM_SYNC_RESPONSE_BYTES = 4 * 1024 * 1024
 const syncCursor = z.string().max(2_048)
@@ -92,12 +93,12 @@ const encryptedVaultSummarySchema = z.object({
   }
 })
 
-const SIGNING_SCHEME_ID = 'palladin-ed25519-v1'
+const SIGNING_SCHEME_IDS: readonly string[] = [ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE]
 
-// Agent message keys name their key-wrapper suite (recipient-key-publication).
+// Agent message keys name their key-wrapper suite (recipient-key-publication); the signing key its signature suite.
 const vaultPublicKeySchema = z.object({
   protocolVersion: z.literal(2),
-  schemeId: z.enum([KEY_WRAPPER_SUITE.legacy, KEY_WRAPPER_SUITE.active, SIGNING_SCHEME_ID]),
+  schemeId: z.enum([KEY_WRAPPER_SUITE.legacy, KEY_WRAPPER_SUITE.active, ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE]),
   keyKind: z.union([
     z.literal('agentMessage').transform(() => 1 as const),
     z.literal('manifestSigning').transform(() => 2 as const),
@@ -108,8 +109,7 @@ const vaultPublicKeySchema = z.object({
   encodedPublicKey: z.string().min(1),
   fingerprint: z.string().min(1),
 }).superRefine((key, context) => {
-  if ((key.keyKind === 1 && key.schemeId === SIGNING_SCHEME_ID)
-    || (key.keyKind === 2 && key.schemeId !== SIGNING_SCHEME_ID)) {
+  if ((key.keyKind === 1) === SIGNING_SCHEME_IDS.includes(key.schemeId)) {
     context.addIssue({ code: 'custom', message: 'Vault public key kind does not match its scheme' })
   }
 })

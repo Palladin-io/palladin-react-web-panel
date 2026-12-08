@@ -1,5 +1,7 @@
 import { openVaultDerivedEnvelope, openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
+import { AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
+import { wipeVaultSigningKey, type VaultSigningKey } from '../../../shared/crypto/vault-signing-key'
+import { loadVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
 import { wipe } from '../../../shared/crypto/sodium'
 import {
   DISCOVERY_STATUS_PENDING,
@@ -12,7 +14,6 @@ import { isKeyMigrationPending } from '../../../shared/crypto/key-wrapper'
 import { memberKeyFor } from '../../auth'
 
 const AGENT_MESSAGE_PRIVATE_PURPOSE = 3
-const MANIFEST_SIGNING_PRIVATE_PURPOSE = 4
 export const AGENT_DISCOVERY_RECONCILE_EVENT = 'palladin:agent-discovery-reconcile'
 
 let activeReconciliation: Promise<void> | null = null
@@ -49,28 +50,22 @@ async function reconcileAgentDiscoveryPass(
     const pendingAgents = await listPendingAgents(summary.id, signal)
     if (pendingAgents.length === 0) continue
     signal.throwIfAborted()
-    const vault = await getEncryptedVault(summary.id, signal)
+    const memberVault = await getEncryptedVault(summary.id, signal)
     let vaultKey: Uint8Array | undefined
     let vdk: Uint8Array | undefined
     let agentMessagePrivateKey: Uint8Array | undefined
-    let manifestSigningPrivateKey: Uint8Array | undefined
+    let manifestSigning: VaultSigningKey | undefined
     try {
-      vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(memberPrivateKey))
+      vaultKey = await openMemberVaultKey(memberVault.memberVaultKey, memberKeyFor(memberPrivateKey))
+      const { vault, signing } = await loadVaultSigningKey(summary.id, vaultKey, signal)
+      manifestSigning = signing
       vdk = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
       const agentMessageEnvelope = vault.vaultPrivateKeys.find(
         (candidate) => candidate.descriptor.purpose === AGENT_MESSAGE_PRIVATE_PURPOSE,
       )
-      const manifestSigningEnvelope = vault.vaultPrivateKeys.find(
-        (candidate) => candidate.descriptor.purpose === MANIFEST_SIGNING_PRIVATE_PURPOSE,
-      )
-      if (!agentMessageEnvelope || !manifestSigningEnvelope) {
-        throw new Error('Vault Discovery signing material is incomplete')
-      }
+      if (!agentMessageEnvelope) throw new Error('Vault Discovery signing material is incomplete')
       agentMessagePrivateKey = await openVaultDerivedEnvelope(agentMessageEnvelope, vaultKey)
-      const agentMessageKeySuiteId = vault.vaultAgentMessageKeySuiteId
-      manifestSigningPrivateKey = await openVaultDerivedEnvelope(manifestSigningEnvelope, vaultKey)
-      if (vdk.length !== 32 || agentMessagePrivateKey.length !== 32
-        || (manifestSigningPrivateKey.length !== 32 && manifestSigningPrivateKey.length !== 64)) {
+      if (vdk.length !== 32 || agentMessagePrivateKey.length !== 32) {
         throw new Error('Vault Discovery key material has an invalid length')
       }
 
@@ -84,11 +79,15 @@ async function reconcileAgentDiscoveryPass(
           }, {
             vdkVersion: vault.currentKeyEpoch.vdkVersion,
             agentMessageKeyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
-            manifestSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-          }, { vdk, agentMessagePrivateKey, agentMessageKeySuiteId, manifestSigningPrivateKey })
+          }, {
+            vdk,
+            agentMessagePrivateKey,
+            agentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
+            manifestSigning,
+          })
         } catch (error) {
-          // An Agent still on a read-only key suite is provisioned after it publishes an active-suite key.
-          if (isKeyMigrationPending(error)) continue
+          // An Agent still on a read-only key suite, or without a published signing key, is provisioned later.
+          if (isKeyMigrationPending(error) || error instanceof AgentSigningKeyUnavailableError) continue
           throw error
         }
         await provisionAgentDiscovery(vault.id, agent.agentId, material, signal)
@@ -97,7 +96,7 @@ async function reconcileAgentDiscoveryPass(
       if (vaultKey) wipe(vaultKey)
       if (vdk) wipe(vdk)
       if (agentMessagePrivateKey) wipe(agentMessagePrivateKey)
-      if (manifestSigningPrivateKey) wipe(manifestSigningPrivateKey)
+      wipeVaultSigningKey(manifestSigning)
     }
   }
 }

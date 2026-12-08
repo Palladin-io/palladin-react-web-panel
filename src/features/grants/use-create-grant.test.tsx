@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   fields: vi.fn(() => [{ id: 'value' }]),
   buildFull: vi.fn(),
   buildScriptPackage: vi.fn(),
+  loadSigning: vi.fn(),
   wipe: vi.fn(),
   privateKey: new Uint8Array(32),
   vaultState: { status: 'ready' },
@@ -38,6 +39,9 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.d
 vi.mock('../../shared/crypto/grant-protocol', () => ({ buildCanonicalGrantEnvelope: mocks.produce, listGrantableFields: mocks.fields }))
 vi.mock('../../shared/crypto/key-wrapper', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/crypto/key-wrapper')>(), buildAgentWrappedVaultKey: mocks.buildFull,
+}))
+vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({
+  loadVaultSigningKey: mocks.loadSigning,
 }))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
@@ -77,6 +81,10 @@ describe('useCreateGrant', () => {
       memberSecret: {},
     })
     mocks.produce.mockResolvedValue({ descriptor: { binding: {} } })
+    mocks.loadSigning.mockImplementation(async () => ({
+      vault: (await mocks.getVault.mock.results[0].value),
+      signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 6 }, privateKey: new Uint8Array(64) },
+    }))
     mocks.buildFull.mockResolvedValue({
       wrappedVaultKey: { descriptor: {}, encodedSealedKeyPackage: 'sealed' },
     })
@@ -204,9 +212,12 @@ describe('useCreateGrant', () => {
       agentAccessEpoch: 2,
       vaultKeyVersion: 2,
       recipientAgentKeyVersion: 4,
-      vaultSigningKeyVersion: 5,
-      vaultSigningPrivateKey: expect.any(Uint8Array),
+      vaultSigning: expect.objectContaining({ publication: expect.objectContaining({ keyVersion: 6 }) }),
     }))
+    // The Vault is migrated to its hybrid key before the wrapper is signed, and that key is wiped afterwards.
+    expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith('v1', expect.any(Uint8Array))
+    const { signing } = await mocks.loadSigning.mock.results[0].value
+    expect(mocks.wipe).toHaveBeenCalledWith(signing.privateKey)
     const [, body] = mocks.create.mock.calls[0]
     expect(body.agentWrappedVaultKey).toBeDefined()
     expect(body.grantEntry).toBeUndefined()

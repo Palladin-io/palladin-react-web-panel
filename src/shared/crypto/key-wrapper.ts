@@ -13,9 +13,16 @@ import {
   type KeyWrapperDescriptor,
 } from '@palladin/crypto'
 import { fromBase64, toBase64Url } from './encoding'
-import { loadSodium, wipe } from './sodium'
+import { wipe } from './sodium'
 import { concatBytes, encodeU16, encodeUtf8 } from './vault-v2-bytes'
-import { signVaultObject, type CanonicalJson } from './vault-v2-signatures'
+import type { CanonicalJson } from './vault-v2-signatures'
+import {
+  isHybridVaultSigningKey,
+  signingPublicationFingerprint,
+  signVaultObjectWithKey,
+  VaultSigningKeyMismatchError,
+  type VaultSigningKey,
+} from './vault-signing-key'
 
 export { KEY_WRAPPER_PURPOSE, KEY_WRAPPER_SUITE, KeyWrapperError, RECIPIENT_KEY_KIND }
 
@@ -46,6 +53,8 @@ export interface AgentWrappedVaultKeyContract {
   vaultSigningKeyVersion: number
   vaultSigningKeyFingerprint: string
   producerSignature: string
+  /** Successor format only; absent selects the frozen Ed25519 format. */
+  signatureSuiteId?: string
 }
 
 /**
@@ -139,25 +148,6 @@ export function computeSigningKeyFingerprint(publicKey: Uint8Array, keyKind: Sig
   return sha256Digest(concatBytes(encodeUtf8('PLDNV2FP'), encodeU16(2), encodeU16(keyKind), publicKey))
 }
 
-async function normalizeVaultSigningKey(privateKey: Uint8Array) {
-  if (privateKey.length !== 32 && privateKey.length !== 64) {
-    throw new RangeError('Vault signing private key must be a 32-byte seed or 64-byte Ed25519 key')
-  }
-  const sodium = await loadSodium()
-  const seed = new Uint8Array(privateKey.subarray(0, 32))
-  try {
-    const pair = sodium.crypto_sign_seed_keypair(seed)
-    if (privateKey.length === 64 && !sodium.memcmp(pair.privateKey, privateKey)) {
-      wipe(pair.publicKey)
-      wipe(pair.privateKey)
-      throw new Error('Vault signing private key is not canonical')
-    }
-    return { publicKey: new Uint8Array(pair.publicKey), privateKey: new Uint8Array(pair.privateKey) }
-  } finally {
-    wipe(seed)
-  }
-}
-
 export async function buildAgentWrappedVaultKey(input: {
   vaultKey: Uint8Array
   organizationId: string
@@ -169,12 +159,9 @@ export async function buildAgentWrappedVaultKey(input: {
   recipientAgentKeyVersion: number
   agentPublicKey: string
   agentKeySuiteId: string
-  vaultSigningKeyVersion: number
-  vaultSigningPrivateKey: Uint8Array
+  vaultSigning: VaultSigningKey
 }): Promise<AgentWrappedVaultKeyContract> {
   const publicKey = fromBase64(input.agentPublicKey)
-  let signing: { publicKey: Uint8Array; privateKey: Uint8Array } | undefined
-  let signingFingerprint: Uint8Array | undefined
   try {
     const wrappedVaultKey = await wrapKeyForRecipient(input.vaultKey, {
       keySuiteId: input.agentKeySuiteId,
@@ -192,22 +179,29 @@ export async function buildAgentWrappedVaultKey(input: {
       resourceRevision: String(input.agentAccessEpoch),
       wrappedKeyVersion: input.vaultKeyVersion,
     })
-    signing = await normalizeVaultSigningKey(input.vaultSigningPrivateKey)
-    signingFingerprint = computeSigningKeyFingerprint(signing.publicKey, SIGNING_KEY_KIND.vaultSigning)
-    const unsigned = {
-      vaultSigningKeyFingerprint: toBase64Url(signingFingerprint),
-      vaultSigningKeyVersion: input.vaultSigningKeyVersion,
-      wrappedVaultKey,
-    }
-    const producerSignature = await signVaultObject(
-      AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
-      unsigned as unknown as CanonicalJson,
-      signing.privateKey,
-    )
-    return { ...unsigned, producerSignature }
+    return await signAgentWrappedVaultKey(wrappedVaultKey, input.vaultSigning)
   } finally {
     wipe(publicKey)
-    if (signing) { wipe(signing.publicKey); wipe(signing.privateKey) }
-    if (signingFingerprint) wipe(signingFingerprint)
   }
+}
+
+/**
+ * Successor ProducerSignature (client-signing-keys v1): the object names the
+ * signature suite of the Vault's hybrid signing key. The frozen Ed25519 format
+ * is never produced; a Vault still on Ed25519 is migrated first.
+ */
+export async function signAgentWrappedVaultKey(
+  wrappedVaultKey: WrappedKeyContract,
+  vaultSigning: VaultSigningKey,
+): Promise<AgentWrappedVaultKeyContract> {
+  if (!isHybridVaultSigningKey(vaultSigning.publication)) throw new VaultSigningKeyMismatchError()
+  const unsigned = {
+    signatureSuiteId: vaultSigning.publication.signatureSuiteId,
+    vaultSigningKeyFingerprint: signingPublicationFingerprint(vaultSigning.publication),
+    vaultSigningKeyVersion: vaultSigning.publication.keyVersion,
+    wrappedVaultKey,
+  }
+  const producerSignature = await signVaultObjectWithKey(
+    vaultSigning, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, unsigned as unknown as CanonicalJson)
+  return { ...unsigned, producerSignature }
 }

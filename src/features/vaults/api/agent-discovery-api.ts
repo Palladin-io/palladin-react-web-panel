@@ -10,7 +10,7 @@ const canonicalU64 = z.string()
   .refine((value) => BigInt(value) <= 0xffffffffffffffffn)
 
 // recipient-key-publication: the encryption key names its suite; rows without one are legacy.
-const agentDiscoveryProvisioningItemSchema = z.object({
+export const agentDiscoveryProvisioningItemSchema = z.object({
   agentId: z.string().uuid(),
   agentName: z.string().max(200).nullable(),
   publicKey: z.string().max(2048),
@@ -19,7 +19,14 @@ const agentDiscoveryProvisioningItemSchema = z.object({
   recipientKeyVersion: z.number().int().positive().max(0xffffffff),
   status: z.enum([DISCOVERY_STATUS_CURRENT, DISCOVERY_STATUS_PENDING]),
   manifestRevision: canonicalU64.nullable(),
-}).transform(({ agentId, agentName, publicKey, keySuiteId, ed25519PublicKey, recipientKeyVersion, status, manifestRevision }) => ({
+  // The Agent's current signing key; the hybrid VaultManifest names it.
+  agentSigningKey: z.object({
+    signatureSuiteId: z.string().max(64),
+    keyKind: z.number().int(),
+    keyVersion: z.number().int().positive().max(0xffffffff),
+    publicKey: z.string().max(4096),
+  }).nullable().optional(),
+}).transform(({ agentId, agentName, publicKey, keySuiteId, ed25519PublicKey, recipientKeyVersion, status, manifestRevision, agentSigningKey }) => ({
   agentId,
   agentName,
   encryptionPublicKey: publicKey,
@@ -28,6 +35,7 @@ const agentDiscoveryProvisioningItemSchema = z.object({
   recipientKeyVersion,
   status,
   manifestRevision,
+  agentSigningKey: agentSigningKey ?? null,
 }))
 
 const agentDiscoveryProvisioningResponseSchema = z.object({

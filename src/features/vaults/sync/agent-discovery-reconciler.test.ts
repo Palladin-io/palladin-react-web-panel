@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   openMemberVaultKey: vi.fn(async () => new Uint8Array(32)),
   openDerived: vi.fn(async () => new Uint8Array(32)),
   createMaterial: vi.fn(async () => ({ envelope: {}, manifest: {} })),
+  loadSigning: vi.fn(),
 }))
 
 vi.mock('./member-sync-api', () => ({
@@ -24,7 +25,11 @@ vi.mock('../../../shared/crypto/vault-protocol', () => ({
   openVaultDerivedEnvelope: mocks.openDerived,
 }))
 vi.mock('../../../shared/crypto/vault-v2-rotation', () => ({
+  AgentSigningKeyUnavailableError: class extends Error {},
   createAgentDiscoveryMaterial: mocks.createMaterial,
+}))
+vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({
+  loadVaultSigningKey: mocks.loadSigning,
 }))
 vi.mock('../../auth', () => ({
   memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'member-suite' }),
@@ -60,6 +65,10 @@ describe('reconcileAgentDiscovery', () => {
     vi.clearAllMocks()
     mocks.listVaults.mockResolvedValue([{ id: vaultId }])
     mocks.getVault.mockResolvedValue(encryptedVault)
+    mocks.loadSigning.mockImplementation(async () => ({
+      vault: encryptedVault,
+      signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1' }, privateKey: new Uint8Array(64).fill(9) },
+    }))
   })
 
   it('does not fetch or open Vault key material when every Agent is current', async () => {
@@ -69,6 +78,7 @@ describe('reconcileAgentDiscovery', () => {
 
     expect(mocks.getVault).not.toHaveBeenCalled()
     expect(mocks.openMemberVaultKey).not.toHaveBeenCalled()
+    expect(mocks.loadSigning).not.toHaveBeenCalled()
     expect(mocks.provision).not.toHaveBeenCalled()
   })
 
@@ -82,5 +92,16 @@ describe('reconcileAgentDiscovery', () => {
     expect(mocks.provisioning).toHaveBeenNthCalledWith(2, vaultId, 'a', expect.any(AbortSignal))
     expect(mocks.getVault).toHaveBeenCalledExactlyOnceWith(vaultId, expect.any(AbortSignal))
     expect(mocks.provision).toHaveBeenCalledExactlyOnceWith(vaultId, 'b', expect.anything(), expect.any(AbortSignal))
+  })
+
+  it('signs pending manifests only with the migrated hybrid Vault key and wipes it afterwards', async () => {
+    mocks.provisioning.mockResolvedValue({ items: [agent('b', 'pending')], nextAfterId: null })
+
+    await reconcileAgentDiscovery(new Uint8Array(32), new AbortController().signal)
+
+    expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith(vaultId, expect.any(Uint8Array), expect.any(AbortSignal))
+    const signing = (await mocks.loadSigning.mock.results[0].value).signing
+    expect(mocks.createMaterial.mock.calls[0][3]).toMatchObject({ manifestSigning: signing })
+    expect(signing.privateKey.every((byte: number) => byte === 0)).toBe(true)
   })
 })

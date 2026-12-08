@@ -123,6 +123,14 @@ describe('Member sync transport boundary', () => {
     expect(parseEncryptedVaultDetail(detail)).toMatchObject({ memberCount: -1, entryCount: -1, activeGrantCount: -1 })
   })
 
+  it('accepts both signature suites for the manifest signing key and no signature suite for the message key', () => {
+    const detail = encryptedVaultDetail()
+    const hybrid = { ...detail, vaultManifestSigningPublicKey: { ...detail.vaultManifestSigningPublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' } }
+    expect(parseEncryptedVaultDetail(hybrid).vaultManifestSigningPublicKey.schemeId).toBe('palladin-ed25519-mldsa65-v1')
+    const swapped = { ...detail, vaultAgentMessagePublicKey: { ...detail.vaultAgentMessagePublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' } }
+    expect(() => parseEncryptedVaultDetail(swapped)).toThrow()
+  })
+
   it('uses only the frozen policy-2 route and negotiation headers', async () => {
     const claims = {
       sub: validSnapshotFixture.requestAuthority.authenticatedPrincipalId,

@@ -1,7 +1,8 @@
 import { generateRecipientKeyPair, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import { createVaultProtocolPayload } from './create-vault-protocol'
-import { openMemberVaultKey } from './vault-protocol'
+import { openMemberVaultKey, openVaultDerivedEnvelope } from './vault-protocol'
+import { openedVaultSigningKey, signingPublicationFingerprint, vaultSigningPublication } from './vault-signing-key'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',
@@ -47,13 +48,26 @@ describe('createVaultProtocolPayload', () => {
     expect(payload.vaultAgentMessagePublicKey).toMatchObject({
       schemeId: KEY_WRAPPER_SUITE.active, keyKind: 'agentMessage', keyVersion: 1,
     })
-    expect(payload.vaultManifestSigningPublicKey).toMatchObject({ keyKind: 'manifestSigning', keyVersion: 1 })
+    expect(payload.vaultManifestSigningPublicKey).toMatchObject({
+      schemeId: 'palladin-ed25519-mldsa65-v1', keyKind: 'manifestSigning', keyVersion: 1,
+    })
+    expect(payload.vaultManifestSigningPublicKey.encodedPublicKey).toHaveLength(2646)
+    const signingPublication = vaultSigningPublication(payload.vaultManifestSigningPublicKey)
+    expect(payload.vaultManifestSigningPublicKey.fingerprint).toBe(signingPublicationFingerprint(signingPublication))
     expect(payload.vaultPrivateKeys).toHaveLength(2)
 
     const vaultKey = await openMemberVaultKey(payload.creatorVaultKey, {
       keySuiteId: member.keySuiteId, privateKey: member.privateKey,
     })
     expect(vaultKey).toHaveLength(32)
+    const signingEnvelope = payload.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 4)!
+    expect(signingEnvelope.descriptor.keyVersion).toBe(1)
+    const signingPlaintext = await openVaultDerivedEnvelope(signingEnvelope, vaultKey)
+    expect(signingPlaintext).toHaveLength(64)
+    // The 64-byte hybrid key reproduces the publication; the suite comes from the publication, not the length.
+    await expect(openedVaultSigningKey(signingPublication, signingPlaintext)).resolves.toMatchObject({ publication: signingPublication })
+    await expect(openedVaultSigningKey({ ...signingPublication, signatureSuiteId: 'palladin-ed25519-v1' }, signingPlaintext))
+      .rejects.toThrow('Vault signing key does not match its publication')
   })
 
   it('refuses a legacy Member key with key-migration-pending instead of sealing to the read-only suite', async () => {

@@ -1,6 +1,6 @@
 import type { MemberVaultMetadataV1 } from './vault-plaintext'
 import { parseMemberVaultMetadata } from './vault-plaintext'
-import type { VaultEnvelopeContract } from './vault-envelope'
+import type { EnvelopeDescriptorContract, VaultEnvelopeContract } from './vault-envelope'
 import { assertEnvelopeScope, openVaultEnvelope, sealVaultEnvelope, toEnvelopeDescriptor } from './vault-envelope'
 import { deriveVaultSubkey } from './hkdf'
 import { ENVELOPE_PURPOSE } from './envelope'
@@ -101,6 +101,31 @@ export async function openVaultDerivedEnvelope<TBinding extends { wrappingVaultK
       wrappingVkVersion: envelope.descriptor.binding.wrappingVaultKeyVersion,
     })
   } finally { wipe(key) }
+}
+
+/** Seals Vault key material under the VK-derived subkey of its descriptor; the inverse of `openVaultDerivedEnvelope`. */
+export async function sealVaultDerivedEnvelope<TBinding>(
+  rootKey: Uint8Array,
+  envelopeDescriptor: EnvelopeDescriptorContract<TBinding>,
+  plaintext: Uint8Array,
+): Promise<VaultEnvelopeContract<TBinding>> {
+  const key = await deriveVaultSubkey(rootKey, {
+    protocolVersion: envelopeDescriptor.protocolVersion,
+    cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
+    purpose: envelopeDescriptor.purpose,
+    organizationId: envelopeDescriptor.scope.organizationId,
+    vaultId: envelopeDescriptor.scope.vaultId,
+    keyVersion: envelopeDescriptor.keyVersion,
+    memberKeyGeneration: envelopeDescriptor.memberKeyGeneration ?? undefined,
+  })
+  try {
+    return await sealVaultEnvelope(envelopeDescriptor, plaintext, key,
+      envelopeDescriptor.binding && 'wrappingVaultKeyVersion' in (envelopeDescriptor.binding as object)
+        ? { wrappingVkVersion: (envelopeDescriptor.binding as unknown as { wrappingVaultKeyVersion: number }).wrappingVaultKeyVersion }
+        : undefined)
+  } finally {
+    wipe(key)
+  }
 }
 
 export async function openVaultProjection(
