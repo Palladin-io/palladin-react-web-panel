@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { HTTPError } from 'ky'
 import Papa from 'papaparse'
 import { renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
@@ -261,6 +262,56 @@ describe('useExportEntries', () => {
       expect(byName.Script.interpreter).toBe('bash')
       expect(JSON.parse(byName.Script.scriptRefs)).toEqual([{ env: 'TOKEN', vaultId: 'vault', entryId: 'archived', field: 'value' }])
     })
+  })
+
+  it('skips an Entry the server has already purged instead of failing the export', async () => {
+    mocks.getEntry.mockImplementation((_vaultId: string, entryId: string) => entryId === 'deleted'
+      ? Promise.reject(new HTTPError(new Response(null, { status: 404 }), new Request('https://api.test/entry'), {} as never))
+      : Promise.resolve({
+        organizationId: 'org', vaultId: 'vault', id: entryId, currentRevision: '2',
+        entryKey: { entryId }, memberSecret: {},
+      }))
+    let plaintext = ''
+    const { result } = renderHook(useExportEntries, { wrapper })
+    result.current.mutate({
+      vaults: [{ id: 'vault', name: 'ignored' }],
+      format: 'json',
+      includeArchived: true,
+      includeDeleted: true,
+      includeHistory: true,
+      onFileReady: ({ content }) => { plaintext = new TextDecoder().decode(content) },
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.totalEntries).toBe(2)
+    expect(plaintext).toContain('secret-archived')
+    expect(plaintext).not.toContain('secret-deleted')
+  })
+
+  it('keeps the progress total fixed to the selected Entry count while history loads', async () => {
+    mocks.getHistory.mockImplementation((_vault: string, entryId: string) => Promise.resolve({
+      items: [
+        { revision: '1', memberSecret: { entryId }, entryKey: { entryId, historical: true } },
+        { revision: '0', memberSecret: { entryId }, entryKey: { entryId, historical: true } },
+      ],
+      nextBeforeRevision: null,
+    }))
+    mocks.decryptHistorical.mockImplementation((_detail: unknown, member: { entryId: string }) => (
+      Promise.resolve(secret(`${member.entryId}-history`))
+    ))
+    const progress: [number, number][] = []
+    const { result } = renderHook(useExportEntries, { wrapper })
+    result.current.mutate({
+      vaults: [{ id: 'vault', name: 'ignored' }],
+      format: 'json',
+      includeArchived: true,
+      includeDeleted: true,
+      includeHistory: true,
+      onProgress: (done, total) => progress.push([done, total]),
+      onFileReady: () => {},
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(new Set(progress.map(([, total]) => total))).toEqual(new Set([3]))
+    expect(progress.at(-1)).toEqual([3, 3])
   })
 
   it('fails closed without creating a file when the Vault locks during export', async () => {
