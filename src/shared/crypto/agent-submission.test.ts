@@ -1,4 +1,4 @@
-import { generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, type RecipientKeyPair } from '@palladin/crypto'
+import { generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, SIGNATURE_SUITE, type RecipientKeyPair } from '@palladin/crypto'
 import { recipientFingerprint } from './key-wrapper'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -55,6 +55,7 @@ interface Fixture {
 
 const fixture = JSON.parse(fixtureText) as Fixture
 const contract = JSON.parse(contractText)
+const HYBRID = SIGNATURE_SUITE.ed25519MlDsa65
 const FOREIGN_ID = '1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a1a'
 const PIN_ID = '5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e'
 const SIGNATURE_FIELDS = ['signature', 'continuitySignature', 'agentSignature']
@@ -520,7 +521,7 @@ describe('approver key-set lifecycle material', () => {
     const { change, approvers, other, otherId } = await bootstrap()
     expect(change.manifest).toMatchObject({ keyVersion: 1, manifestRevision: '1', approverSetRevision: '1', issuedAt: '2026-10-29T08:00:00Z',
       schema: 'palladin.organization-approver-manifest.v3', messageKeySuiteId: 'palladin-xwing-v1',
-      signingKeySuiteId: 'palladin-ed25519-mldsa65-v1', signatureSuiteId: 'palladin-ed25519-mldsa65-v1' })
+      signingKeySuiteId: HYBRID, signatureSuiteId: HYBRID })
     expect(change.manifest.signingPublicKey).toHaveLength(2646)
     expect(change.manifest.continuitySignature).toBeUndefined()
     expect(change.manifest.approverSetDigest).toBe(await computeApproverSetDigest(approvers))

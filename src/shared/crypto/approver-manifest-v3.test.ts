@@ -1,4 +1,4 @@
-import { generateRecipientKeyPair, pinSigningKey, type RecipientKeyPair } from '@palladin/crypto'
+import { generateRecipientKeyPair, pinSigningKey, SIGNATURE_SUITE, type RecipientKeyPair } from '@palladin/crypto'
 import sodium from 'libsodium-wrappers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
@@ -17,6 +17,7 @@ import { RECIPIENT_KEY_KIND, recipientFingerprint } from './key-wrapper'
 import { decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'
 import { signVaultObject, type CanonicalJson } from './vault-v2-signatures'
 
+const HYBRID = SIGNATURE_SUITE.ed25519MlDsa65
 const organizationId = fixture.scope.organizationId
 const memberId = '1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c'
 type ChainVector = { name: string; pin: PinnedApproverManifest; manifests: OrganizationApproverManifest[] }
@@ -119,15 +120,15 @@ describe('approver key set v3', () => {
     })
     expect(rotated.manifest).toMatchObject({
       schema: 'palladin.organization-approver-manifest.v3', keyVersion: 2, manifestRevision: '5',
-      signingKeySuiteId: 'palladin-ed25519-mldsa65-v1', signatureSuiteId: 'palladin-ed25519-mldsa65-v1',
-      previousSigningKeyFingerprint: v2.signingKeyFingerprint, previousSigningKeySuiteId: 'palladin-ed25519-v1',
+      signingKeySuiteId: HYBRID, signatureSuiteId: HYBRID,
+      previousSigningKeyFingerprint: v2.signingKeyFingerprint, previousSigningKeySuiteId: SIGNATURE_SUITE.ed25519,
     })
     expect(decodeBase64Url(rotated.manifest.continuitySignature!)).toHaveLength(64)
     expect(decodeBase64Url(rotated.manifest.signature)).toHaveLength(3373)
     expect(rotated.wraps.map((wrap) => wrap.descriptor.purpose).sort()).toEqual([10, 8].sort())
 
     const pinned = await verifyApproverManifestChain([v2, rotated.manifest], organizationId)
-    expect(pinned).toMatchObject({ signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 })
+    expect(pinned).toMatchObject({ signatureSuiteId: HYBRID, keyVersion: 2 })
     // After a v3 manifest is pinned, a frozen v1/v2 manifest is never accepted again (no downgrade).
     const frozenAgain = { ...v2, manifestRevision: '6' }
     expect(await failureCode(verifyApproverManifestChain([frozenAgain], organizationId, pinned))).toBe('manifest-legacy-rejected')
@@ -139,7 +140,7 @@ describe('approver key set v3', () => {
       kind: 'rotate', organizationId, memberId, memberKey: authority().memberKey, currentManifest: rotated.manifest, currentKeys: opened,
       challenge: { issuedAt: '2026-12-09T08:00:00Z', approverSetRevision: '5', approvers: [approver()] },
     })
-    expect(rotatedAgain.manifest).toMatchObject({ keyVersion: 3, previousSigningKeySuiteId: 'palladin-ed25519-mldsa65-v1' })
+    expect(rotatedAgain.manifest).toMatchObject({ keyVersion: 3, previousSigningKeySuiteId: HYBRID })
     expect(decodeBase64Url(rotatedAgain.manifest.continuitySignature!)).toHaveLength(3373)
     await verifyApproverManifestChain([v2, rotated.manifest, rotatedAgain.manifest], organizationId)
   })
