@@ -178,8 +178,10 @@ export async function verifyProducerSignature(
   publication: SigningKeyPublication,
   domainPrefix: string,
   object: { signatureSuiteId?: string; vaultSigningKeyVersion: number; vaultSigningKeyFingerprint: string; producerSignature: string },
+  frozenTranscriptObject: (unsigned: CanonicalJson) => CanonicalJson = (unsigned) => unsigned,
 ): Promise<void> {
-  const { producerSignature, ...unsigned } = object
+  const { producerSignature, ...fields } = object
+  const unsigned = fields as unknown as CanonicalJson
   const frozen = object.signatureSuiteId === undefined
   if (frozen && publication.signatureSuiteId !== ED25519_SIGNATURE_SUITE) throw new VaultSigningKeyMismatchError()
   if (!frozen && object.signatureSuiteId === ED25519_SIGNATURE_SUITE) throw new VaultSigningKeyMismatchError()
@@ -193,7 +195,7 @@ export async function verifyProducerSignature(
     publication,
     signatureSuiteId: object.signatureSuiteId ?? ED25519_SIGNATURE_SUITE,
     domainPrefix,
-    unsignedObject: unsigned as unknown as CanonicalJson,
+    unsignedObject: frozen ? frozenTranscriptObject(unsigned) : unsigned,
     signature: producerSignature,
   })
 }

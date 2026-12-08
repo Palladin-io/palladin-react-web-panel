@@ -13,6 +13,7 @@ import type { GrantMethod } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useApproveGrant } from '../use-approve-grant'
 import { StaleGrantReviewError } from '../use-approve-grant'
+import { ScriptAgentKeyUpgradeRequiredError } from '../../vaults/signing-key-migration/vault-signing-key-migration'
 import { useGrantApprovalReview } from '../use-grant-approval-review'
 import { useGrantReasons } from '../use-grant-reasons'
 import { useDenyGrant } from '../use-deny-grant'
@@ -93,7 +94,9 @@ export function PendingGrantsPanel({
         },
         onError: (error) => toast.error(t(error instanceof StaleGrantReviewError
           ? 'grants.approve.staleReview'
-          : 'grants.approve.error')),
+          : error instanceof ScriptAgentKeyUpgradeRequiredError
+            ? 'grants.vaultSigningUpgrade.agentUpdateRequired'
+            : 'grants.approve.error')),
       },
     )
   }

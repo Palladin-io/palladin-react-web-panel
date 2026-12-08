@@ -26,7 +26,9 @@ const mocks = vi.hoisted(() => ({
   getVault: vi.fn(),
   getSource: vi.fn(),
   migrate: vi.fn(),
+  buildScriptPackage: vi.fn(),
 }))
+vi.mock('../script-execution-package', () => ({ buildCompleteScriptExecutionPackage: mocks.buildScriptPackage }))
 vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./migration-api', async (original) => ({
   ...await original<typeof import('./migration-api')>(),
@@ -34,8 +36,8 @@ vi.mock('./migration-api', async (original) => ({
   migrateVaultSigningKey: mocks.migrate,
 }))
 
-import { buildVaultSigningKeyMigration, prepareVaultForSigning } from './vault-signing-key-migration'
-import { ScriptPackageHybridSigningUnavailableError } from '../script-execution-package'
+import { buildVaultSigningKeyMigration, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError } from './vault-signing-key-migration'
+import { agentWrappedVdkDigest, DiscoveryResignRefusedError } from '../../../shared/crypto/vault-v2-rotation'
 
 const { organizationId, vaultId } = fixture.scope
 const scope = { organizationId, vaultId }
@@ -84,10 +86,44 @@ async function ed25519Vault() {
     vaultSigningKeyVersion: 1,
     wrappedVaultKey,
   }
+  // client-signing-keys v1 frozenCanonicalization: the frozen transcript writes absent wrapper fields as null.
+  const frozenTranscript = {
+    ...unsigned,
+    wrappedVaultKey: {
+      ...wrappedVaultKey,
+      descriptor: {
+        ...wrappedVaultKey.descriptor, memberKeyGeneration: null, parentDescriptorHash: null,
+        scope: { ...wrappedVaultKey.descriptor.scope, entryId: null, memberId: null },
+      },
+    },
+  }
+  const ed25519PrivateKey = sodium.crypto_sign_seed_keypair(ed25519Seed()).privateKey
   const frozenWrapper: AgentWrappedVaultKeyContract = {
     ...unsigned,
-    producerSignature: await signVaultObject(AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, unsigned as unknown as CanonicalJson,
-      sodium.crypto_sign_seed_keypair(ed25519Seed()).privateKey),
+    producerSignature: await signVaultObject(AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
+      frozenTranscript as unknown as CanonicalJson, ed25519PrivateKey),
+  }
+  const wrappedVdk = await wrapKeyForRecipient(await randomBytes(32), {
+    keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 2, publicKey: agent.publicKey,
+  }, {
+    purpose: KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey,
+    scope: { organizationId, vaultId, agentId },
+    resourceRevision: '1', wrappedKeyVersion: 1,
+  })
+  const frozenManifest = {
+    protocolVersion: 2, cryptoSuiteId: 'palladin-vault-xchacha-v1', wrapperSuiteId: wrappedVdk.descriptor.wrapperSuiteId,
+    signatureSuiteId: 'palladin-ed25519-v1', organizationId, vaultId, agentId,
+    agentX25519Fingerprint: wrappedVdk.descriptor.recipientFingerprint,
+    agentEd25519Fingerprint: pinSigningKey(fixture.agentKeySets.ed25519Current.current).fingerprint,
+    vaultSigningPublicKey: ed25519Publication.publicKey,
+    vaultSigningKeyFingerprint: pinSigningKey(ed25519Publication).fingerprint,
+    manifestSigningKeyVersion: 1, agentMessageKeyVersion: 1, vdkVersion: 1,
+    agentWrappedVdkDigest: agentWrappedVdkDigest(wrappedVdk), manifestRevision: '14',
+    issuedAt: '2026-12-01T08:00:00Z', minimumAgentRuntimeProtocol: 2,
+  }
+  const manifestSignature = await signVaultObject('PLDNV2SIG:VAULT-MANIFEST:', frozenManifest as CanonicalJson, ed25519PrivateKey)
+  const discoveryEnvelope = {
+    protocolVersion: 2, organizationId, vaultId, agentId, vdkVersion: 1, wrappedVdk, manifestRevision: '14', manifestSignature,
   }
   const source: VaultSigningKeyMigrationSource = {
     manifestSigningKeyVersion: 1,
@@ -96,11 +132,13 @@ async function ed25519Vault() {
       agentId, agentName: null, encryptionPublicKey: toBase64(agent.publicKey), encryptionKeySuiteId: agent.keySuiteId,
       ed25519PublicKey: 'unused', recipientKeyVersion: 2, status: 'current', manifestRevision: '14',
       agentSigningKey: fixture.agentKeySets.hybridCurrent.current,
+      envelope: discoveryEnvelope,
+      manifest: { ...frozenManifest, signature: manifestSignature },
     }],
     fullGrants: [{ grantId, agentId, agentWrappedVaultKey: frozenWrapper }],
     scriptExecutionGrants: [],
   }
-  return { vault, vaultKey, source, frozenWrapper }
+  return { vault, vaultKey, source, frozenWrapper, agent, wrappedVdk }
 }
 
 describe('buildVaultSigningKeyMigration', () => {
@@ -137,10 +175,16 @@ describe('buildVaultSigningKeyMigration', () => {
     const opened = await openVaultDerivedEnvelope(request.manifestSigningPrivateKey, vaultKey)
     await expect(openedVaultSigningKey(next, opened)).resolves.toBeDefined()
 
+    // Re-sign only: the stored wrapped VDK is kept byte for byte under a new hybrid manifest.
     const [discovery] = request.agentDiscoveryEnvelopes
     expect(discovery.agentId).toBe(agentId)
+    expect(discovery.envelope.wrappedVdk).toEqual(source.discoveryAgents[0].envelope.wrappedVdk)
     const { signature, ...unsignedManifest } = discovery.manifest as Record<string, unknown>
-    expect(unsignedManifest).toMatchObject({ manifestSigningKeyVersion: 2, manifestRevision: '15' })
+    expect(discovery.envelope).toMatchObject({ manifestRevision: '15', manifestSignature: signature })
+    expect(unsignedManifest).toMatchObject({
+      manifestSigningKeyVersion: 2, manifestRevision: '15', signatureSuiteId: next.signatureSuiteId,
+      agentWrappedVdkDigest: source.discoveryAgents[0].manifest.agentWrappedVdkDigest,
+    })
     await verifyVaultObjectWithSuite({
       pinned: pinSigningKey(next), publication: next, signatureSuiteId: next.signatureSuiteId,
       domainPrefix: 'PLDNV2SIG:VAULT-MANIFEST:', unsignedObject: unsignedManifest as CanonicalJson, signature: signature as string,
@@ -178,15 +222,55 @@ describe('buildVaultSigningKeyMigration', () => {
       .rejects.toThrow('Vault signing key does not match its publication')
   })
 
-  it('fails closed for Script packages until the hybrid package signature is available', async () => {
+  it('refuses to re-sign a Discovery wrapper the current manifest does not bind', async () => {
+    const { vault, vaultKey, source, agent } = await ed25519Vault()
+    const [item] = source.discoveryAgents
+    const substitutedVdk = await wrapKeyForRecipient(await randomBytes(32), {
+      keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 2, publicKey: agent.publicKey,
+    }, { purpose: KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey, scope: { organizationId, vaultId, agentId }, resourceRevision: '1', wrappedKeyVersion: 1 })
+    const withItem = (changed: Partial<typeof item>) => ({ ...source, discoveryAgents: [{ ...item, ...changed }] })
+    await expect(buildVaultSigningKeyMigration(vault, withItem({ envelope: { ...item.envelope, wrappedVdk: substitutedVdk } }), vaultKey))
+      .rejects.toBeInstanceOf(DiscoveryResignRefusedError)
+    // A manifest that names the substituted wrapper but is not signed by the current Vault key.
+    const forgedManifest = { ...item.manifest, agentWrappedVdkDigest: agentWrappedVdkDigest(substitutedVdk) }
+    await expect(buildVaultSigningKeyMigration(vault, withItem({
+      envelope: { ...item.envelope, wrappedVdk: substitutedVdk }, manifest: forgedManifest,
+    }), vaultKey)).rejects.toThrow('Stored Discovery manifest is not signed by the current Vault key')
+    // The Agent rotated its encryption key: the stored wrapper no longer addresses its current key.
+    const rotatedAgent = await generateRecipientKeyPair()
+    await expect(buildVaultSigningKeyMigration(vault, withItem({ encryptionPublicKey: toBase64(rotatedAgent.publicKey) }), vaultKey))
+      .rejects.toThrow('Stored Discovery wrapper does not match its Agent and Vault')
+  })
+
+  it('rebuilds Script packages in place with the new hybrid key', async () => {
     const { vault, vaultKey, source } = await ed25519Vault()
+    const previous = { scriptEntryId: grantId, scriptRevision: '7', packageRevision: '8', agentAccessEpoch: 3,
+      scopes: [{ entryId: grantId, entryRevision: '7', isScript: true }] }
+    mocks.buildScriptPackage.mockResolvedValue({ ...previous, packageRevision: '9', encodedPackageCiphertext: 'sealed' })
+    const scriptGrant = { grantId, agentId, publicKey: 'AAAA', keySuiteId: 'palladin-xwing-v1', recipientKeyVersion: 2, scriptExecutionPackage: previous }
+    const request = await buildVaultSigningKeyMigration(vault, { ...source, scriptExecutionGrants: [scriptGrant] }, vaultKey)
+    expect(mocks.buildScriptPackage).toHaveBeenCalledWith(expect.objectContaining({
+      grantId, packageRevision: '9', agentAccessEpoch: 3, recipientAgentKeyVersion: 2,
+      vaultSigning: expect.objectContaining({ publication: vaultSigningPublication(request.vaultManifestSigningPublicKey) }),
+    }))
+    expect(request.scriptExecutionPackages).toEqual([{ grantId, scriptExecutionPackage: expect.objectContaining({ packageRevision: '9' }) }])
+
+    mocks.buildScriptPackage.mockResolvedValue({ ...previous, scriptRevision: '8', packageRevision: '9' })
+    await expect(buildVaultSigningKeyMigration(vault, { ...source, scriptExecutionGrants: [scriptGrant] }, vaultKey))
+      .rejects.toThrow('Script package changed while preparing the migration')
+  })
+
+  it('refuses the migration before any request when a Script grant Agent still has a read-only key', async () => {
+    const { vault, vaultKey, source } = await ed25519Vault()
+    mocks.buildScriptPackage.mockClear()
     await expect(buildVaultSigningKeyMigration(vault, {
       ...source,
       scriptExecutionGrants: [{
-        grantId, agentId, publicKey: 'AAAA', keySuiteId: 'palladin-xwing-v1', recipientKeyVersion: 2,
+        grantId, agentId, publicKey: 'AAAA', keySuiteId: 'palladin-x25519-sealed-box-v1', recipientKeyVersion: 2,
         scriptExecutionPackage: { scriptEntryId: grantId, scriptRevision: '7', packageRevision: '8', agentAccessEpoch: 3, scopes: [] },
       }],
-    }, vaultKey)).rejects.toBeInstanceOf(ScriptPackageHybridSigningUnavailableError)
+    }, vaultKey)).rejects.toBeInstanceOf(ScriptAgentKeyUpgradeRequiredError)
+    expect(mocks.buildScriptPackage).not.toHaveBeenCalled()
   })
 })
 

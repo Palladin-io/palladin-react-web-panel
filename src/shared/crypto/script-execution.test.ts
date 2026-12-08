@@ -10,7 +10,9 @@ import {
   buildScriptExecutionManifest,
   effectiveReturnResultToAgent,
   sealScriptExecutionPackage,
+  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN,
 } from './script-execution'
+import { generateHybridVaultSigningKey, signingPublicationFingerprint, verifyProducerSignature } from './vault-signing-key'
 import { loadSodium, wipe } from './sodium'
 import { encodeMemberSecret, parseGrantPayload, type MemberSecretV1 } from './vault-plaintext'
 import { verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
@@ -175,6 +177,41 @@ describe('Script execution package', () => {
       wipe(signer.privateKey)
       if (packageDek) wipe(packageDek)
       if (plaintext) wipe(plaintext)
+    }
+  })
+
+  it('signs the successor package with the hybrid Vault key and binds its suite into the transport', async () => {
+    const agent = await generateRecipientKeyPair()
+    const signer = await generateHybridVaultSigningKey(5)
+    const referencedSecret = encodeMemberSecret(referenceSecret())
+    try {
+      const sealed = await sealScriptExecutionPackage({
+        manifest: buildScriptExecutionManifest({
+          organizationId, agentId, agentAccessEpoch: 7, vaultId, scriptEntryId, scriptRevision: '12',
+          memberSecret: scriptSecret(), referenceRevisions: { [referencedEntryId]: '9' },
+        }),
+        grantId,
+        packageRevision: '3',
+        recipientAgentKeyVersion: 4,
+        recipientAgentKey: { keySuiteId: agent.keySuiteId, publicKey: agent.publicKey },
+        vaultSigningKeyVersion: 5,
+        vaultSigningPrivateKey: signer.privateKey,
+        vaultSigningPublication: signer.publication,
+        entries: [{ entryId: referencedEntryId, entryRevision: '9', encodedMemberSecret: referencedSecret }],
+      })
+      expect(sealed).toMatchObject({
+        signatureSuiteId: signer.publication.signatureSuiteId,
+        vaultSigningKeyVersion: 5,
+        vaultSigningKeyFingerprint: signingPublicationFingerprint(signer.publication),
+      })
+      await verifyProducerSignature(signer.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, sealed)
+      // Stripping the suite turns it into the frozen format, which a hybrid pin never accepts.
+      const frozen: Partial<typeof sealed> = { ...sealed }
+      delete frozen.signatureSuiteId
+      await expect(verifyProducerSignature(signer.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, frozen as typeof sealed)).rejects.toThrow()
+    } finally {
+      wipe(agent.privateKey)
+      wipe(signer.privateKey)
     }
   })
 

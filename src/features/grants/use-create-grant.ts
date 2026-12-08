@@ -129,19 +129,26 @@ export function useCreateGrant() {
             || !entryId || !reviewedScriptRevision) {
             throw new MissingGrantMaterialError()
           }
-          const scriptPackage = await buildCompleteScriptExecutionPackage({
-            organizationId: vault.organizationId,
-            vaultId,
-            scriptEntryId: entryId,
-            agentId,
-            agentAccessEpoch,
-            grantId,
-            packageRevision: '1',
-            recipientAgentKeyVersion,
-            agentPublicKey,
-            agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
-            vaultKey,
-          })
+          const { signing } = await loadVaultSigningKey(vaultId, vaultKey)
+          let scriptPackage
+          try {
+            scriptPackage = await buildCompleteScriptExecutionPackage({
+              organizationId: vault.organizationId,
+              vaultId,
+              scriptEntryId: entryId,
+              agentId,
+              agentAccessEpoch,
+              grantId,
+              packageRevision: '1',
+              recipientAgentKeyVersion,
+              agentPublicKey,
+              agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              vaultSigning: signing,
+            })
+          } finally {
+            wipeVaultSigningKey(signing)
+          }
           if (scriptPackage.scriptRevision !== reviewedScriptRevision) {
             throw new MissingGrantMaterialError()
           }

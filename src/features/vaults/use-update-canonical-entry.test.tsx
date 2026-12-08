@@ -7,6 +7,7 @@ import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './typ
 import { ActiveGrantRefreshRequiredError, useUpdateCanonicalEntry } from './use-update-canonical-entry'
 
 const mocks = vi.hoisted(() => ({
+  loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: new Uint8Array(64).fill(7) } })),
   getGrants: vi.fn(), getVault: vi.fn(),
   openVaultKey: vi.fn(async () => new Uint8Array(32).fill(1)),
   openDiscoveryKey: vi.fn(async () => new Uint8Array(32).fill(2)),
@@ -45,6 +46,7 @@ vi.mock('../../shared/crypto/grant-protocol', () => ({
   ]),
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
+vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   openMemberSecret: vi.fn(async () => ({ schemaVersion: 1, entryType: 'credential' })),
   buildEnvelope: vi.fn(),
   buildScriptPackage: vi.fn(),
+  loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: new Uint8Array(64).fill(7) } })),
   listFields: vi.fn(() => ['credential.password', 'credential.username']),
   wipe: vi.fn(),
   privateKey: new Uint8Array(32),
@@ -29,6 +30,7 @@ vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
+vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))
 vi.mock('./api/pending-grants-api', () => ({ approveGrant: mocks.approve }))
 
 import { MissingGrantMaterialError, useApproveGrant } from './use-approve-grant'
@@ -234,6 +236,7 @@ describe('useApproveGrant', () => {
       agentAccessEpoch: 2,
       recipientAgentKeyVersion: 3,
       packageRevision: '1',
+      vaultSigning: expect.objectContaining({ publication: expect.objectContaining({ signatureSuiteId: 'palladin-ed25519-mldsa65-v1' }) }),
     }))
     expect(mocks.approve).toHaveBeenCalledWith(
       '22222222-2222-4222-8222-222222222222',

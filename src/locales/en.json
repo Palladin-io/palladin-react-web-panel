@@ -1370,6 +1370,7 @@
   "grants.create.granting": "Granting…",
   "grants.create.success": "Access granted",
   "grants.create.error": "Could not grant access",
+  "grants.vaultSigningUpgrade.agentUpdateRequired": "An agent with a script grant in this vault must update Palladin and reconnect before this vault can be upgraded",
   "grants.create.subjectRequired": "Choose who or what to grant",
   "grants.create.waitForVaultSync": "Wait for this vault to finish syncing before granting access.",
   "grants.create.fullTrustTitle": "Full vault trust",

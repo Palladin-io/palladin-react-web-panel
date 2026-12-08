@@ -8,16 +8,8 @@ import {
 } from '../../shared/crypto/script-execution'
 import { wipe } from '../../shared/crypto/sodium'
 import { encodeMemberSecret, type MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
-import { isHybridVaultSigningKey, wipeVaultSigningKey, type VaultSigningKey } from '../../shared/crypto/vault-signing-key'
+import { isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { getCanonicalEntry, type CanonicalEntryDetail } from './api/vault-api'
-import { loadVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
-
-export class ScriptPackageHybridSigningUnavailableError extends Error {
-  constructor() {
-    super('Script execution packages cannot be signed with a hybrid Vault key yet')
-    this.name = 'ScriptPackageHybridSigningUnavailableError'
-  }
-}
 
 export interface ScriptPackageEntryOverride {
   detail: CanonicalEntryDetail
@@ -38,8 +30,8 @@ export interface BuildScriptExecutionPackageInput {
   agentKeySuiteId: string
   vaultKey: Uint8Array
   overrides?: ReadonlyMap<string, ScriptPackageEntryOverride>
-  /** The signing key to use instead of the Vault's current one (the signing-key migration's new key). */
-  vaultSigning?: VaultSigningKey
+  /** The Vault's hybrid signing key (`loadVaultSigningKey`, or the signing-key migration's new key). */
+  vaultSigning: VaultSigningKey
 }
 
 /**
@@ -53,18 +45,10 @@ export async function buildCompleteScriptExecutionPackage(
 ): Promise<ScriptExecutionEncryptedPackageV1> {
   const encodedReferences: ScriptExecutionPackageReferenceInput[] = []
   const recipientPublicKey = fromBase64(input.agentPublicKey)
-  let loadedSigning: VaultSigningKey | undefined
+  const vaultSigning = input.vaultSigning
   try {
-    if (!input.vaultSigning) {
-      const loaded = await loadVaultSigningKey(input.vaultId, input.vaultKey)
-      loadedSigning = loaded.signing
-      if (loaded.vault.organizationId !== input.organizationId) {
-        throw new Error('Script package Vault organization mismatch')
-      }
-    }
-    const vaultSigning = input.vaultSigning ?? loadedSigning!
-    // @palladin/crypto seals only the frozen Ed25519 ProducerSignature so far; never downgrade a hybrid Vault to it.
-    if (isHybridVaultSigningKey(vaultSigning.publication)) throw new ScriptPackageHybridSigningUnavailableError()
+    // The Vault is migrated before signing, so the package always carries the successor hybrid signature.
+    if (!isHybridVaultSigningKey(vaultSigning.publication)) throw new VaultSigningKeyMismatchError()
     const script = await openEntry(input.scriptEntryId, input)
     if (script.secret.entryType !== 'script') throw new Error('ScriptExecution parent is not a Script')
     const referencedIds = [...new Set(script.secret.content.refs.map((reference) => reference.entryId))]
@@ -97,11 +81,11 @@ export async function buildCompleteScriptExecutionPackage(
       recipientAgentKey: { keySuiteId: input.agentKeySuiteId, publicKey: recipientPublicKey },
       vaultSigningKeyVersion: vaultSigning.publication.keyVersion,
       vaultSigningPrivateKey: vaultSigning.privateKey,
+      vaultSigningPublication: vaultSigning.publication,
       entries: encodedReferences,
     })
   } finally {
     wipe(recipientPublicKey)
-    wipeVaultSigningKey(loadedSigning)
     for (const reference of encodedReferences) wipe(reference.encodedMemberSecret)
   }
 }

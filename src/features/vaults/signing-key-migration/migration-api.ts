@@ -9,6 +9,7 @@ import {
 } from '../../../shared/crypto/key-wrapper'
 import type { ScriptExecutionEncryptedPackageV1 } from '../../../shared/crypto/script-execution'
 import type { VaultSigningPublicKeyContract } from '../../../shared/crypto/vault-signing-key'
+import type { AgentDiscoveryEnvelope } from '../../../shared/crypto/vault-v2-rotation'
 import type { VaultEnvelopeContract } from '../../../shared/crypto/vault-envelope'
 import { agentDiscoveryProvisioningItemSchema } from '../api/agent-discovery-api'
 import { canonicalUuidSchema as uuid, u32Schema as u32 } from '../sync/vault-key-material-schema'
@@ -56,10 +57,31 @@ const agentWrappedVaultKeySchema = z.object({
   signatureSuiteId: z.string().nullable().optional(),
 }).transform((value) => definedEntries(value) as unknown as AgentWrappedVaultKeyContract)
 
+const discoveryEnvelopeSchema = z.object({
+  protocolVersion: z.number().int(),
+  organizationId: uuid,
+  vaultId: uuid,
+  agentId: uuid,
+  vdkVersion: u32,
+  wrappedVdk: wrappedKeySchema,
+  manifestRevision: z.string(),
+  manifestSignature: z.string(),
+})
+
+// The Agent's stored envelope and its signed manifest; the client re-signs them only after verifying both.
+const discoveryAgentSchema = z.object({
+  envelope: discoveryEnvelopeSchema,
+  manifest: z.record(z.string(), z.unknown()),
+}).passthrough().transform(({ envelope, manifest, ...item }) => ({
+  ...agentDiscoveryProvisioningItemSchema.parse(item),
+  envelope: envelope as AgentDiscoveryEnvelope,
+  manifest,
+}))
+
 const migrationSourceSchema = z.object({
   manifestSigningKeyVersion: u32,
   signatureSuiteId: z.string(),
-  discoveryAgents: z.array(agentDiscoveryProvisioningItemSchema).max(256),
+  discoveryAgents: z.array(discoveryAgentSchema).max(256),
   fullGrants: z.array(z.object({ grantId: uuid, agentId: uuid, agentWrappedVaultKey: agentWrappedVaultKeySchema })).max(256),
   scriptExecutionGrants: z.array(z.object({
     grantId: uuid,

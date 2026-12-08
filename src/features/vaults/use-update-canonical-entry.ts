@@ -26,6 +26,8 @@ import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMateri
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
+import { loadVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
+import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 
 export class ActiveGrantRefreshRequiredError extends Error {
@@ -210,31 +212,37 @@ export async function prepareCanonicalEntryUpdate(
       material.grantEnvelopes = grantEnvelopes
     }
     if (scriptGrants.length > 0) {
-      const overrides = new Map([[targetEntryId, { detail, secret: nextSecret, revision: nextRevision }]])
-      for (const grant of scriptGrants) {
-        const parent = grant.scriptScopes.find((scope) => scope.isScript)
-        if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey
-          || !grant.recipientAgentKeyVersion || !grant.scriptPackageRevision) {
-          throw new ActiveGrantRefreshRequiredError()
+      const { signing } = await loadVaultSigningKey(vaultId, vaultKey)
+      try {
+        const overrides = new Map([[targetEntryId, { detail, secret: nextSecret, revision: nextRevision }]])
+        for (const grant of scriptGrants) {
+          const parent = grant.scriptScopes.find((scope) => scope.isScript)
+          if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey
+            || !grant.recipientAgentKeyVersion || !grant.scriptPackageRevision) {
+            throw new ActiveGrantRefreshRequiredError()
+          }
+          try {
+            material.scriptGrantPackages.push(await buildCompleteScriptExecutionPackage({
+              organizationId: detail.organizationId,
+              vaultId,
+              scriptEntryId: parent.entryId,
+              agentId: grant.agentId,
+              agentAccessEpoch: grant.agentAccessEpoch,
+              grantId: grant.id,
+              packageRevision: (BigInt(grant.scriptPackageRevision) + 1n).toString(),
+              recipientAgentKeyVersion: grant.recipientAgentKeyVersion,
+              agentPublicKey: grant.agentPublicKey,
+              agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              overrides,
+              vaultSigning: signing,
+            }))
+          } catch {
+            throw new ActiveGrantRefreshRequiredError()
+          }
         }
-        try {
-          material.scriptGrantPackages.push(await buildCompleteScriptExecutionPackage({
-            organizationId: detail.organizationId,
-            vaultId,
-            scriptEntryId: parent.entryId,
-            agentId: grant.agentId,
-            agentAccessEpoch: grant.agentAccessEpoch,
-            grantId: grant.id,
-            packageRevision: (BigInt(grant.scriptPackageRevision) + 1n).toString(),
-            recipientAgentKeyVersion: grant.recipientAgentKeyVersion,
-            agentPublicKey: grant.agentPublicKey,
-            agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
-            vaultKey,
-            overrides,
-          }))
-        } catch {
-          throw new ActiveGrantRefreshRequiredError()
-        }
+      } finally {
+        wipeVaultSigningKey(signing)
       }
     }
     // Ciphertext prepared by an invalidated unlock session must never be

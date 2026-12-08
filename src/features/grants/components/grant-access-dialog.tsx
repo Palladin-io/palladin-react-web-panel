@@ -10,6 +10,7 @@ import { ModalShell } from '../../../shared/components/modal-shell'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { AGENT_STATUS_ACTIVE, getAgent, useAgents } from '../../agents'
 import { useVaults } from '../../vaults/use-vaults'
+import { ScriptAgentKeyUpgradeRequiredError } from '../../vaults/signing-key-migration/vault-signing-key-migration'
 import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import {
   GRANT_TYPE_FULL,
@@ -190,7 +191,9 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           toast.success(t('grants.create.success'))
           onClose()
         },
-        onError: () => toast.error(t('grants.create.error')),
+        onError: (error) => toast.error(t(error instanceof ScriptAgentKeyUpgradeRequiredError
+          ? 'grants.vaultSigningUpgrade.agentUpdateRequired'
+          : 'grants.create.error')),
       },
     )
   }

@@ -1,12 +1,13 @@
 import { ENVELOPE_PURPOSE } from '../../../shared/crypto/envelope'
 import {
-  AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
   KEY_WRAPPER_PURPOSE,
+  KEY_WRAPPER_SUITE,
   signAgentWrappedVaultKey,
+  verifyAgentWrappedVaultKey,
   type AgentWrappedVaultKeyContract,
 } from '../../../shared/crypto/key-wrapper'
 import { wipe } from '../../../shared/crypto/sodium'
-import { createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
+import { resignAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
 import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
 import {
   generateHybridVaultSigningKey,
@@ -15,7 +16,6 @@ import {
   signVaultSigningKeyContinuity,
   vaultSigningPublication,
   vaultSigningPublicKeyContract,
-  verifyProducerSignature,
   wipeVaultSigningKey,
   type VaultSigningKey,
 } from '../../../shared/crypto/vault-signing-key'
@@ -33,6 +33,14 @@ export class VaultSigningMaterialError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'VaultSigningMaterialError'
+  }
+}
+
+/** A Script grant's Agent still has a read-only (X25519) key, so its package cannot be resealed for the new key. */
+export class ScriptAgentKeyUpgradeRequiredError extends Error {
+  constructor() {
+    super('A Script grant Agent must publish an active-suite key before the Vault signing key can be upgraded')
+    this.name = 'ScriptAgentKeyUpgradeRequiredError'
   }
 }
 
@@ -101,7 +109,7 @@ async function resignFullGrant(
 ): Promise<AgentWrappedVaultKeyContract> {
   assertFullGrantWrapper(vault, grant)
   // Only a wrapper this Vault's current key signed is carried over to the new key.
-  await verifyProducerSignature(current.publication, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, grant.agentWrappedVaultKey)
+  await verifyAgentWrappedVaultKey(current.publication, grant.agentWrappedVaultKey)
   return signAgentWrappedVaultKey(grant.agentWrappedVaultKey.wrappedVaultKey, next)
 }
 
@@ -126,11 +134,13 @@ export async function buildVaultSigningKeyMigration(
   vaultKey: Uint8Array,
 ): Promise<VaultSigningKeyMigrationRequest> {
   assertSourceMatchesVault(vault, source)
+  if (source.scriptExecutionGrants.some((grant) => grant.keySuiteId !== KEY_WRAPPER_SUITE.active)) {
+    throw new ScriptAgentKeyUpgradeRequiredError()
+  }
   const scope = { organizationId: vault.organizationId, vaultId: vault.id }
   const epoch = vault.currentKeyEpoch
   let current: VaultSigningKey | undefined
   let next: VaultSigningKey | undefined
-  let vdk: Uint8Array | undefined
   let agentMessagePrivateKey: Uint8Array | undefined
   try {
     current = await openCurrentVaultSigningKey(vault, vaultKey)
@@ -150,19 +160,17 @@ export async function buildVaultSigningKeyMigration(
 
     const agentDiscoveryEnvelopes: VaultSigningKeyMigrationRequest['agentDiscoveryEnvelopes'] = []
     if (source.discoveryAgents.length > 0) {
-      vdk = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
       agentMessagePrivateKey = await openVaultDerivedEnvelope(
         vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.agentMessagePrivateByVk, epoch.agentMessageKeyVersion), vaultKey)
       for (const agent of source.discoveryAgents) {
-        agentDiscoveryEnvelopes.push(await createAgentDiscoveryMaterial(agent, scope, {
+        agentDiscoveryEnvelopes.push(await resignAgentDiscoveryMaterial(agent, scope, {
           vdkVersion: epoch.vdkVersion,
           agentMessageKeyVersion: epoch.agentMessageKeyVersion,
         }, {
-          vdk,
           agentMessagePrivateKey,
           agentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
           manifestSigning: next,
-        }))
+        }, { envelope: agent.envelope, manifest: agent.manifest, signing: current }))
       }
     }
 
@@ -211,7 +219,6 @@ export async function buildVaultSigningKeyMigration(
   } finally {
     wipeVaultSigningKey(current)
     wipeVaultSigningKey(next)
-    if (vdk) wipe(vdk)
     if (agentMessagePrivateKey) wipe(agentMessagePrivateKey)
   }
 }

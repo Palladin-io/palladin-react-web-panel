@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
-import { AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, signAgentWrappedVaultKey, type AgentWrappedVaultKeyContract } from './key-wrapper'
+import { AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, signAgentWrappedVaultKey, verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract } from './key-wrapper'
 import { SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN } from './script-execution'
 import {
   openedVaultSigningKey,
@@ -12,11 +12,15 @@ import {
 type VaultKeyVersion = keyof typeof fixture.vaultKeys
 const privateKey = (version: VaultKeyVersion) => Uint8Array.from(Buffer.from(fixture.vaultPrivateKeysHex[version], 'hex'))
 const openKey = (version: VaultKeyVersion) => openedVaultSigningKey(fixture.vaultKeys[version], privateKey(version))
-const DOMAINS: Record<string, string> = {
-  agentWrappedVaultKey: AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
-  scriptExecutionPackage: SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN,
-}
 type ProducerObject = Parameters<typeof verifyProducerSignature>[2]
+type SigningKeyPublication = (typeof fixture.vaultKeys)['1']
+// AgentWrappedVaultKey verifies with the frozen null canonicalization; packages carry only direct transport fields.
+const VERIFIERS: Record<string, (publication: SigningKeyPublication, object: ProducerObject) => Promise<void>> = {
+  agentWrappedVaultKey: (publication, object) =>
+    verifyAgentWrappedVaultKey(publication, object as unknown as AgentWrappedVaultKeyContract),
+  scriptExecutionPackage: (publication, object) =>
+    verifyProducerSignature(publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, object),
+}
 
 describe('Vault signing key (client-signing-keys v1 vectors)', () => {
   it('opens each generation only with the suite of its publication', async () => {
@@ -38,17 +42,16 @@ describe('Vault signing key (client-signing-keys v1 vectors)', () => {
       .rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
   })
 
-  it.each(fixture.vectors.filter((vector) => vector.kind in DOMAINS).map((vector) => [vector.name, vector] as const))(
+  it.each(fixture.vectors.filter((vector) => vector.kind in VERIFIERS).map((vector) => [vector.name, vector] as const))(
     'accepts producer vector %s', async (_name, vector) => {
       const publication = fixture.vaultKeys[String(vector.vaultKeyVersion) as VaultKeyVersion]
-      await verifyProducerSignature(publication, DOMAINS[vector.kind], vector.object as unknown as ProducerObject)
+      await VERIFIERS[vector.kind](publication, vector.object as unknown as ProducerObject)
     })
 
-  it.each(fixture.negative.filter((vector) => vector.kind in DOMAINS).map((vector) => [vector.name, vector] as const))(
+  it.each(fixture.negative.filter((vector) => vector.kind in VERIFIERS).map((vector) => [vector.name, vector] as const))(
     'rejects producer vector %s', async (_name, vector) => {
       const publication = fixture.vaultKeys[String(vector.vaultKeyVersion) as VaultKeyVersion]
-      await expect(verifyProducerSignature(publication, DOMAINS[vector.kind], vector.object as unknown as ProducerObject))
-        .rejects.toThrow()
+      await expect(VERIFIERS[vector.kind](publication, vector.object as unknown as ProducerObject)).rejects.toThrow()
     })
 
   it('signs the successor AgentWrappedVaultKey with the hybrid suite and never in the frozen format', async () => {

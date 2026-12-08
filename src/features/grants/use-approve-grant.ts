@@ -14,6 +14,8 @@ import {
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
+import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
+import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { GRANT_TYPE_SCRIPT_EXECUTION, isApprovableGrantType, type GrantType } from './api/org-grants-api'
 import { approveGrant, type ApproveGrantBody } from './api/pending-grants-api'
 import type { GrantPolicyBody } from './grant-policy'
@@ -106,19 +108,26 @@ export function useApproveGrant() {
             || approvedMethods !== 2 || !agent.recipientKeyVersion || !agent.accessEpoch) {
             throw new MissingGrantMaterialError()
           }
-          const scriptPackage = await buildCompleteScriptExecutionPackage({
-            organizationId: vault.organizationId,
-            vaultId,
-            scriptEntryId: entryId,
-            agentId,
-            agentAccessEpoch: agent.accessEpoch,
-            grantId,
-            packageRevision: '1',
-            recipientAgentKeyVersion: agent.recipientKeyVersion,
-            agentPublicKey: agent.publicKey,
-            agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,
-            vaultKey,
-          })
+          const { signing } = await loadVaultSigningKey(vaultId, vaultKey)
+          let scriptPackage
+          try {
+            scriptPackage = await buildCompleteScriptExecutionPackage({
+              organizationId: vault.organizationId,
+              vaultId,
+              scriptEntryId: entryId,
+              agentId,
+              agentAccessEpoch: agent.accessEpoch,
+              grantId,
+              packageRevision: '1',
+              recipientAgentKeyVersion: agent.recipientKeyVersion,
+              agentPublicKey: agent.publicKey,
+              agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              vaultSigning: signing,
+            })
+          } finally {
+            wipeVaultSigningKey(signing)
+          }
           if (scriptPackage.scriptRevision !== reviewedEntryRevision) {
             throw new StaleGrantReviewError()
           }

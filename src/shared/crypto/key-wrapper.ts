@@ -14,11 +14,13 @@ import {
 import { fromBase64, toBase64Url } from './encoding'
 import { wipe } from './sodium'
 import type { CanonicalJson } from './vault-v2-signatures'
+import type { SigningKeyPublication } from '@palladin/crypto'
 import {
   isHybridVaultSigningKey,
   signingPublicationFingerprint,
   signVaultObjectWithKey,
   VaultSigningKeyMismatchError,
+  verifyProducerSignature,
   type VaultSigningKey,
 } from './vault-signing-key'
 
@@ -187,4 +189,37 @@ export async function signAgentWrappedVaultKey(
   const producerSignature = await signVaultObjectWithKey(
     vaultSigning, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, unsigned as unknown as CanonicalJson)
   return { ...unsigned, producerSignature }
+}
+
+const FROZEN_NULL_DESCRIPTOR_FIELDS = ['memberKeyGeneration', 'parentDescriptorHash'] as const
+const FROZEN_NULL_SCOPE_FIELDS = ['agentId', 'entryId', 'grantOrRequestId', 'memberId'] as const
+
+/**
+ * client-signing-keys v1 `frozenCanonicalization`: the frozen Ed25519 transcript
+ * writes absent wrapper fields as JSON null, as every producer did before v1.
+ */
+function frozenAgentWrappedVaultKeyTranscript(unsigned: CanonicalJson): CanonicalJson {
+  const object = unsigned as unknown as Omit<AgentWrappedVaultKeyContract, 'producerSignature'>
+  const descriptor = object.wrappedVaultKey.descriptor as unknown as Record<string, unknown>
+  const scope = descriptor.scope as Record<string, unknown>
+  return {
+    ...object,
+    wrappedVaultKey: {
+      ...object.wrappedVaultKey,
+      descriptor: {
+        ...descriptor,
+        ...Object.fromEntries(FROZEN_NULL_DESCRIPTOR_FIELDS.map((field) => [field, descriptor[field] ?? null])),
+        scope: { ...scope, ...Object.fromEntries(FROZEN_NULL_SCOPE_FIELDS.map((field) => [field, scope[field] ?? null])) },
+      },
+    },
+  } as unknown as CanonicalJson
+}
+
+/** Verifies an AgentWrappedVaultKey against the Vault's authenticated signing key publication. */
+export async function verifyAgentWrappedVaultKey(
+  publication: SigningKeyPublication,
+  wrapper: AgentWrappedVaultKeyContract,
+): Promise<void> {
+  await verifyProducerSignature(publication, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, wrapper,
+    frozenAgentWrappedVaultKeyTranscript)
 }

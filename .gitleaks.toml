@@ -28,6 +28,7 @@ paths = [
   '''^src/shared/crypto/fixtures/agent-submission-v1/fixture\.json$''',
   '''^src/shared/crypto/fixtures/agent-submission-v2/fixture\.json$''',
   '''^src/shared/crypto/fixtures/agent-structure-signatures-v1/fixture\.json$''',
+  '''^src/shared/crypto/fixtures/client-signing-keys-v1/contract\.json$''',
   '''^src/shared/crypto/fixtures/client-signing-keys-v1/fixture\.json$''',
   '''^src/shared/crypto/fixtures/vault-v2/negative/corruption\.json$''',
   '''^src/shared/crypto/fixtures/vault-v2/vectors/envelopes\.json$''',
