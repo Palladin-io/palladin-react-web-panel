@@ -93,10 +93,15 @@ describe('canonical Grant protocol', () => {
           fieldSetCommitment: fromBase64Url(envelope.descriptor.binding.fieldSetCommitment),
         })
         expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
-          entryType: 'credential', schema: 'palladin.grant-payload.v2',
+          entryType: 'credential', schema: 'palladin.grant-payload.v3',
           fields: [
             { id: 'credential.password', kind: 'concealed', mode: 'value', value: 'secret' },
-            ...(withTotp ? [{ id: totpId, kind: 'totp', mode: 'derived', value: source }] : []),
+            // v3 carries the Member's label only on custom fields.
+            ...(withTotp ? [{
+              id: totpId, kind: 'totp', mode: 'derived',
+              ...(totpId.startsWith('custom:') ? { label: 'Synthetic 2FA' } : {}),
+              value: source,
+            }] : []),
           ],
         })
         wipe(plaintext)
