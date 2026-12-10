@@ -39,6 +39,7 @@ import {
   type OpenedSubmission,
 } from '../use-submissions'
 import { ApproverKeyNotice } from './approver-key-notice'
+import { urlCredentialHost } from '../../../shared/lib/credential-host'
 
 export interface SubmissionDecisionPanelProps {
   item: SubmissionListItem
@@ -89,13 +90,8 @@ interface DuplicateHint {
   vaultName: string
 }
 
-function hostOf(url: string | undefined): string | null {
-  if (!url) return null
-  try { return new URL(url).hostname.toLowerCase() } catch { return null }
-}
-
 function findDuplicate(vaults: ReadonlyMap<string, DecryptedMemberVault>, payload: AgentSubmissionPayload): DuplicateHint | null {
-  const host = hostOf(payload.content.url)
+  const host = urlCredentialHost(payload.content.url)
   const username = payload.content.username
   if (!host || !username) return null
   for (const vault of vaults.values()) {

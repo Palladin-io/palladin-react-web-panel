@@ -12,6 +12,7 @@ export type {
   AgentSubmissionErrorCode, ApproverKeySetChangeKind, ApproverKeyWrap, ApproverMemberAuthority, ApproverRecipient,
   OpenedApproverKeys, OrganizationApproverManifest, PinnedApproverManifest, SubmissionApproverAuthority,
 } from '@palladin/crypto'
+import { urlCredentialHost } from '../lib/credential-host'
 
 // Frozen by palladin-protocol contracts/agent-submission; payload v2 adds typed custom fields.
 const SUBMISSION_PAYLOAD_V2_SCHEMA = 'palladin.agent-submission-payload.v2'
@@ -117,10 +118,6 @@ function assertNfcSecrets(content: AgentSubmissionPayload['content']): void {
   }
 }
 
-function hostname(url: string): string | null {
-  try { return new URL(url).hostname.toLowerCase() } catch { return null }
-}
-
 /** Builds a complete new Entry with the canonical default Agent Visibility Policy. */
 function newEntrySecretFromV1Submission(payload: AgentSubmissionPayload, label: string): MemberSecretV1 {
   const type = submissionEntryTypeName(payload.identity.entryType as number)
@@ -173,7 +170,7 @@ function mergeV1SubmissionUpdate(
         password: content.password ?? current.content.password,
         username: content.username ?? current.content.username,
         url,
-        urlDomain: 'url' in content ? hostname(url!) : current.content.urlDomain,
+        urlDomain: 'url' in content ? urlCredentialHost(url) : current.content.urlDomain,
         notes: 'notes' in content ? content.notes! : current.content.notes,
       },
     }
