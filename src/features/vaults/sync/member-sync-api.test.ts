@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 
-const apiMock = vi.hoisted(() => ({ post: vi.fn() }))
+const apiMock = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))
 
 import {
   parseEncryptedVaultDetail,
+  listEncryptedVaults,
   getMemberDeltaPage,
   getMemberSnapshotPage,
   MemberSyncAccessDeniedError,
@@ -262,6 +263,21 @@ describe('Member sync transport boundary', () => {
     const result = parseEncryptedVaultDetail(encryptedVaultDetail())
 
     expect(result.metadataRevision).toBe('12')
+  })
+
+  it('reads the outer metadata revision of every listed Vault and rejects a summary without it', async () => {
+    const detail = encryptedVaultDetail() as Record<string, unknown>
+    const summary = Object.fromEntries(Object.entries(detail).filter(([key]) => ![
+      'organizationId', 'vaultAgentMessagePublicKey', 'vaultAgentMessageKeySuiteId', 'vaultManifestSigningPublicKey',
+    ].includes(key)))
+    const page = (vaults: unknown[]) => new Response(JSON.stringify({ vaults, total: vaults.length }), {
+      status: 200, headers: { 'content-type': 'application/json' } })
+    apiMock.get.mockResolvedValueOnce(page([summary]))
+    expect((await listEncryptedVaults())[0].metadataRevision).toBe('12')
+
+    const withoutRevision = Object.fromEntries(Object.entries(summary).filter(([key]) => key !== 'metadataRevision'))
+    apiMock.get.mockResolvedValueOnce(page([withoutRevision]))
+    await expect(listEncryptedVaults()).rejects.toThrow()
   })
 
   it('rejects a detail whose outer metadata revision does not match its envelope', () => {

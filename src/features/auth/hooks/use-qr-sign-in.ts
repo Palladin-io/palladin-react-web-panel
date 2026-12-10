@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getAccount, memberKeySuiteOf } from '../../../shared/api/account-api'
 import {
-  assertQrSignInAccountKey,
   createQrSignInKeyPair,
   encodeQrSignInPublicKey,
   openQrSignInMaterial,
   qrSignInQr,
   qrSignInSas,
-  qrSignInMemberKeyHandle,
   wipeQrSignInKeyPair,
   wipeQrSignInMaterial,
   type QrSignInKeyPair,
-  type QrSignInMaterial,
+  type QrSignInKeyMaterial,
   type QrSignInRequest,
 } from '../../../shared/crypto/qr-sign-in'
 import { storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
@@ -67,26 +65,26 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
   const { session: issued, ...claim } = approved
   const boundAccountId = own.boundAccountId
   const previous = useAuthStore.getState()
-  let material: QrSignInMaterial | null = null
+  let material: QrSignInKeyMaterial | null = null
   let installed = false
   try {
     if (!boundAccountId) throw new Error('QR sign-in approved before it was bound')
     own.attempt.assertCurrent()
-    material = await openQrSignInMaterial(own.request, boundAccountId, claim)
     if (issued.userId !== boundAccountId) throw new Error('QR sign-in session belongs to another account')
-    own.attempt.assertCurrent()
     useAuthStore.getState().setTokens(issued)
     try {
       const account = await getAccount()
       own.attempt.assertCurrent()
       if (account.userId !== boundAccountId) throw new Error('QR sign-in session belongs to another account')
       const memberKeySuiteId = memberKeySuiteOf(account)
-      assertQrSignInAccountKey(material, {
+      // The authenticated account's current Member key is the authority the opened key must match.
+      material = await openQrSignInMaterial(own.request, boundAccountId, claim, {
         memberPublicKey: account.memberPublicKey, memberKeyVersion: account.memberKeyVersion, memberKeySuiteId,
       })
+      own.attempt.assertCurrent()
       await storeDeviceSecretKey(account.userId, material.accountSecret)
       own.attempt.assertCurrent()
-      useAuthStore.getState().unlockVault(null, qrSignInMemberKeyHandle(material), undefined, memberKeySuiteId,
+      useAuthStore.getState().unlockVault(null, material.memberPrivateKey, undefined, memberKeySuiteId,
         account.memberKeyVersion ?? null)
       installed = true
     } catch (error) {
@@ -95,7 +93,7 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
       throw error
     }
   } finally {
-    wipeQrSignInMaterial(material)
+    wipeQrSignInMaterial(material, { memberKeyHandedOff: installed })
     if (!installed) await revokeUninstalledLoginSession(issued.accessToken)
   }
   // A locked session this sign-in replaced would otherwise keep a valid refresh lineage.

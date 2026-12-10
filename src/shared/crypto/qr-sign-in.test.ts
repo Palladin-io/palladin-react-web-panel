@@ -9,10 +9,12 @@ const accountSecret = new Uint8Array(32).fill(7)
 
 let request: QrSignInRequest
 let claim: Record<string, unknown>
+let account: { memberPublicKey: string; memberKeyVersion: number; memberKeySuiteId: string }
 
 beforeAll(async () => {
   request = { signInId, challenge, keyPair: await createQrSignInKeyPair() }
   const member = await generateQrSignInKeyPair()
+  account = { memberPublicKey: toBase64Url(member.publicKey), memberKeyVersion: 3, memberKeySuiteId: 'palladin-xwing-v1' }
   const envelope = await sealQrSignInEnvelope(
     {
       accountId,
@@ -33,8 +35,15 @@ function without(field: string): Record<string, unknown> {
 
 describe('openQrSignInMaterial', () => {
   it('opens a claim with exactly state, accountId, kemCiphertext and ciphertext', async () => {
-    const material = await openQrSignInMaterial(request, accountId, claim)
+    const material = await openQrSignInMaterial(request, accountId, claim, account)
     expect(material.accountSecret).toEqual(accountSecret)
+    expect(material.memberPrivateKey.kind).toBe('member-private-key')
+    material.memberPrivateKey.free()
+  })
+
+  it('refuses a Member key other than the authenticated account publishes', async () => {
+    await expect(openQrSignInMaterial(request, accountId, claim, { ...account, memberKeyVersion: 4 }))
+      .rejects.toMatchObject({ code: 'member-key-mismatch' })
   })
 
   // qr-sign-in v1 browserRules and openNegative vectors (palladin-protocol 942f3bb).
@@ -45,6 +54,6 @@ describe('openQrSignInMaterial', () => {
     ['missing-state', () => without('state')],
     ['bound-state', () => ({ ...claim, state: 'bound' })],
   ])('fails %s with malformed-envelope before decapsulation', async (_name, approved) => {
-    await expect(openQrSignInMaterial(request, accountId, approved())).rejects.toMatchObject({ code: 'malformed-envelope' })
+    await expect(openQrSignInMaterial(request, accountId, approved(), account)).rejects.toMatchObject({ code: 'malformed-envelope' })
   })
 })

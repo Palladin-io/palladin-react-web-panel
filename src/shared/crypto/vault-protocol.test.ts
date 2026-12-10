@@ -41,11 +41,18 @@ describe('openVaultProjection', () => {
       schema: 'palladin.member-vault-metadata.v1', name: 'Personal', description: null,
       icon: null, color: '#AABBCC', grantMode: 'granular',
     }), metadataKey)
-    const opened = await openVaultProjection({
+    const vault = {
       id: vaultId, organizationId,
       memberKeyGeneration: 1, metadataRevision: '1', currentKeyEpoch: { vaultKeyVersion: 1 }, memberVaultMetadata: envelope,
       memberVaultKey: memberContract,
-    }, { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }, memberId)
+    }
+    const memberKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
+    // The outer revision and the session organization are authorities independent of the envelopes.
+    await expect(openVaultProjection({ ...vault, metadataRevision: '2' }, memberKey, memberId))
+      .rejects.toThrow('metadata revision')
+    await expect(openVaultProjection({ ...vault, organizationId: '99999999-9999-4999-8999-999999999999' }, memberKey, memberId))
+      .rejects.toThrow('does not match the outer Vault')
+    const opened = await openVaultProjection(vault, memberKey, memberId)
     expect(opened.metadata.name).toBe('Personal')
     expect(Array.from(keyBytes(opened.vaultKey)!)).toEqual(Array.from(vaultKey))
     opened.vaultKey.free(); wipe(vaultKey); wipe(metadataKey); wipe(member.privateKey)

@@ -71,6 +71,8 @@ const encryptedVaultSummarySchema = z.object({
   discoverySequence: canonicalU64,
   memberKeyGeneration: u32,
   currentKeyEpoch: vaultKeyEpochSchema,
+  // The outer metadata revision is the authority the metadata envelope is checked against.
+  metadataRevision: canonicalU64,
   memberVaultMetadata: memberVaultMetadataEnvelopeSchema,
   memberVaultKey: memberVaultKeyEnvelopeSchema,
   discoveryKey: vaultDiscoveryKeyEnvelopeSchema,
@@ -118,7 +120,6 @@ const vaultPublicKeySchema = z.object({
 // while accepting additive transport fields from either endpoint.
 const encryptedVaultDetailSchema = encryptedVaultSummarySchema.safeExtend({
   organizationId: canonicalUuid,
-  metadataRevision: canonicalU64,
   vaultAgentMessagePublicKey: vaultPublicKeySchema,
   vaultAgentMessageKeySuiteId: z.enum([KEY_WRAPPER_SUITE.legacy, KEY_WRAPPER_SUITE.active]),
   vaultManifestSigningPublicKey: vaultPublicKeySchema,

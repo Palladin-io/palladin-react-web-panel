@@ -5,7 +5,6 @@ import {
 import { openVaultProjection, openVaultDiscoveryKey } from './vault-protocol'
 import { sealCanonicalEntry } from './entry-protocol'
 import { releaseKey } from './key-lifetime'
-import { summaryMetadataRevision } from './vault-summary'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface EntryShareCopyVault extends EncryptedVaultProjection {
@@ -24,12 +23,11 @@ function assertVault(vault: Pick<EncryptedVaultProjection, 'id' | 'organizationI
   }
 }
 
-export async function readEntryShareCopyVaultName(vault: Omit<EncryptedVaultProjection, 'metadataRevision'>,
+export async function readEntryShareCopyVaultName(vault: EncryptedVaultProjection,
   authority: EntryShareCopyAuthority, privateKey: MemberKeyAuthority, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted()
   assertVault(vault, authority)
-  const opened = await openVaultProjection({ ...vault, metadataRevision: summaryMetadataRevision(vault) }, privateKey,
-    authority.memberId)
+  const opened = await openVaultProjection(vault, privateKey, authority.memberId)
   try { signal.throwIfAborted(); return opened.metadata.name }
   finally { releaseKey(opened.vaultKey) }
 }

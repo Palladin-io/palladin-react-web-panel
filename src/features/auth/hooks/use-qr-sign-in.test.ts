@@ -140,7 +140,9 @@ describe('useQrSignIn', () => {
     expect(api.claim).toHaveBeenCalledWith(signInId, 'poll')
     expect(api.revoke).not.toHaveBeenCalled()
     expect(zeroed(tracked.keyPairs[0].privateKey)).toBe(true)
-    expect(zeroed(tracked.materials[0].memberPrivateKey) && zeroed(tracked.materials[0].accountSecret)).toBe(true)
+    // The opened Member key handle is the one the store now owns; the Secret Key buffer is wiped.
+    expect(tracked.materials[0].memberPrivateKey).toBe(auth.privateKey)
+    expect(zeroed(tracked.materials[0].accountSecret)).toBe(true)
   })
 
   it('expires locally after the request lifetime and stops polling', async () => {
@@ -240,7 +242,8 @@ describe('useQrSignIn', () => {
     expect(useAuthStore.getState().privateKey).toBeNull()
     expect(store.calls).toEqual([])
     expect(onSignedIn).not.toHaveBeenCalled()
-    expect(zeroed(tracked.materials[0].memberPrivateKey) && zeroed(tracked.materials[0].accountSecret)).toBe(true)
+    // The core compares the opened key with the account before releasing any material.
+    expect(tracked.materials).toEqual([])
   })
 
   it('clears its own installed session when cancelled while the account is read', async () => {

@@ -20,7 +20,6 @@ import {
 import { MemberSyncCacheQuotaError, type MemberSyncCache } from './member-sync-cache'
 import { memberVaultStructure, useMemberSyncStore, type MemberIndexRecord } from './member-sync-store'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
-import { summaryMetadataRevision } from '../../../shared/crypto/vault-summary'
 
 const CACHE_PAGE_ITEMS = 100
 const PROJECTION_CHUNK_ITEMS = 25
@@ -224,7 +223,7 @@ export class MemberSyncEngine {
         id: vault.id,
         organizationId,
         memberKeyGeneration: vault.memberKeyGeneration,
-        metadataRevision: summaryMetadataRevision(vault),
+        metadataRevision: vault.metadataRevision,
         currentKeyEpoch: vault.currentKeyEpoch,
         memberVaultMetadata: vault.memberVaultMetadata,
         memberVaultKey: vault.memberVaultKey,

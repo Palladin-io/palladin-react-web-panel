@@ -1,8 +1,9 @@
 import {
-  assertQrSignInMemberKey, computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair, openQrSignInEnvelope,
+  computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair, openQrSignInMaterialHandle,
   qrSignInRecipientKeyDigest, QrSignInError, type QrSignInApprovedClaim, type QrSignInKeyPair,
-  type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe, decodeBase64Url, SecretKeyHandle,
+  type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe, decodeBase64Url,
 } from '@palladin/crypto'
+import { releaseKey } from './key-lifetime'
 
 /**
  * Browser side of palladin-protocol `qr-sign-in/v1`. The one-time key pair and
@@ -33,55 +34,48 @@ export function qrSignInSas(request: QrSignInRequest, boundAccountId: string): s
   })
 }
 
-/**
- * `claim` is the approved response without its session fields; the package
- * rejects any other field set as malformed-envelope before decapsulation. The
- * bound accountId that entered the SAS is the authority.
- */
-export async function openQrSignInMaterial(
-  request: QrSignInRequest,
-  boundAccountId: string,
-  claim: object,
-): Promise<QrSignInMaterial> {
-  return openQrSignInEnvelope(request, boundAccountId, claim as QrSignInApprovedClaim)
-}
-
 export interface QrSignInAccountKey {
   memberPublicKey: string | null | undefined
   memberKeyVersion: number | null | undefined
   memberKeySuiteId: string
 }
 
+/** Opened QR material whose Member private key is a core handle. */
+export type QrSignInKeyMaterial = Awaited<ReturnType<typeof openQrSignInMaterialHandle>>
+
 /**
- * Independent authority: the authenticated account response's current member
- * key. On mismatch the material is wiped and `member-key-mismatch` is thrown.
+ * `claim` is the approved response without its session fields; the package rejects any other
+ * field set as malformed-envelope before decapsulation. The bound accountId that entered the SAS
+ * and the authenticated account's current Member key are the authorities; a different key fails
+ * with `member-key-mismatch` and nothing is returned.
  */
-export function assertQrSignInAccountKey(material: QrSignInMaterial, account: QrSignInAccountKey): void {
+export async function openQrSignInMaterial(
+  request: QrSignInRequest,
+  boundAccountId: string,
+  claim: object,
+  account: QrSignInAccountKey,
+): Promise<QrSignInKeyMaterial> {
   let memberPublicKey: Uint8Array = new Uint8Array(0)
   try {
     if (account.memberPublicKey) memberPublicKey = decodeBase64Url(account.memberPublicKey, MEMBER_PUBLIC_KEY_BYTES)
-  } catch { /* An undecodable key fails the comparison below. */ }
-  assertQrSignInMemberKey(material, {
+  } catch { /* An undecodable key fails the comparison in the core. */ }
+  return openQrSignInMaterialHandle(request, boundAccountId, claim as QrSignInApprovedClaim, {
     memberPublicKey,
     memberKeyVersion: account.memberKeyVersion ?? 0,
     memberKeySuiteId: account.memberKeySuiteId,
   })
 }
 
-/**
- * The verified member private key as a core handle for the auth store. Transitional: the package
- * opens the QR material as bytes until it yields a handle; the bytes are wiped with the material.
- */
-export function qrSignInMemberKeyHandle(material: QrSignInMaterial): SecretKeyHandle {
-  return SecretKeyHandle.importBytes('member-private-key', material.memberPrivateKey)
-}
-
 export function wipeQrSignInKeyPair(keyPair: QrSignInKeyPair | null | undefined): void {
   if (keyPair) wipe(keyPair.privateKey)
 }
 
-export function wipeQrSignInMaterial(material: QrSignInMaterial | null | undefined): void {
+/** Wipes the Secret Key and frees the Member key handle unless the auth store took it. */
+export function wipeQrSignInMaterial(
+  material: QrSignInKeyMaterial | null | undefined,
+  { memberKeyHandedOff = false }: { memberKeyHandedOff?: boolean } = {},
+): void {
   if (!material) return
-  wipe(material.memberPrivateKey)
+  if (!memberKeyHandedOff) releaseKey(material.memberPrivateKey)
   wipe(material.accountSecret)
 }
