@@ -1,8 +1,8 @@
 import {
   computePairingSas, encodePairingQr, generatePairingKeyPair, openPairingEnvelope, pairingRecipientKeyDigest,
   PairingError, sealAccountSecretForPairing, type PairingEnvelope, type PairingKeyPair, toBase64Url, wipe,
+  decodeBase64Url, decodeHex,
 } from '@palladin/crypto'
-import { decodeBase64Url, decodeHex } from './vault-v2-bytes'
 
 /**
  * identity-kdf v3 device pairing (Secret Key transfer). The backend relays

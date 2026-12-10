@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
-import {
-  decryptPresentationAsset,
-  validatePresentationAssetDimensions,
-  type EncryptedAssetScope,
-} from '../../../shared/crypto/vault-v2-assets'
-import { wipe } from '@palladin/crypto'
+import { decryptPresentationAsset, wipe, type EncryptedAssetScope } from '@palladin/crypto'
+import { validatePresentationAssetDimensions } from './icon-dimensions'
 import { downloadEncryptedAsset } from './encrypted-asset-api'
 
 export function useEncryptedAssetUrl(scope: EncryptedAssetScope | null, baseKey: Uint8Array | null): {

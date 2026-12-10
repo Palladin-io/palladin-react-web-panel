@@ -1,8 +1,9 @@
+import {
+  KeyWrapperError, AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial, wipeVaultSigningKey,
+  type VaultSigningKey, wipe,
+} from '@palladin/crypto'
 import { openVaultDerivedEnvelope, openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
-import { wipeVaultSigningKey, type VaultSigningKey } from '../../../shared/crypto/vault-signing-key'
 import { loadVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
-import { wipe } from '@palladin/crypto'
 import {
   DISCOVERY_STATUS_PENDING,
   getAgentDiscoveryProvisioning,
@@ -10,7 +11,6 @@ import {
   type AgentDiscoveryProvisioningItem,
 } from '../api/agent-discovery-api'
 import { getEncryptedVault, listEncryptedVaults } from './member-sync-api'
-import { isKeyMigrationPending } from '../../../shared/crypto/key-wrapper'
 import { memberKeyFor } from '../../auth'
 
 const AGENT_MESSAGE_PRIVATE_PURPOSE = 3
@@ -87,7 +87,7 @@ async function reconcileAgentDiscoveryPass(
           })
         } catch (error) {
           // An Agent still on a read-only key suite, or without a published signing key, is provisioned later.
-          if (isKeyMigrationPending(error) || error instanceof AgentSigningKeyUnavailableError) continue
+          if ((error instanceof KeyWrapperError && error.code === 'key-migration-pending') || error instanceof AgentSigningKeyUnavailableError) continue
           throw error
         }
         await provisionAgentDiscovery(vault.id, agent.agentId, material, signal)

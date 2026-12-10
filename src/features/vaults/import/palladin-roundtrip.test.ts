@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from '../../../shared/crypto/entry-draft'
-import { encodeMemberSecret, parseMemberSecret } from '../../../shared/crypto/vault-plaintext'
+import { encodeMemberSecret, parseMemberSecret } from '@palladin/crypto'
 import { toPalladinCsv, toPalladinJson, type ExportVault } from '../export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { toImportDraft } from '../use-import-entries'

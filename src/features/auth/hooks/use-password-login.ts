@@ -8,8 +8,7 @@ import {
   type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey, wipe } from '@palladin/crypto'
+import { decodeBase64Url, encodeBase64Url, decryptWithKey, wipe } from '@palladin/crypto'
 import { getAccount, memberKeySuiteOf, type AccountResponse } from '../../../shared/api/account-api'
 import type { AuthResponse } from '../../../shared/api/types'
 import {

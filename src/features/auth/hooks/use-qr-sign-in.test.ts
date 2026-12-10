@@ -1,15 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  computeQrSignInSas,
-  generateQrSignInKeyPair,
-  parseQrSignInQr,
-  sealQrSignInEnvelope,
-  type QrSignInKeyPair,
-  type QrSignInMaterial,
-  type QrSignInQr,
+  computeQrSignInSas, generateQrSignInKeyPair, parseQrSignInQr, sealQrSignInEnvelope, type QrSignInKeyPair,
+  type QrSignInMaterial, type QrSignInQr, encodeBase64Url,
 } from '@palladin/crypto'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import type { AccountResponse } from '../../../shared/api/account-api'
 import { AuthRateLimitError } from '../api/auth-api'
 import { useAuthStore } from '../stores/auth-store'

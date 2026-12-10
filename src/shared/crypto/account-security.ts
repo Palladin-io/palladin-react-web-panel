@@ -1,10 +1,9 @@
 import {
   deriveIdentityV2, generateRecipientKeyPair, type RecipientKeyPair, deriveKey, RECOVERY_KEY_SALT_BYTES,
-  encryptWithKey, randomBytes, wipe,
+  encryptWithKey, randomBytes, wipe, encodeBase64Url,
 } from '@palladin/crypto'
 import { CURRENT_IDENTITY_PROFILE, IDENTITY_KDF_SALT_BYTES } from './identity-kdf'
 import { generateSecretKey } from './secret-key'
-import { encodeBase64Url } from './vault-v2-bytes'
 
 /**
  * Identity v2 material for a new password: a fresh Secret Key and salts, the

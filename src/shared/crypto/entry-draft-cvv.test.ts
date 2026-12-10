@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from './entry-draft'
-import { encodeMemberSecret, parseMemberSecret, projectMemberIndex, projectAgentDiscovery } from './vault-plaintext'
+import { encodeMemberSecret, parseMemberSecret, projectMemberIndex, projectAgentDiscovery } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDIT_CARD } from '../types/entry-type'
 
 const payload = { type: ENTRY_TYPE_CREDIT_CARD, cardholderName: 'Test',

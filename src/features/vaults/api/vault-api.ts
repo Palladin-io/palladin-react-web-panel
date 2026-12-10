@@ -1,7 +1,6 @@
 import { api } from '../../../shared/api/client'
 import { z } from 'zod'
-import type { buildCanonicalGrantEnvelopeV2, ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto'
-import type { CreateVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
+import type { buildCanonicalGrantEnvelopeV2, ScriptExecutionEncryptedPackageV1, CreateVaultProtocolPayload } from '@palladin/crypto'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
 import {
   agentDiscoveryEnvelopeSchema,

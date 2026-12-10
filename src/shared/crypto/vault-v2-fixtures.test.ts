@@ -1,13 +1,19 @@
+import { x25519KeyPair, x25519SeedKeyPair } from '../../test/test-keys'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { decodeBase64Url, decodeHex, encodeHex, encodeUtf8 } from './vault-v2-bytes'
-import { decryptVaultEnvelope, openVaultProtocolPackage, type VaultCiphertextEnvelope, type VaultEnvelopeExpectations } from './vault-v2-envelope'
-import { deriveVaultProjectionKey, type VaultKdfPurpose } from './vault-v2-kdf'
-import { encodeVaultAad, type VaultAadContext, type VaultAadProfile } from './vault-v2-protocol'
-import { canonicalizeVaultJson, verifyVaultSignature, vaultSignatureInput } from './vault-v2-signatures'
-import { loadSodium } from '@palladin/crypto'
-import { parseGrantPayload } from './vault-plaintext'
+import {
+  decodeBase64Url, decodeHex, encodeHex, encodeUtf8, decryptVaultEnvelope, type VaultCiphertextEnvelope,
+  type VaultEnvelopeExpectations, deriveVaultProjectionKey, type VaultKdfPurpose, encodeVaultAad,
+  type VaultAadContext, type VaultAadProfile, canonicalizeVaultJson, verifyVaultSignature, vaultSignatureInput,
+  getCryptoProvider, parseGrantPayload,
+} from '@palladin/crypto'
+
+// The legacy sealed-package format of the cross-client vectors, opened only to verify them.
+async function openVaultProtocolPackage(ciphertext: Uint8Array, recipientPublicKey: Uint8Array, recipientPrivateKey: Uint8Array): Promise<Uint8Array> {
+  if (ciphertext.length <= 48 || ciphertext.length > 4_096 + 48) throw new Error('sealed Vault package exceeds protocol limits')
+  return getCryptoProvider().boxSealOpen(ciphertext, recipientPublicKey, recipientPrivateKey)
+}
 
 const PINNED_PROTOCOL_COMMIT = '856872168ff251e5e9e782e3403c1339586ab190'
 const PINNED_MANIFEST_SHA256 = 'a933b61b8bb1a0f966f51fbe51a9c5baa9c09353e2a9131ba7414a559bc4adaf'
@@ -139,8 +145,7 @@ describe('canonical Vault protocol 2 fixtures', () => {
 
   it('rejects a sealed package opened by the wrong recipient', async () => {
     const testCase = negatives.cases.find((candidate) => candidate.id === 'sealed-box-wrong-recipient')!
-    const sodium = await loadSodium()
-    const wrongRecipient = sodium.crypto_box_seed_keypair(decodeHex(testCase.recipientSeedHex as string))
+    const wrongRecipient = x25519SeedKeyPair(decodeHex(testCase.recipientSeedHex as string))
     const envelope = testCase.envelope as { agentWrappedVdk: string }
     await expect(openVaultProtocolPackage(decodeBase64Url(envelope.agentWrappedVdk), wrongRecipient.publicKey, wrongRecipient.privateKey)).rejects.toThrow()
   })
@@ -161,10 +166,9 @@ describe('canonical Vault protocol 2 fixtures', () => {
   })
 
   it('rejects sealed packages outside the protocol size bounds before opening', async () => {
-    const sodium = await loadSodium()
-    const recipient = sodium.crypto_box_keypair()
-    await expect(openVaultProtocolPackage(new Uint8Array(sodium.crypto_box_SEALBYTES), recipient.publicKey, recipient.privateKey)).rejects.toThrow('limit')
-    await expect(openVaultProtocolPackage(new Uint8Array(4_096 + sodium.crypto_box_SEALBYTES + 1), recipient.publicKey, recipient.privateKey)).rejects.toThrow('limit')
+    const recipient = x25519KeyPair()
+    await expect(openVaultProtocolPackage(new Uint8Array(48), recipient.publicKey, recipient.privateKey)).rejects.toThrow('limit')
+    await expect(openVaultProtocolPackage(new Uint8Array(4_096 + 48 + 1), recipient.publicKey, recipient.privateKey)).rejects.toThrow('limit')
   })
 
   it('rejects profile-specific identity substitution even when generic versions match', async () => {

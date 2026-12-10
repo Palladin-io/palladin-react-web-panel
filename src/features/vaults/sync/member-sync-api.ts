@@ -21,8 +21,7 @@ export {
   memberSecretEnvelopeSchema,
   vaultEntryKeyEnvelopeSchema,
 } from './entry-envelope-schema'
-import { KEY_WRAPPER_SUITE } from '../../../shared/crypto/key-wrapper'
-import { ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE } from '../../../shared/crypto/vault-signing-key'
+import { KEY_WRAPPER_SUITE, ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE } from '@palladin/crypto'
 
 const MAXIMUM_SYNC_RESPONSE_BYTES = 4 * 1024 * 1024
 const syncCursor = z.string().max(2_048)

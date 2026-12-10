@@ -1,177 +1,52 @@
-import type { MemberVaultMetadataV1 } from './vault-plaintext'
-import { parseMemberVaultMetadata } from './vault-plaintext'
 import {
-  type EnvelopeDescriptorContract, type VaultEnvelopeContract, assertEnvelopeScope, openVaultEnvelope,
-  sealVaultEnvelope, toEnvelopeDescriptor, deriveVaultSubkey, ENVELOPE_PURPOSE, VAULT_XCHACHA20_POLY1305_V1,
-  wipe,
+  deriveRecipientPublicKey, openMemberVaultKey as openPackageMemberVaultKey,
+  openVaultProjection as openPackageVaultProjection, RECIPIENT_KEY_KIND, wipe,
+  type EncryptedVaultProjection, type KeyWrapperRecipient, type MemberVaultKeyEnvelopeContract,
+  type OpenVaultProjectionResult, type RecipientPrivateKey,
 } from '@palladin/crypto'
-import { encodeMemberVaultMetadata } from './vault-plaintext'
-import {
-  KEY_WRAPPER_PURPOSE,
-  RECIPIENT_KEY_KIND,
-  unwrapKeyForRecipient,
-  type MemberVaultKeyEnvelopeContract,
-  type RecipientPrivateKey,
-} from './key-wrapper'
 
-export interface EmptyEnvelopeBindingContract { readonly __empty?: never }
+export {
+  openVaultDerivedEnvelope, sealMemberVaultMetadata, sealVaultDerivedEnvelope, type EncryptedVaultProjection,
+} from '@palladin/crypto'
 
-export type MemberVaultMetadataEnvelopeContract = VaultEnvelopeContract<EmptyEnvelopeBindingContract>
-
-export interface EncryptedVaultProjection {
-  id: string
-  organizationId: string
-  memberKeyGeneration: number
-  memberVaultMetadata: MemberVaultMetadataEnvelopeContract
-  memberVaultKey: MemberVaultKeyEnvelopeContract
-}
-
-export async function sealMemberVaultMetadata(
-  outer: Pick<EncryptedVaultProjection, 'id' | 'organizationId' | 'memberKeyGeneration'>,
-  current: MemberVaultMetadataEnvelopeContract,
-  metadata: MemberVaultMetadataV1,
-  vaultKey: Uint8Array,
-): Promise<MemberVaultMetadataEnvelopeContract> {
-  assertEnvelopeScope(current.descriptor, {
-    purpose: ENVELOPE_PURPOSE.memberVaultMetadata,
-    organizationId: outer.organizationId,
-    vaultId: outer.id,
-  })
-  if (current.descriptor.memberKeyGeneration !== outer.memberKeyGeneration) {
-    throw new Error('Vault metadata generation does not match the outer Vault')
+// The public key is recomputed from this client's own private key, so the wrapper fingerprint binds to it.
+async function withMemberRecipient<T>(
+  memberKey: RecipientPrivateKey,
+  envelope: MemberVaultKeyEnvelopeContract,
+  operation: (recipient: KeyWrapperRecipient) => Promise<T>,
+): Promise<T> {
+  const publicKey = await deriveRecipientPublicKey(memberKey.keySuiteId, memberKey.privateKey)
+  try {
+    return await operation({
+      keySuiteId: memberKey.keySuiteId,
+      keyKind: RECIPIENT_KEY_KIND.memberEncryption,
+      keyVersion: envelope.wrappedVaultKey.descriptor.recipientKeyVersion,
+      publicKey,
+      privateKey: memberKey.privateKey,
+    })
+  } finally {
+    wipe(publicKey)
   }
-  const revision = BigInt(current.descriptor.resourceRevision) + 1n
-  const descriptor = {
-    protocolVersion: 2,
-    cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: ENVELOPE_PURPOSE.memberVaultMetadata,
-    scope: { organizationId: outer.organizationId, vaultId: outer.id },
-    resourceRevision: revision.toString(),
-    keyVersion: current.descriptor.keyVersion,
-    memberKeyGeneration: outer.memberKeyGeneration,
-    binding: {},
-  } satisfies MemberVaultMetadataEnvelopeContract['descriptor']
-  const key = await deriveVaultSubkey(vaultKey, {
-    protocolVersion: 2, cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: descriptor.purpose, organizationId: outer.organizationId, vaultId: outer.id,
-    keyVersion: descriptor.keyVersion, memberKeyGeneration: outer.memberKeyGeneration,
-  })
-  const plaintext = encodeMemberVaultMetadata(metadata)
-  try { return await sealVaultEnvelope(descriptor, plaintext, key) }
-  finally { wipe(key); plaintext.fill(0) }
 }
 
-export interface OpenVaultProjectionResult {
-  metadata: MemberVaultMetadataV1
-  vaultKey: Uint8Array
-}
-
-/**
- * Frozen Member-VK rule: both wrapper resource revision and wrapped-key
- * version equal `vkVersion`; the package is scoped to org/vault/member.
- */
 export async function openMemberVaultKey(
   envelope: MemberVaultKeyEnvelopeContract,
   memberKey: RecipientPrivateKey,
 ): Promise<Uint8Array> {
-  const descriptor = envelope.wrappedVaultKey.descriptor
-  if (descriptor.purpose !== KEY_WRAPPER_PURPOSE.memberVaultKey
-    || descriptor.recipientKeyKind !== RECIPIENT_KEY_KIND.memberEncryption
-    || descriptor.scope.memberId == null
-    || descriptor.memberKeyGeneration == null
-    || descriptor.resourceRevision !== String(descriptor.wrappedKeyVersion)) {
-    throw new TypeError('Invalid Member Vault-key wrapper descriptor')
-  }
-  return unwrapKeyForRecipient(envelope.wrappedVaultKey, memberKey, RECIPIENT_KEY_KIND.memberEncryption)
+  return withMemberRecipient(memberKey, envelope, (recipient) => openPackageMemberVaultKey(envelope, recipient))
 }
 
-export async function openVaultDerivedEnvelope<TBinding extends { wrappingVaultKeyVersion: number }>(
-  envelope: VaultEnvelopeContract<TBinding>,
-  vaultKey: Uint8Array,
-): Promise<Uint8Array> {
-  const descriptor = toEnvelopeDescriptor(envelope.descriptor)
-  const key = await deriveVaultSubkey(vaultKey, {
-    protocolVersion: descriptor.protocolVersion, cryptoSuiteId: descriptor.cryptoSuiteId,
-    purpose: descriptor.purpose, organizationId: descriptor.organizationId, vaultId: descriptor.vaultId,
-    keyVersion: descriptor.keyVersion, memberKeyGeneration: descriptor.memberKeyGeneration,
-  })
-  try {
-    return await openVaultEnvelope(envelope, key, {
-      wrappingVkVersion: envelope.descriptor.binding.wrappingVaultKeyVersion,
-    })
-  } finally { wipe(key) }
-}
-
-/** Seals Vault key material under the VK-derived subkey of its descriptor; the inverse of `openVaultDerivedEnvelope`. */
-export async function sealVaultDerivedEnvelope<TBinding>(
-  rootKey: Uint8Array,
-  envelopeDescriptor: EnvelopeDescriptorContract<TBinding>,
-  plaintext: Uint8Array,
-): Promise<VaultEnvelopeContract<TBinding>> {
-  const key = await deriveVaultSubkey(rootKey, {
-    protocolVersion: envelopeDescriptor.protocolVersion,
-    cryptoSuiteId: VAULT_XCHACHA20_POLY1305_V1,
-    purpose: envelopeDescriptor.purpose,
-    organizationId: envelopeDescriptor.scope.organizationId,
-    vaultId: envelopeDescriptor.scope.vaultId,
-    keyVersion: envelopeDescriptor.keyVersion,
-    memberKeyGeneration: envelopeDescriptor.memberKeyGeneration ?? undefined,
-  })
-  try {
-    return await sealVaultEnvelope(envelopeDescriptor, plaintext, key,
-      envelopeDescriptor.binding && 'wrappingVaultKeyVersion' in (envelopeDescriptor.binding as object)
-        ? { wrappingVkVersion: (envelopeDescriptor.binding as unknown as { wrappingVaultKeyVersion: number }).wrappingVaultKeyVersion }
-        : undefined)
-  } finally {
-    wipe(key)
-  }
-}
+/** A Vault from the sync summary carries no outer `metadataRevision`. */
+export type VaultProjectionInput = Omit<EncryptedVaultProjection, 'metadataRevision'> & { metadataRevision?: string }
 
 export async function openVaultProjection(
-  vault: EncryptedVaultProjection,
+  vault: VaultProjectionInput,
   memberKey: RecipientPrivateKey,
   memberId: string,
 ): Promise<OpenVaultProjectionResult> {
-  const wrapper = vault.memberVaultKey.wrappedVaultKey
-  if (wrapper.descriptor.scope.organizationId !== vault.organizationId
-    || wrapper.descriptor.scope.vaultId !== vault.id
-    || wrapper.descriptor.scope.memberId !== memberId
-    || wrapper.descriptor.memberKeyGeneration !== vault.memberKeyGeneration) {
-    throw new Error('Member Vault-key envelope does not match the outer Vault')
-  }
-
-  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKey)
-  try {
-    assertEnvelopeScope(vault.memberVaultMetadata.descriptor, {
-      purpose: ENVELOPE_PURPOSE.memberVaultMetadata,
-      organizationId: vault.organizationId,
-      vaultId: vault.id,
-    })
-    if (vault.memberVaultMetadata.descriptor.memberKeyGeneration !== vault.memberKeyGeneration) {
-      throw new Error('Vault metadata generation does not match the outer Vault')
-    }
-    const descriptor = toEnvelopeDescriptor(vault.memberVaultMetadata.descriptor)
-    const metadataKey = await deriveVaultSubkey(vaultKey, {
-      protocolVersion: descriptor.protocolVersion,
-      cryptoSuiteId: descriptor.cryptoSuiteId,
-      purpose: descriptor.purpose,
-      organizationId: descriptor.organizationId,
-      vaultId: descriptor.vaultId,
-      keyVersion: descriptor.keyVersion,
-      memberKeyGeneration: descriptor.memberKeyGeneration,
-    })
-    try {
-      const plaintext = await openVaultEnvelope(vault.memberVaultMetadata, metadataKey)
-      try {
-        return { metadata: parseMemberVaultMetadata(plaintext), vaultKey }
-      } finally {
-        wipe(plaintext)
-      }
-    } finally {
-      wipe(metadataKey)
-    }
-  } catch (error) {
-    wipe(vaultKey)
-    throw error
-  }
+  // Without an outer revision the metadata envelope's own revision stands in for it, which is the
+  // check the web never had. Pending a core/backend decision on the sync summary authority.
+  const projection = { ...vault, metadataRevision: vault.metadataRevision ?? vault.memberVaultMetadata.descriptor.resourceRevision }
+  return withMemberRecipient(memberKey, vault.memberVaultKey,
+    (recipient) => openPackageVaultProjection(projection, recipient, memberId))
 }

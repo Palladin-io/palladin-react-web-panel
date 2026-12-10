@@ -1,8 +1,7 @@
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
-import { wipe } from '@palladin/crypto'
+import { wipe, type MemberSecretV1 } from '@palladin/crypto'
 import { memberKeyFor } from '../../auth'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import type { MemberSecretV1 } from '../../../shared/crypto/vault-plaintext'
 import {
   memberSyncItemSchema,
 } from './member-sync-api'

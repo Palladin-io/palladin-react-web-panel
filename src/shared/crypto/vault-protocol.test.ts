@@ -1,11 +1,10 @@
 import {
-  generateRecipientKeyPair, KEY_WRAPPER_SUITE, ENVELOPE_PURPOSE, VAULT_XCHACHA20_POLY1305_V1,
-  deriveVaultSubkey, loadSodium, wipe, sealVaultEnvelope,
+  getCryptoProvider, generateRecipientKeyPair, KEY_WRAPPER_SUITE, ENVELOPE_PURPOSE,
+  VAULT_XCHACHA20_POLY1305_V1, deriveVaultSubkey, wipe, sealVaultEnvelope, encodeMemberVaultMetadata,
+  KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, wrapKeyForRecipient,
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
-import { encodeMemberVaultMetadata } from './vault-plaintext'
 import { openMemberVaultKey, openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
-import { KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, wrapKeyForRecipient } from './key-wrapper'
 
 const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
 const vaultId = '11112222-3333-4444-8555-666677778888'
@@ -23,9 +22,8 @@ async function wrapForMember(vaultKey: Uint8Array, member: { keySuiteId: string;
 
 describe('openVaultProjection', () => {
   it('authenticates outer scope, unwraps an X-Wing VK and decrypts metadata', async () => {
-    const sodium = await loadSodium()
     const member = await generateRecipientKeyPair()
-    const vaultKey = sodium.randombytes_buf(32)
+    const vaultKey = getCryptoProvider().randomBytes(32)
     const memberContract = await wrapForMember(vaultKey, member)
     const descriptor = {
       protocolVersion: 2, cryptoSuiteId: 'palladin-vault-xchacha-v1',
@@ -44,7 +42,7 @@ describe('openVaultProjection', () => {
     }), metadataKey)
     const opened = await openVaultProjection({
       id: vaultId, organizationId,
-      memberKeyGeneration: 1, memberVaultMetadata: envelope, memberVaultKey: memberContract,
+      memberKeyGeneration: 1, currentKeyEpoch: { vaultKeyVersion: 1 }, memberVaultMetadata: envelope, memberVaultKey: memberContract,
     }, { keySuiteId: member.keySuiteId, privateKey: member.privateKey }, memberId)
     expect(opened.metadata.name).toBe('Personal')
     expect(Array.from(opened.vaultKey)).toEqual(Array.from(vaultKey))
@@ -63,7 +61,7 @@ describe('openMemberVaultKey', () => {
 
 describe('sealMemberVaultMetadata', () => {
   it('advances the authenticated revision without exposing metadata', async () => {
-    const vaultKey = await (await loadSodium()).randombytes_buf(32)
+    const vaultKey = await getCryptoProvider().randomBytes(32)
     const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
     const vaultId = '11112222-3333-4444-8555-666677778888'
     const descriptor = {

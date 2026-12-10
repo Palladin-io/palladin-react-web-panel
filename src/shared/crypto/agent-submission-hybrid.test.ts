@@ -1,3 +1,4 @@
+import { SecretKeyHandle } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/agent-structure-signatures-v1/fixture.json'
 import { openSubmissionAsApprover, type SubmissionApproverAuthority } from './agent-submission'
@@ -25,7 +26,7 @@ function authority(vector: SubmissionVector, currentKey = keys[vector.currentKey
     approverKeys: {
       keyVersion: 99,
       messagePublicKey: new Uint8Array(32),
-      messagePrivateKey: new Uint8Array(32),
+      messagePrivateKey: SecretKeyHandle.importBytes('approver-message-private-key', new Uint8Array(32)),
       messageKeyFingerprint: 'unrelated',
     },
   }

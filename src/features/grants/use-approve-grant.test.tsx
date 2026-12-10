@@ -28,8 +28,8 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV2: mocks.buildEnvelope,
   wipe: mocks.wipe,
+  listGrantableFieldIds: mocks.listFields,
 }))
-vi.mock('../../shared/crypto/vault-plaintext', () => ({ listGrantableFieldIds: mocks.listFields }))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))

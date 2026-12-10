@@ -4,7 +4,7 @@ import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-
 import { api } from "../../../shared/api/client";
 import { getPublicAssetsByIds } from "../../../shared/api/public-assets-api";
 import type { buildCanonicalGrantEnvelopeV2 } from '@palladin/crypto';
-import type { AgentWrappedVaultKeyContract } from "../../../shared/crypto/key-wrapper";
+import type { AgentWrappedVaultKeyContract } from '@palladin/crypto';
 import type { ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto';
 import { encryptedReasonEnvelopeSchema } from "../../vaults/sync/entry-envelope-schema";
 

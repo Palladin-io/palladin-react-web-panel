@@ -2,14 +2,10 @@ import { z } from 'zod'
 import { api } from '../../../shared/api/client'
 import { hasApiErrorKey } from '../../../shared/api/error-response'
 import {
-  KEY_WRAPPER_PURPOSE,
-  RECIPIENT_KEY_KIND,
-  type AgentWrappedVaultKeyContract,
-  type KeyWrapperDescriptorContract,
-} from '../../../shared/crypto/key-wrapper'
-import type { ScriptExecutionEncryptedPackageV1, VaultEnvelopeContract } from '@palladin/crypto'
-import type { VaultSigningPublicKeyContract } from '../../../shared/crypto/vault-signing-key'
-import type { AgentDiscoveryEnvelope } from '../../../shared/crypto/vault-v2-rotation'
+  KEY_WRAPPER_PURPOSE, RECIPIENT_KEY_KIND, type AgentWrappedVaultKeyContract,
+  type KeyWrapperDescriptor as KeyWrapperDescriptorContract, type ScriptExecutionEncryptedPackageV1,
+  type VaultEnvelopeContract, type VaultSigningPublicKeyContract, type AgentDiscoveryEnvelope,
+} from '@palladin/crypto'
 import { agentDiscoveryProvisioningItemSchema } from '../api/agent-discovery-api'
 import { canonicalUuidSchema as uuid, u32Schema as u32 } from '../sync/vault-key-material-schema'
 

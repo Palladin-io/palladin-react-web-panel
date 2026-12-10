@@ -1,12 +1,12 @@
 import {
-  generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, SIGNATURE_SUITE, type RecipientKeyPair,
-  listGrantableFields,
+  SecretKeyHandle, generateRecipientKeyPair, RECIPIENT_KEY_KIND, sealKey, sha256Digest, SIGNATURE_SUITE,
+  type RecipientKeyPair, listGrantableFields, recipientFingerprint, encodeMemberSecret, parseMemberSecret,
+  canonicalizeVaultJson, signVaultObject, type CanonicalJson, concatBytes, decodeBase64Url, encodeBase64Url,
 } from '@palladin/crypto'
-import { recipientFingerprint } from './key-wrapper'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import sodium from 'libsodium-wrappers'
+import { ed25519KeyPair, ed25519SeedKeyPair, x25519KeyPair, x25519SeedKeyPair, xchacha20Poly1305Encrypt } from '../../test/test-keys'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   AgentSubmissionCryptoError,
@@ -30,10 +30,7 @@ import {
   type SubmissionApproverAuthority,
 } from './agent-submission'
 import { toMemberSecret, defaultAgentVisibilityPolicy } from './entry-draft'
-import { encodeMemberSecret, parseMemberSecret } from './vault-plaintext'
 import { VAULT_KEY_KIND, WRAPPER_PURPOSE, X25519_SEALED_BOX_V1, computeVaultKeyFingerprint } from '../../test/legacy-key-wrapper'
-import { canonicalizeVaultJson, signVaultObject, type CanonicalJson } from './vault-v2-signatures'
-import { concatBytes, decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'
 
 const root = resolve(process.cwd(), 'src/shared/crypto/fixtures/agent-submission-v1')
 const fixtureText = readFileSync(resolve(root, 'fixture.json'), 'utf8')
@@ -83,15 +80,14 @@ let keys: {
 }
 
 beforeAll(async () => {
-  await sodium.ready
   const inputs = fixture.deterministicInputs
   keys = {
-    agentSign: sodium.crypto_sign_seed_keypair(hex(inputs.agentEd25519Seed)),
-    member: sodium.crypto_box_seed_keypair(hex(inputs.memberX25519Seed)),
-    approverV1: sodium.crypto_box_seed_keypair(hex(inputs.approverV1X25519Seed)),
-    approverV2: sodium.crypto_box_seed_keypair(hex(inputs.approverV2X25519Seed)),
-    approverV1Sign: sodium.crypto_sign_seed_keypair(hex(inputs.approverV1Ed25519Seed)),
-    approverV2Sign: sodium.crypto_sign_seed_keypair(hex(inputs.approverV2Ed25519Seed)),
+    agentSign: await ed25519SeedKeyPair(hex(inputs.agentEd25519Seed)),
+    member: x25519SeedKeyPair(hex(inputs.memberX25519Seed)),
+    approverV1: x25519SeedKeyPair(hex(inputs.approverV1X25519Seed)),
+    approverV2: x25519SeedKeyPair(hex(inputs.approverV2X25519Seed)),
+    approverV1Sign: await ed25519SeedKeyPair(hex(inputs.approverV1Ed25519Seed)),
+    approverV2Sign: await ed25519SeedKeyPair(hex(inputs.approverV2Ed25519Seed)),
   }
 })
 
@@ -117,7 +113,7 @@ async function approverKeysFor(version: 1 | 2): Promise<SubmissionApproverAuthor
   return {
     keyVersion: version,
     messagePublicKey: box.publicKey,
-    messagePrivateKey: box.privateKey,
+    messagePrivateKey: SecretKeyHandle.importBytes('approver-message-private-key', box.privateKey),
     messageKeyFingerprint: encodeBase64Url(await computeVaultKeyFingerprint(box.publicKey, VAULT_KEY_KIND.approverX25519)),
   }
 }
@@ -157,8 +153,7 @@ function reencryptPayload(mutate: (payload: AgentSubmissionPayload) => unknown):
   const identity = Object.fromEntries(SUBMISSION_IDENTITY_FIELDS.map((key) => [key, fixture.submissions[0][key]]))
   const encoder = new TextEncoder()
   const aad = concatBytes(encoder.encode('PLDNSUB1AAD'), encoder.encode(canonicalizeVaultJson(identity as CanonicalJson)))
-  const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
-    new Uint8Array(encoder.encode(referenceCanonical(payload))), aad, null, nonce, hex(fixture.deterministicInputs.submissionDek))
+  const ciphertext = xchacha20Poly1305Encrypt(new Uint8Array(encoder.encode(referenceCanonical(payload))), aad, nonce, hex(fixture.deterministicInputs.submissionDek))
   return encodeBase64Url(concatBytes(nonce, ciphertext))
 }
 
@@ -219,7 +214,7 @@ describe('approver manifest chain', () => {
       'manifest-continuity-invalid')
     const skipped = await signManifest({ ...v2, keyVersion: 3 }, keys.approverV2Sign.privateKey, keys.approverV1Sign.privateKey)
     await expectCode(verifyApproverManifestChain([v1, skipped], org()), 'manifest-key-version-skip')
-    const attacker = sodium.crypto_sign_seed_keypair(hex('99'.repeat(32)))
+    const attacker = await ed25519SeedKeyPair(hex('99'.repeat(32)))
     const forged = await signManifest({
       ...v2,
       signingPublicKey: encodeBase64Url(attacker.publicKey),
@@ -294,7 +289,7 @@ describe('opening own approver wraps as a Member', () => {
     await expectCode(openOwnApproverKeys(v2, wraps, memberAuthority()), 'approver-not-recipient')
     await expectCode(openOwnApproverKeys(v1, wraps.slice(0, 1), memberAuthority()), 'approver-not-recipient')
     await expectCode(openOwnApproverKeys(v1, [wraps[0], wraps[0]], memberAuthority()), 'approver-not-recipient')
-    const foreignMember = sodium.crypto_box_keypair()
+    const foreignMember = x25519KeyPair()
     await expectCode(openOwnApproverKeys(v1, wraps, memberAuthority({ memberKey: { privateKey: foreignMember.privateKey, keySuiteId: X25519_SEALED_BOX_V1 } })), 'approver-not-recipient')
   })
 
@@ -306,7 +301,7 @@ describe('opening own approver wraps as a Member', () => {
     const swappedPurpose = clone(fixture.approverKeyWraps)
     ;[swappedPurpose[0].descriptor.purpose, swappedPurpose[1].descriptor.purpose] = [swappedPurpose[1].descriptor.purpose, swappedPurpose[0].descriptor.purpose]
     await expectCode(openOwnApproverKeys(v1, swappedPurpose, memberAuthority()), 'approver-wrap-invalid')
-    const substitute = sodium.crypto_box_keypair()
+    const substitute = x25519KeyPair()
     const substituted = await signManifest({
       ...v1,
       messagePublicKey: encodeBase64Url(substitute.publicKey),
@@ -396,7 +391,7 @@ describe('opening submissions as the approver group', () => {
   })
 
   it('rejects a submission signed by a different Agent key', async () => {
-    const other = sodium.crypto_sign_keypair()
+    const other = await ed25519KeyPair()
     await expectCode(openSubmissionAsApprover(fixture.submissions[0], { ...await authority(1), agentSigningKey: ed25519Publication(encodeBase64Url(other.publicKey)) }),
       'invalid-agent-signature')
     await expectCode(openSubmissionAsApprover(fixture.submissions[0], { ...await authority(1), agentId: '1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b' }),
@@ -443,7 +438,7 @@ describe('successor submissions (agent-entry-submission.v2)', () => {
       organizationId: fixture.context.organizationId, submissionId: fixture.submissions[0].submissionId,
       agentId: fixture.context.agentId, agentSigningKey: ed25519Publication(fixture.context.agentEd25519PublicKey),
       approverKeys: { keyVersion: fixture.submissions[0].approverKeyVersion, messagePublicKey: approver.publicKey,
-        messagePrivateKey: approver.privateKey, messageKeyFingerprint: fingerprint, messageKeySuiteId: approver.keySuiteId },
+        messagePrivateKey: SecretKeyHandle.importBytes('approver-message-private-key', approver.privateKey), messageKeyFingerprint: fingerprint, messageKeySuiteId: approver.keySuiteId },
     }
   }
 
@@ -595,7 +590,7 @@ describe('approver key-set lifecycle material', () => {
   })
 
   it('does not seal approver keys to an approver whose Member key is still on the read-only suite', async () => {
-    const legacy = sodium.crypto_box_keypair()
+    const legacy = x25519KeyPair()
     const legacyApprover: ApproverRecipient = {
       memberId: '4c4c4c4c-4c4c-4c4c-8c4c-4c4c4c4c4c4c', memberKeyVersion: 1,
       memberKeyFingerprint: encodeBase64Url(await computeVaultKeyFingerprint(legacy.publicKey, VAULT_KEY_KIND.memberX25519)),

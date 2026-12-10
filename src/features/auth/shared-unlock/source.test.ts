@@ -1,7 +1,7 @@
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -20,7 +20,6 @@ const apiUrl = 'https://api.example.test'
 const baseline = fixtures.responses.find(r => r.type === 'operation' && r.body.context?.direction === 'web-to-extension')!.body as SharedUnlockOperation
 const now = baseline.context.issuedAtMs
 const cleanups: (() => void)[] = []
-beforeAll(async () => { await loadSodium() })
 beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(now); useAuthStore.getState().logout() })
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); useAuthStore.getState().logout(); vi.restoreAllMocks(); vi.useRealTimers() })
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }

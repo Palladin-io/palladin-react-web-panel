@@ -8,8 +8,7 @@ import {
   type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey, encryptWithKey, randomBytes, wipe } from '@palladin/crypto'
+import { decodeBase64Url, encodeBase64Url, decryptWithKey, encryptWithKey, randomBytes, wipe } from '@palladin/crypto'
 import {
   ACCOUNT_QUERY_KEY,
   changeMasterPassword,

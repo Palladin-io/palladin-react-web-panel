@@ -1,17 +1,10 @@
 import { isTotpField, type CustomField, type EntryPlaintext, type ScriptRef } from '../../features/vaults/types'
 import {
   SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, defaultCredentialAgentFieldAccess, signInAllowedAccess,
-  signInV2AllowedAccess, parseOtpauthUri,
+  signInV2AllowedAccess, parseOtpauthUri, formatOtpauthUri, encodeMemberSecret, parsePublicAssetIconReference,
+  publicAssetIconReference, type AgentFieldAccess, type MemberSecretV1,
 } from '@palladin/crypto'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type EntryType } from '../types/entry-type'
-import { formatOtpauthUri } from './totp'
-import {
-  encodeMemberSecret,
-  parsePublicAssetIconReference,
-  publicAssetIconReference,
-  type AgentFieldAccess,
-  type MemberSecretV1,
-} from './vault-plaintext'
 
 export interface AgentVisibilityPolicy {
   discoverable: boolean

@@ -1,5 +1,5 @@
 import { createDefaultVault, getAccount, memberKeySuiteOf } from '../api/account-api'
-import { createVaultProtocolPayload } from '../crypto/create-vault-protocol'
+import { createVaultProtocolPayload } from '@palladin/crypto'
 import { parseJwtPayload } from './jwt'
 import { useAuthStore } from '../../features/auth'
 import { issueVaultCreationChallenge } from '../../features/vaults/api/vault-api'

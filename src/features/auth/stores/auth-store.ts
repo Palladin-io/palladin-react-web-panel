@@ -7,8 +7,7 @@ import { IDLE_TIMEOUT_MS, sessionDeadline, unlockLimits, type SessionUnlockLimit
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { wipe } from '@palladin/crypto'
-import { KEY_WRAPPER_SUITE, type RecipientPrivateKey } from '../../../shared/crypto/key-wrapper'
+import { constantTimeEqual, wipe, KEY_WRAPPER_SUITE, type RecipientPrivateKey } from '@palladin/crypto'
 import { isWaitlistDeveloperBenefitActive } from '../lib/waitlist-developer-benefit'
 
 interface AuthState {
@@ -271,20 +270,13 @@ function activeBenefitPeriod(
   return { startedAt, endsAt }
 }
 
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.length !== right.length) return false
-  let difference = 0
-  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index]
-  return difference === 0
-}
-
 /**
  * Pairs a captured session key (or a copy of it) with the suite the account
  * published for it. Throws when the vault locked or the key changed since.
  */
 export function memberKeyFor(privateKey: Uint8Array): RecipientPrivateKey {
   const state = useAuthStore.getState()
-  if (!state.privateKey || !sameBytes(state.privateKey, privateKey)) throw new Error('Vault was locked')
+  if (!state.privateKey || !constantTimeEqual(state.privateKey, privateKey)) throw new Error('Vault was locked')
   return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active }
 }
 

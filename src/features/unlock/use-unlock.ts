@@ -8,8 +8,7 @@ import {
   type IdentityKdfOutputs,
 } from '../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../shared/crypto/secret-key'
-import { decodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey, wipe } from '@palladin/crypto'
+import { decodeBase64Url, decryptWithKey, wipe } from '@palladin/crypto'
 import { getAccount, memberKeySuiteOf } from '../../shared/api/account-api'
 
 export class IncorrectMasterPasswordError extends Error {

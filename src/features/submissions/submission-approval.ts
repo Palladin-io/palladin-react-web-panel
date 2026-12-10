@@ -5,9 +5,8 @@ import {
 } from '../../shared/crypto/agent-submission'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { sealEntryShareCopy } from '../../shared/crypto/entry-share-copy-encryption'
-import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe } from '@palladin/crypto'
+import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe, type MemberSecretV1, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { randomUuid } from '../../shared/crypto/random-uuid'
-import type { MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
 import { openVaultProjection } from '../../shared/crypto/vault-protocol'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
 import { memberKeyFor, useAuthStore } from '../auth'
@@ -21,7 +20,6 @@ import {
   type ApproveSubmissionResponse,
   type SubmissionGrantBody,
 } from './api/submissions-api'
-import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 
 export class SubmissionApprovalLockedError extends Error {
   constructor() {

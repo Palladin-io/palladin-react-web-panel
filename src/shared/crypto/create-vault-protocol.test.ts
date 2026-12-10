@@ -1,8 +1,9 @@
-import { generateRecipientKeyPair, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, KEY_WRAPPER_SUITE, createVaultProtocolPayload, openedVaultSigningKey,
+  signingPublicationFingerprint, vaultSigningPublication,
+} from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
-import { createVaultProtocolPayload } from './create-vault-protocol'
 import { openMemberVaultKey, openVaultDerivedEnvelope } from './vault-protocol'
-import { openedVaultSigningKey, signingPublicationFingerprint, vaultSigningPublication } from './vault-signing-key'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',

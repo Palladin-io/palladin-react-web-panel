@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom/vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { getCryptoProvider, init } from '@palladin/crypto'
 import '../shared/lib/i18n'
+
+const cryptoEntry = createRequire(import.meta.url).resolve('@palladin/crypto')
+await init(readFileSync(join(dirname(cryptoEntry), 'palladin_crypto_wasm_bg.wasm')))
+await getCryptoProvider().ready()
 
 // Node 26 exposes an experimental global `localStorage` getter that resolves
 // to undefined unless the process receives a file flag. It shadows jsdom's

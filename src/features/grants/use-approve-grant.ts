@@ -3,8 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelopeV2, wipe } from '@palladin/crypto'
-import { listGrantableFieldIds } from '../../shared/crypto/vault-plaintext'
+import { buildCanonicalGrantEnvelopeV2, wipe, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import {
   NOTIFICATIONS_CACHE_ROOT_KEY,
@@ -14,7 +13,6 @@ import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
 import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
-import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { GRANT_TYPE_SCRIPT_EXECUTION, isApprovableGrantType, type GrantType } from './api/org-grants-api'
 import { approveGrant, type ApproveGrantBody } from './api/pending-grants-api'
 import type { GrantPolicyBody } from './grant-policy'
@@ -26,7 +24,6 @@ import {
 } from './grant-methods'
 import { GRANTS_QUERY_KEY } from './query-keys'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
-import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 
 export class VaultLockedError extends Error {
   constructor() {

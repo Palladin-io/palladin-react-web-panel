@@ -6,9 +6,8 @@ import {
   generateAgentTestExecKey,
   generateAgentTestPassword,
 } from '../../../shared/crypto/agent-test'
-import { createVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
+import { createVaultProtocolPayload, totpParamsFromSecret } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy } from '../../../shared/crypto/entry-draft'
-import { totpParamsFromSecret } from '@palladin/crypto'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
 import { useAuthStore } from '../../auth'
 import { createVault, issueVaultCreationChallenge } from '../api/vault-api'

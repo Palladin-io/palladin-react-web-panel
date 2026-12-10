@@ -54,7 +54,8 @@ async function openSubmission(item: SubmissionListItem, signal: AbortSignal): Pr
       agentSigningKey: detail.agentSigningKey,
       approverKeys: keys,
     })
-    return { submission: detail.submission, payload }
+    // The core checked the payload against the submission contract before returning it.
+    return { submission: detail.submission, payload: payload as unknown as AgentSubmissionPayload }
   } finally {
     wipeApproverKeys(keys)
   }

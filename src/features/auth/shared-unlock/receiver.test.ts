@@ -6,8 +6,8 @@ import { SharedUnlockAuthorizationRetiredError, SharedUnlockExpiryStore } from '
 import type { SharedUnlockInstalled } from "./receiver";
 import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair, SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, verifyWithSuite } from '@palladin/crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPair, SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, verifyWithSuite } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -26,7 +26,6 @@ const oldSession = { accessToken: 'old-own-access', sessionId: 'old-own-refresh'
 const newSession = { ...oldSession, accessToken: 'receiver-own-access', sessionId: 'receiver-own-refresh', emailVerified: false,
   waitlistDeveloperBenefitStartedAt: null, waitlistDeveloperBenefitEndsAt: null }
 const cancels: (() => void)[] = []
-beforeAll(async () => { await loadSodium() })
 beforeEach(() => {
   vi.mocked(notifySharedUnlockCompleted).mockClear()
   vi.spyOn(Date, 'now').mockReturnValue(now)

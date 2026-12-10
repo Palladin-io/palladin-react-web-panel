@@ -7,8 +7,7 @@ import {
   loadDeviceSecretKey,
   type EmergencyKitMaterial,
 } from '../../../shared/crypto/secret-key'
-import { decryptWithKey, wipe } from '@palladin/crypto'
-import { decodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { decryptWithKey, wipe, decodeBase64Url } from '@palladin/crypto'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 
 export const DEVICE_SECRET_KEY_QUERY_KEY = ['device-secret-key'] as const

@@ -4,7 +4,7 @@ import { Button } from '../../../shared/components/button'
 import { FormInput } from '../../../shared/components/form-field'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { SecretInput } from '../../../shared/components/secret-input'
-import type { SubmissionCustomField } from '../../../shared/crypto/agent-submission-v2'
+import type { SubmissionCustomField } from '../../../shared/crypto/agent-submission'
 
 /** Every proposed attribute is visible in the review; secret values require reveal. */
 export function SubmissionCustomFields({ fields }: { fields: readonly SubmissionCustomField[] }) {

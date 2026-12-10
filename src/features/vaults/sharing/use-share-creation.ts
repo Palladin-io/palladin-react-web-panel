@@ -4,10 +4,8 @@ import { organizationIdFromAccessToken } from '../../../shared/lib/organization-
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import {
   prepareEntryShare, type PreparedEntryShare, clearEntryShareLink, entryShareFragment, entrySharePath,
-  createEntryShareSnapshot,
+  createEntryShareSnapshot, encodeBase64Url, type MemberSecretV1,
 } from '@palladin/crypto'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import type { MemberSecretV1 } from '../../../shared/crypto/vault-plaintext'
 import { openCurrentMemberEntrySecret } from '../sync/current-member-entry-reader'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { createEntryShare, issueShareCreationChallenge, type CreateEntryShareInput } from './sharing-api'

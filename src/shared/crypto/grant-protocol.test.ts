@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   generateRecipientKeyPair, openKey, RECIPIENT_KEY_KIND, fromBase64Url, toBase64,
   buildCanonicalGrantEnvelopeV2, deriveVaultSubkey, wipe, encodeDeliveryBoundGrantAad, requireCryptoSuite,
-  toEnvelopeDescriptor, type EncodedSuitePayload,
+  toEnvelopeDescriptor, type EncodedSuitePayload, type MemberSecretV1,
 } from '@palladin/crypto'
-import type { MemberSecretV1 } from './vault-plaintext'
 
 const secret: MemberSecretV1 = {
   schema: 'palladin.member-secret.v1', memberLabel: 'Database', agentLabel: 'Database',

@@ -1,16 +1,15 @@
+import { ed25519KeyPair } from '../../test/test-keys'
 import {
   generateRecipientKeyPair, KEY_WRAPPER_PURPOSE, openKey, RECIPIENT_KEY_KIND, toBase64Url, requireCryptoSuite,
   VAULT_XCHACHA20_POLY1305_V1, fromBase64Url, type CanonicalEnvelopeAad, type EncodedSuitePayload,
   buildCanonicalScriptExecutionManifest, effectiveReturnResultToAgent, sealCanonicalScriptExecutionPackage,
-  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, loadSodium, wipe,
+  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, wipe, recipientFingerprint, generateHybridVaultSigningKey,
+  signingPublicationFingerprint, verifyProducerSignature, encodeMemberSecret, parseGrantPayload,
+  type MemberSecretV1, verifyVaultSignature, type CanonicalJson,
 } from '@palladin/crypto'
-import { recipientFingerprint } from './key-wrapper'
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { generateHybridVaultSigningKey, signingPublicationFingerprint, verifyProducerSignature } from './vault-signing-key'
-import { encodeMemberSecret, parseGrantPayload, type MemberSecretV1 } from './vault-plaintext'
-import { verifyVaultSignature, type CanonicalJson } from './vault-v2-signatures'
 
 const organizationId = '00112233-4455-4677-8899-aabbccddeeff'
 const vaultId = '11112222-3333-4444-8555-666677778888'
@@ -69,9 +68,8 @@ function referenceSecret(): MemberSecretV1 {
 
 describe('Script execution package', () => {
   it('seals one package containing the Script contract and every referenced Entry', async () => {
-    const sodium = await loadSodium()
     const agent = await generateRecipientKeyPair()
-    const signer = sodium.crypto_sign_keypair()
+    const signer = await ed25519KeyPair()
     const referencedSecret = encodeMemberSecret(referenceSecret())
     let packageDek: Uint8Array | undefined
     let plaintext: Uint8Array | undefined
@@ -206,7 +204,7 @@ describe('Script execution package', () => {
       await expect(verifyProducerSignature(signer.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, frozen as typeof sealed)).rejects.toThrow()
     } finally {
       wipe(agent.privateKey)
-      wipe(signer.privateKey)
+      signer.privateKey.free()
     }
   })
 
@@ -227,10 +225,8 @@ describe('Script execution package', () => {
       parameters: [],
       returnResultToAgent: false,
     })
-
-    const sodium = await loadSodium()
     const agent = await generateRecipientKeyPair()
-    const signer = sodium.crypto_sign_keypair()
+    const signer = await ed25519KeyPair()
     try {
       const manifest = buildCanonicalScriptExecutionManifest({
         organizationId, agentId, agentAccessEpoch: 1, vaultId, scriptEntryId, scriptRevision: '1',
@@ -250,9 +246,8 @@ describe('Script execution package', () => {
   })
 
   it('keeps duplicate selector mappings while authorizing their scope once', async () => {
-    const sodium = await loadSodium()
     const agent = await generateRecipientKeyPair()
-    const signer = sodium.crypto_sign_keypair()
+    const signer = await ed25519KeyPair()
     const memberSecret = scriptSecret()
     if (memberSecret.entryType !== 'script') throw new Error('fixture')
     memberSecret.content.refs.push({

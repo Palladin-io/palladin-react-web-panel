@@ -9,11 +9,14 @@ import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), challenge: vi.fn(), create: vi.fn(), name: vi.fn(), seal: vi.fn(),
   vaultChallenge: vi.fn(), account: vi.fn(), createVault: vi.fn(), createDefaultVault: vi.fn(), vaultPayload: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  createVaultProtocolPayload: api.vaultPayload,
+}))
 vi.mock('../sync/member-sync-api', () => ({ listEncryptedVaults: api.list, getEncryptedVault: api.get }))
 vi.mock('../api/vault-api', () => ({ issueEntryCreationChallenge: api.challenge, createEntry: api.create,
   issueVaultCreationChallenge: api.vaultChallenge, createVault: api.createVault }))
 vi.mock('../../../shared/crypto/entry-share-copy-encryption', () => ({ readEntryShareCopyVaultName: api.name, sealEntryShareCopy: api.seal }))
-vi.mock('../../../shared/crypto/create-vault-protocol', () => ({ createVaultProtocolPayload: api.vaultPayload }))
 vi.mock('../../../shared/api/account-api', () => ({
   memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1', getAccount: api.account, createDefaultVault: api.createDefaultVault }))
 

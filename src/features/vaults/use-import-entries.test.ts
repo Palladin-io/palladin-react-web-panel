@@ -106,9 +106,6 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   GRANT_DELIVERY_POLICY_NAME: { standard: 'standard' },
   listGrantableFields: vi.fn(() => [{ id: 'credential.username' }, { id: 'credential.password' }]),
   wipe: vi.fn(),
-}))
-vi.mock('../../shared/crypto/vault-plaintext', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../shared/crypto/vault-plaintext')>(),
   projectAgentDiscovery: vi.fn(() => null),
 }))
 

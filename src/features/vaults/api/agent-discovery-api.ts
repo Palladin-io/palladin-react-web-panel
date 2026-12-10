@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../../shared/api/client'
-import { KEY_WRAPPER_SUITE } from '../../../shared/crypto/key-wrapper'
+import { KEY_WRAPPER_SUITE } from '@palladin/crypto'
 
 export const DISCOVERY_STATUS_CURRENT = 'current' as const
 export const DISCOVERY_STATUS_PENDING = 'pending' as const

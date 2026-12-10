@@ -1,4 +1,4 @@
-import type { MemberSecretV1 } from '../../../shared/crypto/vault-plaintext'
+import type { MemberSecretV1 } from '@palladin/crypto'
 import type { ShareSourceScope } from './use-share-creation'
 import type { EntryShareListItem } from './sharing-api'
 

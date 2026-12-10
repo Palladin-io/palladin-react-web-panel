@@ -1,5 +1,9 @@
-import { generateRecipientKeyPair, pinSigningKey, SIGNATURE_SUITE, type RecipientKeyPair } from '@palladin/crypto'
-import sodium from 'libsodium-wrappers'
+import {
+  SecretKeyHandle, getCryptoProvider, generateRecipientKeyPair, pinSigningKey, SIGNATURE_SUITE,
+  type RecipientKeyPair, RECIPIENT_KEY_KIND, recipientFingerprint, decodeBase64Url, encodeBase64Url,
+  signVaultObject, type CanonicalJson,
+} from '@palladin/crypto'
+import { ed25519SeedKeyPair } from '../../test/test-keys'
 import { beforeAll, describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
 import {
@@ -13,9 +17,6 @@ import {
   type OrganizationApproverManifest,
   type PinnedApproverManifest,
 } from './agent-submission'
-import { RECIPIENT_KEY_KIND, recipientFingerprint } from './key-wrapper'
-import { decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'
-import { signVaultObject, type CanonicalJson } from './vault-v2-signatures'
 
 const HYBRID = SIGNATURE_SUITE.ed25519MlDsa65
 const organizationId = fixture.scope.organizationId
@@ -51,7 +52,6 @@ async function failureCode(promise: Promise<unknown>): Promise<string | null> {
 let self: RecipientKeyPair
 
 beforeAll(async () => {
-  await sodium.ready
   self = await generateRecipientKeyPair()
 })
 
@@ -70,8 +70,8 @@ function approver(): ApproverRecipient {
 /** A v2 key set as approvers published it before client-signing-keys v1: X-Wing message key, Ed25519 signing key. */
 async function frozenV2KeySet(): Promise<{ manifest: OrganizationApproverManifest; keys: OpenedApproverKeys }> {
   const message = await generateRecipientKeyPair()
-  const seed = sodium.randombytes_buf(32)
-  const signing = sodium.crypto_sign_seed_keypair(seed)
+  const seed = getCryptoProvider().randomBytes(32)
+  const signing = await ed25519SeedKeyPair(seed)
   const signingPublicKey = encodeBase64Url(signing.publicKey)
   const unsigned = {
     schema: APPROVER_MANIFEST_SCHEMA_V2, contractVersion: 1, protocolVersion: 2, organizationId, keyVersion: 1,
@@ -91,8 +91,8 @@ async function frozenV2KeySet(): Promise<{ manifest: OrganizationApproverManifes
   return {
     manifest,
     keys: {
-      keyVersion: 1, manifest, messagePublicKey: message.publicKey, messagePrivateKey: message.privateKey,
-      messageKeyFingerprint: manifest.messageKeyFingerprint, messageKeySuiteId: message.keySuiteId, signingSecret: seed,
+      keyVersion: 1, manifest, messagePublicKey: message.publicKey, messagePrivateKey: SecretKeyHandle.importBytes('approver-message-private-key', message.privateKey),
+      messageKeyFingerprint: manifest.messageKeyFingerprint, messageKeySuiteId: message.keySuiteId, signingSecret: SecretKeyHandle.importBytes('signing-private-key', seed),
     },
   }
 }

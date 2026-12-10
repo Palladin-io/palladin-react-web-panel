@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   loadSigning: vi.fn(),
 }))
 
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  AgentSigningKeyUnavailableError: class extends Error {},
+  createAgentDiscoveryMaterial: mocks.createMaterial,
+}))
 vi.mock('./member-sync-api', () => ({
   listEncryptedVaults: mocks.listVaults,
   getEncryptedVault: mocks.getVault,
@@ -23,10 +28,6 @@ vi.mock('../api/agent-discovery-api', () => ({
 vi.mock('../../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openMemberVaultKey,
   openVaultDerivedEnvelope: mocks.openDerived,
-}))
-vi.mock('../../../shared/crypto/vault-v2-rotation', () => ({
-  AgentSigningKeyUnavailableError: class extends Error {},
-  createAgentDiscoveryMaterial: mocks.createMaterial,
 }))
 vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({
   loadVaultSigningKey: mocks.loadSigning,

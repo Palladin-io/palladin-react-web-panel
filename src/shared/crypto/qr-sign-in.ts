@@ -1,9 +1,8 @@
 import {
-  assertQrSignInMemberKey, computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair,
-  openQrSignInEnvelope, qrSignInRecipientKeyDigest, QrSignInError, type QrSignInApprovedClaim,
-  type QrSignInKeyPair, type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe,
+  assertQrSignInMemberKey, computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair, openQrSignInEnvelope,
+  qrSignInRecipientKeyDigest, QrSignInError, type QrSignInApprovedClaim, type QrSignInKeyPair,
+  type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe, decodeBase64Url,
 } from '@palladin/crypto'
-import { decodeBase64Url } from './vault-v2-bytes'
 
 /**
  * Browser side of palladin-protocol `qr-sign-in/v1`. The one-time key pair and

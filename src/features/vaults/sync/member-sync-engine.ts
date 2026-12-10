@@ -1,8 +1,7 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { openMemberIndex } from '../../../shared/crypto/entry-protocol'
 import { openVaultProjection } from '../../../shared/crypto/vault-protocol'
-import type { MemberVaultMetadataV1 } from '../../../shared/crypto/vault-plaintext'
-import { wipe } from '@palladin/crypto'
+import { type MemberVaultMetadataV1, wipe } from '@palladin/crypto'
 import { memberKeyFor } from '../../auth'
 import {
   assertMemberSyncPageAuthority,
@@ -222,6 +221,7 @@ export class MemberSyncEngine {
         id: vault.id,
         organizationId,
         memberKeyGeneration: vault.memberKeyGeneration,
+        currentKeyEpoch: vault.currentKeyEpoch,
         memberVaultMetadata: vault.memberVaultMetadata,
         memberVaultKey: vault.memberVaultKey,
       }, memberKeyFor(memberPrivateKey), userId)

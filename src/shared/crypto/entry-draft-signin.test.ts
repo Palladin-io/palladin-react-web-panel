@@ -10,7 +10,7 @@ import {
   withNewSignInMethodPolicy,
   type AgentVisibilityPolicy,
 } from './entry-draft'
-import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery, projectMemberIndex } from './vault-plaintext'
+import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery, projectMemberIndex } from '@palladin/crypto'
 
 const SIGN_IN_ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b'
 const POLICY_ID = `custom:${SIGN_IN_ID}`

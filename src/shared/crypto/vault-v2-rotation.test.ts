@@ -1,12 +1,12 @@
+import { x25519KeyPair } from '../../test/test-keys'
 import {
   generateRecipientKeyPair, KEY_WRAPPER_SUITE, openKey, pinSigningKey, RECIPIENT_KEY_KIND,
-  verifyVaultObjectWithSuite, toBase64, loadSodium, randomBytes, wipe,
+  verifyVaultObjectWithSuite, toBase64, randomBytes, wipe, encodeBase64Url, AgentSigningKeyUnavailableError,
+  createAgentDiscoveryMaterial, type DiscoveryAgent, generateHybridVaultSigningKey, openedVaultSigningKey,
+  VaultSigningKeyMismatchError,
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
-import { encodeBase64Url } from './vault-v2-bytes'
-import { AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial, type DiscoveryAgent } from './vault-v2-rotation'
-import { generateHybridVaultSigningKey, openedVaultSigningKey, VaultSigningKeyMismatchError } from './vault-signing-key'
 
 const organizationId = '11111111-1111-4111-8111-111111111111'
 const vaultId = '22222222-2222-4222-8222-222222222222'
@@ -64,14 +64,13 @@ describe('hybrid Discovery manifest (client-signing-keys v1)', () => {
       expect(opened).toEqual(vdk)
       wipe(opened)
     } finally {
-      wipe(agent.privateKey); wipe(vaultMessage.privateKey); wipe(vaultSigning.privateKey); wipe(vdk)
+      wipe(agent.privateKey); wipe(vaultMessage.privateKey); vaultSigning.privateKey.free(); wipe(vdk)
     }
   })
 
   it('keeps a legacy message key manifest without the suite field and refuses a legacy Agent encryption key', async () => {
-    const sodium = await loadSodium()
-    const legacyAgent = sodium.crypto_box_keypair()
-    const vaultMessage = sodium.crypto_box_keypair()
+    const legacyAgent = x25519KeyPair()
+    const vaultMessage = x25519KeyPair()
     const xwingAgent = await generateRecipientKeyPair()
     const base = { agentId, recipientKeyVersion: 1, manifestRevision: null, agentSigningKey }
     const keys = {

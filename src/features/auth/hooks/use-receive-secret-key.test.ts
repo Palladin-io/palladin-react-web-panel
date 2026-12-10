@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sealSecretKeyForTransfer } from '../../../shared/crypto/device-transfer'
-import { decodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { decodeBase64Url } from '@palladin/crypto'
 import { useReceiveSecretKey } from './use-receive-secret-key'
 
 const api = vi.hoisted(() => ({ create: vi.fn(), claim: vi.fn(), cancel: vi.fn() }))

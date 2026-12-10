@@ -1,6 +1,5 @@
 import type { AccountResponse } from '../../../shared/api/account-api'
-import { randomBytes, wipe } from '@palladin/crypto'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { randomBytes, wipe, encodeBase64Url } from '@palladin/crypto'
 import type { SessionUnlockLimits } from '../lib/session-limits'
 import { SharedUnlockApi, SharedUnlockApiError, type SharedUnlockOwnSession } from './api'
 import type { SharedUnlockAuthorization, SharedUnlockPreference } from './api-types'

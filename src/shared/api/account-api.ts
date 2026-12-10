@@ -1,5 +1,5 @@
 import { api } from './client'
-import { KEY_WRAPPER_SUITE } from '../crypto/key-wrapper'
+import { KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { AccountRecreationRequiredError } from '../crypto/identity-kdf'
 
 export interface AccountResponse {
@@ -177,7 +177,7 @@ export function changeMasterPassword(
  * Same fields as a regular vault creation; the server enforces the
  * one-per-account rule and returns 409 if one already exists.
  */
-export type DefaultVaultPayload = Awaited<ReturnType<typeof import('../crypto/create-vault-protocol').createVaultProtocolPayload>>
+export type DefaultVaultPayload = Awaited<ReturnType<typeof import('@palladin/crypto').createVaultProtocolPayload>>
 
 /**
  * POST /api/account/default-vault — creates the user's default vault.

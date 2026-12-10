@@ -3,10 +3,10 @@ import {
   MAXIMUM_ICON_PLAINTEXT_BYTES,
   encryptPresentationAsset,
   validatePresentationAsset,
-  validatePresentationAssetDimensions,
   type EncryptedAssetMediaType,
   type EncryptedAssetScope,
-} from '../../../shared/crypto/vault-v2-assets'
+} from '@palladin/crypto'
+import { validatePresentationAssetDimensions } from './icon-dimensions'
 import { uploadEncryptedAsset } from './encrypted-asset-api'
 
 const allowedTypes = new Set<EncryptedAssetMediaType>(['image/jpeg', 'image/png', 'image/webp'])

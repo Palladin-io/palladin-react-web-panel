@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { encodeBase64Url } from '@palladin/crypto'
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))

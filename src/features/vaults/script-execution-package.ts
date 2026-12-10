@@ -1,10 +1,9 @@
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import {
   fromBase64, buildCanonicalScriptExecutionManifest, sealCanonicalScriptExecutionPackage,
-  type ScriptExecutionEncryptedPackageV1, type ScriptExecutionPackageReferenceInput, wipe,
+  type ScriptExecutionEncryptedPackageV1, type ScriptExecutionPackageReferenceInput, wipe, encodeMemberSecret,
+  type MemberSecretV1, isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey,
 } from '@palladin/crypto'
-import { encodeMemberSecret, type MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
-import { isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { getCanonicalEntry, type CanonicalEntryDetail } from './api/vault-api'
 
 export interface ScriptPackageEntryOverride {

@@ -1,13 +1,11 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
-import { buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, listGrantableFields, wipe } from '@palladin/crypto'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import {
-  grantPayloadPolicyFieldId,
-  projectAgentDiscovery,
-  type MemberSecretV1,
-} from '../../shared/crypto/vault-plaintext'
+  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, listGrantableFields, wipe, grantPayloadPolicyFieldId,
+  projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
+} from '@palladin/crypto'
+import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   GRANT_STATUS_ACTIVE,
@@ -22,8 +20,6 @@ import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
-import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
-import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 
 export class ActiveGrantRefreshRequiredError extends Error {
   constructor() {

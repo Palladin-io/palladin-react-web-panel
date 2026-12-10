@@ -33,10 +33,6 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ sealCanonicalEntry: mocks.createMaterial }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ toMemberSecret: mocks.toSecret }))
-vi.mock('../../shared/crypto/vault-plaintext', () => ({
-  grantPayloadPolicyFieldId: vi.fn((_type: string, fieldId: string) => fieldId),
-  projectAgentDiscovery: vi.fn(() => null),
-}))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV2: mocks.produce,
@@ -46,6 +42,8 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
     { id: 'custom:new', label: 'New field', access: 'onGrantValue' },
   ]),
   wipe: mocks.wipe,
+  grantPayloadPolicyFieldId: vi.fn((_type: string, fieldId: string) => fieldId),
+  projectAgentDiscovery: vi.fn(() => null),
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
 vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))

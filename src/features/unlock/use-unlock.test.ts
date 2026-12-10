@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountRecreationRequiredError } from '../../shared/crypto/identity-kdf'
-import { encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
+import { encodeBase64Url } from '@palladin/crypto'
 import { useUnlock } from './use-unlock'
 import { useAuthStore } from '../auth/stores/auth-store'
 

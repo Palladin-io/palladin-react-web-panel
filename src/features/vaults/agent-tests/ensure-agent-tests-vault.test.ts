@@ -10,6 +10,10 @@ const probe = vi.hoisted(() => ({
   freshSync: vi.fn(),
 }))
 
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  createVaultProtocolPayload: probe.createPayload,
+}))
 vi.mock('../../auth', () => ({
   useAuthStore: { getState: () => ({ privateKey: probe.privateKey, accessToken: 'token', userId: 'member-1' }) },
 }))
@@ -21,9 +25,6 @@ vi.mock('../../../shared/api/account-api', () => ({
 vi.mock('../api/vault-api', () => ({
   issueVaultCreationChallenge: probe.issueChallenge,
   createVault: probe.createVault,
-}))
-vi.mock('../../../shared/crypto/create-vault-protocol', () => ({
-  createVaultProtocolPayload: probe.createPayload,
 }))
 vi.mock('../sync/member-sync-api', () => ({ listEncryptedVaults: probe.listVaults }))
 vi.mock('../use-create-entry', () => ({ createEncryptedEntry: probe.createEntry }))

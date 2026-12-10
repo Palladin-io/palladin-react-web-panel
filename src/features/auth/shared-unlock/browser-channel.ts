@@ -1,7 +1,6 @@
 import { sharedUnlockOperationFrameSchema, sharedUnlockOperationSchema, type SharedUnlockOperationFrame, type SharedUnlockOperationMessage } from './browser-operation-message'
 import { z } from 'zod'
-import { randomBytes, wipe } from '@palladin/crypto'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { randomBytes, wipe, encodeBase64Url } from '@palladin/crypto'
 import { isSharedUnlockExtensionId } from '../../../shared/lib/shared-unlock-extension-id'
 
 type BrowserProtocol = 'palladin.shared-unlock.browser.v1' | 'palladin.shared-unlock.browser.v2'

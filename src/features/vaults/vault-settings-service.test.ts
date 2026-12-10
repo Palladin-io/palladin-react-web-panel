@@ -29,7 +29,7 @@ vi.mock('./assets/encrypted-asset-service', () => ({ encryptAndUploadPresentatio
 vi.mock('./assets/encrypted-asset-api', () => ({ deleteEncryptedAsset: mocks.deleteAsset }))
 vi.mock('../../shared/api/client', () => ({ api: { put: mocks.put } }))
 
-import { presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { presentationIconReference } from '@palladin/crypto'
 import { updateEncryptedVaultSettings, VaultMetadataConflictError } from './vault-settings-service'
 
 const vaultId = '22222233-4455-4677-8899-aabbccddeeff'

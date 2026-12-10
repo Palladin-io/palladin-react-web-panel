@@ -2,7 +2,7 @@ import { parseJwtPayload } from '../../shared/lib/jwt'
 import { useAuthStore } from '../auth'
 import { GRANT_MODE_GRANULAR, type Vault } from './types'
 import { useMemberSyncStore } from './sync/member-sync-store'
-import { presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { presentationIconReference } from '@palladin/crypto'
 
 export function vaultQueryKey(id: string) {
   return ['vaults', id] as const

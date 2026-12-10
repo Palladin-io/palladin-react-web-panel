@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { sha256Base64Url } from '../../../shared/crypto/digest'
 import { api } from '../../../shared/api/client'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import type { EncryptedAssetMediaType, EncryptedAssetTarget } from '../../../shared/crypto/vault-v2-assets'
+import { encodeBase64Url, type EncryptedAssetMediaType, type EncryptedAssetTarget } from '@palladin/crypto'
 
 const canonicalUuid = z.string().uuid().refine((value) => value === value.toLowerCase())
 const metadataSchema = z.object({

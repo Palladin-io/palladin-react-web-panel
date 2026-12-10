@@ -1,23 +1,10 @@
-import { ENVELOPE_PURPOSE, wipe } from '@palladin/crypto'
 import {
-  KEY_WRAPPER_PURPOSE,
-  KEY_WRAPPER_SUITE,
-  signAgentWrappedVaultKey,
-  verifyAgentWrappedVaultKey,
-  type AgentWrappedVaultKeyContract,
-} from '../../../shared/crypto/key-wrapper'
-import { resignAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
+  ENVELOPE_PURPOSE, wipe, KEY_WRAPPER_PURPOSE, KEY_WRAPPER_SUITE, signAgentWrappedVaultKey,
+  verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract, resignAgentDiscoveryMaterial,
+  generateHybridVaultSigningKey, isHybridVaultSigningKey, openedVaultSigningKey, signVaultSigningKeyContinuity,
+  vaultSigningPublication, vaultSigningPublicKeyContract, wipeVaultSigningKey, type VaultSigningKey,
+} from '@palladin/crypto'
 import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
-import {
-  generateHybridVaultSigningKey,
-  isHybridVaultSigningKey,
-  openedVaultSigningKey,
-  signVaultSigningKeyContinuity,
-  vaultSigningPublication,
-  vaultSigningPublicKeyContract,
-  wipeVaultSigningKey,
-  type VaultSigningKey,
-} from '../../../shared/crypto/vault-signing-key'
 import { buildCompleteScriptExecutionPackage } from '../script-execution-package'
 import { getEncryptedVault, type EncryptedVaultDetail } from '../sync/member-sync-api'
 import {
@@ -139,13 +126,14 @@ export async function buildVaultSigningKeyMigration(
   const scope = { organizationId: vault.organizationId, vaultId: vault.id }
   const epoch = vault.currentKeyEpoch
   let current: VaultSigningKey | undefined
-  let next: VaultSigningKey | undefined
+  let next: Awaited<ReturnType<typeof generateHybridVaultSigningKey>> | undefined
   let agentMessagePrivateKey: Uint8Array | undefined
   try {
     current = await openCurrentVaultSigningKey(vault, vaultKey)
     next = await generateHybridVaultSigningKey(current.publication.keyVersion + 1)
     const continuitySignature = await signVaultSigningKeyContinuity(scope, current, next.publication)
     const currentEnvelope = vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.manifestPrivateByVk, current.publication.keyVersion)
+    const nextPrivateKey = next.privateKey.exportBytes()
     const manifestSigningPrivateKey = await sealVaultDerivedEnvelope(vaultKey, {
       protocolVersion: currentEnvelope.descriptor.protocolVersion,
       cryptoSuiteId: currentEnvelope.descriptor.cryptoSuiteId,
@@ -155,7 +143,7 @@ export async function buildVaultSigningKeyMigration(
       keyVersion: next.publication.keyVersion,
       memberKeyGeneration: vault.memberKeyGeneration,
       binding: { wrappingVaultKeyVersion: epoch.vaultKeyVersion },
-    }, next.privateKey)
+    }, nextPrivateKey).finally(() => wipe(nextPrivateKey))
 
     const agentDiscoveryEnvelopes: VaultSigningKeyMigrationRequest['agentDiscoveryEnvelopes'] = []
     if (source.discoveryAgents.length > 0) {

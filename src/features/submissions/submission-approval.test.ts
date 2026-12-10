@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSubmissionPayload } from '../../shared/crypto/agent-submission'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from '../../shared/crypto/entry-draft'
-import type { MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
+import type { MemberSecretV1 } from '@palladin/crypto'
 
 const mocks = vi.hoisted(() => ({
   getCanonicalEntry: vi.fn(),

@@ -4,14 +4,10 @@ import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-
 import { toMemberSecret, toStorableImportDraft, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
   buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, wipe,
+  grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
+  KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import {
-  grantPayloadPolicyFieldId,
-  parsePublicAssetIconReference,
-  projectAgentDiscovery,
-  publicAssetIconReference,
-} from '../../shared/crypto/vault-plaintext'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   getOrgGrants,
@@ -48,7 +44,6 @@ import {
   type PublicAsset,
 } from '../../shared/api/public-assets-api'
 import { extractDomain } from './components/entry-presentation'
-import { KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 
 /** Keep crypto/save memory bounded independently from catalog request paging. */
 const IMPORT_CHUNK_SIZE = 50

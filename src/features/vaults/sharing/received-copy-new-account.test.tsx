@@ -1,4 +1,6 @@
-import { generateRecipientKeyPair, type RecipientKeyPair, entryShareFragment, wipe } from '@palladin/crypto'
+import {
+  generateRecipientKeyPair, type RecipientKeyPair, entryShareFragment, wipe, type CreateVaultProtocolPayload,
+} from '@palladin/crypto'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -9,7 +11,6 @@ import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-clean
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import type { EntryShareCopyVault } from '../../../shared/crypto/entry-share-copy-encryption'
-import type { CreateVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { EntryShareReceiverPage } from './entry-share-receiver-page'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

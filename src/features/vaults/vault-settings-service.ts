@@ -4,9 +4,9 @@ import {
   openVaultProjection,
   sealMemberVaultMetadata,
 } from '../../shared/crypto/vault-protocol'
-import { presentationIconReference, type MemberVaultMetadataV1 } from '../../shared/crypto/vault-plaintext'
-import { canonicalizeVaultJson, type CanonicalJson } from '../../shared/crypto/vault-v2-signatures'
-import { wipe } from '@palladin/crypto'
+import {
+  presentationIconReference, type MemberVaultMetadataV1, canonicalizeVaultJson, type CanonicalJson, wipe,
+} from '@palladin/crypto'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'

@@ -1,7 +1,7 @@
 import {
-  encodeKeyWrapperContext, KEY_WRAPPER_SUITE, openKey, sha256Digest, toBase64Url, loadSodium,
+  getCryptoProvider, encodeKeyWrapperContext, KEY_WRAPPER_SUITE, openKey, sha256Digest, toBase64Url,
+  concatBytes, encodeU16, encodeUtf8,
 } from '@palladin/crypto'
-import { concatBytes, encodeU16, encodeUtf8 } from '../shared/crypto/vault-v2-bytes'
 
 /**
  * Test-only access to the read-only `palladin-x25519-sealed-box-v1` suite: the
@@ -98,7 +98,6 @@ export async function sealKeyToX25519Recipient(
   recipientPublicKey: Uint8Array,
   context: X25519WrapperContext,
 ): Promise<Uint8Array> {
-  const sodium = await loadSodium()
   const contextHash = sha256Digest(concatBytes(encodeUtf8('PLDNX2CTX'), encodeX25519WrapperContext(context)))
-  return sodium.crypto_box_seal(concatBytes(encodeUtf8('PLDNX2K1'), key, contextHash), recipientPublicKey)
+  return getCryptoProvider().boxSeal(concatBytes(encodeUtf8('PLDNX2K1'), key, contextHash), recipientPublicKey)
 }

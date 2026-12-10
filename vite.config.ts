@@ -58,6 +58,8 @@ export default defineConfig(({ command, isPreview, mode }) => {
         buildEnv.VITE_PUBLIC_ASSET_URL,
       ), connectionOrigins(buildEnv.VITE_API_URL, buildEnv.VITE_SIGNALR_HUB_URL, buildEnv.PALLADIN_ALLOW_INSECURE_HTTP_CONNECTIONS === 'true'), firefoxSharedUnlockCsp(buildEnv.VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID)),
     ],
+    // Pre-bundling would drop the core's `new URL('./…wasm', import.meta.url)` asset reference.
+    optimizeDeps: { exclude: ['@palladin/crypto'] },
     test: {
       globals: true,
       environment: 'jsdom',

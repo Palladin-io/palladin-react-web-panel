@@ -1,25 +1,16 @@
+import { ed25519SeedKeyPair } from '../../../test/test-keys'
 import {
   generateRecipientKeyPair, pinSigningKey, vaultSigningKeyContinuityTranscript,
   VAULT_SIGNING_KEY_CONTINUITY_CONTEXT, verifyVaultObjectWithSuite, verifyWithSuite, toBase64,
-  ENVELOPE_PURPOSE, loadSodium, randomBytes,
+  ENVELOPE_PURPOSE, randomBytes, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, KEY_WRAPPER_PURPOSE,
+  RECIPIENT_KEY_KIND, wrapKeyForRecipient, type AgentWrappedVaultKeyContract, openedVaultSigningKey,
+  vaultSigningPublication, verifyProducerSignature, signVaultObject, type CanonicalJson, agentWrappedVdkDigest,
+  DiscoveryResignRefusedError,
 } from '@palladin/crypto'
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../shared/crypto/fixtures/client-signing-keys-v1/fixture.json'
-import {
-  AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
-  KEY_WRAPPER_PURPOSE,
-  RECIPIENT_KEY_KIND,
-  wrapKeyForRecipient,
-  type AgentWrappedVaultKeyContract,
-} from '../../../shared/crypto/key-wrapper'
 import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
-import {
-  openedVaultSigningKey,
-  vaultSigningPublication,
-  verifyProducerSignature,
-} from '../../../shared/crypto/vault-signing-key'
-import { signVaultObject, type CanonicalJson } from '../../../shared/crypto/vault-v2-signatures'
 import type { EncryptedVaultDetail } from '../sync/member-sync-api'
 import type { VaultSigningKeyMigrationSource } from './migration-api'
 
@@ -38,7 +29,6 @@ vi.mock('./migration-api', async (original) => ({
 }))
 
 import { buildVaultSigningKeyMigration, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError } from './vault-signing-key-migration'
-import { agentWrappedVdkDigest, DiscoveryResignRefusedError } from '../../../shared/crypto/vault-v2-rotation'
 
 const { organizationId, vaultId } = fixture.scope
 const scope = { organizationId, vaultId }
@@ -56,7 +46,6 @@ function descriptor(purpose: number, keyVersion: number) {
 
 /** A Vault created before client-signing-keys v1: Ed25519 signing key v1 with a FULL grant signed by it. */
 async function ed25519Vault() {
-  const sodium = await loadSodium()
   const vaultKey = await randomBytes(32)
   const vaultMessage = await generateRecipientKeyPair()
   const agent = await generateRecipientKeyPair()
@@ -67,7 +56,7 @@ async function ed25519Vault() {
     vaultPrivateKeys: [
       await sealVaultDerivedEnvelope(vaultKey, descriptor(ENVELOPE_PURPOSE.agentMessagePrivateByVk, 1), vaultMessage.privateKey),
       await sealVaultDerivedEnvelope(vaultKey, descriptor(ENVELOPE_PURPOSE.manifestPrivateByVk, 1),
-        sodium.crypto_sign_seed_keypair(ed25519Seed()).privateKey),
+        (await ed25519SeedKeyPair(ed25519Seed())).privateKey),
     ],
     vaultAgentMessageKeySuiteId: vaultMessage.keySuiteId,
     vaultManifestSigningPublicKey: {
@@ -98,7 +87,7 @@ async function ed25519Vault() {
       },
     },
   }
-  const ed25519PrivateKey = sodium.crypto_sign_seed_keypair(ed25519Seed()).privateKey
+  const ed25519PrivateKey = (await ed25519SeedKeyPair(ed25519Seed())).privateKey
   const frozenWrapper: AgentWrappedVaultKeyContract = {
     ...unsigned,
     producerSignature: await signVaultObject(AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,

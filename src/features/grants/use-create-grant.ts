@@ -3,12 +3,12 @@ import type { GrantFieldSelection } from '../../shared/types/grant-field-selecti
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe } from '@palladin/crypto'
-import { grantPayloadPolicyFieldId } from '../../shared/crypto/vault-plaintext'
+import {
+  buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe, grantPayloadPolicyFieldId, wipeVaultSigningKey,
+  buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE,
+} from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { wipeVaultSigningKey } from '../../shared/crypto/vault-signing-key'
 import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
-import { buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE } from '../../shared/crypto/key-wrapper'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { useMemberSyncStore } from '../../shared/stores/member-sync-store'

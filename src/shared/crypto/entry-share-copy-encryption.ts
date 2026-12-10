@@ -1,10 +1,15 @@
-import { ENVELOPE_PURPOSE, assertEnvelopeScope, type VaultEnvelopeContract, wipe } from '@palladin/crypto'
-import { openVaultProjection, openVaultDerivedEnvelope, type EncryptedVaultProjection } from './vault-protocol'
-import type { RecipientPrivateKey } from './key-wrapper'
+import {
+  ENVELOPE_PURPOSE, assertEnvelopeScope, type VaultEnvelopeContract, wipe, type RecipientPrivateKey,
+  type MemberSecretV1,
+} from '@palladin/crypto'
+import {
+  openVaultProjection, openVaultDerivedEnvelope, type VaultProjectionInput,
+} from './vault-protocol'
 import { sealCanonicalEntry } from './entry-protocol'
-import type { MemberSecretV1 } from './vault-plaintext'
 
-export interface EntryShareCopyVault extends EncryptedVaultProjection {
+type SummaryVault = VaultProjectionInput
+
+export interface EntryShareCopyVault extends SummaryVault {
   currentKeyEpoch: { vaultKeyVersion: number; vdkVersion: number }
   discoveryKey: VaultEnvelopeContract<{ wrappingVaultKeyVersion: number }>
 }
@@ -14,13 +19,13 @@ export interface EntryShareCopyAuthority {
   vaultId: string
 }
 
-function assertVault(vault: EncryptedVaultProjection, authority: EntryShareCopyAuthority) {
+function assertVault(vault: SummaryVault, authority: EntryShareCopyAuthority) {
   if (vault.id !== authority.vaultId || vault.organizationId !== authority.organizationId) {
     throw new Error('Shared copy target does not match the selected Vault')
   }
 }
 
-export async function readEntryShareCopyVaultName(vault: EncryptedVaultProjection,
+export async function readEntryShareCopyVaultName(vault: SummaryVault,
   authority: EntryShareCopyAuthority, privateKey: RecipientPrivateKey, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted()
   assertVault(vault, authority)

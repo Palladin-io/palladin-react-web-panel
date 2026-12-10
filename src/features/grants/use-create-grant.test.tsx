@@ -40,19 +40,14 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV2: mocks.produce, listGrantableFields: mocks.fields,
   wipe: mocks.wipe,
-}))
-vi.mock('../../shared/crypto/key-wrapper', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../shared/crypto/key-wrapper')>(), buildAgentWrappedVaultKey: mocks.buildFull,
+  buildAgentWrappedVaultKey: mocks.buildFull,
+  listGrantableFieldIds: vi.fn(() => ['value']),
 }))
 vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({
   loadVaultSigningKey: mocks.loadSigning,
 }))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
-}))
-vi.mock('../../shared/crypto/vault-plaintext', async (original) => ({
-  ...await original<typeof import('../../shared/crypto/vault-plaintext')>(),
-  listGrantableFieldIds: vi.fn(() => ['value']),
 }))
 vi.mock('../auth', () => ({ memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' }), useAuthStore: { getState: () => ({ privateKey: mocks.privateKey }) } }))
 

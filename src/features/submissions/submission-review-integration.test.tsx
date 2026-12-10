@@ -1,12 +1,14 @@
-import { generateRecipientKeyPair, RECIPIENT_KEY_KIND, type RecipientKeyPair } from '@palladin/crypto'
-import { recipientFingerprint } from '../../shared/crypto/key-wrapper'
+import { ed25519SeedKeyPair, x25519SeedKeyPair, xchacha20Poly1305Encrypt } from '../../test/test-keys'
+import {
+  generateRecipientKeyPair, RECIPIENT_KEY_KIND, type RecipientKeyPair, recipientFingerprint, concatBytes,
+  encodeBase64Url, signVaultObject, type CanonicalJson,
+} from '@palladin/crypto'
 import 'fake-indexeddb/auto'
 import type { ReactNode } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
-import sodium from 'libsodium-wrappers'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AgentSubmissionCryptoError,
@@ -15,8 +17,6 @@ import {
   type ApproverKeyWrap,
   type OrganizationApproverManifest,
 } from '../../shared/crypto/agent-submission'
-import { concatBytes, encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
-import { signVaultObject, type CanonicalJson } from '../../shared/crypto/vault-v2-signatures'
 import { VAULT_KEY_KIND, computeVaultKeyFingerprint } from '../../test/legacy-key-wrapper'
 import { analytics } from '../../shared/lib/analytics'
 import { PERMISSION_GRANT_MANAGE } from '../../shared/lib/permissions'
@@ -92,12 +92,11 @@ function storedText(): string {
 }
 
 beforeAll(async () => {
-  await sodium.ready
-  member = sodium.crypto_box_seed_keypair(hex(fixture.deterministicInputs.memberX25519Seed))
+  member = x25519SeedKeyPair(hex(fixture.deterministicInputs.memberX25519Seed))
   memberFingerprint = encodeBase64Url(await computeVaultKeyFingerprint(member.publicKey, VAULT_KEY_KIND.memberX25519))
   secretsSeen.push(
     member.privateKey,
-    sodium.crypto_box_seed_keypair(hex(fixture.deterministicInputs.approverV1X25519Seed)).privateKey,
+    x25519SeedKeyPair(hex(fixture.deterministicInputs.approverV1X25519Seed)).privateKey,
     hex(fixture.deterministicInputs.approverV1Ed25519Seed),
     hex(fixture.deterministicInputs.submissionDek),
   )
@@ -159,11 +158,11 @@ describe('submission review pipeline with the real crypto layer', () => {
     const payload = { ...fixture.expectedPlaintext, content: { ...fixture.expectedPlaintext.content, url: 'http://example.invalid/login' } }
     const nonce = hex(fixture.deterministicInputs.payloadNonce)
     const encoder = new TextEncoder()
-    const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(new Uint8Array(encoder.encode(canonical(payload))),
-      concatBytes(encoder.encode('PLDNSUB1AAD'), encoder.encode(canonical(identity))), null, nonce, hex(fixture.deterministicInputs.submissionDek))
+    const ciphertext = xchacha20Poly1305Encrypt(new Uint8Array(encoder.encode(canonical(payload))),
+      concatBytes(encoder.encode('PLDNSUB1AAD'), encoder.encode(canonical(identity))), nonce, hex(fixture.deterministicInputs.submissionDek))
     const unsigned = { ...source, encodedPayload: encodeBase64Url(concatBytes(nonce, ciphertext)) } as Record<string, unknown>
     delete unsigned.agentSignature
-    const agentSigning = sodium.crypto_sign_seed_keypair(hex(fixture.deterministicInputs.agentEd25519Seed))
+    const agentSigning = await ed25519SeedKeyPair(hex(fixture.deterministicInputs.agentEd25519Seed))
     mocks.getSubmission.mockResolvedValue({
       submission: { ...unsigned, agentSignature: await signVaultObject('PLDNSUB1SIG:AGENT-SUBMISSION:', unsigned as CanonicalJson, agentSigning.privateKey) },
       agentSigningKey: AGENT_SIGNING_KEY,
@@ -178,7 +177,7 @@ describe('submission review pipeline with the real crypto layer', () => {
     const source = fixture.submissions[0]
     const unsigned = { ...source, submissionId: '1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d1d' } as Record<string, unknown>
     delete unsigned.agentSignature
-    const agentSigning = sodium.crypto_sign_seed_keypair(hex(fixture.deterministicInputs.agentEd25519Seed))
+    const agentSigning = await ed25519SeedKeyPair(hex(fixture.deterministicInputs.agentEd25519Seed))
     mocks.getSubmission.mockResolvedValue({
       submission: { ...unsigned, agentSignature: await signVaultObject('PLDNSUB1SIG:AGENT-SUBMISSION:', unsigned as CanonicalJson, agentSigning.privateKey) },
       agentSigningKey: AGENT_SIGNING_KEY,
@@ -240,7 +239,7 @@ describe('approver key changes with the real crypto layer', () => {
       organizationId: fixture.context.organizationId, memberId: fixture.context.memberId,
       memberKeyVersion: 2, memberKey: { privateKey: caller.privateKey, keySuiteId: caller.keySuiteId },
     })
-    secretsSeen.push(new Uint8Array(opened.messagePrivateKey), new Uint8Array(opened.signingSecret))
+    secretsSeen.push(opened.messagePrivateKey.exportBytes(), opened.signingSecret.exportBytes())
   })
 
   it('does not add approvers to a frozen v1 key set, which is rotated to v3 first', async () => {

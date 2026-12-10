@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { AccountRecreationRequiredError } from '../../../shared/crypto/identity-kdf'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { encodeBase64Url } from '@palladin/crypto'
 import { useChangeMasterPassword } from './use-change-master-password'
 
 const mocks = vi.hoisted(() => ({ getAccount: vi.fn(), changeMasterPassword: vi.fn(), loadSecretKey: vi.fn() }))

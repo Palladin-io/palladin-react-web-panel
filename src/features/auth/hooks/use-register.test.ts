@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   deriveRecipientPublicKey, deriveIdentityV2, KEY_WRAPPER_SUITE, parseSecretKey, deriveKey, decryptWithKey,
+  decodeBase64Url, encodeBase64Url,
 } from '@palladin/crypto'
-import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
 import type { RegisterPayload } from '../api/auth-api'
 import { useRegister } from './use-register'
 

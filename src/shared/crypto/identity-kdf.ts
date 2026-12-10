@@ -1,8 +1,8 @@
 import {
   ACCOUNT_SECRET_BYTES, deriveIdentityV2, IDENTITY_ACCOUNT_SECRET_PROFILE, identityKdfProfileVersion, wipe,
+  decodeBase64Url, encodeBase64Url,
 } from '@palladin/crypto'
 import { randomUuid } from './random-uuid'
-import { decodeBase64Url, encodeBase64Url } from './vault-v2-bytes'
 
 export const IDENTITY_KDF_SALT_BYTES = 16
 

@@ -1,17 +1,17 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EncryptedAssetScope } from '../../../shared/crypto/vault-v2-assets'
+import type { EncryptedAssetScope } from '@palladin/crypto'
 import { useEncryptedAssetUrl } from './use-encrypted-asset-url'
 
 const downloadMock = vi.hoisted(() => vi.fn())
 const decryptMock = vi.hoisted(() => vi.fn())
 const dimensionsMock = vi.hoisted(() => vi.fn())
-vi.mock('./encrypted-asset-api', () => ({ downloadEncryptedAsset: downloadMock }))
-vi.mock('../../../shared/crypto/vault-v2-assets', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../shared/crypto/vault-v2-assets')>(),
+vi.mock('./icon-dimensions', () => ({ validatePresentationAssetDimensions: dimensionsMock }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
   decryptPresentationAsset: decryptMock,
-  validatePresentationAssetDimensions: dimensionsMock,
 }))
+vi.mock('./encrypted-asset-api', () => ({ downloadEncryptedAsset: downloadMock }))
 
 const scope: EncryptedAssetScope = {
   organizationId: '00112233-4455-4677-8899-aabbccddeeff',

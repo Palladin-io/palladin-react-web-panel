@@ -1,8 +1,8 @@
 import {
   generateRecipientKeyPair, deriveVaultSubkey, openVaultEnvelope, wipe, type EntryShareSnapshot,
+  createVaultProtocolPayload,
 } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createVaultProtocolPayload } from './create-vault-protocol'
 import { openMemberVaultKey } from './vault-protocol'
 import { openMemberSecret } from './entry-protocol'
 import { entryShareCopySecret } from './entry-share-copy'
