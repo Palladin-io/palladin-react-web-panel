@@ -1,10 +1,10 @@
 # Key Flows (crypto / zero-knowledge)
 
-This file documents the client-side cryptographic and zero-knowledge flows of the web panel. All of it is implemented in `src/shared/crypto/` (key management, libsodium wrappers) and invoked from feature hooks/dialogs — never inline in components.
+This file documents the client-side cryptographic and zero-knowledge flows of the web panel. Every cryptographic operation runs in the `@palladin/crypto` Rust core; `src/shared/crypto/` only adapts it to web state (key handle lifetime, authority inputs) and is invoked from feature hooks/dialogs — never inline in components.
 
 **Keep this in sync with `shared/crypto/`.** If the implementation changes (algorithm, key wrapping, payload shape), update the matching flow here. If this doc drifts from the code, the code is authoritative — prune or correct the stale steps. Reviewers should flag changes to `shared/crypto/` that don't update this file.
 
-Key terms: **MK** = master key, **VK** = vault key, **EntryDEK** = per-entry data encryption key, **VDK** = Agent Discovery key. Keys live only in Zustand memory; closing the tab destroys them.
+Key terms: **MK** = master key, **VK** = vault key, **EntryDEK** = per-entry data encryption key, **VDK** = Agent Discovery key. Keys are core `SecretKeyHandle`s: the auth store owns the MK and Member private key handles, other handles are freed by the operation that opened them, and closing the tab destroys them.
 
 ## Identity KDF and Secret Key (identity-kdf v3)
 

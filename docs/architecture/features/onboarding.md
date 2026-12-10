@@ -6,7 +6,7 @@
 First-run wizard, gated by `!isOnboarded`. Sets up Identity password KDF v1 and walks the user through backing up the recovery key before entering the app.
 
 ## How it's organized
-A three-step flow: (1) choose master password; (2) display the BIP39 recovery mnemonic; (3) confirm the phrase. The setup hook runs Identity password KDF v1, generates the libsodium keypair and uploads only wrapped key material.
+A three-step flow: (1) choose master password; (2) display the BIP39 recovery mnemonic; (3) confirm the phrase. The setup hook runs Identity password KDF v1, generates the Member key pair in the core and uploads only wrapped key material.
 
 ## Key patterns
 - **Auth step layout:** every setup step renders through `AuthStepShell`, shared with registration and recovery.

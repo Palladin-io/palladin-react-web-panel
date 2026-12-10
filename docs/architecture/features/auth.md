@@ -53,8 +53,7 @@ manual recovery, with the existing extension session still usable.
 The client pins published `@palladin/crypto` 0.12.0. The signed release workflow
 completed with npm provenance; the lockfile integrity matches the registry and
 `npm ci --prefer-online` passed. HIBP's required SHA-1 range lookup uses
-`@noble/hashes` through `shared/crypto/digest.ts`, including on HTTP panels
-without SubtleCrypto. Only the five-character digest prefix leaves the client;
+`hibpSha1Hex` from the core, including on HTTP panels without SubtleCrypto. Only the five-character digest prefix leaves the client;
 SHA-1 is not used for encryption or key derivation.
 
 **Path:** `src/features/auth/`

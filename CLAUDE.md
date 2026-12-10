@@ -89,7 +89,7 @@ Web references: `docs/architecture/component-catalog.md`,
 | Server State | TanStack Query | Caching, polling, SignalR-driven invalidation |
 | Client State | Zustand | Crypto keys in memory, UI state |
 | Forms | React Hook Form + Zod | Validation for entries, grants, import wizard |
-| Crypto | libsodium-wrappers | WASM (~200KB), lazy-loaded |
+| Crypto | `@palladin/crypto` (Rust core, WebAssembly) | One shared core; `init()` loads the `.wasm` asset at startup |
 | Real-time | @microsoft/signalr | Grant approval push, browser extension bridge |
 | Auth | E-mail + master password, QR sign-in | No third-party OAuth providers; the client derives AuthCredential locally (see `docs/architecture/features/auth.md`). |
 | HTTP | ky | Lightweight fetch wrapper with interceptors |
@@ -138,10 +138,10 @@ src/
 
 ### Crypto Layer (`shared/crypto/`)
 - Cryptography lives in `@palladin/crypto`; this folder only adapts it to web state and APIs. Never reimplement a package operation locally
-- Keys (MK, private key, VK) exist **only in JS memory** (Zustand store)
+- Keys (MK, Member private key, VK, VDK, Entry DEK, signing keys) are core `SecretKeyHandle`s; their bytes stay inside the WebAssembly core. The auth store owns the MK and Member key handles and frees them on lock, expiry and logout; every other handle is released by the operation that opened it (`shared/crypto/key-lifetime.ts`)
 - Never persist keys to localStorage, sessionStorage, or IndexedDB. Sole exception: the identity v2 Secret Key, stored only as ciphertext under a non-extractable WebCrypto key through `shared/crypto/secret-key.ts` and deleted on sign-out and recovery
 - Closing the tab destroys all keys — this is by design
-- libsodium WASM is lazy-loaded on first crypto operation
+- `main.tsx` awaits `init()` before the application starts; synchronous package operations throw before it. Tests load the module in `src/test/setup.ts`
 
 ### State Management
 - **Zustand** for client-only state: unlocked keys, UI preferences
@@ -320,7 +320,7 @@ Never force all-caps on UI text — no `uppercase` Tailwind class and no `text-t
 ### Security
 - **CSP delivered as HTTP headers** via `public/_headers` (Cloudflare/Netlify format) — NOT a `<meta>` tag, and NOT enforced by Vite. It is the single source of truth for the allow-list and MUST be updated whenever the app talks to a new external origin. Full rationale + directive-by-directive breakdown: `docs/architecture/security.md`.
   - `script-src` is `'self'` + `*.gstatic.com` (Firebase compat scripts); there is **no `unsafe-inline`/`unsafe-eval` for scripts** (the theme bootstrap is an external `/init-theme.js`). `style-src` DOES allow `'unsafe-inline'` — Tailwind and our inline `style={{}}` attributes require it.
-- **SRI is enforced on the Firebase compat scripts** the service worker loads (`public/firebase-messaging-sw.js`) via a pinned-SHA-384 `fetch(url, { integrity })` guard before `importScripts`. (libsodium WASM is bundled by Vite, not loaded as an external script, so it needs no SRI.)
+- **SRI is enforced on the Firebase compat scripts** the service worker loads (`public/firebase-messaging-sw.js`) via a pinned-SHA-384 `fetch(url, { integrity })` guard before `importScripts`. (The `@palladin/crypto` WebAssembly module is a bundled build asset, not an external script, so it needs no SRI.)
 - **Tokens:** access tokens and logical session identity stay in memory; the browser refresh token is an HttpOnly, Secure, SameSite=Strict cookie. Use the dedicated `/api/browser/` transport, exact-Origin/header CSRF boundary and Web Locks. Never add JSON refresh-token transport or persistence to web. HTTPS setup and migration: `docs/architecture/security.md`. Idle + absolute session timeouts (`useSessionTimeout`) wipe keys + access token on walk-away.
 - No secrets in env vars except API URL + public Firebase config
 - Sanitize all user-provided content before rendering
