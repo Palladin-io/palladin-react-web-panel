@@ -372,6 +372,14 @@ async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promi
   return schema.parse(await readBoundedJson(response))
 }
 
+/** The organization of the authenticated session; never the scope a Vault envelope claims for itself. */
+export function authenticatedOrganizationId(): string {
+  const token = useAuthStore.getState().accessToken
+  const organizationId = token ? parseJwtPayload(token).org_id : null
+  if (typeof organizationId !== 'string') throw new Error('Member sync has no authenticated organization')
+  return organizationId
+}
+
 export class MemberSyncResetRequiredError extends Error {
   readonly reset: z.infer<typeof resetSchema>
 

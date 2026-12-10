@@ -71,7 +71,7 @@ describe('useGrantApprovalReview', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
     mocks.getVault.mockResolvedValue({
       memberVaultKey: {},
       currentKeyEpoch: { agentMessageKeyVersion: 4 },

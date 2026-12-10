@@ -267,7 +267,7 @@ export function useImportEntries() {
       } catch (error) {
         throw new ImportStepError('openVaultKey', error)
       }
-      const organizationId = vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId
+      const organizationId = vault.organizationId
       let discoveryKey: SecretKeyHandle | undefined
       try {
         discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)

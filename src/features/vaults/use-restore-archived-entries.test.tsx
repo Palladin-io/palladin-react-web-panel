@@ -56,7 +56,7 @@ function wrapper({ children }: { children: ReactNode }) {
 describe('useRestoreArchivedEntries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
     mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({ id: entryId,
       organizationId: 'org', vaultId: 'vault', state: 'archived', currentRevision: '1',

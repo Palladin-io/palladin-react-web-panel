@@ -1,7 +1,4 @@
-import {
-  constantTimeEqual, createSharedUnlockSourceOffer, deriveRecipientPublicKey, KEY_WRAPPER_SUITE, wipe,
-  type SecretKeyHandle, type SharedUnlockTransportPolicy,
-} from '@palladin/crypto'
+import { createSharedUnlockSourceOffer, type SecretKeyHandle, type SharedUnlockTransportPolicy } from '@palladin/crypto'
 import { releaseKey } from './key-lifetime'
 import type { SharedUnlockOperationMaterial } from './shared-unlock-receiver'
 import { openSharedUnlockPrivateKey } from './shared-unlock-keys'
@@ -30,27 +27,16 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
       // bind rejects an Identity transcript hash that differs from our own transcript.
       const participant = offer.bind(current.context, current.transcriptHash)
       let privateKey: SecretKeyHandle | null = null
-      let recovered: Uint8Array | null = null
-      let own: Uint8Array | null = null
-      let masterKeyBytes: Uint8Array | null = null
       try {
         privateKey = await openSharedUnlockPrivateKey(masterKey, current.keyContext,
           current.context.accountId, current.context.keyContextDigest, check)
         check()
-        recovered = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, privateKey)
-        own = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, ownPrivateKey)
-        check()
-        if (!constantTimeEqual(recovered, own)) throw new Error('Shared unlock own member key differs')
-        // Transitional: the shared-unlock participant seals Master Key bytes until it takes a handle.
-        masterKeyBytes = masterKey.exportBytes()
-        const envelope = await participant.seal(masterKeyBytes)
+        if (!privateKey.matches(ownPrivateKey)) throw new Error('Shared unlock own member key differs')
+        const envelope = await participant.seal(masterKey)
         check()
         return envelope
       } finally {
         releaseKey(privateKey)
-        if (recovered) wipe(recovered)
-        if (own) wipe(own)
-        if (masterKeyBytes) wipe(masterKeyBytes)
         participant.dispose()
       }
     },

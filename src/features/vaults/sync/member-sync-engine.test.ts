@@ -36,6 +36,10 @@ import validSnapshotFixture from './__fixtures__/cvt-557-valid-snapshot.json'
 
 vi.mock('../../auth', () => ({
   memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' }),
+  // The session organization is the authority for opening Vault envelopes.
+  useAuthStore: { getState: () => ({ accessToken: `h.${btoa(JSON.stringify({
+    org_id: validSnapshotFixture.response.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+  }))}.s` }) },
 }))
 
 const userId = '44444444-4444-4444-8444-444444444444'
@@ -52,6 +56,7 @@ function vault(): EncryptedVaultSummary {
     entryCount: 20,
     memberKeyGeneration: 4,
     currentKeyEpoch: { vaultKeyVersion: 3 },
+    metadataRevision: '7',
     memberVaultMetadata: {},
     memberVaultKey: validSnapshotFixture.response.memberVaultKey,
   } as unknown as EncryptedVaultSummary

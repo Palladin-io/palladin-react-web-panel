@@ -24,7 +24,7 @@ import { ScriptGrantSummary } from './script-grant-summary'
 describe('ScriptGrantSummary', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(4) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(4) })
     cryptoMocks.getVault.mockResolvedValue({ memberVaultKey: {} })
     cryptoMocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => {
       if (entryId === 'broken') throw new Error('unavailable')

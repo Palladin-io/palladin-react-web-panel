@@ -60,7 +60,7 @@ describe('createVaultProtocolPayload', () => {
     expect(payload.vaultPrivateKeys).toHaveLength(2)
 
     const vaultKey = await openMemberVaultKey(payload.creatorVaultKey, {
-      keySuiteId: member.keySuiteId, privateKey: member.privateKey,
+      keySuiteId: member.keySuiteId, keyVersion: 2, privateKey: member.privateKey,
     })
     expect(keyBytes(vaultKey)).toHaveLength(32)
     const signingEnvelope = payload.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 4)!

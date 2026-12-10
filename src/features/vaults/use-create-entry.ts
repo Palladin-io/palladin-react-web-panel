@@ -72,7 +72,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       vaultId: input.vaultId,
     })
     const material = await sealCanonicalEntry({
-      organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+      organizationId: vault.organizationId,
       vaultId: vault.id,
       entryId: challenge.entryId,
       revision: '1',
@@ -92,7 +92,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       const uploaded = await encryptAndUploadPresentationAsset({
         file: input.iconFile,
         scope: {
-          organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+          organizationId: vault.organizationId,
           vaultId: input.vaultId,
           entryId: challenge.entryId,
           target: 2,
@@ -109,7 +109,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       })
       const revision = (BigInt(created.currentRevision) + 1n).toString()
       const withIcon = await sealCanonicalEntry({
-        organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+        organizationId: vault.organizationId,
         vaultId: vault.id,
         entryId: challenge.entryId,
         revision,

@@ -10,6 +10,7 @@ import {
   listEncryptedVaults,
   MemberSyncAccessDeniedError,
   MemberSyncResetRequiredError,
+  authenticatedOrganizationId,
   type EncryptedVaultSummary,
   type CurrentMemberEntryAccessContext,
   type MemberDeltaPage,
@@ -19,6 +20,7 @@ import {
 import { MemberSyncCacheQuotaError, type MemberSyncCache } from './member-sync-cache'
 import { memberVaultStructure, useMemberSyncStore, type MemberIndexRecord } from './member-sync-store'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import { summaryMetadataRevision } from '../../../shared/crypto/vault-summary'
 
 const CACHE_PAGE_ITEMS = 100
 const PROJECTION_CHUNK_ITEMS = 25
@@ -214,7 +216,7 @@ export class MemberSyncEngine {
     signal: AbortSignal,
   ): Promise<void> {
     const budgetBeforeVault = projectionBudget.count
-    const organizationId = vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId
+    const organizationId = authenticatedOrganizationId()
     let vaultKey: SecretKeyHandle
     let metadata: MemberVaultMetadataV1
     try {
@@ -222,6 +224,7 @@ export class MemberSyncEngine {
         id: vault.id,
         organizationId,
         memberKeyGeneration: vault.memberKeyGeneration,
+        metadataRevision: summaryMetadataRevision(vault),
         currentKeyEpoch: vault.currentKeyEpoch,
         memberVaultMetadata: vault.memberVaultMetadata,
         memberVaultKey: vault.memberVaultKey,
@@ -479,7 +482,7 @@ export class MemberSyncEngine {
           }
           try {
             const payload = await openMemberIndex(item.entryKey, item.memberIndex, vaultKey, {
-              organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+              organizationId: authenticatedOrganizationId(),
               vaultId: vault.id,
               entryId: item.entryId,
               revision: item.memberIndexRevision,

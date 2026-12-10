@@ -54,7 +54,10 @@ export function useCompleteSetup() {
           newAuthCredential: encodeBase64Url(material.authCredential),
         })
 
-        useAuthStore.getState().unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId)
+        // The Member key version is the account's after setup, never assumed for a new key.
+        const configured = await getAccount()
+        useAuthStore.getState().unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId,
+          configured.memberKeyVersion ?? null)
         installed = true
         kit = emergencyKitMaterial(account.userId, account.email, material.secretKey)
       } finally {

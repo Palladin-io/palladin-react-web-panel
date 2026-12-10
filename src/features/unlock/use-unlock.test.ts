@@ -47,6 +47,7 @@ const kdf = {
 const account = {
   userId: accountId,
   encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(2)),
+  memberKeyVersion: 3,
   memberPublicKeySuiteId: 'palladin-xwing-v1',
   kdf,
 }
@@ -71,7 +72,7 @@ describe('useUnlock', () => {
     expect(deriveAccountIdentity).toHaveBeenCalledWith({
       password: 'master-password', accountId, kdf, accountSecret: new Uint8Array(32).fill(9),
     })
-    expect(unlockVault).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), undefined, 'palladin-xwing-v1')
+    expect(unlockVault).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), undefined, 'palladin-xwing-v1', 3)
     expect(prepareManualSharedUnlock).toHaveBeenCalledOnce()
   })
 

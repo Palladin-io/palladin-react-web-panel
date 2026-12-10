@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { useAuthStore, getIsAuthenticated } from './auth-store'
+import { useAuthStore, getIsAuthenticated, memberKeyFor } from './auth-store'
 import { handleOf } from '../../../test/test-keys'
 
 describe('auth-store', () => {
@@ -179,6 +179,17 @@ describe('auth-store', () => {
       expect(() => mk.kind).toThrow()
       expect(() => pk.kind).toThrow()
     }
+  })
+
+  it('pairs the Member key with the account key version and refuses an unknown version', () => {
+    const privateKey = handleOf('member-private-key', new Uint8Array(32).fill(2))
+    useAuthStore.getState().unlockVault(null, privateKey, undefined, 'palladin-xwing-v1', 4)
+    expect(memberKeyFor(privateKey)).toEqual({ privateKey, keySuiteId: 'palladin-xwing-v1', keyVersion: 4 })
+
+    const unversioned = handleOf('member-private-key', new Uint8Array(32).fill(3))
+    useAuthStore.getState().unlockVault(null, unversioned, undefined, 'palladin-xwing-v1')
+    expect(() => memberKeyFor(unversioned)).toThrow('Member key version is unknown')
+    expect(() => memberKeyFor(privateKey)).toThrow('Vault was locked')
   })
 
   it('frees the replaced handles when a new unlock takes over', () => {

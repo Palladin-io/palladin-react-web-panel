@@ -59,7 +59,7 @@ describe('usePasswordLogin', () => {
     loadDeviceSecretKey.mockResolvedValue(new Uint8Array(32).fill(8))
     deriveIdentity.mockResolvedValue({ authCredential: new Uint8Array(32).fill(3), masterKey: new Uint8Array(32).fill(4) })
     openAccountPrivateKeyHandle.mockReturnValue(new Uint8Array(32).fill(5))
-    getAccount.mockResolvedValue({ userId: accountId, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
+    getAccount.mockResolvedValue({ userId: accountId, memberKeyVersion: 3, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
       memberPublicKeySuiteId: 'palladin-xwing-v1', kdf: { ...profile, minimumSecurityVersion: 2 } })
     totpLogin.mockResolvedValue(response)
   })
@@ -197,7 +197,7 @@ describe('usePasswordLogin', () => {
 
   it('fails closed when authenticated KDF state is downgraded', async () => {
     passwordLogin.mockResolvedValue(response)
-    getAccount.mockResolvedValueOnce({ userId: accountId, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
+    getAccount.mockResolvedValueOnce({ userId: accountId, memberKeyVersion: 3, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
       kdf: { ...profile, securityVersion: 0, minimumSecurityVersion: 0 } })
     const { result } = renderHook(() => usePasswordLogin(), { wrapper })
     await expect(result.current.start.mutateAsync({ email: 'u@example.com', password: 'pw' }))
@@ -227,7 +227,7 @@ describe('usePasswordLogin', () => {
     expect(passwordLogin).toHaveBeenCalledWith(expect.objectContaining({
       securityVersion: 2, kdfProfileId: 'identity-argon2id-account-secret-v2',
     }))
-    expect(unlockVault).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), undefined, 'palladin-xwing-v1')
+    expect(unlockVault).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), undefined, 'palladin-xwing-v1', 3)
   })
 
   it('fails closed for a password-only account before any KDF or login request', async () => {

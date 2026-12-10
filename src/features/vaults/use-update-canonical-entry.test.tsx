@@ -70,7 +70,7 @@ const input = {
 describe('useUpdateCanonicalEntry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 1 })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 1 })
     mocks.getGrants.mockResolvedValue({ items: [], nextCursor: null })
     mocks.getVault.mockResolvedValue({ memberVaultKey: {}, memberKeyGeneration: 3,
       currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1 }, discoveryKey: {} })
@@ -258,7 +258,7 @@ describe('useUpdateCanonicalEntry', () => {
     result.current.mutate(input as never)
     await waitFor(() => expect(mocks.createMaterial).toHaveBeenCalled())
 
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
     finishMaterial?.({ entryKey: {}, memberIndex: {}, memberSecret: {}, agentDiscovery: null })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -293,7 +293,7 @@ describe('useUpdateCanonicalEntry', () => {
     await waitFor(() => expect(mocks.getGrants).toHaveBeenCalled())
 
     useAuthStore.setState({
-      privateKey: new Uint8Array(32).fill(9),
+      memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9),
       cryptoSessionGeneration: cryptoSessionGeneration + 1,
     })
     finishGrants?.({ items: [], nextCursor: null })

@@ -115,7 +115,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.order.length = 0
   useMemberSyncStore.getState().clear()
-  useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+  useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
   mocks.getVault.mockResolvedValue({ memberVaultKey: {} })
   mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({
     id: entryId,
@@ -323,7 +323,7 @@ describe('useRepairMissingWebsiteIcons', () => {
   it('aborts before opening a key when the unlock session changes during catalog preparation', async () => {
     publish([record('github', 'github.com')])
     mocks.ensureIcons.mockImplementation(async () => {
-      useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+      useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
       return new Map()
     })
     const { result } = renderHook(() => useRepairMissingWebsiteIcons(VAULT_ID), { wrapper })

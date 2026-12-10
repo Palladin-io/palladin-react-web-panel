@@ -86,7 +86,8 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
       })
       await storeDeviceSecretKey(account.userId, material.accountSecret)
       own.attempt.assertCurrent()
-      useAuthStore.getState().unlockVault(null, qrSignInMemberKeyHandle(material), undefined, memberKeySuiteId)
+      useAuthStore.getState().unlockVault(null, qrSignInMemberKeyHandle(material), undefined, memberKeySuiteId,
+        account.memberKeyVersion ?? null)
       installed = true
     } catch (error) {
       // A cancelled attempt must still remove its own installed session, but never a newer one.

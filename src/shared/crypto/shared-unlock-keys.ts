@@ -10,6 +10,8 @@ export interface SharedUnlockKeys {
   readonly privateKey: SecretKeyHandle
   /** identity-kdf v3 accountKeys: always the active (X-Wing) suite. */
   readonly memberKeySuiteId: string
+  /** Member key version committed in the Identity key context. */
+  readonly memberKeyVersion: number
 }
 
 /**
@@ -66,7 +68,7 @@ export async function recoverSharedUnlockKeys(
   try {
     const privateKey = await openSharedUnlockPrivateKey(masterKey, descriptor, expectedAccountId, expectedDigest, assertCurrent)
     // identity-kdf v3 accountKeys: always the active (X-Wing) suite.
-    return { masterKey, privateKey, memberKeySuiteId: KEY_WRAPPER_SUITE.active }
+    return { masterKey, privateKey, memberKeySuiteId: KEY_WRAPPER_SUITE.active, memberKeyVersion: descriptor.memberKeyVersion }
   } catch (error) {
     releaseKey(masterKey)
     throw error

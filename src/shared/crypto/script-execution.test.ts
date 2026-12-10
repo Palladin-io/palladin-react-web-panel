@@ -5,7 +5,7 @@ import {
   VAULT_XCHACHA20_POLY1305_V1, fromBase64Url, type CanonicalEnvelopeAad, type EncodedSuitePayload,
   buildCanonicalScriptExecutionManifest, effectiveReturnResultToAgent, sealCanonicalScriptExecutionPackage,
   SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, wipe, recipientFingerprint, generateHybridVaultSigningKey,
-  signingPublicationFingerprint, verifyProducerSignature, encodeMemberSecret, parseGrantPayload,
+  signingPublicationFingerprint, verifyProducerSignature, encodeMemberSecret, parseScriptReferencePayload,
   type MemberSecretV1, verifyVaultSignature, type CanonicalJson,
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
@@ -157,8 +157,8 @@ describe('Script execution package', () => {
         entryRevision: '9',
         encodedGrantPayload: expect.any(String),
       }])
-      expect(parseGrantPayload(fromBase64Url(payload.entries[0].encodedGrantPayload))).toMatchObject({
-        fields: [{ id: 'credential.username', mode: 'value', value: 'fixture_user' }],
+      expect(parseScriptReferencePayload(fromBase64Url(payload.entries[0].encodedGrantPayload))).toMatchObject({
+        fields: [{ id: 'credential.username', mode: 'runtime', value: 'fixture_user' }],
       })
       expect(payload.binding.authorization).toEqual({ source: 'scriptExecution', grantId })
       expect(sealed.wrapperSuiteId).toBe(agent.keySuiteId)

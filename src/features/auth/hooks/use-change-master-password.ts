@@ -86,7 +86,8 @@ export function useChangeMasterPassword() {
           newEncryptedPrivateKey: encodeBase64Url(newEncryptedPrivateKey),
         })
 
-        useAuthStore.getState().unlockVault(next.masterKey, privateKey, undefined, memberKeySuiteOf(account))
+        useAuthStore.getState().unlockVault(next.masterKey, privateKey, undefined, memberKeySuiteOf(account),
+          account.memberKeyVersion ?? null)
         handedOff = true
       } finally {
         if (accountSecret) wipe(accountSecret)

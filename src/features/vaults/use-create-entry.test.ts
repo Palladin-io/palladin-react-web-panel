@@ -84,7 +84,7 @@ describe('useCreateEntry', () => {
     vi.clearAllMocks()
     mocks.getVault.mockResolvedValue(vault)
     mocks.collectGrants.mockResolvedValue([])
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
   })
 
   it('builds and submits one canonical revision without plaintext fields on the wire', async () => {

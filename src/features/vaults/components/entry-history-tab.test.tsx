@@ -82,7 +82,7 @@ const previousItem = {
 describe('EntryHistoryTab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 7 })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 7 })
     mocks.history.mockReturnValue({ data: { pages: [{ items: [item] }] }, isPending: false, isError: false,
       hasNextPage: true, isFetchingNextPage: false,
       fetchNextPage: vi.fn().mockResolvedValue({ data: { pages: [{ items: [item] }, { items: [previousItem] }] } }),
@@ -172,7 +172,7 @@ describe('EntryHistoryTab', () => {
     await user.click(screen.getByRole('button', { name: /reveal/i }))
     expect(await screen.findByDisplayValue('Old label')).toBeInTheDocument()
 
-    act(() => useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) }))
+    act(() => useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) }))
 
     await waitFor(() => expect(screen.queryByDisplayValue('Old label')).not.toBeInTheDocument())
   })
@@ -184,7 +184,7 @@ describe('EntryHistoryTab', () => {
     render(<EntryHistoryTab detail={detail as never} />)
 
     await user.click(screen.getByRole('button', { name: /reveal/i }))
-    act(() => useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) }))
+    act(() => useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) }))
     await act(async () => finishDecrypt?.(oldCanonicalSecret))
 
     await waitFor(() => expect(screen.queryByDisplayValue('Old label')).not.toBeInTheDocument())

@@ -7,7 +7,7 @@ import { IDLE_TIMEOUT_MS, sessionDeadline, unlockLimits, type SessionUnlockLimit
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { KEY_WRAPPER_SUITE, type RecipientPrivateKey, type SecretKeyHandle } from '@palladin/crypto'
+import { KEY_WRAPPER_SUITE, type MemberKeyAuthority, type SecretKeyHandle } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { isWaitlistDeveloperBenefitActive } from '../lib/waitlist-developer-benefit'
 
@@ -43,6 +43,8 @@ interface AuthState {
   privateKey: SecretKeyHandle | null
   /** Suite of `privateKey` as published by the authenticated account. Never persisted. */
   memberKeySuiteId: string | null
+  /** Version of the Member key from authenticated account state; the authority for opening Member wrappers. */
+  memberKeyVersion: number | null
   /** Non-secret cache namespace changed for every unlocked crypto session. */
   cryptoSessionGeneration: number
   unlockLimits: SessionUnlockLimits | null
@@ -74,6 +76,7 @@ interface AuthState {
     privateKey: SecretKeyHandle,
     inheritedLimits?: SessionUnlockLimits,
     memberKeySuiteId?: string,
+    memberKeyVersion?: number | null,
   ) => void
   lockVault: () => void
   /** Session timeout: wipes crypto keys AND the access token, so a walked-away tab holds neither. */
@@ -95,6 +98,7 @@ const initialState = {
   masterKey: null,
   privateKey: null,
   memberKeySuiteId: null,
+  memberKeyVersion: null,
   cryptoSessionGeneration: 0,
   unlockLimits: null,
 }
@@ -154,7 +158,7 @@ export const useAuthStore = create<AuthState>()(
               try {
                 set({ ...previous, accessToken: current.accessToken === null ? null : previous.accessToken,
                   cryptoSessionGeneration: current.cryptoSessionGeneration + 1,
-                  masterKey: null, privateKey: null, memberKeySuiteId: null, unlockLimits: null, isVaultLocked: true })
+                  masterKey: null, privateKey: null, memberKeySuiteId: null, memberKeyVersion: null, unlockLimits: null, isVaultLocked: true })
               } catch { /* set updates memory before storage/subscriber errors; owned keys are already erased. */ }
             } else if (current.masterKey === allocated.masterKey || current.privateKey === allocated.privateKey) {
               // A reentrant observer may rotate tokens before throwing. Keep
@@ -180,7 +184,7 @@ export const useAuthStore = create<AuthState>()(
           }
         }),
 
-      unlockVault: (masterKey, privateKey, inheritedLimits, memberKeySuiteId = KEY_WRAPPER_SUITE.active) =>
+      unlockVault: (masterKey, privateKey, inheritedLimits, memberKeySuiteId = KEY_WRAPPER_SUITE.active, memberKeyVersion = null) =>
         set((state) => {
           const limits = unlockLimits(Date.now(), inheritedLimits)
           if (state.masterKey !== masterKey) releaseKey(state.masterKey)
@@ -190,6 +194,7 @@ export const useAuthStore = create<AuthState>()(
             masterKey,
             privateKey,
             memberKeySuiteId,
+            memberKeyVersion,
             isVaultLocked: false,
             cryptoSessionGeneration: (state.cryptoSessionGeneration ?? 0) + 1,
           }
@@ -210,7 +215,7 @@ export const useAuthStore = create<AuthState>()(
           if (state.masterKey && state.userId) sharedUnlockExpiry.retire({ accountId: state.userId, apiUrl: env.apiUrl })
           releaseKey(state.masterKey)
           releaseKey(state.privateKey)
-          return { masterKey: null, privateKey: null, memberKeySuiteId: null, unlockLimits: null, isVaultLocked: true,
+          return { masterKey: null, privateKey: null, memberKeySuiteId: null, memberKeyVersion: null, unlockLimits: null, isVaultLocked: true,
             cryptoSessionGeneration: state.cryptoSessionGeneration + 1 }
         }),
 
@@ -218,7 +223,7 @@ export const useAuthStore = create<AuthState>()(
         set((state) => {
           releaseKey(state.masterKey)
           releaseKey(state.privateKey)
-          return { masterKey: null, privateKey: null, memberKeySuiteId: null, unlockLimits: null, isVaultLocked: true, accessToken: null,
+          return { masterKey: null, privateKey: null, memberKeySuiteId: null, memberKeyVersion: null, unlockLimits: null, isVaultLocked: true, accessToken: null,
             cryptoSessionGeneration: state.cryptoSessionGeneration + 1 }
         }),
 
@@ -270,13 +275,14 @@ function activeBenefitPeriod(
 }
 
 /**
- * Pairs a captured session key handle with the suite the account published for it.
- * Throws when the vault locked or the key changed since.
+ * The Member key authority for a captured session key handle: the suite and version the
+ * authenticated account publishes for it. Throws when the vault locked or the key changed since.
  */
-export function memberKeyFor(privateKey: SecretKeyHandle): RecipientPrivateKey {
+export function memberKeyFor(privateKey: SecretKeyHandle): MemberKeyAuthority {
   const state = useAuthStore.getState()
   if (!state.privateKey || state.privateKey !== privateKey) throw new Error('Vault was locked')
-  return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active }
+  if (state.memberKeyVersion === null) throw new Error('Member key version is unknown')
+  return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active, keyVersion: state.memberKeyVersion }
 }
 
 export function getIsAuthenticated() {

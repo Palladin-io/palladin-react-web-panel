@@ -31,7 +31,7 @@ const material = { entryKey: { encrypted: 'fresh-key' }, memberSecret: { encrypt
 beforeEach(() => {
   vi.resetAllMocks()
   useMemberSyncStore.getState().clear()
-  useAuthStore.setState({ userId: memberId, emailVerified: true, privateKey: new Uint8Array(32).fill(7), cryptoSessionGeneration: 1,
+  useAuthStore.setState({ userId: memberId, emailVerified: true, memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(7), cryptoSessionGeneration: 1,
     accessToken: `header.${btoa(JSON.stringify({ sub: memberId, org_id: organizationId }))}.signature`, isVaultLocked: false, permissions: 8 })
   api.list.mockResolvedValue([{ id: vaultId, isDefault: false }])
   api.name.mockResolvedValue('Destination')

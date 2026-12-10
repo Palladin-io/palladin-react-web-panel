@@ -155,7 +155,7 @@ describe('useImportEntries', () => {
       memberVaultKey: { wrappedVaultKey: { descriptor: { scope: { organizationId: 'org-1' } } } },
       discoveryKey: {},
     })
-    useAuthStore.setState({ privateKey: new Uint8Array(32) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32) })
   })
 
   it('chunks creates to 50 per request and sums the imported count', async () => {
@@ -304,7 +304,7 @@ describe('useImportEntries', () => {
 
     await waitFor(() => expect(ensureWebsiteIconsMock).toHaveBeenCalled())
     expect(openVaultKeyMock).not.toHaveBeenCalled()
-    useAuthStore.setState({ privateKey: undefined })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: undefined })
     finishIcons(new Map())
 
     await waitFor(() => expect(result.current.isError).toBe(true))

@@ -62,7 +62,7 @@ function secret(label: string, password = `secret-${label}`) {
 describe('useExportEntries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey })
+    useAuthStore.setState({ privateKey, memberKeyVersion: 1 })
     useMemberSyncStore.setState({
       status: 'ready',
       vaults: new Map([['vault', {

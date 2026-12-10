@@ -34,7 +34,7 @@ describe('useVaultEncryptedAssetUrl', () => {
     useAuthStore.setState({
       accessToken: 'token',
       userId: '33332233-4455-4677-8899-aabbccddeeff',
-      privateKey: new Uint8Array(32).fill(3),
+      memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3),
       isVaultLocked: false,
     })
     mocks.getVault.mockResolvedValue({

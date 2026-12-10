@@ -56,7 +56,7 @@ function wrapper({ children }: { children: ReactNode }) {
 describe('useDeleteEntry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
     mocks.getEntry.mockResolvedValue({
       organizationId: 'org', currentRevision: '7', currentKeyVersion: 2,
@@ -113,7 +113,7 @@ describe('useDeleteEntry', () => {
     act(() => { mutation = result.current.mutateAsync('entry').catch((error: unknown) => error) })
     await waitFor(() => expect(signal).toBeDefined())
     await act(async () => {
-      useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+      useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
       await mutation!
     })
     expect(signal!.aborted).toBe(true)
@@ -138,7 +138,7 @@ describe('useDeleteEntry', () => {
     let mutation: Promise<unknown>
     act(() => { mutation = result.current.mutateAsync('entry').catch((error: unknown) => error) })
     await waitFor(() => expect(release).toBeTypeOf('function'))
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
     let error: unknown
     await act(async () => { release!(); error = await mutation! })
     expect(error).toBeInstanceOf(Error)

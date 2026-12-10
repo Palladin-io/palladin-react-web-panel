@@ -16,6 +16,10 @@ const unlockVaultMock = vi.hoisted(() => vi.fn())
 const storeSecretMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 vi.mock('../api/auth-api', () => ({ register: registerMock, revokeUninstalledLoginSession: revokeMock }))
+vi.mock('../../../shared/api/account-api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../shared/api/account-api')>(),
+  getAccount: vi.fn(async () => ({ userId: (registerMock.mock.lastCall![0] as RegisterPayload).accountId, memberKeyVersion: 1 })),
+}))
 vi.mock('../../../shared/crypto/secret-key', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../shared/crypto/secret-key')>(),
   storeDeviceSecretKey: storeSecretMock,

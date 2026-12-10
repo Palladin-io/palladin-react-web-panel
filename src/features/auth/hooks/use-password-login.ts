@@ -72,7 +72,8 @@ async function unlockWithMasterKey(
     try {
       privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, masterKey, 'master-key')
       attempt.assertCurrent()
-      useAuthStore.getState().unlockVault(masterKey, privateKey, undefined, memberKeySuiteOf(account))
+      useAuthStore.getState().unlockVault(masterKey, privateKey, undefined, memberKeySuiteOf(account),
+        account.memberKeyVersion ?? null)
       privateKey = null
       await prepareManualSharedUnlock(account, authCredential)
       return account

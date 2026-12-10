@@ -56,7 +56,8 @@ export function useUnlock() {
         }
         attempt.assertCurrent()
 
-        useAuthStore.getState().unlockVault(identity.masterKey, privateKey, undefined, memberKeySuiteOf(account))
+        useAuthStore.getState().unlockVault(identity.masterKey, privateKey, undefined, memberKeySuiteOf(account),
+          account.memberKeyVersion ?? null)
         handedOff = true
         await prepareManualSharedUnlock(account, identity.authCredential)
       } finally {

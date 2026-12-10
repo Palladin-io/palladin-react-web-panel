@@ -69,7 +69,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     toastError.mockReset()
     toastSuccess.mockReset()
     isPending = false
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
     scriptCrypto.getEntry.mockReset()
     scriptCrypto.getVault.mockReset()
     scriptCrypto.openSecret.mockReset()

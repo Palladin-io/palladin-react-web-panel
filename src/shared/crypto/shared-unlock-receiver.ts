@@ -1,6 +1,6 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
 import {
-  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript, SecretKeyHandle,
+  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript,
   type SharedUnlockContext, type SharedUnlockIdentityProofContext, type SharedUnlockKeyContext,
   type SharedUnlockRecipientParticipant,
 } from '@palladin/crypto'
@@ -75,8 +75,7 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
       let keys: SharedUnlockKeys | null = null
       let returned = false
       try {
-        // Transitional: the participant returns Master Key bytes until it yields a handle.
-        const mk = SecretKeyHandle.importBytes('master-key', await participant.open(envelope))
+        const mk = await participant.openHandle(envelope)
         // recover owns MK immediately, including cancellation before its first await.
         keys = await recoverSharedUnlockKeys(mk, consumed.keyContext, consumed.context.accountId,
           consumed.context.keyContextDigest, check)

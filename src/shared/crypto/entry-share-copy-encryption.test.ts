@@ -13,7 +13,7 @@ import { keyBytes } from '../../test/test-keys'
 const authority = { organizationId: '11111111-1111-4111-8111-111111111111', vaultId: '22222222-2222-4222-8222-222222222222',
   memberId: '33333333-3333-4333-8333-333333333333', entryId: '44444444-4444-4444-8444-444444444444' }
 const member = await generateRecipientKeyPair()
-const privateKey = { keySuiteId: member.keySuiteId, privateKey: member.privateKey }
+const privateKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
 let vault: EntryShareCopyVault
 const secret = entryShareCopySecret(fixture.snapshot as EntryShareSnapshot, { title: 'Recipient copy', additions: {} })
 beforeAll(async () => {
@@ -21,7 +21,8 @@ beforeAll(async () => {
     metadata: { schema: 'palladin.member-vault-metadata.v1', name: 'Destination', description: null,
       icon: null, color: null, grantMode: 'granular' } })
   vault = { ...created, id: authority.vaultId, organizationId: authority.organizationId,
-    memberVaultKey: created.creatorVaultKey, memberKeyGeneration: 1 }
+    memberVaultKey: created.creatorVaultKey, memberKeyGeneration: 1,
+    metadataRevision: created.memberVaultMetadata.descriptor.resourceRevision }
 })
 
 describe('Received copy encryption in the selected Vault', () => {

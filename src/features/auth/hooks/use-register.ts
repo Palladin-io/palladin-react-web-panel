@@ -12,7 +12,7 @@ import {
 import { emergencyKitMaterial, storeDeviceSecretKey, type EmergencyKitMaterial } from '../../../shared/crypto/secret-key'
 import { encodeBase64Url } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
-import { ACCOUNT_QUERY_KEY } from '../../../shared/api/account-api'
+import { ACCOUNT_QUERY_KEY, getAccount } from '../../../shared/api/account-api'
 import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'
 import { register, revokeUninstalledLoginSession } from '../api/auth-api'
@@ -84,9 +84,14 @@ export function useRegister() {
         attempt.assertCurrent()
         // Establish the session, then land the user already unlocked; the store takes both handles.
         useAuthStore.getState().setTokens(response)
+        // The Member key version is the account's, never assumed for a new key.
+        const account = await getAccount()
+        attempt.assertCurrent()
+        if (account.userId !== accountId) throw new Error('Registered account changed')
         useAuthStore
           .getState()
-          .unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId)
+          .unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId,
+            account.memberKeyVersion ?? null)
         installed = true
         return emergencyKitMaterial(accountId, email, material.secretKey)
       } finally {

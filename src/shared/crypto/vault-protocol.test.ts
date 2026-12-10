@@ -43,8 +43,9 @@ describe('openVaultProjection', () => {
     }), metadataKey)
     const opened = await openVaultProjection({
       id: vaultId, organizationId,
-      memberKeyGeneration: 1, currentKeyEpoch: { vaultKeyVersion: 1 }, memberVaultMetadata: envelope, memberVaultKey: memberContract,
-    }, { keySuiteId: member.keySuiteId, privateKey: member.privateKey }, memberId)
+      memberKeyGeneration: 1, metadataRevision: '1', currentKeyEpoch: { vaultKeyVersion: 1 }, memberVaultMetadata: envelope,
+      memberVaultKey: memberContract,
+    }, { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }, memberId)
     expect(opened.metadata.name).toBe('Personal')
     expect(Array.from(keyBytes(opened.vaultKey)!)).toEqual(Array.from(vaultKey))
     opened.vaultKey.free(); wipe(vaultKey); wipe(metadataKey); wipe(member.privateKey)
@@ -55,7 +56,7 @@ describe('openMemberVaultKey', () => {
   it('rejects an envelope whose suite differs from the suite the account publishes for this key', async () => {
     const member = await generateRecipientKeyPair()
     const envelope = await wrapForMember(new Uint8Array(32).fill(4), member)
-    await expect(openMemberVaultKey(envelope, { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: member.privateKey }))
+    await expect(openMemberVaultKey(envelope, { keySuiteId: KEY_WRAPPER_SUITE.legacy, keyVersion: 1, privateKey: member.privateKey }))
       .rejects.toMatchObject({ code: 'recipient-mismatch' })
   })
 })
@@ -85,5 +86,12 @@ describe('sealMemberVaultMetadata', () => {
     expect(next.descriptor.resourceRevision).toBe('5')
     expect(JSON.stringify(next)).not.toContain('New')
     wipe(key); wipe(vaultKey)
+  })
+
+  it('rejects a wrapper for another Member key version than the account publishes', async () => {
+    const member = await generateRecipientKeyPair()
+    const envelope = await wrapForMember(new Uint8Array(32).fill(4), member, 2)
+    await expect(openMemberVaultKey(envelope, { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }))
+      .rejects.toMatchObject({ code: 'recipient-mismatch' })
   })
 })

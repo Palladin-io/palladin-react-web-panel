@@ -53,7 +53,8 @@ beforeEach(async () => {
   api.list.mockImplementation(async () => destination ? [{ ...destination, isDefault: true }] : [])
   api.get.mockImplementation(async () => destination)
   api.createDefaultVault.mockImplementation(async (payload: CreateVaultProtocolPayload) => {
-    destination = { ...payload, id: vaultId, organizationId, memberVaultKey: payload.creatorVaultKey, memberKeyGeneration: 1 }
+    destination = { ...payload, id: vaultId, organizationId, memberVaultKey: payload.creatorVaultKey, memberKeyGeneration: 1,
+      metadataRevision: payload.memberVaultMetadata.descriptor.resourceRevision }
   })
   api.createEntry.mockResolvedValue({ id: entryId, currentRevision: '1' })
 })
@@ -76,7 +77,7 @@ it('keeps one guest receipt through registration, explicit fresh Vault creation 
       accessToken: `h.${btoa(JSON.stringify({ sub: memberId, org_id: organizationId }))}.s`,
       sessionId: 'synthetic-refresh', emailVerified: false, isOnboarded: true, permissions: 8 })
     useAuthStore.getState().markEmailVerified()
-    useAuthStore.getState().unlockVault(new Uint8Array(32).fill(8), member.privateKey, undefined, member.keySuiteId)
+    useAuthStore.getState().unlockVault(new Uint8Array(32).fill(8), member.privateKey, undefined, member.keySuiteId, 1)
   })
   render(<QueryClientProvider client={queryClient}><EntryShareReceiverPage shareId={shareId}
     onContinueToAccount={navigate} /></QueryClientProvider>)
@@ -98,7 +99,7 @@ it('keeps one guest receipt through registration, explicit fresh Vault creation 
   const request = api.createEntry.mock.calls[0][1]
   expect(JSON.stringify([api.createDefaultVault.mock.calls[0][0], request])).not.toContain('fixture-only')
   const vaultKey = await openMemberVaultKey(destination!.memberVaultKey,
-    { keySuiteId: member.keySuiteId, privateKey: useAuthStore.getState().privateKey! })
+    { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: useAuthStore.getState().privateKey! })
   try {
     const saved = await openMemberSecret(request.entryKey, request.memberSecret, vaultKey,
       { organizationId, vaultId, entryId, revision: '1' })
