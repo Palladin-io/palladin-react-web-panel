@@ -1,11 +1,13 @@
 import {
-  ENVELOPE_PURPOSE, assertEnvelopeScope, type VaultEnvelopeContract, wipe, type RecipientPrivateKey,
+  ENVELOPE_PURPOSE, assertEnvelopeScope, type VaultEnvelopeContract, type RecipientPrivateKey,
   type MemberSecretV1,
 } from '@palladin/crypto'
 import {
-  openVaultProjection, openVaultDerivedEnvelope, type VaultProjectionInput,
+  openVaultProjection, openVaultDiscoveryKey, type VaultProjectionInput,
 } from './vault-protocol'
 import { sealCanonicalEntry } from './entry-protocol'
+import { releaseKey } from './key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 type SummaryVault = VaultProjectionInput
 
@@ -31,7 +33,7 @@ export async function readEntryShareCopyVaultName(vault: SummaryVault,
   assertVault(vault, authority)
   const opened = await openVaultProjection(vault, privateKey, authority.memberId)
   try { signal.throwIfAborted(); return opened.metadata.name }
-  finally { wipe(opened.vaultKey) }
+  finally { releaseKey(opened.vaultKey) }
 }
 
 export async function sealEntryShareCopy(secret: MemberSecretV1, vault: EntryShareCopyVault,
@@ -50,15 +52,15 @@ export async function sealEntryShareCopy(secret: MemberSecretV1, vault: EntrySha
   assertEnvelopeScope(discovery, { organizationId: authority.organizationId,
     vaultId: authority.vaultId, purpose: ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk })
   const opened = await openVaultProjection(vault, privateKey, authority.memberId)
-  let discoveryKey: Uint8Array | undefined
+  let discoveryKey: SecretKeyHandle | undefined
   try {
     signal.throwIfAborted()
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, opened.vaultKey)
     signal.throwIfAborted()
     const material = await sealCanonicalEntry({ ...authority, revision: '1', memberKeyGeneration: vault.memberKeyGeneration,
       vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion, vdkVersion: vault.currentKeyEpoch.vdkVersion },
     secret, opened.vaultKey, discoveryKey, 1)
     signal.throwIfAborted()
     return material
-  } finally { wipe(opened.vaultKey); if (discoveryKey) wipe(discoveryKey) }
+  } finally { releaseKey(opened.vaultKey); releaseKey(discoveryKey) }
 }

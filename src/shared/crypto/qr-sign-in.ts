@@ -1,7 +1,7 @@
 import {
   assertQrSignInMemberKey, computeQrSignInSas, encodeQrSignInQr, generateQrSignInKeyPair, openQrSignInEnvelope,
   qrSignInRecipientKeyDigest, QrSignInError, type QrSignInApprovedClaim, type QrSignInKeyPair,
-  type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe, decodeBase64Url,
+  type QrSignInMaterial, type QrSignInRequest, toBase64Url, wipe, decodeBase64Url, SecretKeyHandle,
 } from '@palladin/crypto'
 
 /**
@@ -66,6 +66,14 @@ export function assertQrSignInAccountKey(material: QrSignInMaterial, account: Qr
     memberKeyVersion: account.memberKeyVersion ?? 0,
     memberKeySuiteId: account.memberKeySuiteId,
   })
+}
+
+/**
+ * The verified member private key as a core handle for the auth store. Transitional: the package
+ * opens the QR material as bytes until it yields a handle; the bytes are wiped with the material.
+ */
+export function qrSignInMemberKeyHandle(material: QrSignInMaterial): SecretKeyHandle {
+  return SecretKeyHandle.importBytes('member-private-key', material.memberPrivateKey)
 }
 
 export function wipeQrSignInKeyPair(keyPair: QrSignInKeyPair | null | undefined): void {

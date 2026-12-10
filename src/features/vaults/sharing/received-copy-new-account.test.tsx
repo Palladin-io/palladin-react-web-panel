@@ -1,5 +1,5 @@
 import {
-  generateRecipientKeyPair, type RecipientKeyPair, entryShareFragment, wipe, type CreateVaultProtocolPayload,
+  generateRecipientKeyPair, type RecipientKeyPair, entryShareFragment, type CreateVaultProtocolPayload,
 } from '@palladin/crypto'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -105,5 +105,5 @@ it('keeps one guest receipt through registration, explicit fresh Vault creation 
     expect(saved).toMatchObject({ memberLabel: 'Test credential', discoverable: true,
       content: { password: 'fixture-only' } })
     expect(request.agentDiscovery).not.toBeNull()
-  } finally { wipe(vaultKey) }
+  } finally { vaultKey.free() }
 })

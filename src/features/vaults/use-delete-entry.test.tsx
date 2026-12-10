@@ -24,7 +24,7 @@ vi.mock('./api/vault-api', () => ({
   deleteEntry: mocks.deleteEntry,
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: mocks.decrypt, sealCanonicalEntry: mocks.createMaterial,

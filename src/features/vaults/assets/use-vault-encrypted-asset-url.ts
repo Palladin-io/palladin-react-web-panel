@@ -6,6 +6,8 @@ import { parseJwtPayload } from '../../../shared/lib/jwt'
 import { memberKeyFor, useAuthStore } from '../../auth'
 import { getEncryptedVault } from '../sync/member-sync-api'
 import { downloadEncryptedAsset } from './encrypted-asset-api'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export function useVaultEncryptedAssetUrl(
   vaultId: string,
@@ -35,9 +37,9 @@ export function useVaultEncryptedAssetUrl(
       return () => controller.abort()
     }
     if (typeof organizationId !== 'string') return () => controller.abort()
-    const memberPrivateKey = new Uint8Array(privateKey)
+    const memberPrivateKey = privateKey
     void (async () => {
-      let vaultKey: Uint8Array | undefined
+      let vaultKey: SecretKeyHandle | undefined
       let plaintext: Uint8Array | undefined
       try {
         const vault = await getEncryptedVault(vaultId, controller.signal)
@@ -66,14 +68,12 @@ export function useVaultEncryptedAssetUrl(
       } catch {
         if (!controller.signal.aborted) setState({ requestKey, url: null, corrupt: true })
       } finally {
-        wipe(memberPrivateKey)
-        if (vaultKey) wipe(vaultKey)
+        releaseKey(vaultKey)
         if (plaintext) wipe(plaintext)
       }
     })()
     return () => {
       controller.abort()
-      wipe(memberPrivateKey)
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [accessToken, assetId, entryId, memberId, privateKey, requestKey, target, vaultId])

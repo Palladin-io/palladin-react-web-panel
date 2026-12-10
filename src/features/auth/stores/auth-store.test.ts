@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { useAuthStore, getIsAuthenticated } from './auth-store'
+import { handleOf } from '../../../test/test-keys'
 
 describe('auth-store', () => {
   beforeEach(() => {
@@ -163,20 +164,32 @@ describe('auth-store', () => {
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
   })
 
-  it('unlockVault stores independent copies of the key material', () => {
-    const mk = new Uint8Array([1, 2, 3, 4])
-    const pk = new Uint8Array([9, 8, 7, 6])
+  it('owns the unlocked key handles and frees them on lock, expiry and logout', () => {
+    for (const end of ['lockVault', 'expireSession', 'logout'] as const) {
+      const mk = handleOf('master-key', new Uint8Array(32).fill(1))
+      const pk = handleOf('member-private-key', new Uint8Array(32).fill(2))
+      useAuthStore.getState().unlockVault(mk, pk)
 
-    useAuthStore.getState().unlockVault(mk, pk)
+      const state = useAuthStore.getState()
+      expect(state.isVaultLocked).toBe(false)
+      expect(state.masterKey).toBe(mk)
+      expect(state.privateKey).toBe(pk)
 
-    // Zero out the source buffers — the store's copies should be unaffected.
-    mk.fill(0)
-    pk.fill(0)
+      useAuthStore.getState()[end]()
+      expect(() => mk.kind).toThrow()
+      expect(() => pk.kind).toThrow()
+    }
+  })
 
-    const state = useAuthStore.getState()
-    expect(state.isVaultLocked).toBe(false)
-    expect(Array.from(state.masterKey!)).toEqual([1, 2, 3, 4])
-    expect(Array.from(state.privateKey!)).toEqual([9, 8, 7, 6])
+  it('frees the replaced handles when a new unlock takes over', () => {
+    const first = [handleOf('master-key', new Uint8Array(32).fill(1)), handleOf('member-private-key', new Uint8Array(32).fill(2))] as const
+    useAuthStore.getState().unlockVault(first[0], first[1])
+    const next = handleOf('member-private-key', new Uint8Array(32).fill(3))
+    useAuthStore.getState().unlockVault(null, next)
+
+    expect(() => first[0].kind).toThrow()
+    expect(() => first[1].kind).toThrow()
+    expect(useAuthStore.getState().privateKey).toBe(next)
   })
 
   it('changes the crypto cache namespace for every unlock, lock and logout', () => {

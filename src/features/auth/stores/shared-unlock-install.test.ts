@@ -1,5 +1,7 @@
+import { KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from './auth-store'
+import { handleOf, keyBytes } from '../../../test/test-keys'
 
 const now = 1800000000000
 const prior = { accessToken: 'old-own-access', sessionId: 'old-own-refresh', userId: 'account-a', isOnboarded: true }
@@ -8,7 +10,7 @@ const limits = { unlockedAtMs: now - 100000, idleDeadlineMs: now + 20000,
   absoluteDeadlineMs: now + 40000, offlineDeadlineMs: now + 30000 }
 const pending = () => ({
   expected: { ...useAuthStore.getState() }, accountId: prior.userId, session: received,
-  keys: { masterKey: new Uint8Array(32).fill(11), privateKey: new Uint8Array(32).fill(22) }, limits,
+  keys: { masterKey: handleOf('master-key', new Uint8Array(32).fill(11)), privateKey: handleOf('member-private-key', new Uint8Array(32).fill(22)), memberKeySuiteId: KEY_WRAPPER_SUITE.active }, limits,
 })
 
 beforeEach(() => {
@@ -20,19 +22,18 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); useAuthStore.getState().logout(); vi.useRealTimers() })
 
 describe('own shared-unlock session publication', () => {
-  it('publishes independent keys and own tokens together, preserving original age and deadlines', () => {
+  it('publishes the received key handles and own tokens together, preserving original age and deadlines', () => {
     const input = pending()
     const observed: boolean[] = []
     const unsubscribe = useAuthStore.subscribe(state => {
-      if (state.sessionId === received.sessionId) observed.push(!state.isVaultLocked && state.masterKey?.[0] === 11 && state.privateKey?.[0] === 22)
+      if (state.sessionId === received.sessionId) observed.push(!state.isVaultLocked && keyBytes(state.masterKey)?.[0] === 11 && keyBytes(state.privateKey)?.[0] === 22)
     })
     try {
       const generation = useAuthStore.getState().installSharedUnlock(input)
-      input.keys.masterKey.fill(0); input.keys.privateKey.fill(0)
       expect(observed).toEqual([true])
       expect(useAuthStore.getState()).toMatchObject({ ...received, isVaultLocked: false, unlockLimits: limits, cryptoSessionGeneration: generation })
-      expect(useAuthStore.getState().masterKey?.[0]).toBe(11)
-      expect(useAuthStore.getState().privateKey?.[0]).toBe(22)
+      expect(useAuthStore.getState().masterKey).toBe(input.keys.masterKey)
+      expect(useAuthStore.getState().privateKey).toBe(input.keys.privateKey)
       expect(Object.keys(JSON.parse(localStorage.getItem('palladin-auth')!).state).sort()).toEqual(
         ['emailVerified', 'isOnboarded', 'permissions', 'userId'])
       expect(JSON.parse(localStorage.getItem('palladin-auth')!).state).not.toHaveProperty('sessionId')
@@ -56,7 +57,7 @@ describe('own shared-unlock session publication', () => {
       if (change === 'logout') store.logout()
       if (change === 'account') store.setTokens({ ...prior, userId: 'account-b' })
       if (change === 'refresh') store.setTokens({ ...prior, sessionId: 'rotated-own-refresh' })
-      if (change === 'unlock') store.unlockVault(new Uint8Array(32).fill(3), new Uint8Array(32).fill(4))
+      if (change === 'unlock') store.unlockVault(handleOf('master-key', new Uint8Array(32).fill(3)), handleOf('member-private-key', new Uint8Array(32).fill(4)))
       const current = useAuthStore.getState()
       expect(() => current.installSharedUnlock(input)).toThrow('cancelled')
       expect(useAuthStore.getState()).toBe(current)
@@ -89,12 +90,12 @@ describe('own shared-unlock session publication', () => {
     const current = useAuthStore.getState()
     expect(() => current.installSharedUnlock({ ...input, keys: { masterKey: current.masterKey!, privateKey: current.privateKey! } })).toThrow('cancelled')
     expect(useAuthStore.getState()).toBe(current)
-    expect(current.masterKey?.[0]).toBe(11)
+    expect(keyBytes(current.masterKey)?.[0]).toBe(11)
   })
 
   it('wipes published copies and restores the previous own locked session if persistence fails', () => {
     const input = pending()
-    let exposedKey: Uint8Array | null = null
+    let exposedKey: SecretKeyHandle | null = null
     const unsubscribe = useAuthStore.subscribe(state => { if (state.masterKey) exposedKey = state.masterKey })
     const realSet = localStorage.setItem
     const writes = vi.spyOn(localStorage, 'setItem').mockImplementation(function (this: Storage, key, value) {
@@ -103,7 +104,7 @@ describe('own shared-unlock session publication', () => {
     })
     try {
       expect(() => useAuthStore.getState().installSharedUnlock(input)).toThrow('storage unavailable')
-      expect(exposedKey).toEqual(new Uint8Array(32))
+      expect(() => exposedKey!.kind).toThrow()
       expect(useAuthStore.getState()).toMatchObject({ ...prior, isVaultLocked: true, masterKey: null, privateKey: null, unlockLimits: null })
       expect(JSON.parse(localStorage.getItem('palladin-auth')!).state).not.toHaveProperty('sessionId')
       expect(writes).toHaveBeenCalledTimes(2)
@@ -111,7 +112,7 @@ describe('own shared-unlock session publication', () => {
   })
 
   it('erases installed keys and restores the prior session when a subscriber throws', () => {
-    let exposedKey: Uint8Array | null = null
+    let exposedKey: SecretKeyHandle | null = null
     const unsubscribe = useAuthStore.subscribe(state => {
       if (!state.masterKey) return
       exposedKey = state.masterKey
@@ -119,13 +120,13 @@ describe('own shared-unlock session publication', () => {
     })
     try {
       expect(() => useAuthStore.getState().installSharedUnlock(pending())).toThrow('observer failed')
-      expect(exposedKey).toEqual(new Uint8Array(32))
+      expect(() => exposedKey!.kind).toThrow()
       expect(useAuthStore.getState()).toMatchObject({ ...prior, masterKey: null, privateKey: null, isVaultLocked: true })
     } finally { unsubscribe() }
   })
 
   it('locks its owned crypto state if a throwing observer has already replaced tokens', () => {
-    let exposedKey: Uint8Array | null = null
+    let exposedKey: SecretKeyHandle | null = null
     let reacted = false
     const unsubscribe = useAuthStore.subscribe(state => {
       if (reacted || state.sessionId !== received.sessionId || !state.masterKey) return
@@ -136,7 +137,7 @@ describe('own shared-unlock session publication', () => {
     })
     try {
       expect(() => useAuthStore.getState().installSharedUnlock(pending())).toThrow('observer failed after rotation')
-      expect(exposedKey).toEqual(new Uint8Array(32))
+      expect(() => exposedKey!.kind).toThrow()
       expect(useAuthStore.getState()).toMatchObject({ sessionId: 'rotated-during-notification',
         masterKey: null, privateKey: null, unlockLimits: null, isVaultLocked: true })
     } finally { unsubscribe() }
@@ -146,7 +147,7 @@ describe('own shared-unlock session publication', () => {
     it(`respects ${action} from a synchronous session observer`, () => {
       const input = pending()
       let reacted = false
-      let exposedKey: Uint8Array | null = null
+      let exposedKey: SecretKeyHandle | null = null
       const unsubscribe = useAuthStore.subscribe(state => {
         if (reacted || state.sessionId !== received.sessionId) return
         reacted = true; exposedKey = state.masterKey
@@ -157,7 +158,7 @@ describe('own shared-unlock session publication', () => {
       })
       try {
         expect(() => useAuthStore.getState().installSharedUnlock(input)).toThrow('cancelled')
-        expect(exposedKey).toEqual(new Uint8Array(32))
+        expect(() => exposedKey!.kind).toThrow()
         const current = useAuthStore.getState()
         expect(current).toMatchObject({ isVaultLocked: true, masterKey: null, privateKey: null })
         expect(current.sessionId).toBe(action === 'logout' ? null : action === 'other-login' ? 'other-own-refresh' : prior.sessionId)

@@ -9,6 +9,7 @@ import { sharedUnlockLinks } from './link-runtime'
 import { sharedUnlockPreferences } from './preference-state-runtime'
 import { useAuthStore } from '../stores/auth-store'
 import fixtures from './fixtures/browser-session-api'
+import { keyBytes } from '../../../test/test-keys'
 
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.example.test', sharedUnlockExtensionId: '' } }))
 const baseline = fixtures.responses.find(r => r.type === 'operation' && r.body.context?.direction === 'extension-to-web')!.body as SharedUnlockOperation
@@ -87,8 +88,8 @@ it.each([false, true])('installs keys through the real browser receiver after re
   const participant = source.bind(context, operation.transcriptHash); cleanup.push(() => participant.dispose())
   emit({ attemptId, payload: { kind: 'handoff', operation, envelope: await participant.seal(masterKey) } })
   await vi.waitFor(() => expect(useAuthStore.getState().isVaultLocked).toBe(false))
-  expect(useAuthStore.getState().masterKey).toEqual(masterKey)
-  expect(useAuthStore.getState().privateKey).toEqual(member.privateKey)
+  expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(masterKey)
+  expect(keyBytes(useAuthStore.getState().privateKey)).toEqual(member.privateKey)
   expect(useAuthStore.getState().accessToken).toBe('new-own-access')
   expect((await sharedUnlockLinks.read(scope))?.linkId).toBe(target.linkId)
   expect(sent.some(message => message.payload.kind === 'ack')).toBe(true)

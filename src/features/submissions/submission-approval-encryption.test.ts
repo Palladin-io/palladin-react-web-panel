@@ -31,7 +31,7 @@ vi.mock('../vaults/use-update-canonical-entry', () => ({ prepareCanonicalEntryUp
 vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: async () => new Uint8Array(mocks.vaultKey),
   openVaultProjection: mocks.openVaultProjection,
-  openVaultDerivedEnvelope: async () => new Uint8Array(32).fill(0x32),
+  openVaultDiscoveryKey: async () => new Uint8Array(32).fill(0x32),
 }))
 vi.mock('./api/submissions-api', () => ({ approveSubmissionAsNewEntry: mocks.approve, approveSubmissionAsUpdate: vi.fn() }))
 

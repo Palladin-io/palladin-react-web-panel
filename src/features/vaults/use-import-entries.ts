@@ -3,11 +3,10 @@ import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, toStorableImportDraft, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, wipe,
-  grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
+  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
   KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   getOrgGrants,
@@ -44,6 +43,8 @@ import {
   type PublicAsset,
 } from '../../shared/api/public-assets-api'
 import { extractDomain } from './components/entry-presentation'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 /** Keep crypto/save memory bounded independently from catalog request paging. */
 const IMPORT_CHUNK_SIZE = 50
@@ -260,16 +261,16 @@ export function useImportEntries() {
         [...input.creates, ...input.overwrites.map(({ entry }) => entry)], publicAssets)
       assertUnlockSession()
 
-      let vaultKey: Uint8Array
+      let vaultKey: SecretKeyHandle
       try {
         vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
       } catch (error) {
         throw new ImportStepError('openVaultKey', error)
       }
       const organizationId = vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId
-      let discoveryKey: Uint8Array | undefined
+      let discoveryKey: SecretKeyHandle | undefined
       try {
-        discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+        discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
         const labelsByEntryId = new Map<string, string>()
         const archiveCandidates = new Set<string>()
         const savedArchiveIds: string[] = []
@@ -471,8 +472,8 @@ export function useImportEntries() {
 
         return { importedCount, updatedCount, archivedCount, failed }
       } finally {
-        wipe(vaultKey)
-        if (discoveryKey) wipe(discoveryKey)
+        releaseKey(vaultKey)
+        releaseKey(discoveryKey)
       }
     },
     onSuccess: (_result, variables) => {

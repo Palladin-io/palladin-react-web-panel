@@ -1,5 +1,5 @@
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
-import { wipe, type MemberSecretV1 } from '@palladin/crypto'
+import { type MemberSecretV1, type SecretKeyHandle } from '@palladin/crypto'
 import { memberKeyFor } from '../../auth'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import {
@@ -14,6 +14,7 @@ import {
   invalidateMemberSyncGeneration,
   repairMemberSyncGeneration,
 } from './member-sync-lifecycle'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 
 export interface OpenCurrentMemberEntryInput {
   userId: string
@@ -21,7 +22,7 @@ export interface OpenCurrentMemberEntryInput {
   entryId: string
   expectedRevision: string
   expectedKeyVersion: number
-  memberPrivateKey: Uint8Array
+  memberPrivateKey: SecretKeyHandle
   now?: Date
   connected?: boolean
   monotonicTime?: number
@@ -76,7 +77,7 @@ export async function openCurrentMemberEntrySecret(
     throw new CurrentMemberEntryStructuralHeadMismatchError()
   }
 
-  let vaultKey: Uint8Array
+  let vaultKey: SecretKeyHandle
   try {
     vaultKey = await openMemberVaultKey(cached.authority.memberVaultKey, memberKeyFor(input.memberPrivateKey))
   } catch (error) {
@@ -97,6 +98,6 @@ export async function openCurrentMemberEntrySecret(
       throw error
     }
   } finally {
-    wipe(vaultKey)
+    releaseKey(vaultKey)
   }
 }

@@ -1,58 +1,74 @@
 import {
-  decryptWithKey, deriveRecipientPublicKey, fromBase64Url, hashSharedUnlockKeyContext,
-  KEY_WRAPPER_SUITE, toBase64Url, wipe, type SharedUnlockKeyContext,
-} from "@palladin/crypto";
-import { assertCurrentIdentityProfile } from "./identity-kdf";
+  deriveRecipientPublicKey, fromBase64Url, hashSharedUnlockKeyContext, KEY_WRAPPER_SUITE, openAccountPrivateKeyHandle,
+  toBase64Url, wipe, type SecretKeyHandle, type SharedUnlockKeyContext,
+} from '@palladin/crypto'
+import { assertCurrentIdentityProfile } from './identity-kdf'
+import { releaseKey } from './key-lifetime'
+
 export interface SharedUnlockKeys {
-  readonly masterKey: Uint8Array;
-  readonly privateKey: Uint8Array;
+  readonly masterKey: SecretKeyHandle
+  readonly privateKey: SecretKeyHandle
   /** identity-kdf v3 accountKeys: always the active (X-Wing) suite. */
-  readonly memberKeySuiteId: string;
+  readonly memberKeySuiteId: string
 }
 
 /**
- * Identity's descriptor and the operation commitment are independent of the peer
- * envelope. Owns the supplied temporary MK on entry, including every failure.
- * Browser/lifecycle authority stays with the caller's synchronous fence.
+ * Opens the account private key of an Identity key context with a borrowed Master Key. The
+ * descriptor and the operation commitment are independent of the peer envelope; the caller owns
+ * the returned handle. Browser/lifecycle authority stays with the caller's synchronous fence.
  */
+export async function openSharedUnlockPrivateKey(
+  masterKey: SecretKeyHandle,
+  descriptor: SharedUnlockKeyContext,
+  expectedAccountId: string,
+  expectedDigest: string,
+  assertCurrent: () => void,
+): Promise<SecretKeyHandle> {
+  const context = { ...descriptor }
+  let privateKey: SecretKeyHandle | null = null
+  let ciphertext: Uint8Array | null = null
+  let publicKey: Uint8Array | null = null
+  let opened = false
+  try {
+    assertCurrent()
+    if (context.accountId !== expectedAccountId) throw new Error('Shared unlock key binding failed')
+    assertCurrentIdentityProfile({
+      profileId: context.kdfProfileId, securityVersion: context.securityVersion, kdfSalt: context.kdfSalt,
+    })
+    if (context.minimumSecurityVersion > context.securityVersion) throw new Error('Unsupported shared unlock key context')
+    const digest = await hashSharedUnlockKeyContext(context)
+    assertCurrent()
+    if (digest !== expectedDigest) throw new Error('Shared unlock key commitment failed')
+    ciphertext = fromBase64Url(context.encryptedPrivateKey, 4096)
+    privateKey = openAccountPrivateKeyHandle(ciphertext, masterKey, 'master-key')
+    assertCurrent()
+    publicKey = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, privateKey)
+    assertCurrent()
+    if (toBase64Url(publicKey) !== context.publicKey) throw new Error('Shared unlock member key binding failed')
+    assertCurrent()
+    opened = true
+    return privateKey
+  } finally {
+    if (ciphertext) wipe(ciphertext)
+    if (publicKey) wipe(publicKey)
+    if (!opened) releaseKey(privateKey)
+  }
+}
+
+/** {@link openSharedUnlockPrivateKey} that owns the supplied Master Key on entry, including every failure. */
 export async function recoverSharedUnlockKeys(
-  masterKey: Uint8Array,
+  masterKey: SecretKeyHandle,
   descriptor: SharedUnlockKeyContext,
   expectedAccountId: string,
   expectedDigest: string,
   assertCurrent: () => void,
 ): Promise<SharedUnlockKeys> {
-  const context = { ...descriptor };
-  let privateKey: Uint8Array | null = null;
-  let ciphertext: Uint8Array | null = null;
-  let publicKey: Uint8Array | null = null;
-  let recovered = false;
   try {
-    assertCurrent();
-    if (context.accountId !== expectedAccountId || masterKey.length !== 32) throw new Error("Shared unlock key binding failed");
-    assertCurrentIdentityProfile({
-      profileId: context.kdfProfileId, securityVersion: context.securityVersion, kdfSalt: context.kdfSalt,
-    });
-    if (context.minimumSecurityVersion > context.securityVersion) throw new Error("Unsupported shared unlock key context");
-    const memberKeySuiteId = KEY_WRAPPER_SUITE.active;
-    const digest = await hashSharedUnlockKeyContext(context);
-    assertCurrent();
-    if (digest !== expectedDigest) throw new Error("Shared unlock key commitment failed");
-    ciphertext = fromBase64Url(context.encryptedPrivateKey, 4096);
-    privateKey = await decryptWithKey(ciphertext, masterKey);
-    assertCurrent();
-    publicKey = await deriveRecipientPublicKey(memberKeySuiteId, privateKey);
-    assertCurrent();
-    if (toBase64Url(publicKey) !== context.publicKey) throw new Error("Shared unlock member key binding failed");
-    assertCurrent();
-    recovered = true;
-    return { masterKey, privateKey, memberKeySuiteId };
-  } finally {
-    if (ciphertext) wipe(ciphertext);
-    if (publicKey) wipe(publicKey);
-    if (!recovered) {
-      wipe(masterKey);
-      if (privateKey) wipe(privateKey);
-    }
+    const privateKey = await openSharedUnlockPrivateKey(masterKey, descriptor, expectedAccountId, expectedDigest, assertCurrent)
+    // identity-kdf v3 accountKeys: always the active (X-Wing) suite.
+    return { masterKey, privateKey, memberKeySuiteId: KEY_WRAPPER_SUITE.active }
+  } catch (error) {
+    releaseKey(masterKey)
+    throw error
   }
 }

@@ -6,7 +6,7 @@ import {
 } from '../../shared/api/public-assets-api'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
-import { wipe, publicAssetIconReference } from '@palladin/crypto'
+import { publicAssetIconReference, type SecretKeyHandle } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry } from './api/vault-api'
@@ -17,6 +17,7 @@ import {
   invalidateCanonicalEntryQueries,
   updateCanonicalEntryNow,
 } from './use-update-canonical-entry'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 interface MissingWebsiteIconCandidate {
   entryId: string
@@ -55,7 +56,7 @@ function missingWebsiteIconCandidates(
   })
 }
 
-function assertUnlockSession(privateKey: Uint8Array, cryptoSessionGeneration: number): void {
+function assertUnlockSession(privateKey: SecretKeyHandle, cryptoSessionGeneration: number): void {
   const session = useAuthStore.getState()
   if (session.privateKey !== privateKey
     || session.cryptoSessionGeneration !== cryptoSessionGeneration) {
@@ -130,7 +131,7 @@ export function useRepairMissingWebsiteIcons(vaultId: string, entryId?: string) 
               },
             ))
           } finally {
-            wipe(vaultKey)
+            releaseKey(vaultKey)
           }
           assertUnlockSession(privateKey, cryptoSessionGeneration)
 

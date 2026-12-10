@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import { wipe } from '@palladin/crypto'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, restoreCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface RestoreArchivedResult {
   restored: string[]
@@ -24,11 +25,11 @@ export function useRestoreArchivedEntries(vaultId: string) {
       const vault = await getEncryptedVault(vaultId)
       if (useAuthStore.getState().privateKey !== privateKey) throw new Error('Vault was locked while restoring Entries')
       const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
-      let discoveryKey: Uint8Array | undefined
+      let discoveryKey: SecretKeyHandle | undefined
       const restored: string[] = []
       const failed: string[] = []
       try {
-        discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+        discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
         // Deliberately sequential: at most one decrypted MemberSecret and its
         // derived EntryDEK material exist at a time during a bulk restore.
         for (const [index, entryId] of uniqueEntryIds.entries()) {
@@ -84,8 +85,8 @@ export function useRestoreArchivedEntries(vaultId: string) {
         }
         return { restored, failed }
       } finally {
-        wipe(vaultKey)
-        if (discoveryKey) wipe(discoveryKey)
+        releaseKey(vaultKey)
+        releaseKey(discoveryKey)
       }
     },
     onSuccess: async ({ restored }) => {

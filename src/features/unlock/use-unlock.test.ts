@@ -9,7 +9,7 @@ import { useAuthStore } from '../auth/stores/auth-store'
 
 const getAccount = vi.hoisted(() => vi.fn())
 const deriveAccountIdentity = vi.hoisted(() => vi.fn())
-const decryptWithKey = vi.hoisted(() => vi.fn())
+const openAccountPrivateKeyHandle = vi.hoisted(() => vi.fn())
 const unlockVault = vi.hoisted(() => vi.fn())
 const prepareManualSharedUnlock = vi.hoisted(() => vi.fn())
 const loadDeviceSecretKey = vi.hoisted(() => vi.fn())
@@ -22,7 +22,7 @@ vi.mock('../../shared/crypto/identity-kdf', async (importOriginal) => ({
 vi.mock('../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  decryptWithKey, wipe: vi.fn(),
+  openAccountPrivateKeyHandle, wipe: vi.fn(),
 }))
 vi.mock('../auth', async () => ({
   beginManualUnlockAttempt: (await import('../auth/session/manual-unlock-attempt')).beginManualUnlockAttempt,
@@ -58,7 +58,7 @@ describe('useUnlock', () => {
       authCredential: new Uint8Array(32).fill(5),
       masterKey: new Uint8Array(32).fill(6),
     })
-    decryptWithKey.mockResolvedValue(new Uint8Array(32).fill(7))
+    openAccountPrivateKeyHandle.mockReturnValue(new Uint8Array(32).fill(7))
     loadDeviceSecretKey.mockResolvedValue(new Uint8Array(32).fill(9))
     getAccount.mockResolvedValue(account)
   })

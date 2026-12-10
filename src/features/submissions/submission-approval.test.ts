@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   openMemberVaultKey: vi.fn(),
   openVaultProjection: vi.fn(),
   sealEntryShareCopy: vi.fn(),
-  openVaultDerivedEnvelope: vi.fn(),
+  openVaultDiscoveryKey: vi.fn(),
   openMemberSecret: vi.fn(),
   sealCanonicalEntry: vi.fn(),
   prepareCanonicalEntryUpdate: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock('../vaults/use-update-canonical-entry', () => ({ prepareCanonicalEntryUp
 vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openMemberVaultKey,
   openVaultProjection: mocks.openVaultProjection,
-  openVaultDerivedEnvelope: mocks.openVaultDerivedEnvelope,
+  openVaultDiscoveryKey: mocks.openVaultDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-share-copy-encryption', () => ({ sealEntryShareCopy: mocks.sealEntryShareCopy }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
@@ -94,7 +94,7 @@ beforeEach(() => {
   mocks.openMemberVaultKey.mockImplementation(async () => new Uint8Array(32).fill(1))
   mocks.openVaultProjection.mockImplementation(async () => ({ vaultKey: new Uint8Array(32).fill(1) }))
   mocks.sealEntryShareCopy.mockImplementation((...args: unknown[]) => mocks.sealCanonicalEntry(...args))
-  mocks.openVaultDerivedEnvelope.mockImplementation(async () => new Uint8Array(32).fill(2))
+  mocks.openVaultDiscoveryKey.mockImplementation(async () => new Uint8Array(32).fill(2))
   mocks.issueEntryCreationChallenge.mockResolvedValue({ entryId: ENTRY })
   mocks.sealCanonicalEntry.mockResolvedValue({ entryKey: 'ek', memberIndex: 'mi', memberSecret: 'ms', agentDiscovery: null })
   mocks.buildCanonicalGrantEnvelopeV2.mockResolvedValue({ envelope: true })

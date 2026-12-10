@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import { wipe } from '@palladin/crypto'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEntry, getCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { VAULTS_QUERY_KEY } from './use-vaults'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export function useDeleteEntry(vaultId: string) {
   const queryClient = useQueryClient()
@@ -26,9 +27,9 @@ export function useDeleteEntry(vaultId: string) {
         throw new Error('Current Entry detail changed after Member sync')
       }
       const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
-      let discoveryKey: Uint8Array | undefined
+      let discoveryKey: SecretKeyHandle | undefined
       try {
-        discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+        discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
         const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
           organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
         })
@@ -69,8 +70,8 @@ export function useDeleteEntry(vaultId: string) {
           }
         }
       } finally {
-        wipe(vaultKey)
-        if (discoveryKey) wipe(discoveryKey)
+        releaseKey(vaultKey)
+        releaseKey(discoveryKey)
       }
     },
     onSuccess: () => {

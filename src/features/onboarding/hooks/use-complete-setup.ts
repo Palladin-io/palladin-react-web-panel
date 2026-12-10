@@ -7,7 +7,8 @@ import {
   type AccountSecurityMaterial,
 } from '../../../shared/crypto/account-security'
 import { emergencyKitMaterial, storeDeviceSecretKey, type EmergencyKitMaterial } from '../../../shared/crypto/secret-key'
-import { encodeBase64Url, wipe } from '@palladin/crypto'
+import { encodeBase64Url } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { ACCOUNT_QUERY_KEY, getAccount, setupAccount } from '../../../shared/api/account-api'
 import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'
@@ -31,6 +32,7 @@ export function useCompleteSetup() {
       let memberKey: Awaited<ReturnType<typeof generateMemberKeyPair>> | null = null
       let material: AccountSecurityMaterial | null = null
       let kit: EmergencyKitMaterial
+      let installed = false
       try {
         memberKey = await generateMemberKeyPair()
         material = await createAccountSecurityMaterial({
@@ -53,10 +55,11 @@ export function useCompleteSetup() {
         })
 
         useAuthStore.getState().unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId)
+        installed = true
         kit = emergencyKitMaterial(account.userId, account.email, material.secretKey)
       } finally {
-        wipeAccountSecurityMaterial(material)
-        if (memberKey) wipe(memberKey.privateKey)
+        wipeAccountSecurityMaterial(material, { masterKeyHandedOff: installed })
+        if (memberKey && !installed) releaseKey(memberKey.privateKey)
       }
 
       const privateKey = useAuthStore.getState().privateKey

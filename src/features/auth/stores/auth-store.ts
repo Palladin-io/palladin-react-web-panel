@@ -7,7 +7,8 @@ import { IDLE_TIMEOUT_MS, sessionDeadline, unlockLimits, type SessionUnlockLimit
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
-import { constantTimeEqual, wipe, KEY_WRAPPER_SUITE, type RecipientPrivateKey } from '@palladin/crypto'
+import { KEY_WRAPPER_SUITE, type RecipientPrivateKey, type SecretKeyHandle } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { isWaitlistDeveloperBenefitActive } from '../lib/waitlist-developer-benefit'
 
 interface AuthState {
@@ -36,10 +37,10 @@ interface AuthState {
    * and unlock both flip this to false by calling `unlockVault`.
    */
   isVaultLocked: boolean
-  /** 32-byte Argon2id-derived master key. Never persisted. */
-  masterKey: Uint8Array | null
-  /** 32-byte Member private key recovered by decrypting the server blob. */
-  privateKey: Uint8Array | null
+  /** Master Key as a core handle owned by this store; freed on lock, expiry and logout. Never persisted. */
+  masterKey: SecretKeyHandle | null
+  /** Member private key as a core handle owned by this store; freed with the Master Key. */
+  privateKey: SecretKeyHandle | null
   /** Suite of `privateKey` as published by the authenticated account. Never persisted. */
   memberKeySuiteId: string | null
   /** Non-secret cache namespace changed for every unlocked crypto session. */
@@ -64,10 +65,13 @@ interface AuthState {
     startedAt: string | null | undefined,
     endsAt: string | null | undefined,
   ) => void
-  /** `masterKey` is null after a QR sign-in, which delivers only the Member private key. */
+  /**
+   * Takes ownership of both handles; callers must not free them afterwards. `masterKey` is null
+   * after a QR sign-in, which delivers only the Member private key.
+   */
   unlockVault: (
-    masterKey: Uint8Array | null,
-    privateKey: Uint8Array,
+    masterKey: SecretKeyHandle | null,
+    privateKey: SecretKeyHandle,
     inheritedLimits?: SessionUnlockLimits,
     memberKeySuiteId?: string,
   ) => void
@@ -123,10 +127,8 @@ export const useAuthStore = create<AuthState>()(
               || (state.userId !== null && state.userId !== accountId)
               || session.userId !== accountId) throw new Error('Shared unlock installation cancelled')
             const inherited = unlockLimits(Date.now(), limits)
-            if (keys.masterKey.length !== 32 || keys.privateKey.length !== 32) throw new Error('Invalid shared unlock keys')
             const tokens = tokenState(state, session)
-            owned = { masterKey: new Uint8Array(keys.masterKey), privateKey: new Uint8Array(keys.privateKey),
-              memberKeySuiteId: keys.memberKeySuiteId }
+            owned = keys
             installedGeneration = state.cryptoSessionGeneration + 1
             // recoverSharedUnlockKeys binds the key to the Identity public key of the committed suite.
             return { ...tokens, ...owned, unlockLimits: inherited, isVaultLocked: false,
@@ -141,8 +143,8 @@ export const useAuthStore = create<AuthState>()(
         } catch (error) {
           if (owned) {
             const allocated = owned as SharedUnlockKeys
-            wipe(allocated.masterKey)
-            wipe(allocated.privateKey)
+            releaseKey(allocated.masterKey)
+            releaseKey(allocated.privateKey)
             const current = get()
             // Persistence or a synchronous subscriber can fail after set() has
             // published. Roll back only this new lineage; never undo logout or
@@ -179,17 +181,14 @@ export const useAuthStore = create<AuthState>()(
         }),
 
       unlockVault: (masterKey, privateKey, inheritedLimits, memberKeySuiteId = KEY_WRAPPER_SUITE.active) =>
-        // Store independent copies — callers routinely `wipe()` their local
-        // buffers right after handing them off, which would zero out our
-        // references too if we kept them.
         set((state) => {
           const limits = unlockLimits(Date.now(), inheritedLimits)
-          if (state.masterKey) wipe(state.masterKey)
-          if (state.privateKey) wipe(state.privateKey)
+          if (state.masterKey !== masterKey) releaseKey(state.masterKey)
+          if (state.privateKey !== privateKey) releaseKey(state.privateKey)
           return {
             unlockLimits: limits,
-            masterKey: masterKey ? new Uint8Array(masterKey) : null,
-            privateKey: new Uint8Array(privateKey),
+            masterKey,
+            privateKey,
             memberKeySuiteId,
             isVaultLocked: false,
             cryptoSessionGeneration: (state.cryptoSessionGeneration ?? 0) + 1,
@@ -209,23 +208,23 @@ export const useAuthStore = create<AuthState>()(
       lockVault: () =>
         set((state) => {
           if (state.masterKey && state.userId) sharedUnlockExpiry.retire({ accountId: state.userId, apiUrl: env.apiUrl })
-          if (state.masterKey) wipe(state.masterKey)
-          if (state.privateKey) wipe(state.privateKey)
+          releaseKey(state.masterKey)
+          releaseKey(state.privateKey)
           return { masterKey: null, privateKey: null, memberKeySuiteId: null, unlockLimits: null, isVaultLocked: true,
             cryptoSessionGeneration: state.cryptoSessionGeneration + 1 }
         }),
 
       expireSession: () =>
         set((state) => {
-          if (state.masterKey) wipe(state.masterKey)
-          if (state.privateKey) wipe(state.privateKey)
+          releaseKey(state.masterKey)
+          releaseKey(state.privateKey)
           return { masterKey: null, privateKey: null, memberKeySuiteId: null, unlockLimits: null, isVaultLocked: true, accessToken: null,
             cryptoSessionGeneration: state.cryptoSessionGeneration + 1 }
         }),
 
       logout: () => set((state) => {
-        if (state.masterKey) wipe(state.masterKey)
-        if (state.privateKey) wipe(state.privateKey)
+        releaseKey(state.masterKey)
+        releaseKey(state.privateKey)
         return {
           ...initialState,
           cryptoSessionGeneration: (state.cryptoSessionGeneration ?? 0) + 1,
@@ -271,12 +270,12 @@ function activeBenefitPeriod(
 }
 
 /**
- * Pairs a captured session key (or a copy of it) with the suite the account
- * published for it. Throws when the vault locked or the key changed since.
+ * Pairs a captured session key handle with the suite the account published for it.
+ * Throws when the vault locked or the key changed since.
  */
-export function memberKeyFor(privateKey: Uint8Array): RecipientPrivateKey {
+export function memberKeyFor(privateKey: SecretKeyHandle): RecipientPrivateKey {
   const state = useAuthStore.getState()
-  if (!state.privateKey || !constantTimeEqual(state.privateKey, privateKey)) throw new Error('Vault was locked')
+  if (!state.privateKey || state.privateKey !== privateKey) throw new Error('Vault was locked')
   return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication, wipe } from '@palladin/crypto'
+import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
@@ -9,6 +9,8 @@ import {
   type GrantReasonCoordinate,
 } from './grant-reason-coordinate'
 import { GRANT_REASONS_QUERY_KEY } from './query-keys'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface GrantReasonSource extends GrantReasonCoordinate {
   encryptedReason?: EncryptedReasonContract | null
@@ -55,7 +57,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
       const resolved = new Map<string, string>()
 
       await Promise.all([...byVault].map(async ([vaultId, vaultGrants]) => {
-        let vaultKey: Uint8Array | undefined
+        let vaultKey: SecretKeyHandle | undefined
         try {
           const vault = await getEncryptedVault(vaultId)
           if (useAuthStore.getState().privateKey !== sessionKey) return
@@ -95,7 +97,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
           // A locked/stale Vault leaves its reasons unavailable without
           // suppressing the structural grants list.
         } finally {
-          if (vaultKey) wipe(vaultKey)
+          releaseKey(vaultKey)
         }
       }))
 

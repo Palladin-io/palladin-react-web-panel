@@ -5,6 +5,7 @@ import {
 } from "@palladin/crypto";
 import { AccountRecreationRequiredError } from "./identity-kdf";
 import { recoverSharedUnlockKeys } from "./shared-unlock-keys";
+import { keyBytes } from '../../test/test-keys'
 
 const accountId = "11111111-1111-4111-8111-111111111111";
 let masterKey: Uint8Array;
@@ -28,7 +29,7 @@ describe("shared unlock key recovery", () => {
     const candidate = masterKey.slice();
     const keys = await recoverSharedUnlockKeys(candidate, descriptor, accountId, digest, () => {});
     expect(keys.masterKey).toBe(candidate);
-    expect(keys.privateKey).toEqual(privateKey);
+    expect(keyBytes(keys.privateKey)).toEqual(privateKey);
     expect(keys.memberKeySuiteId).toBe(KEY_WRAPPER_SUITE.active);
   });
 

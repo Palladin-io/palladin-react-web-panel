@@ -29,7 +29,7 @@ vi.mock('../grants', () => ({
 }))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ sealCanonicalEntry: mocks.createMaterial }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ toMemberSecret: mocks.toSecret }))

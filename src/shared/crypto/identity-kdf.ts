@@ -1,15 +1,13 @@
 import {
-  ACCOUNT_SECRET_BYTES, deriveIdentityV2, IDENTITY_ACCOUNT_SECRET_PROFILE, identityKdfProfileVersion, wipe,
-  decodeBase64Url, encodeBase64Url,
+  ACCOUNT_SECRET_BYTES, deriveIdentityV2Keys, IDENTITY_ACCOUNT_SECRET_PROFILE, identityKdfProfileVersion, wipe,
+  decodeBase64Url, encodeBase64Url, type IdentityKeys,
 } from '@palladin/crypto'
 import { randomUuid } from './random-uuid'
 
 export const IDENTITY_KDF_SALT_BYTES = 16
 
-export interface IdentityKdfOutputs {
-  authCredential: Uint8Array
-  masterKey: Uint8Array
-}
+/** AuthCredential bytes for the server and the Master Key as a core handle owned by the caller. */
+export type IdentityKdfOutputs = IdentityKeys
 
 export function generateIdentityAccountId(): string {
   return randomUuid()
@@ -72,7 +70,7 @@ export async function deriveAccountIdentity(input: {
   if (input.accountSecret?.length !== ACCOUNT_SECRET_BYTES) throw new SecretKeyRequiredError()
   const salt = decodeBase64Url(input.kdf.kdfSalt, IDENTITY_KDF_SALT_BYTES)
   try {
-    return await deriveIdentityV2(input.password, input.accountSecret, input.accountId, salt)
+    return await deriveIdentityV2Keys(input.password, input.accountSecret, input.accountId, salt)
   } finally {
     wipe(salt)
   }
@@ -90,6 +88,6 @@ export async function deriveCurrentAuthCredential(
     return encodeBase64Url(identity.authCredential)
   } finally {
     wipe(identity.authCredential)
-    wipe(identity.masterKey)
+    identity.masterKey.free()
   }
 }

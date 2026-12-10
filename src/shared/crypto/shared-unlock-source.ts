@@ -1,9 +1,13 @@
-import { type SharedUnlockTransportPolicy, constantTimeEqual, createSharedUnlockSourceOffer, wipe } from '@palladin/crypto'
+import {
+  constantTimeEqual, createSharedUnlockSourceOffer, deriveRecipientPublicKey, KEY_WRAPPER_SUITE, wipe,
+  type SecretKeyHandle, type SharedUnlockTransportPolicy,
+} from '@palladin/crypto'
+import { releaseKey } from './key-lifetime'
 import type { SharedUnlockOperationMaterial } from './shared-unlock-receiver'
-import { recoverSharedUnlockKeys } from './shared-unlock-keys'
+import { openSharedUnlockPrivateKey } from './shared-unlock-keys'
 
 /** Encapsulates once to the recipient key received over the verified browser route.
- * Own verified MK/private key are borrowed only for seal; temporary copies are owned here. */
+ * Own verified MK/private key handles are borrowed only for seal; the recovered key is owned here. */
 export async function createSharedUnlockSourceCrypto(verifiedRecipient: { publicKey: string; proofPublicKey: string },
   assertCurrent: () => void, transportPolicy: SharedUnlockTransportPolicy = {}) {
   const recipient = { ...verifiedRecipient }
@@ -16,7 +20,7 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
   return {
     recipientPublicKey: offer.recipientPublicKey,
     kemCiphertext: offer.kemCiphertext,
-    async seal(operation: SharedUnlockOperationMaterial, masterKey: Uint8Array, ownPrivateKey: Uint8Array) {
+    async seal(operation: SharedUnlockOperationMaterial, masterKey: SecretKeyHandle, ownPrivateKey: SecretKeyHandle) {
       check()
       if (sealed) throw new Error('Shared unlock source already used')
       sealed = true
@@ -25,17 +29,30 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
         || current.recipientProofPublicKey !== recipient.proofPublicKey) throw new Error('Shared unlock participant binding failed')
       // bind rejects an Identity transcript hash that differs from our own transcript.
       const participant = offer.bind(current.context, current.transcriptHash)
+      let privateKey: SecretKeyHandle | null = null
+      let recovered: Uint8Array | null = null
+      let own: Uint8Array | null = null
+      let masterKeyBytes: Uint8Array | null = null
       try {
-        const keys = await recoverSharedUnlockKeys(new Uint8Array(masterKey), current.keyContext,
+        privateKey = await openSharedUnlockPrivateKey(masterKey, current.keyContext,
           current.context.accountId, current.context.keyContextDigest, check)
-        try {
-          check()
-          if (!constantTimeEqual(keys.privateKey, ownPrivateKey)) throw new Error('Shared unlock own member key differs')
-          const envelope = await participant.seal(keys.masterKey)
-          check()
-          return envelope
-        } finally { wipe(keys.masterKey); wipe(keys.privateKey) }
-      } finally { participant.dispose() }
+        check()
+        recovered = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, privateKey)
+        own = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, ownPrivateKey)
+        check()
+        if (!constantTimeEqual(recovered, own)) throw new Error('Shared unlock own member key differs')
+        // Transitional: the shared-unlock participant seals Master Key bytes until it takes a handle.
+        masterKeyBytes = masterKey.exportBytes()
+        const envelope = await participant.seal(masterKeyBytes)
+        check()
+        return envelope
+      } finally {
+        releaseKey(privateKey)
+        if (recovered) wipe(recovered)
+        if (own) wipe(own)
+        if (masterKeyBytes) wipe(masterKeyBytes)
+        participant.dispose()
+      }
     },
     dispose() { closed = true; offer.dispose() },
   }

@@ -1,5 +1,5 @@
 import { createDefaultVault, getAccount, memberKeySuiteOf } from '../api/account-api'
-import { createVaultProtocolPayload } from '@palladin/crypto'
+import { createVaultProtocolPayload, type SecretKeyHandle } from '@palladin/crypto'
 import { parseJwtPayload } from './jwt'
 import { useAuthStore } from '../../features/auth'
 import { issueVaultCreationChallenge } from '../../features/vaults/api/vault-api'
@@ -24,7 +24,7 @@ export type DefaultVaultCreationResult = 'created' | 'already-exists' | 'failed'
 export const DEFAULT_VAULT_CREATED_EVENT = 'palladin:default-vault-created'
 
 export async function createDefaultVaultSafe(
-  privateKey: Uint8Array,
+  privateKey: SecretKeyHandle,
   name: string,
   signal?: AbortSignal,
 ): Promise<DefaultVaultCreationResult> {

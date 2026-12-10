@@ -7,7 +7,7 @@ import {
   loadDeviceSecretKey,
   type EmergencyKitMaterial,
 } from '../../../shared/crypto/secret-key'
-import { decryptWithKey, wipe, decodeBase64Url } from '@palladin/crypto'
+import { openAccountPrivateKeyHandle, wipe, decodeBase64Url } from '@palladin/crypto'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 
 export const DEVICE_SECRET_KEY_QUERY_KEY = ['device-secret-key'] as const
@@ -45,7 +45,7 @@ export function useRevealEmergencyKit() {
         identity = await deriveAccountIdentity({ password, accountId: account.userId, kdf: account.kdf, accountSecret })
         ciphertext = decodeBase64Url(account.encryptedPrivateKey, 4096)
         try {
-          wipe(await decryptWithKey(ciphertext, identity.masterKey))
+          openAccountPrivateKeyHandle(ciphertext, identity.masterKey, 'master-key').free()
         } catch {
           throw new IncorrectCurrentPasswordError()
         }
@@ -53,7 +53,7 @@ export function useRevealEmergencyKit() {
       } finally {
         wipe(accountSecret)
         if (ciphertext) wipe(ciphertext)
-        if (identity) { wipe(identity.masterKey); wipe(identity.authCredential) }
+        if (identity) { identity.masterKey.free(); wipe(identity.authCredential) }
       }
     },
   })

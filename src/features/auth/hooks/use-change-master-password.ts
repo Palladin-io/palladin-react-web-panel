@@ -8,7 +8,11 @@ import {
   type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { decodeBase64Url, encodeBase64Url, decryptWithKey, encryptWithKey, randomBytes, wipe } from '@palladin/crypto'
+import {
+  decodeBase64Url, encodeBase64Url, openAccountPrivateKeyHandle, randomBytes, sealAccountPrivateKey, wipe,
+  type SecretKeyHandle,
+} from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import {
   ACCOUNT_QUERY_KEY,
   changeMasterPassword,
@@ -45,7 +49,8 @@ export function useChangeMasterPassword() {
       let current: IdentityKdfOutputs | null = null
       let newSalt: Uint8Array | null = null
       let next: IdentityKdfOutputs | null = null
-      let privateKey: Uint8Array | null = null
+      let privateKey: SecretKeyHandle | null = null
+      let handedOff = false
       let encryptedPrivateKey: Uint8Array | null = null
       let newEncryptedPrivateKey: Uint8Array | null = null
       try {
@@ -64,12 +69,12 @@ export function useChangeMasterPassword() {
         })
         try {
           encryptedPrivateKey = decodeBase64Url(account.encryptedPrivateKey, 4096)
-          privateKey = await decryptWithKey(encryptedPrivateKey, current.masterKey)
+          privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, current.masterKey, 'master-key')
         } catch {
           throw new IncorrectCurrentPasswordError()
         }
 
-        newEncryptedPrivateKey = await encryptWithKey(privateKey, next.masterKey)
+        newEncryptedPrivateKey = sealAccountPrivateKey(privateKey, next.masterKey, 'master-key')
         await changeMasterPassword({
           securityVersion: account.kdf.securityVersion,
           kdfProfileId: account.kdf.profileId,
@@ -82,20 +87,21 @@ export function useChangeMasterPassword() {
         })
 
         useAuthStore.getState().unlockVault(next.masterKey, privateKey, undefined, memberKeySuiteOf(account))
+        handedOff = true
       } finally {
         if (accountSecret) wipe(accountSecret)
         if (newSalt) wipe(newSalt)
         if (current) {
           wipe(current.authCredential)
-          wipe(current.masterKey)
+          releaseKey(current.masterKey)
         }
         if (next) {
           wipe(next.authCredential)
-          wipe(next.masterKey)
+          if (!handedOff) releaseKey(next.masterKey)
         }
         if (encryptedPrivateKey) wipe(encryptedPrivateKey)
         if (newEncryptedPrivateKey) wipe(newEncryptedPrivateKey)
-        if (privateKey) wipe(privateKey)
+        if (!handedOff) releaseKey(privateKey)
       }
     },
     onSuccess: () => {

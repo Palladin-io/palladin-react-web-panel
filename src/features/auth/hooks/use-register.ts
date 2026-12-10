@@ -10,7 +10,8 @@ import {
   type AccountSecurityMaterial,
 } from '../../../shared/crypto/account-security'
 import { emergencyKitMaterial, storeDeviceSecretKey, type EmergencyKitMaterial } from '../../../shared/crypto/secret-key'
-import { encodeBase64Url, wipe } from '@palladin/crypto'
+import { encodeBase64Url } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { ACCOUNT_QUERY_KEY } from '../../../shared/api/account-api'
 import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'
@@ -81,8 +82,7 @@ export function useRegister() {
 
         issued = response
         attempt.assertCurrent()
-        // Establish the session, then land the user already unlocked (we hold
-        // MK + private key). Pass copies — the `finally` wipes the originals.
+        // Establish the session, then land the user already unlocked; the store takes both handles.
         useAuthStore.getState().setTokens(response)
         useAuthStore
           .getState()
@@ -90,8 +90,8 @@ export function useRegister() {
         installed = true
         return emergencyKitMaterial(accountId, email, material.secretKey)
       } finally {
-        wipeAccountSecurityMaterial(material)
-        if (memberKey) wipe(memberKey.privateKey)
+        wipeAccountSecurityMaterial(material, { masterKeyHandedOff: installed })
+        if (memberKey && !installed) releaseKey(memberKey.privateKey)
         attempt.cancel()
         if (issued && !installed) await revokeUninstalledLoginSession(issued.accessToken)
       }

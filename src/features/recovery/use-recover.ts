@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
-import { deriveKey, decryptWithKey, wipe, decodeBase64Url, encodeBase64Url } from '@palladin/crypto'
+import {
+  decodeBase64Url, deriveRecoveryKeyHandle, encodeBase64Url, openAccountPrivateKeyHandle, wipe, type SecretKeyHandle,
+} from '@palladin/crypto'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 import { assertCurrentIdentityProfile } from '../../shared/crypto/identity-kdf'
 import { createAccountRecoveryProof } from '../../shared/crypto/account-recovery-proof'
 import {
@@ -98,7 +101,7 @@ async function recoverWithNewSecretKey(
   account: AccountResponse,
   sessionUserId: string,
   generation: number,
-  privateKey: Uint8Array,
+  privateKey: SecretKeyHandle,
   newPassword: string,
   newRecoveryMnemonic: string[],
 ): Promise<EmergencyKitMaterial> {
@@ -160,15 +163,15 @@ export function useRecover() {
 
       const newRecoveryMnemonic = generateRecoveryMnemonic()
       let recoverySalt: Uint8Array | null = null
-      let recoveryKey: Uint8Array | null = null
-      let privateKey: Uint8Array | null = null
+      let recoveryKey: SecretKeyHandle | null = null
+      let privateKey: SecretKeyHandle | null = null
       let encryptedPrivateKeyByRecovery: Uint8Array | null = null
       try {
         recoverySalt = decodeBase64Url(account.recoverySalt, 64)
-        recoveryKey = await deriveKey(joinMnemonic(recoveryMnemonic), recoverySalt)
+        recoveryKey = await deriveRecoveryKeyHandle(joinMnemonic(recoveryMnemonic), recoverySalt)
         try {
           encryptedPrivateKeyByRecovery = decodeBase64Url(account.encryptedPrivateKeyByRecovery, 4096)
-          privateKey = await decryptWithKey(encryptedPrivateKeyByRecovery, recoveryKey)
+          privateKey = openAccountPrivateKeyHandle(encryptedPrivateKeyByRecovery, recoveryKey, 'recovery-key')
         } catch {
           throw new InvalidRecoveryKeyError()
         }
@@ -176,9 +179,9 @@ export function useRecover() {
         return { recoveryMnemonic: newRecoveryMnemonic, kit }
       } finally {
         if (recoverySalt) wipe(recoverySalt)
-        if (recoveryKey) wipe(recoveryKey)
+        releaseKey(recoveryKey)
         if (encryptedPrivateKeyByRecovery) wipe(encryptedPrivateKeyByRecovery)
-        if (privateKey) wipe(privateKey)
+        releaseKey(privateKey)
       }
     },
     onSuccess: () => {

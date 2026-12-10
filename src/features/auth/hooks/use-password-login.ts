@@ -8,7 +8,8 @@ import {
   type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
-import { decodeBase64Url, encodeBase64Url, decryptWithKey, wipe } from '@palladin/crypto'
+import { decodeBase64Url, encodeBase64Url, openAccountPrivateKeyHandle, wipe, type SecretKeyHandle } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { getAccount, memberKeySuiteOf, type AccountResponse } from '../../../shared/api/account-api'
 import type { AuthResponse } from '../../../shared/api/types'
 import {
@@ -26,7 +27,8 @@ import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
 
 interface PendingV2Unlock {
-  masterKey: Uint8Array
+  /** Owned until the store takes it; null once handed off. */
+  masterKey: SecretKeyHandle | null
   authCredential: Uint8Array
   challengeToken: string
   bootstrap: LoginKdfBootstrap
@@ -49,9 +51,10 @@ function assertAuthenticatedAccountProfile(
   assertCurrentIdentityProfile(account.kdf)
 }
 
+/** On success the auth store owns `masterKey`; on failure the caller still does. */
 async function unlockWithMasterKey(
   response: AuthResponse,
-  masterKey: Uint8Array,
+  masterKey: SecretKeyHandle,
   authCredential: Uint8Array,
   attempt: ReturnType<typeof beginManualUnlockAttempt>,
   bootstrap: LoginKdfBootstrap,
@@ -65,16 +68,17 @@ async function unlockWithMasterKey(
     assertAuthenticatedAccountProfile(account, bootstrap)
 
     const encryptedPrivateKey = decodeBase64Url(account.encryptedPrivateKey, 4096)
-    let privateKey: Uint8Array | null = null
+    let privateKey: SecretKeyHandle | null = null
     try {
-      privateKey = await decryptWithKey(encryptedPrivateKey, masterKey)
+      privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, masterKey, 'master-key')
       attempt.assertCurrent()
       useAuthStore.getState().unlockVault(masterKey, privateKey, undefined, memberKeySuiteOf(account))
+      privateKey = null
       await prepareManualSharedUnlock(account, authCredential)
       return account
     } finally {
       wipe(encryptedPrivateKey)
-      if (privateKey) wipe(privateKey)
+      releaseKey(privateKey)
     }
   } catch (error) {
     if (attempt.isCurrent()) await clearClientSession()
@@ -103,7 +107,7 @@ export function usePasswordLogin() {
     if (pendingTimeout.current) clearTimeout(pendingTimeout.current)
     pendingTimeout.current = null
     if (!pendingV2.current) return
-    wipe(pendingV2.current.masterKey)
+    releaseKey(pendingV2.current.masterKey)
     wipe(pendingV2.current.authCredential)
     pendingV2.current = null
   }, [])
@@ -159,6 +163,7 @@ export function usePasswordLogin() {
       let installed = false
       let accountSecret: Uint8Array | null = null
       let identity: IdentityKdfOutputs | undefined
+      let masterKeyOwned = true
       try {
         await cleanup
         attempt.assertCurrent()
@@ -179,20 +184,22 @@ export function usePasswordLogin() {
         attempt.assertCurrent()
         if (isTotpRequired(response)) {
           pendingV2.current = {
-            masterKey: new Uint8Array(identity.masterKey),
+            masterKey: identity.masterKey,
             authCredential: new Uint8Array(identity.authCredential),
             challengeToken: response.challengeToken,
             bootstrap,
             attempt,
           }
+          masterKeyOwned = false
           return { kind: 'totp', challengeToken: response.challengeToken }
         }
         await unlockWithMasterKey(response, identity.masterKey, identity.authCredential, attempt, bootstrap)
+        masterKeyOwned = false
         installed = true
         return { kind: 'done' }
       } finally {
         if (accountSecret) wipe(accountSecret)
-        if (identity) { wipe(identity.authCredential); wipe(identity.masterKey) }
+        if (identity) { wipe(identity.authCredential); if (masterKeyOwned) releaseKey(identity.masterKey) }
         if (pendingV2.current?.attempt !== attempt) finish(attempt)
         if (issued && !installed) await revokeUninstalledLoginSession(issued.accessToken)
       }
@@ -209,7 +216,9 @@ export function usePasswordLogin() {
       try {
         if (pending !== pendingV2.current) throw new Error('Expired pending login state')
         pending.attempt.assertCurrent()
+        if (!pending.masterKey) throw new Error('Expired pending login state')
         await unlockWithMasterKey(response, pending.masterKey, pending.authCredential, pending.attempt, pending.bootstrap)
+        pending.masterKey = null
         installed = true
       } finally {
         finish(pending.attempt)

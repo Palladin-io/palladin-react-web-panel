@@ -5,6 +5,7 @@ import {
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import { openMemberVaultKey, openVaultProjection, sealMemberVaultMetadata } from './vault-protocol'
+import { keyBytes } from '../../test/test-keys'
 
 const organizationId = '00112233-4455-6677-8899-aabbccddeeff'
 const vaultId = '11112222-3333-4444-8555-666677778888'
@@ -45,8 +46,8 @@ describe('openVaultProjection', () => {
       memberKeyGeneration: 1, currentKeyEpoch: { vaultKeyVersion: 1 }, memberVaultMetadata: envelope, memberVaultKey: memberContract,
     }, { keySuiteId: member.keySuiteId, privateKey: member.privateKey }, memberId)
     expect(opened.metadata.name).toBe('Personal')
-    expect(Array.from(opened.vaultKey)).toEqual(Array.from(vaultKey))
-    wipe(opened.vaultKey); wipe(vaultKey); wipe(metadataKey); wipe(member.privateKey)
+    expect(Array.from(keyBytes(opened.vaultKey)!)).toEqual(Array.from(vaultKey))
+    opened.vaultKey.free(); wipe(vaultKey); wipe(metadataKey); wipe(member.privateKey)
   })
 })
 

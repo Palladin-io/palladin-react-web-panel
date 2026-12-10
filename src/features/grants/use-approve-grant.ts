@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelopeV2, wipe, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import { buildCanonicalGrantEnvelopeV2, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import {
   NOTIFICATIONS_CACHE_ROOT_KEY,
@@ -24,6 +24,7 @@ import {
 } from './grant-methods'
 import { GRANTS_QUERY_KEY } from './query-keys'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -181,7 +182,7 @@ export function useApproveGrant() {
         if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
         await approveGrant(vaultId, grantId, body)
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
     onSuccess: (_data, input) => {

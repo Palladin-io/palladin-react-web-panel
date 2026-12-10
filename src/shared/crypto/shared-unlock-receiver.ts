@@ -1,9 +1,10 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
 import {
-  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript, wipe,
+  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript, SecretKeyHandle,
   type SharedUnlockContext, type SharedUnlockIdentityProofContext, type SharedUnlockKeyContext,
   type SharedUnlockRecipientParticipant,
 } from '@palladin/crypto'
+import { releaseKey } from './key-lifetime'
 import { recoverSharedUnlockKeys, type SharedUnlockKeys } from './shared-unlock-keys'
 
 /** Identity response material; only the consumed response supplies key authority. */
@@ -74,14 +75,15 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
       let keys: SharedUnlockKeys | null = null
       let returned = false
       try {
-        const mk = await participant.open(envelope)
+        // Transitional: the participant returns Master Key bytes until it yields a handle.
+        const mk = SecretKeyHandle.importBytes('master-key', await participant.open(envelope))
         // recover owns MK immediately, including cancellation before its first await.
         keys = await recoverSharedUnlockKeys(mk, consumed.keyContext, consumed.context.accountId,
           consumed.context.keyContextDigest, check)
         check()
         returned = true
         return keys
-      } finally { if (keys && !returned) { wipe(keys.masterKey); wipe(keys.privateKey) } }
+      } finally { if (keys && !returned) { releaseKey(keys.masterKey); releaseKey(keys.privateKey) } }
     },
     async commitProof() {
       check()

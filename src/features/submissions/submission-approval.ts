@@ -5,7 +5,7 @@ import {
 } from '../../shared/crypto/agent-submission'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { sealEntryShareCopy } from '../../shared/crypto/entry-share-copy-encryption'
-import { buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe, type MemberSecretV1, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import { buildCanonicalGrantEnvelopeV2, listGrantableFields, type MemberSecretV1, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { openVaultProjection } from '../../shared/crypto/vault-protocol'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
@@ -20,6 +20,7 @@ import {
   type ApproveSubmissionResponse,
   type SubmissionGrantBody,
 } from './api/submissions-api'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class SubmissionApprovalLockedError extends Error {
   constructor() {
@@ -90,14 +91,14 @@ async function buildDefaultGrant(
 }
 
 /** Independent authority for key use: the JWT organization and principal plus the in-memory Member key. */
-function currentAuthority(): { privateKey: Uint8Array; organizationId: string; memberId: string } {
+function currentAuthority(): { privateKey: SecretKeyHandle; organizationId: string; memberId: string } {
   const { privateKey, accessToken, userId } = useAuthStore.getState()
   const organizationId = organizationIdFromAccessToken(accessToken)
   if (!privateKey || !organizationId || !userId) throw new SubmissionApprovalLockedError()
   return { privateKey, organizationId, memberId: userId }
 }
 
-function assertSession(privateKey: Uint8Array): void {
+function assertSession(privateKey: SecretKeyHandle): void {
   if (useAuthStore.getState().privateKey !== privateKey) throw new SubmissionApprovalLockedError()
 }
 
@@ -161,7 +162,7 @@ export async function approveAsUpdate(input: ApproveAsUpdateInput): Promise<Appr
       organizationId, vaultId: input.vaultId, entryId: input.entryId, revision: detail.currentRevision,
     })
   } finally {
-    wipe(vaultKey)
+    releaseKey(vaultKey)
   }
   const next = mergeSubmissionUpdate(current, input.payload, input.label)
   const prepared = await prepareCanonicalEntryUpdate(input.vaultId, {

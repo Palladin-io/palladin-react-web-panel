@@ -86,7 +86,7 @@ vi.mock('./sync/member-sync-api', () => ({
 
 vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: openVaultKeyMock,
-  openVaultDerivedEnvelope: vi.fn(async () => new Uint8Array(32)),
+  openVaultDiscoveryKey: vi.fn(async () => new Uint8Array(32)),
 }))
 vi.mock('../../shared/crypto/entry-draft', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/crypto/entry-draft')>(),

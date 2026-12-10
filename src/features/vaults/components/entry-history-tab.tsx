@@ -8,7 +8,7 @@ import { Icon } from '../../../shared/components/icon'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type EntryDraft, type MemberSecretView } from '../../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { type MemberSecretV1, wipe } from '@palladin/crypto'
+import { type MemberSecretV1 } from '@palladin/crypto'
 import { useOrganizationMemberDirectory } from '../../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
 import { shortenKey } from '../../../shared/lib/shorten-key'
@@ -18,6 +18,8 @@ import { getEncryptedVault } from '../sync/member-sync-api'
 import { useEntryHistory } from '../use-entries'
 import { useUpdateCanonicalEntry } from '../use-update-canonical-entry'
 import { HistoricalEntryForm } from './historical-entry-form'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface EntryHistoryTabProps {
   detail: CanonicalEntryDetail
@@ -88,7 +90,7 @@ function ScopedEntryHistoryTab({ detail }: EntryHistoryTabProps) {
     return shortenKey(item.changedById)
   }
 
-  const withVaultKey = async <T,>(run: (vaultKey: Uint8Array) => Promise<T>): Promise<T> => {
+  const withVaultKey = async <T,>(run: (vaultKey: SecretKeyHandle) => Promise<T>): Promise<T> => {
     const key = useAuthStore.getState().privateKey
     if (!key) throw new Error('Vault is locked')
     const vault = await getEncryptedVault(detail.vaultId)
@@ -98,7 +100,7 @@ function ScopedEntryHistoryTab({ detail }: EntryHistoryTabProps) {
       if (useAuthStore.getState().privateKey !== key) throw new Error('Vault lock session changed')
       return result
     } finally {
-      wipe(vaultKey)
+      releaseKey(vaultKey)
     }
   }
 

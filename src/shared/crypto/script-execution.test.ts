@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { ed25519KeyPair } from '../../test/test-keys'
 import {
   generateRecipientKeyPair, KEY_WRAPPER_PURPOSE, openKey, RECIPIENT_KEY_KIND, toBase64Url, requireCryptoSuite,
@@ -7,7 +8,6 @@ import {
   signingPublicationFingerprint, verifyProducerSignature, encodeMemberSecret, parseGrantPayload,
   type MemberSecretV1, verifyVaultSignature, type CanonicalJson,
 } from '@palladin/crypto'
-// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 

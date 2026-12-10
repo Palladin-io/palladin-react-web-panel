@@ -7,6 +7,7 @@ import {
   openQrSignInMaterial,
   qrSignInQr,
   qrSignInSas,
+  qrSignInMemberKeyHandle,
   wipeQrSignInKeyPair,
   wipeQrSignInMaterial,
   type QrSignInKeyPair,
@@ -85,7 +86,7 @@ async function installApprovedSignIn(own: PendingSignIn, approved: ApprovedClaim
       })
       await storeDeviceSecretKey(account.userId, material.accountSecret)
       own.attempt.assertCurrent()
-      useAuthStore.getState().unlockVault(null, material.memberPrivateKey, undefined, memberKeySuiteId)
+      useAuthStore.getState().unlockVault(null, qrSignInMemberKeyHandle(material), undefined, memberKeySuiteId)
       installed = true
     } catch (error) {
       // A cancelled attempt must still remove its own installed session, but never a newer one.

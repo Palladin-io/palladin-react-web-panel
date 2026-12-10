@@ -15,6 +15,7 @@ import { beginSharedUnlockReceiver, type SharedUnlockReceiverRoute } from './rec
 import type { SharedUnlockCommit, SharedUnlockOperation } from './api-types'
 import fixtures from './fixtures/browser-session-api'
 import { notifySharedUnlockCompleted } from './completion-toast'
+import { keyBytes } from '../../../test/test-keys'
 
 vi.mock('./completion-toast', () => ({ notifySharedUnlockCompleted: vi.fn() }))
 
@@ -192,7 +193,7 @@ describe('Web own receiver transaction with real crypto', () => {
     const result = receiveSharedUnlockBrowserTransfer(transport, "A".repeat(43), async () => f.receiver);
     receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer" } });
     expect((await result).operationId).toBe(f.operation.context.operationId);
-    expect(masterKeyAtAck).toEqual(f.masterKey);
+    expect(keyBytes(masterKeyAtAck)).toEqual(f.masterKey);
     expect(messages.map(m => m.payload.kind)).toEqual(["receiver-offer", "ack"]);
     expect(messages[1].payload).toEqual({ kind: "ack", operationId: f.operation.context.operationId,
       webGeneration: f.operation.context.webGeneration, extensionGeneration: f.operation.context.extensionGeneration });
@@ -211,13 +212,13 @@ describe('Web own receiver transaction with real crypto', () => {
       unlockedAtMs: f.operation.context.unlockedAtMs, idleDeadlineMs: f.operation.context.idleDeadlineMs,
       absoluteDeadlineMs: f.operation.context.absoluteDeadlineMs, offlineDeadlineMs: f.operation.context.absoluteDeadlineMs,
     } })
-    expect(installed.masterKey).toEqual(f.masterKey)
-    expect(installed.privateKey).toEqual(f.member.privateKey)
+    expect(keyBytes(installed.masterKey)).toEqual(f.masterKey)
+    expect(keyBytes(installed.privateKey)).toEqual(f.member.privateKey)
     f.receiver.cancel() // peer loss after successful completion is not a lock/logout.
     expect(useAuthStore.getState()).toBe(installed)
     expect(f.events).not.toContain('logout')
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: 'conflict' })
-    expect(installed.masterKey).toEqual(f.masterKey)
+    expect(keyBytes(installed.masterKey)).toEqual(f.masterKey)
   })
 
   it('installs a signed-out receiver without copying a source bearer', async () => {
@@ -336,7 +337,7 @@ describe('Web own receiver transaction with real crypto', () => {
       webGeneration: f.operation.context.webGeneration, extensionGeneration: f.operation.context.extensionGeneration })
     expect(useAuthStore.getState()).toMatchObject({ ...newSession, isVaultLocked: false })
     f.receiver.cancel()
-    expect(useAuthStore.getState().masterKey).toEqual(f.masterKey)
+    expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(f.masterKey)
     expect(f.events).not.toContain('logout')
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: 'conflict' })
     expect(acknowledge).toHaveBeenCalledOnce()
@@ -452,7 +453,7 @@ it('a restarted receiver uses its own committed JWT and keeps keys unpublished u
   expect((await link.links.read(link.scope))?.disconnectId).toBe(link.marker.disconnectId)
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(useAuthStore.getState().masterKey).toEqual(f.masterKey); expect(useAuthStore.getState().unlockLimits?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
+  expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(f.masterKey); expect(useAuthStore.getState().unlockLimits?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
   expect((await link.links.read(link.scope))?.disconnectId).toBeNull()
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
@@ -489,7 +490,7 @@ it('a normal receiver without an old JWT or reconnect hint waits for own current
   expect(link.marker.disconnectId).toBeNull(); expect(f.events).toContain('commit')
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(useAuthStore.getState().masterKey).toEqual(f.masterKey)
+  expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(f.masterKey)
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
 it('a server lock after normal receiver commit prevents key installation even before local invalidation delivery', async () => {
@@ -570,7 +571,7 @@ it('refuses a real receiver created while the Google popup owns manual admission
   } finally { popup.cancel() }
   const fresh = await setup()
   await fresh.receiver.receive(fresh.input)
-  expect(useAuthStore.getState().masterKey).toEqual(fresh.masterKey)
+  expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(fresh.masterKey)
   expect(fresh.ack).toHaveBeenCalledOnce()
 })
 

@@ -5,13 +5,13 @@ import {
   sealMemberVaultMetadata,
 } from '../../shared/crypto/vault-protocol'
 import {
-  presentationIconReference, type MemberVaultMetadataV1, canonicalizeVaultJson, type CanonicalJson, wipe,
-} from '@palladin/crypto'
+  presentationIconReference, type MemberVaultMetadataV1, canonicalizeVaultJson, type CanonicalJson, } from '@palladin/crypto'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { api } from '../../shared/api/client'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class VaultSettingsLockedError extends Error {
   constructor() {
@@ -156,6 +156,6 @@ export async function updateEncryptedVaultSettings(input: {
     if (uploadedAssetId && !metadataCommitted && !writeOutcomeAmbiguous) {
       await deleteEncryptedAsset(input.vaultId, uploadedAssetId).catch(() => undefined)
     }
-    wipe(vaultKey)
+    releaseKey(vaultKey)
   }
 }

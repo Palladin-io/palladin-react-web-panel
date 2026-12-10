@@ -3,7 +3,9 @@ import {
   signingPublicationFingerprint, vaultSigningPublication,
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from './vault-protocol'
+import { openVaultDerivedEnvelope } from '@palladin/crypto'
+import { openMemberVaultKey } from './vault-protocol'
+import { keyBytes } from '../../test/test-keys'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',
@@ -60,7 +62,7 @@ describe('createVaultProtocolPayload', () => {
     const vaultKey = await openMemberVaultKey(payload.creatorVaultKey, {
       keySuiteId: member.keySuiteId, privateKey: member.privateKey,
     })
-    expect(vaultKey).toHaveLength(32)
+    expect(keyBytes(vaultKey)).toHaveLength(32)
     const signingEnvelope = payload.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 4)!
     expect(signingEnvelope.descriptor.keyVersion).toBe(1)
     const signingPlaintext = await openVaultDerivedEnvelope(signingEnvelope, vaultKey)

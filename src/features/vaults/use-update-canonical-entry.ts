@@ -2,10 +2,10 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, listGrantableFields, wipe, grantPayloadPolicyFieldId,
+  buildCanonicalGrantEnvelopeV2, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   GRANT_STATUS_ACTIVE,
@@ -20,6 +20,8 @@ import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class ActiveGrantRefreshRequiredError extends Error {
   constructor() {
@@ -105,9 +107,9 @@ export async function prepareCanonicalEntryUpdate(
   const privateKey = useAuthStore.getState().privateKey
   if (!privateKey) throw new Error('Vault is locked')
   const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
-  let discoveryKey: Uint8Array | undefined
+  let discoveryKey: SecretKeyHandle | undefined
   try {
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
     if ((!nextCanonicalMemberSecret && !draft) || (!previousCanonicalMemberSecret && !previous)) {
       throw new Error('Canonical Entry update requires the previous and next secret')
     }
@@ -245,8 +247,8 @@ export async function prepareCanonicalEntryUpdate(
     }
     return { material, nextSecret, nextRevision, memberKeyGeneration: vault.memberKeyGeneration }
   } finally {
-    wipe(vaultKey)
-    if (discoveryKey) wipe(discoveryKey)
+    releaseKey(vaultKey)
+    releaseKey(discoveryKey)
   }
 }
 

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type AgentVisibilityPolicy } from '../../shared/crypto/entry-draft'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import { wipe, GRANT_DELIVERY_POLICY_NAME } from '@palladin/crypto'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
+import { GRANT_DELIVERY_POLICY_NAME } from '@palladin/crypto'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { createEntry, issueEntryCreationChallenge, updateCanonicalEntry } from './api/vault-api'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
@@ -13,6 +13,8 @@ import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -58,9 +60,9 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
   ])
 
   const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
-  let discoveryKey: Uint8Array | undefined
+  let discoveryKey: SecretKeyHandle | undefined
   try {
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
     // A blob preview never enters encrypted domain state. An uploaded icon
     // is attached in revision 2 after the Entry exists because entry-scoped
     // asset authorization deliberately rejects unknown Entry IDs.
@@ -136,8 +138,8 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       throw error
     }
   } finally {
-    wipe(vaultKey)
-    if (discoveryKey) wipe(discoveryKey)
+    releaseKey(vaultKey)
+    releaseKey(discoveryKey)
   }
 }
 

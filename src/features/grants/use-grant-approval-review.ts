@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  listGrantableFields, openEncryptedReason, ENVELOPE_PURPOSE, wipe, normalizeScriptExecutionMetadata,
+  listGrantableFields, openEncryptedReason, ENVELOPE_PURPOSE, normalizeScriptExecutionMetadata,
 } from '@palladin/crypto'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
@@ -11,6 +11,8 @@ import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import type { PendingGrant } from './api/pending-grants-api'
 import { isApprovableGrantType } from './api/org-grants-api'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export type GrantReviewStage =
   | 'fetch'
@@ -65,7 +67,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
         || !grant.agentSigningKey) {
         throw new GrantReviewUnavailableError('preflight')
       }
-      let vaultKey: Uint8Array
+      let vaultKey: SecretKeyHandle
       try {
         vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(sessionKey))
       } catch (error) {
@@ -122,7 +124,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
           scriptContract,
         }
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
   })

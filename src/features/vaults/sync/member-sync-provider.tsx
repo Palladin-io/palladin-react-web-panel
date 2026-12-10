@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { memberSyncCache } from './member-sync-cache'
 import { MemberSyncEngine } from './member-sync-engine'
@@ -16,7 +17,7 @@ interface MemberSyncProviderProps {
   children: ReactNode
   enabled: boolean
   userId: string | null
-  memberPrivateKey: Uint8Array | null
+  memberPrivateKey: SecretKeyHandle | null
 }
 
 export function MemberSyncProvider({ children, enabled, userId, memberPrivateKey }: MemberSyncProviderProps) {

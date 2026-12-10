@@ -33,7 +33,7 @@ vi.mock('../../shared/stores/member-sync-store', () => ({ useMemberSyncStore: {
 } }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openVaultKey,
-  openVaultDerivedEnvelope: mocks.openSigningKey,
+  openVaultDiscoveryKey: mocks.openSigningKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.decrypt }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
@@ -215,7 +215,7 @@ describe('useCreateGrant', () => {
     // The Vault is migrated to its hybrid key before the wrapper is signed, and that key is wiped afterwards.
     expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith('v1', expect.any(Uint8Array))
     const { signing } = await mocks.loadSigning.mock.results[0].value
-    expect(mocks.wipe).toHaveBeenCalledWith(signing.privateKey)
+    expect(signing.privateKey.every((byte: number) => byte === 0)).toBe(true)
     const [, body] = mocks.create.mock.calls[0]
     expect(body.agentWrappedVaultKey).toBeDefined()
     expect(body.grantEntry).toBeUndefined()

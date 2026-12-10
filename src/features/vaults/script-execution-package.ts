@@ -5,6 +5,7 @@ import {
   type MemberSecretV1, isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey,
 } from '@palladin/crypto'
 import { getCanonicalEntry, type CanonicalEntryDetail } from './api/vault-api'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface ScriptPackageEntryOverride {
   detail: CanonicalEntryDetail
@@ -23,7 +24,7 @@ export interface BuildScriptExecutionPackageInput {
   recipientAgentKeyVersion: number
   agentPublicKey: string
   agentKeySuiteId: string
-  vaultKey: Uint8Array
+  vaultKey: SecretKeyHandle
   overrides?: ReadonlyMap<string, ScriptPackageEntryOverride>
   /** The Vault's hybrid signing key (`loadVaultSigningKey`, or the signing-key migration's new key). */
   vaultSigning: VaultSigningKey

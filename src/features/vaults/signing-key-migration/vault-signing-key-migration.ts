@@ -1,10 +1,10 @@
 import {
-  ENVELOPE_PURPOSE, wipe, KEY_WRAPPER_PURPOSE, KEY_WRAPPER_SUITE, signAgentWrappedVaultKey,
+  ENVELOPE_PURPOSE, openVaultAgentMessagePrivateKeyHandle, KEY_WRAPPER_PURPOSE, KEY_WRAPPER_SUITE, signAgentWrappedVaultKey,
   verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract, resignAgentDiscoveryMaterial,
-  generateHybridVaultSigningKey, isHybridVaultSigningKey, openedVaultSigningKey, signVaultSigningKeyContinuity,
+  generateHybridVaultSigningKey, isHybridVaultSigningKey, openVaultSigningKey, sealVaultDerivedKey, signVaultSigningKeyContinuity,
   vaultSigningPublication, vaultSigningPublicKeyContract, wipeVaultSigningKey, type VaultSigningKey,
 } from '@palladin/crypto'
-import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { buildCompleteScriptExecutionPackage } from '../script-execution-package'
 import { getEncryptedVault, type EncryptedVaultDetail } from '../sync/member-sync-api'
 import {
@@ -14,6 +14,7 @@ import {
   type VaultSigningKeyMigrationRequest,
   type VaultSigningKeyMigrationSource,
 } from './migration-api'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class VaultSigningMaterialError extends Error {
   constructor(message: string) {
@@ -51,16 +52,13 @@ function vaultPrivateKeyEnvelope(vault: EncryptedVaultDetail, purpose: number, k
  */
 export async function openCurrentVaultSigningKey(
   vault: EncryptedVaultDetail,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
 ): Promise<VaultSigningKey> {
   const publication = currentSigningPublication(vault)
   const envelope = vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.manifestPrivateByVk, publication.keyVersion)
-  const plaintext = await openVaultDerivedEnvelope(envelope, vaultKey)
-  try {
-    return await openedVaultSigningKey(publication, plaintext)
-  } finally {
-    wipe(plaintext)
-  }
+  const privateKey = openVaultSigningKey(envelope, vaultKey,
+    { organizationId: vault.organizationId, vaultId: vault.id, keyVersion: publication.keyVersion }, publication)
+  return { publication, privateKey }
 }
 
 function assertSourceMatchesVault(vault: EncryptedVaultDetail, source: VaultSigningKeyMigrationSource): void {
@@ -117,7 +115,7 @@ function sameScopes(
 export async function buildVaultSigningKeyMigration(
   vault: EncryptedVaultDetail,
   source: VaultSigningKeyMigrationSource,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
 ): Promise<VaultSigningKeyMigrationRequest> {
   assertSourceMatchesVault(vault, source)
   if (source.scriptExecutionGrants.some((grant) => grant.keySuiteId !== KEY_WRAPPER_SUITE.active)) {
@@ -127,14 +125,13 @@ export async function buildVaultSigningKeyMigration(
   const epoch = vault.currentKeyEpoch
   let current: VaultSigningKey | undefined
   let next: Awaited<ReturnType<typeof generateHybridVaultSigningKey>> | undefined
-  let agentMessagePrivateKey: Uint8Array | undefined
+  let agentMessagePrivateKey: SecretKeyHandle | undefined
   try {
     current = await openCurrentVaultSigningKey(vault, vaultKey)
     next = await generateHybridVaultSigningKey(current.publication.keyVersion + 1)
     const continuitySignature = await signVaultSigningKeyContinuity(scope, current, next.publication)
     const currentEnvelope = vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.manifestPrivateByVk, current.publication.keyVersion)
-    const nextPrivateKey = next.privateKey.exportBytes()
-    const manifestSigningPrivateKey = await sealVaultDerivedEnvelope(vaultKey, {
+    const manifestSigningPrivateKey = sealVaultDerivedKey(vaultKey, {
       protocolVersion: currentEnvelope.descriptor.protocolVersion,
       cryptoSuiteId: currentEnvelope.descriptor.cryptoSuiteId,
       purpose: ENVELOPE_PURPOSE.manifestPrivateByVk,
@@ -143,12 +140,13 @@ export async function buildVaultSigningKeyMigration(
       keyVersion: next.publication.keyVersion,
       memberKeyGeneration: vault.memberKeyGeneration,
       binding: { wrappingVaultKeyVersion: epoch.vaultKeyVersion },
-    }, nextPrivateKey).finally(() => wipe(nextPrivateKey))
+    }, next.privateKey)
 
     const agentDiscoveryEnvelopes: VaultSigningKeyMigrationRequest['agentDiscoveryEnvelopes'] = []
     if (source.discoveryAgents.length > 0) {
-      agentMessagePrivateKey = await openVaultDerivedEnvelope(
-        vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.agentMessagePrivateByVk, epoch.agentMessageKeyVersion), vaultKey)
+      agentMessagePrivateKey = openVaultAgentMessagePrivateKeyHandle(
+        vaultPrivateKeyEnvelope(vault, ENVELOPE_PURPOSE.agentMessagePrivateByVk, epoch.agentMessageKeyVersion), vaultKey,
+        { organizationId: vault.organizationId, vaultId: vault.id, keyVersion: epoch.agentMessageKeyVersion })
       for (const agent of source.discoveryAgents) {
         agentDiscoveryEnvelopes.push(await resignAgentDiscoveryMaterial(agent, scope, {
           vdkVersion: epoch.vdkVersion,
@@ -206,11 +204,11 @@ export async function buildVaultSigningKeyMigration(
   } finally {
     wipeVaultSigningKey(current)
     wipeVaultSigningKey(next)
-    if (agentMessagePrivateKey) wipe(agentMessagePrivateKey)
+    releaseKey(agentMessagePrivateKey)
   }
 }
 
-async function migrateOnce(vault: EncryptedVaultDetail, vaultKey: Uint8Array, signal?: AbortSignal): Promise<void> {
+async function migrateOnce(vault: EncryptedVaultDetail, vaultKey: SecretKeyHandle, signal?: AbortSignal): Promise<void> {
   const source = await getVaultSigningKeyMigrationSource(vault.id, signal)
   const request = await buildVaultSigningKeyMigration(vault, source, vaultKey)
   signal?.throwIfAborted()
@@ -221,7 +219,7 @@ const activeMigrations = new Map<string, Promise<EncryptedVaultDetail>>()
 
 async function ensureHybridVaultSigningKey(
   vaultId: string,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
   signal?: AbortSignal,
 ): Promise<EncryptedVaultDetail> {
   let vault = await getEncryptedVault(vaultId, signal)
@@ -248,7 +246,7 @@ async function ensureHybridVaultSigningKey(
  */
 export async function prepareVaultForSigning(
   vaultId: string,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
   signal?: AbortSignal,
 ): Promise<EncryptedVaultDetail> {
   const running = activeMigrations.get(vaultId)
@@ -268,7 +266,7 @@ export async function prepareVaultForSigning(
 /** The Vault's current hybrid signing key, after migrating a frozen Ed25519 key. The caller wipes it. */
 export async function loadVaultSigningKey(
   vaultId: string,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
   signal?: AbortSignal,
 ): Promise<{ vault: EncryptedVaultDetail; signing: VaultSigningKey }> {
   const vault = await prepareVaultForSigning(vaultId, vaultKey, signal)

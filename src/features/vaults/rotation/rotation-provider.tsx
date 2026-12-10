@@ -1,10 +1,11 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import type { ReactNode } from 'react'
 
 interface RotationProviderProps {
   children: ReactNode
   enabled: boolean
   memberId: string | null
-  memberPrivateKey: Uint8Array | null
+  memberPrivateKey: SecretKeyHandle | null
 }
 
 /**

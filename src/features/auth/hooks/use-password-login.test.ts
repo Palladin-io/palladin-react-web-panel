@@ -15,7 +15,7 @@ const passwordLogin = vi.hoisted(() => vi.fn())
 const revokeUninstalledLoginSession = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const totpLogin = vi.hoisted(() => vi.fn())
 const deriveIdentity = vi.hoisted(() => vi.fn())
-const decryptWithKey = vi.hoisted(() => vi.fn())
+const openAccountPrivateKeyHandle = vi.hoisted(() => vi.fn())
 const getAccount = vi.hoisted(() => vi.fn())
 const setTokens = vi.hoisted(() => vi.fn())
 const unlockVault = vi.hoisted(() => vi.fn())
@@ -35,7 +35,7 @@ const loadDeviceSecretKey = vi.hoisted(() => vi.fn())
 vi.mock('../../../shared/crypto/secret-key', () => ({ loadDeviceSecretKey }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  decryptWithKey, wipe: vi.fn(),
+  openAccountPrivateKeyHandle, wipe: vi.fn(),
 }))
 vi.mock('../stores/auth-store', () => ({ useAuthStore: { subscribe: () => () => {}, getState: () => ({
   setTokens, unlockVault, logout,
@@ -58,7 +58,7 @@ describe('usePasswordLogin', () => {
     fetchLoginKdf.mockResolvedValue(profile)
     loadDeviceSecretKey.mockResolvedValue(new Uint8Array(32).fill(8))
     deriveIdentity.mockResolvedValue({ authCredential: new Uint8Array(32).fill(3), masterKey: new Uint8Array(32).fill(4) })
-    decryptWithKey.mockResolvedValue(new Uint8Array(32).fill(5))
+    openAccountPrivateKeyHandle.mockReturnValue(new Uint8Array(32).fill(5))
     getAccount.mockResolvedValue({ userId: accountId, encryptedPrivateKey: encodeBase64Url(new Uint8Array(72).fill(6)),
       memberPublicKeySuiteId: 'palladin-xwing-v1', kdf: { ...profile, minimumSecurityVersion: 2 } })
     totpLogin.mockResolvedValue(response)

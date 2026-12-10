@@ -9,6 +9,7 @@ import { beginSharedUnlockSource, type SharedUnlockSourceRoute } from './source'
 import { recoverSharedUnlockKeys } from '../../../shared/crypto/shared-unlock-keys'
 import type { SharedUnlockAuthorization, SharedUnlockOperation, SharedUnlockOperationInput, SharedUnlockPreference } from './api-types'
 import fixtures from './fixtures/browser-session-api'
+import { handleOf, keyBytes } from '../../../test/test-keys'
 
 const holder = vi.hoisted(() => ({ snapshot: { authorization: null as SharedUnlockAuthorization | null,
   preference: null as SharedUnlockPreference | null, sourceGeneration: null as string | null } }))
@@ -24,12 +25,12 @@ beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(now); useAuthStore.getS
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); useAuthStore.getState().logout(); vi.restoreAllMocks(); vi.useRealTimers() })
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }
 
-async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise<void>; transform?: (operation: SharedUnlockOperation) => SharedUnlockOperation | Promise<SharedUnlockOperation> } = {}) {
+async function setup(options: { heldPrivateKey?: Uint8Array; pause?: boolean; verifyRecipient?: () => Promise<void>; transform?: (operation: SharedUnlockOperation) => SharedUnlockOperation | Promise<SharedUnlockOperation> } = {}) {
   const original = baseline.context
   const masterKey = await randomBytes(32)
   const member = await generateRecipientKeyPair()
   useAuthStore.getState().setTokens({ accessToken: 'own-source-access', sessionId: 'own-source-refresh', userId: original.accountId, isOnboarded: true })
-  useAuthStore.getState().unlockVault(masterKey, member.privateKey, original)
+  useAuthStore.getState().unlockVault(handleOf('master-key', masterKey), handleOf('member-private-key', options.heldPrivateKey ?? member.privateKey), original)
   holder.snapshot = { preference: { sharedUnlockEnabled: true, revision: original.preferenceRevision }, sourceGeneration: original.webGeneration,
     authorization: { authorizationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', sequence: 5,
       accountId: original.accountId, organizationId: original.organizationId,
@@ -124,8 +125,8 @@ describe('Web one-shot source transaction with real crypto', () => {
     const mk = await receiver.open(result.envelope)
     const keys = await recoverSharedUnlockKeys(mk, result.operation.keyContext, result.operation.context.accountId,
       result.operation.context.keyContextDigest, () => {})
-    expect(keys.privateKey).toEqual(f.member.privateKey)
-    keys.masterKey.fill(0); keys.privateKey.fill(0); receiver.dispose()
+    expect(keyBytes(keys.privateKey)).toEqual(f.member.privateKey)
+    keys.masterKey.fill(0); keys.privateKey.free(); receiver.dispose()
     expect(useAuthStore.getState().masterKey).toBe(before.masterKey); expect(useAuthStore.getState().unlockLimits).toEqual(limits)
     await expect(f.run()).rejects.toMatchObject({ code: 'conflict' })
     f.routeAbort.abort(); expect(useAuthStore.getState().isVaultLocked).toBe(false)
@@ -173,7 +174,7 @@ describe('Web one-shot source transaction with real crypto', () => {
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
   })
   it('rejects a different locally held private key even if the descriptor decrypts successfully', async () => {
-    const f = await setup(); useAuthStore.getState().privateKey!.fill(8)
+    const f = await setup({ heldPrivateKey: new Uint8Array(32).fill(8) })
     await expect(f.run()).rejects.toThrow('Shared unlock own member key differs')
   })
   it.each(['lock', 'logout', 'expire', 'manual', 'route', 'off', 'preference', 'root', 'refresh', 'cancel', 'deadline'] as const)('does not release an envelope after %s while Identity is pending', async action => {

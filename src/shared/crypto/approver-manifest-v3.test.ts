@@ -3,7 +3,7 @@ import {
   type RecipientKeyPair, RECIPIENT_KEY_KIND, recipientFingerprint, decodeBase64Url, encodeBase64Url,
   signVaultObject, type CanonicalJson,
 } from '@palladin/crypto'
-import { ed25519SeedKeyPair } from '../../test/test-keys'
+import { ed25519SeedKeyPair, keyBytes } from '../../test/test-keys'
 import { beforeAll, describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
 import {
@@ -135,7 +135,7 @@ describe('approver key set v3', () => {
 
     // The purpose 10 root opens and reproduces the v3 signing key; it is the secret kept for the next change.
     const opened = await openOwnApproverKeys(rotated.manifest, rotated.wraps, authority())
-    expect(opened.signingSecret).toHaveLength(32)
+    expect(keyBytes(opened.signingSecret)).toHaveLength(32)
     const rotatedAgain = await buildApproverKeySetChange({
       kind: 'rotate', organizationId, memberId, memberKey: authority().memberKey, currentManifest: rotated.manifest, currentKeys: opened,
       challenge: { issuedAt: '2026-12-09T08:00:00Z', approverSetRevision: '5', approvers: [approver()] },

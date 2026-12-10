@@ -1,5 +1,5 @@
 import { createCipheriv, createHash } from 'node:crypto'
-import { concatBytes, deriveSigningPublicKey, getCryptoProvider, SIGNATURE_SUITE } from '@palladin/crypto'
+import { concatBytes, deriveSigningPublicKey, getCryptoProvider, SecretKeyHandle, SIGNATURE_SUITE } from '@palladin/crypto'
 
 // Test-only key material for vendored contract fixtures; production code never uses these helpers.
 
@@ -51,4 +51,14 @@ export function xchacha20Poly1305Encrypt(message: Uint8Array, aad: Uint8Array, n
   const cipher = createCipheriv('chacha20-poly1305', subkey, concatBytes(new Uint8Array(4), nonce.subarray(16, 24)), { authTagLength: 16 })
   cipher.setAAD(aad, { plaintextLength: message.length })
   return concatBytes(new Uint8Array(cipher.update(message)), new Uint8Array(cipher.final()), new Uint8Array(cipher.getAuthTag()))
+}
+
+/** Key material for assertions: a core handle's bytes (transitional export) or the bytes themselves. */
+export function keyBytes(key: Uint8Array | SecretKeyHandle | null | undefined): Uint8Array | null {
+  if (!key) return null
+  return key instanceof SecretKeyHandle ? key.exportBytes() : key
+}
+
+export function handleOf(kind: string, bytes: Uint8Array): SecretKeyHandle {
+  return SecretKeyHandle.importBytes(kind, new Uint8Array(bytes))
 }

@@ -8,7 +8,8 @@ import {
   type IdentityKdfOutputs,
 } from '../../shared/crypto/identity-kdf'
 import { loadDeviceSecretKey } from '../../shared/crypto/secret-key'
-import { decodeBase64Url, decryptWithKey, wipe } from '@palladin/crypto'
+import { decodeBase64Url, openAccountPrivateKeyHandle, wipe, type SecretKeyHandle } from '@palladin/crypto'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 import { getAccount, memberKeySuiteOf } from '../../shared/api/account-api'
 
 export class IncorrectMasterPasswordError extends Error {
@@ -38,7 +39,8 @@ export function useUnlock() {
 
       let accountSecret: Uint8Array | null = null
       let identity: IdentityKdfOutputs | null = null
-      let privateKey: Uint8Array | null = null
+      let privateKey: SecretKeyHandle | null = null
+      let handedOff = false
       let encryptedPrivateKey: Uint8Array | null = null
       try {
         accountSecret = await loadDeviceSecretKey(account.userId)
@@ -48,18 +50,19 @@ export function useUnlock() {
 
         encryptedPrivateKey = decodeBase64Url(account.encryptedPrivateKey, 4096)
         try {
-          privateKey = await decryptWithKey(encryptedPrivateKey, identity.masterKey)
+          privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, identity.masterKey, 'master-key')
         } catch {
           throw new IncorrectMasterPasswordError()
         }
         attempt.assertCurrent()
 
         useAuthStore.getState().unlockVault(identity.masterKey, privateKey, undefined, memberKeySuiteOf(account))
+        handedOff = true
         await prepareManualSharedUnlock(account, identity.authCredential)
       } finally {
         if (accountSecret) wipe(accountSecret)
-        if (identity) { wipe(identity.masterKey); wipe(identity.authCredential) }
-        if (privateKey) wipe(privateKey)
+        if (identity) { if (!handedOff) releaseKey(identity.masterKey); wipe(identity.authCredential) }
+        if (!handedOff) releaseKey(privateKey)
         if (encryptedPrivateKey) wipe(encryptedPrivateKey)
       }
     },

@@ -4,9 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import {
-  buildCanonicalGrantEnvelopeV2, listGrantableFields, wipe, grantPayloadPolicyFieldId, wipeVaultSigningKey,
-  buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE,
-} from '@palladin/crypto'
+  buildCanonicalGrantEnvelopeV2, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
+  buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
@@ -36,6 +35,7 @@ import { MissingGrantMaterialError, VaultLockedError } from './use-approve-grant
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export interface CreateGrantInput {
   vaultId: string
@@ -53,7 +53,7 @@ export interface CreateGrantInput {
   methods: GrantMethod[]
 }
 
-function assertCurrentUnlockSession(privateKey: Uint8Array): void {
+function assertCurrentUnlockSession(privateKey: SecretKeyHandle): void {
   if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
 }
 
@@ -207,7 +207,7 @@ export function useCreateGrant() {
         assertCurrentUnlockSession(privateKey)
         await createGranularGrant(vaultId, granularEntryId, body)
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
     onSuccess: () => {

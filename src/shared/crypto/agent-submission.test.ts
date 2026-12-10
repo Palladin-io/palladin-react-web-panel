@@ -6,7 +6,7 @@ import {
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { ed25519KeyPair, ed25519SeedKeyPair, x25519KeyPair, x25519SeedKeyPair, xchacha20Poly1305Encrypt } from '../../test/test-keys'
+import { ed25519KeyPair, ed25519SeedKeyPair, keyBytes, x25519KeyPair, x25519SeedKeyPair, xchacha20Poly1305Encrypt } from '../../test/test-keys'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   AgentSubmissionCryptoError,
@@ -272,12 +272,12 @@ describe('opening own approver wraps as a Member', () => {
   it('opens the fixture wraps and binds them to the self-signed manifest', async () => {
     const opened = await openOwnApproverKeys(fixture.approverManifests[0], fixture.approverKeyWraps, memberAuthority())
     expect(opened.keyVersion).toBe(1)
-    expect([...opened.messagePrivateKey]).toEqual([...keys.approverV1.privateKey])
-    expect([...opened.signingSecret]).toEqual([...hex(fixture.deterministicInputs.approverV1Ed25519Seed)])
+    expect([...keyBytes(opened.messagePrivateKey)!]).toEqual([...keys.approverV1.privateKey])
+    expect([...keyBytes(opened.signingSecret)!]).toEqual([...hex(fixture.deterministicInputs.approverV1Ed25519Seed)])
     expect(opened.messageKeyFingerprint).toBe(fixture.approverManifests[0].messageKeyFingerprint)
     wipeApproverKeys(opened)
-    expect(opened.messagePrivateKey.every((byte) => byte === 0)).toBe(true)
-    expect(opened.signingSecret.every((byte) => byte === 0)).toBe(true)
+    expect(() => opened.messagePrivateKey.kind).toThrow()
+    expect(() => opened.signingSecret.kind).toThrow()
   })
 
   it('rejects wraps addressed to another principal, key version or organization', async () => {
@@ -528,7 +528,7 @@ describe('approver key-set lifecycle material', () => {
     await verifyApproverManifest(change.manifest, org())
     const mine = await openOwnApproverKeys(change.manifest, ownWraps(change.wraps), selfAuthority())
     const theirs = await openOwnApproverKeys(change.manifest, ownWraps(change.wraps, otherId), authorityOf(otherId, other))
-    expect([...mine.messagePrivateKey]).toEqual([...theirs.messagePrivateKey])
+    expect([...keyBytes(mine.messagePrivateKey)!]).toEqual([...keyBytes(theirs.messagePrivateKey)!])
   })
 
   it('names the recipient Member key suite on every wrap and rejects a wrap labelled with another suite', async () => {
@@ -557,7 +557,7 @@ describe('approver key-set lifecycle material', () => {
     expect(added.wraps.map((wrap) => wrap.descriptor.memberId)).toEqual([newcomerId, newcomerId])
     expect((await verifyApproverManifestChain([change.manifest, added.manifest], org()))?.manifestRevision).toBe('2')
     const theirs = await openOwnApproverKeys(added.manifest, added.wraps, authorityOf(newcomerId, newcomer))
-    expect([...theirs.messagePrivateKey]).toEqual([...opened.messagePrivateKey])
+    expect([...keyBytes(theirs.messagePrivateKey)!]).toEqual([...keyBytes(opened.messagePrivateKey)!])
   })
 
   it('rotates to new keys with a continuity signature the Agent chain accepts', async () => {
@@ -572,7 +572,7 @@ describe('approver key-set lifecycle material', () => {
     expect(rotated.wraps).toHaveLength(2)
     expect((await verifyApproverManifestChain([change.manifest, rotated.manifest], org()))?.keyVersion).toBe(2)
     const next = await openOwnApproverKeys(rotated.manifest, rotated.wraps, selfAuthority())
-    expect([...next.messagePrivateKey]).not.toEqual([...opened.messagePrivateKey])
+    expect([...keyBytes(next.messagePrivateKey)!]).not.toEqual([...keyBytes(opened.messagePrivateKey)!])
   })
 
   it('re-bootstraps without continuity so Agents must re-trust explicitly', async () => {

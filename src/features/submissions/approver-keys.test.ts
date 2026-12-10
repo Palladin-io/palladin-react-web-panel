@@ -41,6 +41,7 @@ import {
   nextApproverKeyAction,
   runApproverKeyChange,
 } from './approver-keys'
+import { handleOf } from '../../test/test-keys'
 
 const approver = (memberId: string, hasWrap: boolean) => ({
   memberId, memberKeyVersion: 1, memberKeyFingerprint: 'f', memberPublicKey: 'p', hasWrap,
@@ -63,7 +64,8 @@ beforeEach(() => {
   mocks.issueApproverKeyChallenge.mockResolvedValue({ challengeId: 'c1', issuedAt: 'now', approverSetRevision: '2', approvers: [] })
   mocks.buildApproverKeySetChange.mockResolvedValue({ manifest: { m: 1 }, wraps: [] })
   mocks.openOwnApproverKeys.mockImplementation(async () => ({
-    keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(5), signingSecret: new Uint8Array(32).fill(6),
+    keyVersion: 1, messagePrivateKey: handleOf('approver-message-private-key', new Uint8Array(32).fill(5)),
+    signingSecret: handleOf('signing-private-key', new Uint8Array(32).fill(6)),
   }))
 })
 
@@ -126,8 +128,8 @@ describe('runApproverKeyChange', () => {
       kind: 'rotate', organizationId: ORG, memberId: USER, currentManifest: current.manifest, currentKeys: opened,
     }))
     expect(mocks.submitApproverKeySetChange).toHaveBeenCalledWith('rotate', { challengeId: 'c1', manifest: { m: 1 }, wraps: [] })
-    expect(opened.messagePrivateKey.every((byte: number) => byte === 0)).toBe(true)
-    expect(opened.signingSecret.every((byte: number) => byte === 0)).toBe(true)
+    expect(() => opened.messagePrivateKey.kind).toThrow()
+    expect(() => opened.signingSecret.kind).toThrow()
   })
 
   it('bootstraps and re-bootstraps without opening existing keys', async () => {

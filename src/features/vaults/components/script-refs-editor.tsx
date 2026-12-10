@@ -20,13 +20,14 @@ import { memberKeyFor, useAuthStore } from '../../auth'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { fromMemberSecret } from '../../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { wipe } from '@palladin/crypto'
 import { getCanonicalEntry } from '../api/vault-api'
 import { getEncryptedVault } from '../sync/member-sync-api'
 import { isScriptReferenceFieldSelectable } from '../script-refs'
 import { buildMemberEntryList, type MemberEntryListItem } from '../sync/member-entry-list'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { ScriptMappingRow } from './script-mapping-row'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface ScriptRefsEditorProps {
   vaultId: string
@@ -83,7 +84,7 @@ export function ScriptRefsEditor({
     if (!entryId || fieldOptions.has(entryId)) return
     const privateKey = useAuthStore.getState().privateKey
     if (!privateKey) return
-    let vaultKey: Uint8Array | undefined
+    let vaultKey: SecretKeyHandle | undefined
     try {
       const [vault, detail] = await Promise.all([
         getEncryptedVault(vaultId),
@@ -138,7 +139,7 @@ export function ScriptRefsEditor({
     } catch {
       setFieldOptions((current) => new Map(current).set(entryId, []))
     } finally {
-      if (vaultKey) wipe(vaultKey)
+      releaseKey(vaultKey)
     }
   }, [fieldOptions, t, vaultId])
 

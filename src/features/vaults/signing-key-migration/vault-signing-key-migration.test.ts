@@ -10,7 +10,7 @@ import {
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../shared/crypto/fixtures/client-signing-keys-v1/fixture.json'
-import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '../../../shared/crypto/vault-protocol'
+import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '@palladin/crypto'
 import type { EncryptedVaultDetail } from '../sync/member-sync-api'
 import type { VaultSigningKeyMigrationSource } from './migration-api'
 

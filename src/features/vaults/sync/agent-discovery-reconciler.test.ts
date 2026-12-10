@@ -15,6 +15,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   AgentSigningKeyUnavailableError: class extends Error {},
   createAgentDiscoveryMaterial: mocks.createMaterial,
+  openVaultAgentMessagePrivateKeyHandle: () => new Uint8Array(32),
 }))
 vi.mock('./member-sync-api', () => ({
   listEncryptedVaults: mocks.listVaults,
@@ -27,7 +28,7 @@ vi.mock('../api/agent-discovery-api', () => ({
 }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openMemberVaultKey,
-  openVaultDerivedEnvelope: mocks.openDerived,
+  openVaultDiscoveryKey: mocks.openDerived,
 }))
 vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({
   loadVaultSigningKey: mocks.loadSigning,
