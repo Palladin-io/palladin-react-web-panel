@@ -1,5 +1,5 @@
 import {
-  generateRecipientKeyPair, type RecipientKeyPair, entryShareFragment, type CreateVaultProtocolPayload,
+  generateRecipientKeyPairHandle, entryShareFragment, type CreateVaultProtocolPayload,
 } from '@palladin/crypto'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -14,6 +14,7 @@ import type { EntryShareCopyVault } from '../../../shared/crypto/entry-share-cop
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { EntryShareReceiverPage } from './entry-share-receiver-page'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { masterKeyHandle } from '../../../test/test-keys'
 
 const api = vi.hoisted(() => ({ open: vi.fn(), receive: vi.fn(), confirm: vi.fn(), list: vi.fn(), get: vi.fn(),
   vaultChallenge: vi.fn(), entryChallenge: vi.fn(), account: vi.fn(), createDefaultVault: vi.fn(), createEntry: vi.fn() }))
@@ -32,11 +33,11 @@ const memberId = '33333333-3333-4333-8333-333333333333'
 const entryId = '44444444-4444-4444-8444-444444444444'
 const shareId = fixture.scope.shareId
 let destination: EntryShareCopyVault | undefined
-let member: RecipientKeyPair
+let member: Awaited<ReturnType<typeof generateRecipientKeyPairHandle>>
 
 beforeEach(async () => {
   vi.resetAllMocks(); destination = undefined
-  member = await generateRecipientKeyPair()
+  member = await generateRecipientKeyPairHandle()
   await i18n.changeLanguage('en')
   useAuthStore.setState({ userId: null, accessToken: null, sessionId: null, emailVerified: false,
     privateKey: null, permissions: 0, isVaultLocked: true, cryptoSessionGeneration: 0 })
@@ -77,7 +78,7 @@ it('keeps one guest receipt through registration, explicit fresh Vault creation 
       accessToken: `h.${btoa(JSON.stringify({ sub: memberId, org_id: organizationId }))}.s`,
       sessionId: 'synthetic-refresh', emailVerified: false, isOnboarded: true, permissions: 8 })
     useAuthStore.getState().markEmailVerified()
-    useAuthStore.getState().unlockVault(new Uint8Array(32).fill(8), member.privateKey, undefined, member.keySuiteId, 1)
+    useAuthStore.getState().unlockVault(masterKeyHandle(new Uint8Array(32).fill(8)), member.privateKey, undefined, member.keySuiteId, 1)
   })
   render(<QueryClientProvider client={queryClient}><EntryShareReceiverPage shareId={shareId}
     onContinueToAccount={navigate} /></QueryClientProvider>)

@@ -1,11 +1,9 @@
 import {
-  generateRecipientKeyPair, KEY_WRAPPER_SUITE, createVaultProtocolPayload, openedVaultSigningKey,
+  generateRecipientKeyPairHandle, KEY_WRAPPER_SUITE, createVaultProtocolPayload, openVaultSigningKey,
   signingPublicationFingerprint, vaultSigningPublication,
 } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
-import { openVaultDerivedEnvelope } from '@palladin/crypto'
 import { openMemberVaultKey } from './vault-protocol'
-import { keyBytes } from '../../test/test-keys'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',
@@ -23,7 +21,7 @@ const metadata = {
 
 describe('createVaultProtocolPayload', () => {
   it('wraps the creator VK for an X-Wing Member key and publishes an X-Wing agent message key', async () => {
-    const member = await generateRecipientKeyPair()
+    const member = await generateRecipientKeyPairHandle()
     const payload = await createVaultProtocolPayload({
       ...scope,
       memberKeyVersion: 2,
@@ -62,22 +60,23 @@ describe('createVaultProtocolPayload', () => {
     const vaultKey = await openMemberVaultKey(payload.creatorVaultKey, {
       keySuiteId: member.keySuiteId, keyVersion: 2, privateKey: member.privateKey,
     })
-    expect(keyBytes(vaultKey)).toHaveLength(32)
+    expect(vaultKey.kind).toBe('vault-key')
     const signingEnvelope = payload.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 4)!
     expect(signingEnvelope.descriptor.keyVersion).toBe(1)
-    const signingPlaintext = await openVaultDerivedEnvelope(signingEnvelope, vaultKey)
-    expect(signingPlaintext).toHaveLength(64)
-    // The 64-byte hybrid key reproduces the publication; the suite comes from the publication, not the length.
-    await expect(openedVaultSigningKey(signingPublication, signingPlaintext)).resolves.toMatchObject({ publication: signingPublication })
-    await expect(openedVaultSigningKey({ ...signingPublication, signatureSuiteId: 'palladin-ed25519-v1' }, signingPlaintext))
-      .rejects.toThrow('Vault signing key does not match its publication')
+    const expected = { organizationId: scope.organizationId, vaultId: scope.vaultId, keyVersion: 1 }
+    // The hybrid key reproduces the publication; the suite comes from the publication, not the key length.
+    const signingKey = openVaultSigningKey(signingEnvelope, vaultKey, expected, signingPublication)
+    expect(signingKey.kind).toBe('signing-private-key')
+    expect(() => openVaultSigningKey(signingEnvelope, vaultKey, expected,
+      { ...signingPublication, signatureSuiteId: 'palladin-ed25519-v1' })).toThrow('Vault signing key does not match its publication')
+    signingKey.free(); vaultKey.free(); member.privateKey.free()
   })
 
   it('refuses a legacy Member key with key-migration-pending instead of sealing to the read-only suite', async () => {
     await expect(createVaultProtocolPayload({
       ...scope,
       memberKeyVersion: 1,
-      memberKey: { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: new Uint8Array(32).fill(7) },
+      memberKey: { keySuiteId: KEY_WRAPPER_SUITE.legacy, privateKey: (await generateRecipientKeyPairHandle()).privateKey },
       metadata,
     })).rejects.toMatchObject({ code: 'key-migration-pending' })
   })

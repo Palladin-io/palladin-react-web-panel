@@ -1,6 +1,5 @@
 import {
-  generateRecipientKeyPair, deriveVaultSubkey, openVaultEnvelope, wipe, type EntryShareSnapshot,
-  createVaultProtocolPayload,
+  generateRecipientKeyPairHandle, openEntryKey, type EntryShareSnapshot, createVaultProtocolPayload,
 } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { openMemberVaultKey } from './vault-protocol'
@@ -8,11 +7,10 @@ import { openMemberSecret } from './entry-protocol'
 import { entryShareCopySecret } from './entry-share-copy'
 import { readEntryShareCopyVaultName, sealEntryShareCopy, type EntryShareCopyVault } from './entry-share-copy-encryption'
 import fixture from './fixtures/entry-share-v1.json'
-import { keyBytes } from '../../test/test-keys'
 
 const authority = { organizationId: '11111111-1111-4111-8111-111111111111', vaultId: '22222222-2222-4222-8222-222222222222',
   memberId: '33333333-3333-4333-8333-333333333333', entryId: '44444444-4444-4444-8444-444444444444' }
-const member = await generateRecipientKeyPair()
+const member = await generateRecipientKeyPairHandle()
 const privateKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
 let vault: EntryShareCopyVault
 const secret = entryShareCopySecret(fixture.snapshot as EntryShareSnapshot, { title: 'Recipient copy', additions: {} })
@@ -34,19 +32,15 @@ describe('Received copy encryption in the selected Vault', () => {
     expect(first.agentDiscovery).not.toBeNull()
     expect(JSON.stringify(first)).not.toContain('fixture-only')
     const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
-    const descriptor = first.entryKey.descriptor
-    const wrappingKey = await deriveVaultSubkey(keyBytes(vaultKey)!, { protocolVersion: 2, cryptoSuiteId: descriptor.cryptoSuiteId,
-      purpose: descriptor.purpose, organizationId: authority.organizationId, vaultId: authority.vaultId,
-      entryId: authority.entryId, keyVersion: 1, memberKeyGeneration: 1 })
-    const firstKey = await openVaultEnvelope(first.entryKey, wrappingKey, { wrappingVkVersion: 1 })
-    const secondKey = await openVaultEnvelope(second.entryKey, wrappingKey, { wrappingVkVersion: 1 })
+    const entryScope = { organizationId: authority.organizationId, vaultId: authority.vaultId, entryId: authority.entryId }
+    const firstKey = openEntryKey(first.entryKey, vaultKey, entryScope)
+    const secondKey = openEntryKey(second.entryKey, vaultKey, entryScope)
     try {
-      expect(firstKey).not.toEqual(secondKey)
-      expect(firstKey).not.toEqual(Uint8Array.from({ length: 32 }, (_, index) => index))
+      expect(firstKey.matches(secondKey)).toBe(false)
       expect(await openMemberSecret(first.entryKey, first.memberSecret, vaultKey, { ...authority, revision: '1' })).toEqual(secret)
       expect(first.memberSecret.descriptor.scope).toEqual({ organizationId: authority.organizationId,
         vaultId: authority.vaultId, entryId: authority.entryId })
-    } finally { vaultKey.free(); wipe(wrappingKey); wipe(firstKey); wipe(secondKey) }
+    } finally { vaultKey.free(); firstKey.free(); secondKey.free() }
   })
 
   it.each(['organizationId', 'vaultId', 'memberId'] as const)('rejects foreign selected %s authority', async (field) => {

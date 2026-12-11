@@ -1,16 +1,17 @@
-import { ed25519SeedKeyPair } from '../../../test/test-keys'
+import { generateAgentKeyPair } from '@palladin/crypto-testing'
 import {
-  generateRecipientKeyPair, pinSigningKey, vaultSigningKeyContinuityTranscript,
+  createVaultProtocolPayload, generateRecipientKeyPairHandle, generateSigningKeyPairHandle, openMemberVaultKeyHandle,
+  openVaultDerivedKey, openVaultSigningKey, sealVaultDerivedKey, signVaultObjectWithKey, SIGNATURE_SUITE,
+  toBase64Url, type SecretKeyHandle, type SigningKeyPublication, pinSigningKey, vaultSigningKeyContinuityTranscript,
   VAULT_SIGNING_KEY_CONTINUITY_CONTEXT, verifyVaultObjectWithSuite, verifyWithSuite, toBase64,
-  ENVELOPE_PURPOSE, randomBytes, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, KEY_WRAPPER_PURPOSE,
-  RECIPIENT_KEY_KIND, wrapKeyForRecipient, type AgentWrappedVaultKeyContract, openedVaultSigningKey,
-  vaultSigningPublication, verifyProducerSignature, signVaultObject, type CanonicalJson, agentWrappedVdkDigest,
+  ENVELOPE_PURPOSE, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, KEY_WRAPPER_PURPOSE,
+  RECIPIENT_KEY_KIND, wrapKeyForRecipient, type AgentWrappedVaultKeyContract,
+  vaultSigningPublication, verifyProducerSignature, type CanonicalJson, agentWrappedVdkDigest,
   DiscoveryResignRefusedError,
 } from '@palladin/crypto'
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../shared/crypto/fixtures/client-signing-keys-v1/fixture.json'
-import { openVaultDerivedEnvelope, sealVaultDerivedEnvelope } from '@palladin/crypto'
 import type { EncryptedVaultDetail } from '../sync/member-sync-api'
 import type { VaultSigningKeyMigrationSource } from './migration-api'
 
@@ -32,8 +33,11 @@ import { buildVaultSigningKeyMigration, prepareVaultForSigning, ScriptAgentKeyUp
 
 const { organizationId, vaultId } = fixture.scope
 const scope = { organizationId, vaultId }
-const ed25519Publication = fixture.vaultKeys['1']
-const ed25519Seed = () => Uint8Array.from(Buffer.from(fixture.vaultPrivateKeysHex['1'], 'hex'))
+// A frozen Ed25519 Vault signing key v1, generated in the core for each fixture Vault.
+let ed25519Publication: SigningKeyPublication
+const memberId = '0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d'
+const metadata = { schema: 'palladin.member-vault-metadata.v1', name: 'Fixture', description: null, icon: null,
+  color: null, grantMode: 'granular' } as const
 const agentId = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b'
 const grantId = '0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c'
 
@@ -44,21 +48,40 @@ function descriptor(purpose: number, keyVersion: number) {
   }
 }
 
+/** A Vault key handle with its encrypted Vault material, created by the core. */
+async function createdVaultKey(): Promise<{ vaultKey: SecretKeyHandle; created: Awaited<ReturnType<typeof createVaultProtocolPayload>> }> {
+  const member = await generateRecipientKeyPairHandle()
+  const memberKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
+  const created = await createVaultProtocolPayload({ organizationId, vaultId, memberId, memberKeyVersion: 1, memberKey, metadata })
+  const vaultKey = await openMemberVaultKeyHandle(created.creatorVaultKey, memberKey)
+  member.privateKey.free()
+  return { vaultKey, created }
+}
+
+/** A Vault Discovery key handle of another Vault, for substituted wrappers. */
+async function foreignVdk(): Promise<SecretKeyHandle> {
+  const { vaultKey, created } = await createdVaultKey()
+  try {
+    return openVaultDerivedKey(created.discoveryKey, vaultKey, { organizationId, vaultId, keyVersion: 1 }, 'vault-discovery-key')
+  } finally { vaultKey.free() }
+}
+
 /** A Vault created before client-signing-keys v1: Ed25519 signing key v1 with a FULL grant signed by it. */
 async function ed25519Vault() {
-  const vaultKey = await randomBytes(32)
-  const vaultMessage = await generateRecipientKeyPair()
-  const agent = await generateRecipientKeyPair()
+  const { vaultKey, created } = await createdVaultKey()
+  const agent = generateAgentKeyPair()
+  const signing = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)
+  ed25519Publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519, keyKind: 3, keyVersion: 1, publicKey: toBase64Url(signing.publicKey) }
+  const ed25519Signing = { publication: ed25519Publication, privateKey: signing.privateKey }
   const vault = {
     id: vaultId, organizationId, memberKeyGeneration: 1,
     currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, agentMessageKeyVersion: 1, manifestSigningKeyVersion: 1 },
-    discoveryKey: await sealVaultDerivedEnvelope(vaultKey, descriptor(ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk, 1), await randomBytes(32)),
+    discoveryKey: created.discoveryKey,
     vaultPrivateKeys: [
-      await sealVaultDerivedEnvelope(vaultKey, descriptor(ENVELOPE_PURPOSE.agentMessagePrivateByVk, 1), vaultMessage.privateKey),
-      await sealVaultDerivedEnvelope(vaultKey, descriptor(ENVELOPE_PURPOSE.manifestPrivateByVk, 1),
-        (await ed25519SeedKeyPair(ed25519Seed())).privateKey),
+      created.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === ENVELOPE_PURPOSE.agentMessagePrivateByVk)!,
+      sealVaultDerivedKey(vaultKey, descriptor(ENVELOPE_PURPOSE.manifestPrivateByVk, 1), signing.privateKey),
     ],
-    vaultAgentMessageKeySuiteId: vaultMessage.keySuiteId,
+    vaultAgentMessageKeySuiteId: created.vaultAgentMessagePublicKey.schemeId,
     vaultManifestSigningPublicKey: {
       protocolVersion: 2, schemeId: ed25519Publication.signatureSuiteId, keyKind: 2, keyVersion: 1,
       encodedPublicKey: ed25519Publication.publicKey, fingerprint: pinSigningKey(ed25519Publication).fingerprint,
@@ -87,13 +110,13 @@ async function ed25519Vault() {
       },
     },
   }
-  const ed25519PrivateKey = (await ed25519SeedKeyPair(ed25519Seed())).privateKey
   const frozenWrapper: AgentWrappedVaultKeyContract = {
     ...unsigned,
-    producerSignature: await signVaultObject(AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
-      frozenTranscript as unknown as CanonicalJson, ed25519PrivateKey),
+    producerSignature: await signVaultObjectWithKey(ed25519Signing, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN,
+      frozenTranscript as unknown as CanonicalJson),
   }
-  const wrappedVdk = await wrapKeyForRecipient(await randomBytes(32), {
+  const vdk = openVaultDerivedKey(created.discoveryKey, vaultKey, { organizationId, vaultId, keyVersion: 1 }, 'vault-discovery-key')
+  const wrappedVdk = await wrapKeyForRecipient(vdk, {
     keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 2, publicKey: agent.publicKey,
   }, {
     purpose: KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey,
@@ -111,7 +134,7 @@ async function ed25519Vault() {
     agentWrappedVdkDigest: agentWrappedVdkDigest(wrappedVdk), manifestRevision: '14',
     issuedAt: '2026-12-01T08:00:00Z', minimumAgentRuntimeProtocol: 2,
   }
-  const manifestSignature = await signVaultObject('PLDNV2SIG:VAULT-MANIFEST:', frozenManifest as CanonicalJson, ed25519PrivateKey)
+  const manifestSignature = await signVaultObjectWithKey(ed25519Signing, 'PLDNV2SIG:VAULT-MANIFEST:', frozenManifest as CanonicalJson)
   const discoveryEnvelope = {
     protocolVersion: 2, organizationId, vaultId, agentId, vdkVersion: 1, wrappedVdk, manifestRevision: '14', manifestSignature,
   }
@@ -162,8 +185,9 @@ describe('buildVaultSigningKeyMigration', () => {
       purpose: ENVELOPE_PURPOSE.manifestPrivateByVk, keyVersion: 2, resourceRevision: '2', memberKeyGeneration: 1,
       binding: { wrappingVaultKeyVersion: 1 },
     })
-    const opened = await openVaultDerivedEnvelope(request.manifestSigningPrivateKey, vaultKey)
-    await expect(openedVaultSigningKey(next, opened)).resolves.toBeDefined()
+    const opened = openVaultSigningKey(request.manifestSigningPrivateKey, vaultKey, { organizationId, vaultId, keyVersion: 2 }, next)
+    expect(opened.kind).toBe('signing-private-key')
+    opened.free()
 
     // Re-sign only: the stored wrapped VDK is kept byte for byte under a new hybrid manifest.
     const [discovery] = request.agentDiscoveryEnvelopes
@@ -215,7 +239,7 @@ describe('buildVaultSigningKeyMigration', () => {
   it('refuses to re-sign a Discovery wrapper the current manifest does not bind', async () => {
     const { vault, vaultKey, source, agent } = await ed25519Vault()
     const [item] = source.discoveryAgents
-    const substitutedVdk = await wrapKeyForRecipient(await randomBytes(32), {
+    const substitutedVdk = await wrapKeyForRecipient(await foreignVdk(), {
       keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 2, publicKey: agent.publicKey,
     }, { purpose: KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey, scope: { organizationId, vaultId, agentId }, resourceRevision: '1', wrappedKeyVersion: 1 })
     const withItem = (changed: Partial<typeof item>) => ({ ...source, discoveryAgents: [{ ...item, ...changed }] })
@@ -227,7 +251,7 @@ describe('buildVaultSigningKeyMigration', () => {
       envelope: { ...item.envelope, wrappedVdk: substitutedVdk }, manifest: forgedManifest,
     }), vaultKey)).rejects.toThrow('Stored Discovery manifest is not signed by the current Vault key')
     // The Agent rotated its encryption key: the stored wrapper no longer addresses its current key.
-    const rotatedAgent = await generateRecipientKeyPair()
+    const rotatedAgent = generateAgentKeyPair()
     await expect(buildVaultSigningKeyMigration(vault, withItem({ encryptionPublicKey: toBase64(rotatedAgent.publicKey) }), vaultKey))
       .rejects.toThrow('Stored Discovery wrapper does not match its Agent and Vault')
   })
