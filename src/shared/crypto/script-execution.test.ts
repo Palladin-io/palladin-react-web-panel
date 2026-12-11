@@ -1,10 +1,9 @@
 // @vitest-environment node
-import { ed25519KeyPair } from '../../test/test-keys'
+import { generateAgentKeyPair, openScriptExecutionPackageAsAgent } from '@palladin/crypto-testing'
 import {
-  generateRecipientKeyPair, KEY_WRAPPER_PURPOSE, openKey, RECIPIENT_KEY_KIND, toBase64Url, requireCryptoSuite,
-  VAULT_XCHACHA20_POLY1305_V1, fromBase64Url, type CanonicalEnvelopeAad, type EncodedSuitePayload,
+  generateSigningKeyPairHandle, SIGNATURE_SUITE,
   buildCanonicalScriptExecutionManifest, effectiveReturnResultToAgent, sealCanonicalScriptExecutionPackage,
-  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, wipe, recipientFingerprint, generateHybridVaultSigningKey,
+  SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, wipe, generateHybridVaultSigningKey,
   signingPublicationFingerprint, verifyProducerSignature, encodeMemberSecret, parseScriptReferencePayload,
   type MemberSecretV1, verifyVaultSignature, type CanonicalJson,
 } from '@palladin/crypto'
@@ -68,11 +67,9 @@ function referenceSecret(): MemberSecretV1 {
 
 describe('Script execution package', () => {
   it('seals one package containing the Script contract and every referenced Entry', async () => {
-    const agent = await generateRecipientKeyPair()
-    const signer = await ed25519KeyPair()
+    const agent = generateAgentKeyPair()
+    const signer = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)
     const referencedSecret = encodeMemberSecret(referenceSecret())
-    let packageDek: Uint8Array | undefined
-    let plaintext: Uint8Array | undefined
     try {
       const manifest = buildCanonicalScriptExecutionManifest({
         organizationId,
@@ -114,38 +111,12 @@ describe('Script execution package', () => {
         sealed.producerSignature,
         signer.publicKey,
       )).toBe(true)
-      const container = JSON.parse(new TextDecoder().decode(fromBase64Url(sealed.encodedPackageCiphertext))) as {
-        encodedSealedPackageDek: string
-        encodedSuitePayload: string
-      }
-      const transport = { ...sealed } as Record<string, unknown>
-      delete transport.encodedPackageCiphertext
-      delete transport.producerSignature
-      const aad = new TextEncoder().encode(canonicalJson(transport)) as CanonicalEnvelopeAad
-      const parentDescriptorHash = await hashWithDomain('PLDNSCRIPTAAD1', aad)
-      packageDek = await openKey({
-        protocolVersion: 2,
-        wrapperSuiteId: agent.keySuiteId,
-        purpose: KEY_WRAPPER_PURPOSE.scriptExecutionDek,
-        scope: { organizationId, vaultId, entryId: scriptEntryId, grantOrRequestId: grantId, agentId },
-        resourceRevision: '3',
-        wrappedKeyVersion: 1,
-        recipientKeyKind: RECIPIENT_KEY_KIND.agentEncryption,
-        recipientKeyVersion: 4,
-        recipientFingerprint: recipientFingerprint({
-          keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, publicKey: agent.publicKey,
-        }),
-        parentDescriptorHash: toBase64Url(parentDescriptorHash),
-      }, toBase64Url(fromBase64Url(container.encodedSealedPackageDek)), {
-        keySuiteId: agent.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 4,
-        publicKey: agent.publicKey, privateKey: agent.privateKey,
+      // The agent opens the package with its own key against the context it expects.
+      const payload = openScriptExecutionPackageAsAgent(sealed, agent, {
+        organizationId, vaultId, grantId, agentId, agentAccessEpoch: 7, scriptEntryId, scriptRevision: '12',
+        packageRevision: '3', recipientAgentKeyVersion: 4, vaultSigningKeyVersion: 5,
+        vaultSigningKeyFingerprint: sealed.vaultSigningKeyFingerprint, vaultSigningPublicKey: signer.publicKey,
       })
-      plaintext = await requireCryptoSuite(VAULT_XCHACHA20_POLY1305_V1).open({
-        payload: fromBase64Url(container.encodedSuitePayload) as EncodedSuitePayload,
-        key: packageDek,
-        aad,
-      })
-      const payload = JSON.parse(new TextDecoder().decode(plaintext))
       expect(payload.manifest).toMatchObject({
         description: 'Returns active users from SQL',
         returnResultToAgent: true,
@@ -155,26 +126,22 @@ describe('Script execution package', () => {
       expect(payload.entries).toEqual([{
         entryId: referencedEntryId,
         entryRevision: '9',
-        encodedGrantPayload: expect.any(String),
+        encodedGrantPayload: expect.any(Uint8Array),
       }])
-      expect(parseScriptReferencePayload(fromBase64Url(payload.entries[0].encodedGrantPayload))).toMatchObject({
+      expect(parseScriptReferencePayload(payload.entries[0].encodedGrantPayload)).toMatchObject({
         fields: [{ id: 'credential.username', mode: 'runtime', value: 'fixture_user' }],
       })
       expect(payload.binding.authorization).toEqual({ source: 'scriptExecution', grantId })
       expect(sealed.wrapperSuiteId).toBe(agent.keySuiteId)
     } finally {
       wipe(referencedSecret)
-      wipe(agent.publicKey)
-      wipe(agent.privateKey)
-      wipe(signer.publicKey)
-      wipe(signer.privateKey)
-      if (packageDek) wipe(packageDek)
-      if (plaintext) wipe(plaintext)
+      agent.privateKey.fill(0)
+      signer.privateKey.free()
     }
   })
 
   it('signs the successor package with the hybrid Vault key and binds its suite into the transport', async () => {
-    const agent = await generateRecipientKeyPair()
+    const agent = generateAgentKeyPair()
     const signer = await generateHybridVaultSigningKey(5)
     const referencedSecret = encodeMemberSecret(referenceSecret())
     try {
@@ -203,7 +170,7 @@ describe('Script execution package', () => {
       delete frozen.signatureSuiteId
       await expect(verifyProducerSignature(signer.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, frozen as typeof sealed)).rejects.toThrow()
     } finally {
-      wipe(agent.privateKey)
+      agent.privateKey.fill(0)
       signer.privateKey.free()
     }
   })
@@ -225,8 +192,8 @@ describe('Script execution package', () => {
       parameters: [],
       returnResultToAgent: false,
     })
-    const agent = await generateRecipientKeyPair()
-    const signer = await ed25519KeyPair()
+    const agent = generateAgentKeyPair()
+    const signer = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)
     try {
       const manifest = buildCanonicalScriptExecutionManifest({
         organizationId, agentId, agentAccessEpoch: 1, vaultId, scriptEntryId, scriptRevision: '1',
@@ -238,16 +205,14 @@ describe('Script execution package', () => {
         vaultSigningPrivateKey: signer.privateKey, entries: [],
       })).rejects.toThrow(/incomplete, stale or substituted/)
     } finally {
-      wipe(agent.publicKey)
-      wipe(agent.privateKey)
-      wipe(signer.publicKey)
-      wipe(signer.privateKey)
+      agent.privateKey.fill(0)
+      signer.privateKey.free()
     }
   })
 
   it('keeps duplicate selector mappings while authorizing their scope once', async () => {
-    const agent = await generateRecipientKeyPair()
-    const signer = await ed25519KeyPair()
+    const agent = generateAgentKeyPair()
+    const signer = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)
     const memberSecret = scriptSecret()
     if (memberSecret.entryType !== 'script') throw new Error('fixture')
     memberSecret.content.refs.push({
@@ -294,10 +259,8 @@ describe('Script execution package', () => {
       ])
     } finally {
       wipe(encodedReference)
-      wipe(agent.publicKey)
-      wipe(agent.privateKey)
-      wipe(signer.publicKey)
-      wipe(signer.privateKey)
+      agent.privateKey.fill(0)
+      signer.privateKey.free()
     }
   })
 })
@@ -309,12 +272,4 @@ function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
   const record = value as Record<string, unknown>
   return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
-}
-
-async function hashWithDomain(domainValue: string, bytes: Uint8Array): Promise<Uint8Array> {
-  const domain = new TextEncoder().encode(domainValue)
-  const input = new Uint8Array(domain.length + bytes.length)
-  input.set(domain)
-  input.set(bytes, domain.length)
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', input))
 }
