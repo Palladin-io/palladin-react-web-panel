@@ -39,7 +39,7 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({ sealCanonicalEntry: mocks
 vi.mock('../../shared/crypto/entry-draft', () => ({ toMemberSecret: mocks.toSecret }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV2: mocks.produce,
+  buildCanonicalGrantEnvelopeV3: mocks.produce,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   listGrantableFields: vi.fn(() => [
     { id: 'value', label: 'value', access: 'onGrantValue' },

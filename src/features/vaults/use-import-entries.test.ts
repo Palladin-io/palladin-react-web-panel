@@ -101,7 +101,7 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({
 }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV2: grantEnvelopeMock,
+  buildCanonicalGrantEnvelopeV3: grantEnvelopeMock,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   GRANT_DELIVERY_POLICY_NAME: { standard: 'standard' },
   listGrantableFields: vi.fn(() => [{ id: 'credential.username' }, { id: 'credential.password' }]),

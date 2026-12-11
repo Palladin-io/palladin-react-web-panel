@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateAgentKeyPair, openGrantEnvelopeAsAgent } from '@palladin/crypto-testing'
-import { toBase64, buildCanonicalGrantEnvelopeV2, type MemberSecretV1 } from '@palladin/crypto'
+import { toBase64, buildCanonicalGrantEnvelopeV3, type MemberSecretV1 } from '@palladin/crypto'
 
 const secret: MemberSecretV1 = {
   schema: 'palladin.member-secret.v1', memberLabel: 'Database', agentLabel: 'Database',
@@ -33,7 +33,7 @@ describe('canonical Grant protocol', () => {
       content: { ...secret.content, totp: { secret: source.secret, algorithm: source.algorithm, digits: source.digits, period: source.period, issuer: null, account: null } },
     } : secret
     try {
-      const envelope = await buildCanonicalGrantEnvelopeV2({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -57,10 +57,15 @@ describe('canonical Grant protocol', () => {
         entryRevision: '7', methods: 1, deliveryPolicy: envelope.descriptor.binding.deliveryPolicy, fieldIds: selected,
       })
       expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
-        entryType: 'credential', schema: 'palladin.grant-payload.v2',
+        entryType: 'credential', schema: 'palladin.grant-payload.v3',
         fields: [
           { id: 'credential.password', kind: 'concealed', mode: 'value', value: 'secret' },
-          ...(withTotp ? [{ id: totpId, kind: 'totp', mode: 'derived', value: source }] : []),
+          // v3 carries the Member's label only on custom fields.
+          ...(withTotp ? [{
+            id: totpId, kind: 'totp', mode: 'derived',
+            ...(totpId.startsWith('custom:') ? { label: 'Synthetic 2FA' } : {}),
+            value: source,
+          }] : []),
         ],
       })
       plaintext.fill(0)
@@ -82,7 +87,7 @@ describe('canonical Grant protocol', () => {
       content: { source: 'echo ok', interpreter: 'bash', refs: [], notes: null, customFields: [] },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelopeV2({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -108,7 +113,7 @@ describe('canonical Grant protocol', () => {
       agentFieldAccess: { ...secret.agentFieldAccess, notes: 'onGrantValue' },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelopeV2({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -144,7 +149,7 @@ describe('canonical Grant protocol', () => {
       },
     }
     try {
-      await expect(buildCanonicalGrantEnvelopeV2({
+      await expect(buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -162,7 +167,7 @@ describe('canonical Grant protocol', () => {
   it('rejects fields outside the approved Agent policy', async () => {
     const agent = generateAgentKeyPair()
     try {
-      await expect(buildCanonicalGrantEnvelopeV2({
+      await expect(buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',

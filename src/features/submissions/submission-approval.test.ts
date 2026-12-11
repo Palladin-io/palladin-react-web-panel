@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   openMemberSecret: vi.fn(),
   sealCanonicalEntry: vi.fn(),
   prepareCanonicalEntryUpdate: vi.fn(),
-  buildCanonicalGrantEnvelopeV2: vi.fn(),
+  buildCanonicalGrantEnvelopeV3: vi.fn(),
   approveSubmissionAsNewEntry: vi.fn(),
   approveSubmissionAsUpdate: vi.fn(),
   privateKey: new Uint8Array(32).fill(7) as Uint8Array | null,
@@ -42,7 +42,7 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({
 }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV2: mocks.buildCanonicalGrantEnvelopeV2,
+  buildCanonicalGrantEnvelopeV3: mocks.buildCanonicalGrantEnvelopeV3,
 }))
 vi.mock('./api/submissions-api', () => ({
   approveSubmissionAsNewEntry: mocks.approveSubmissionAsNewEntry,
@@ -97,7 +97,7 @@ beforeEach(() => {
   mocks.openVaultDiscoveryKey.mockImplementation(async () => new Uint8Array(32).fill(2))
   mocks.issueEntryCreationChallenge.mockResolvedValue({ entryId: ENTRY })
   mocks.sealCanonicalEntry.mockResolvedValue({ entryKey: 'ek', memberIndex: 'mi', memberSecret: 'ms', agentDiscovery: null })
-  mocks.buildCanonicalGrantEnvelopeV2.mockResolvedValue({ envelope: true })
+  mocks.buildCanonicalGrantEnvelopeV3.mockResolvedValue({ envelope: true })
   mocks.approveSubmissionAsNewEntry.mockResolvedValue({ submissionId: 's', vaultId: VAULT, entryId: ENTRY, entryRevision: '1', grantId: null })
   mocks.approveSubmissionAsUpdate.mockResolvedValue({ submissionId: 's', vaultId: VAULT, entryId: ENTRY, entryRevision: '8', grantId: null })
 })
@@ -116,11 +116,11 @@ describe('approveAsNewEntry', () => {
       label: 'x', agentLabel: 'x', type: 1, policy: defaultAgentVisibilityPolicy(1),
       payload: { type: 1, username: 'u', password: 'p', url: 'https://site.example.invalid', fields: [] },
     }).agentFieldAccess)
-    expect(mocks.buildCanonicalGrantEnvelopeV2).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.buildCanonicalGrantEnvelopeV3).toHaveBeenCalledWith(expect.objectContaining({
       secret, agentId: AGENT, agentPublicKey: 'agent-public-key', recipientKeyVersion: 3, entryId: ENTRY,
       entryRevision: '1', grantEnvelopeRevision: '1', grantKeyVersion: 1, approvedMethods: 4,
     }))
-    const call = mocks.buildCanonicalGrantEnvelopeV2.mock.calls[0][0]
+    const call = mocks.buildCanonicalGrantEnvelopeV3.mock.calls[0][0]
     expect(call).not.toHaveProperty('expiresAt')
     expect(call).not.toHaveProperty('remainingUses')
     expect(mocks.approveSubmissionAsNewEntry).toHaveBeenCalledWith('s', {
@@ -132,7 +132,7 @@ describe('approveAsNewEntry', () => {
 
   it('omits the grant when the approver disabled Agent access', async () => {
     await approveAsNewEntry({ submissionId: 's', vaultId: VAULT, label: 'L', payload: payload('new', { username: 'u', password: 'p' }) })
-    expect(mocks.buildCanonicalGrantEnvelopeV2).not.toHaveBeenCalled()
+    expect(mocks.buildCanonicalGrantEnvelopeV3).not.toHaveBeenCalled()
     expect(mocks.approveSubmissionAsNewEntry.mock.calls[0][1]).not.toHaveProperty('grant')
   })
 
@@ -183,7 +183,7 @@ describe('approveAsUpdate', () => {
     expect(entryId).toBe(ENTRY)
     expect(input.previousCanonicalMemberSecret).toEqual(previous)
     expect(input.nextCanonicalMemberSecret).toEqual({ ...previous, content: { ...previous.content, password: 'new-pass' } })
-    expect(mocks.buildCanonicalGrantEnvelopeV2).toHaveBeenCalledWith(expect.objectContaining({ entryRevision: '8', approvedMethods: 4 }))
+    expect(mocks.buildCanonicalGrantEnvelopeV3).toHaveBeenCalledWith(expect.objectContaining({ entryRevision: '8', approvedMethods: 4 }))
     expect(mocks.approveSubmissionAsUpdate).toHaveBeenCalledWith('s', {
       entry: { vaultId: VAULT, entryId: ENTRY, baseRevision: '7', memberSecret: 'next', grantEnvelopes: ['refreshed'] },
       grant: expect.objectContaining({ entryId: ENTRY, methods: 'Inject' }),

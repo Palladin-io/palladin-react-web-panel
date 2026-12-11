@@ -30,7 +30,7 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openMemberSecret }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV2: mocks.buildEnvelope,
+  buildCanonicalGrantEnvelopeV3: mocks.buildEnvelope,
   wipe: mocks.wipe,
   listGrantableFieldIds: mocks.listFields,
 }))

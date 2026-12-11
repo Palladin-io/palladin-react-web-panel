@@ -5,7 +5,7 @@ import {
 } from '../../shared/crypto/agent-submission'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { sealEntryShareCopy } from '../../shared/crypto/entry-share-copy-encryption'
-import { buildCanonicalGrantEnvelopeV2, listGrantableFields, type MemberSecretV1, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
+import { buildCanonicalGrantEnvelopeV3, listGrantableFields, type MemberSecretV1, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { openVaultProjection } from '../../shared/crypto/vault-protocol'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
@@ -62,7 +62,7 @@ async function buildDefaultGrant(
   const grantId = randomUuid()
   const approvedFieldIds = listGrantableFields(secret).map((field) => field.id)
   if (approvedFieldIds.length === 0) throw new Error('The Entry has no grantable field')
-  const grantEntry = await buildCanonicalGrantEnvelopeV2({
+  const grantEntry = await buildCanonicalGrantEnvelopeV3({
     secret,
     agentPublicKey: agent.publicKey,
     agentKeySuiteId: agent.publicKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

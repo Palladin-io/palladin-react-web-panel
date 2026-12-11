@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelopeV2, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import { buildCanonicalGrantEnvelopeV3, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import {
   NOTIFICATIONS_CACHE_ROOT_KEY,
@@ -158,7 +158,7 @@ export function useApproveGrant() {
           || (fieldSelectionMode === 'all' && reviewedFieldIds.length !== currentFieldIds.length)) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelopeV2({
+        const envelope = await buildCanonicalGrantEnvelopeV3({
           secret: memberSecret,
           agentPublicKey: agent.publicKey,
           agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,

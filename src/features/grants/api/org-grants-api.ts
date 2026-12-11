@@ -3,7 +3,7 @@ import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-
 
 import { api } from "../../../shared/api/client";
 import { getPublicAssetsByIds } from "../../../shared/api/public-assets-api";
-import type { buildCanonicalGrantEnvelopeV2 } from '@palladin/crypto';
+import type { buildCanonicalGrantEnvelopeV3 } from '@palladin/crypto';
 import type { AgentWrappedVaultKeyContract } from '@palladin/crypto';
 import type { ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto';
 import { encryptedReasonEnvelopeSchema } from "../../vaults/sync/entry-envelope-schema";
@@ -207,7 +207,7 @@ interface CreateGrantPolicyBody {
 
 export interface CreateGranularGrantBody extends CreateGrantPolicyBody {
   fieldSelectionMode?: GrantFieldSelectionMode;
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV2>>;
+  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>;
 }
 
 export interface CreateFullGrantBody extends CreateGrantPolicyBody {

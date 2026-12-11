@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import {
-  buildCanonicalGrantEnvelopeV2, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
+  buildCanonicalGrantEnvelopeV3, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
   buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
@@ -185,7 +185,7 @@ export function useCreateGrant() {
         if (approvedMethods === 0 || approvedFieldIds.length === 0) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelopeV2({
+        const envelope = await buildCanonicalGrantEnvelopeV3({
           secret: memberSecret,
           agentPublicKey,
           agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
