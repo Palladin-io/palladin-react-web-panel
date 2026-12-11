@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { openMemberIndex, openMemberSecret, sealCanonicalEntry } from './entry-protocol'
-import { deriveVaultSubkey, randomBytes, wipe, openVaultEnvelope } from '@palladin/crypto'
+import { openEntryKey } from '@palladin/crypto'
+import { createdVaultKeys } from '../../test/test-keys'
+
+const scope = { organizationId: '00112233-4455-6677-8899-aabbccddeeff', vaultId: '11112222-3333-4444-8555-666677778888' }
 
 describe('canonical Entry protocol', () => {
   it('round-trips independently keyed MemberIndex and MemberSecret envelopes', async () => {
-    const vaultKey = await randomBytes(32)
-    const discoveryKey = await randomBytes(32)
+    const { vaultKey, vdk: discoveryKey, agentMessagePrivateKey } = await createdVaultKeys(scope)
     const secret = {
       schema: 'palladin.member-secret.v1' as const,
       memberLabel: 'Database', agentLabel: null, discoverable: false,
@@ -28,36 +30,22 @@ describe('canonical Entry protocol', () => {
       }
       const envelopes = await sealCanonicalEntry(coordinates, secret, vaultKey, discoveryKey, 1)
       expect(envelopes.agentDiscovery).toBeNull()
-      const descriptorContext = (descriptor: typeof envelopes.entryKey.descriptor) => ({
-        protocolVersion: descriptor.protocolVersion,
-        cryptoSuiteId: descriptor.cryptoSuiteId,
-        purpose: descriptor.purpose,
-        organizationId: descriptor.scope.organizationId,
-        vaultId: descriptor.scope.vaultId,
-        entryId: descriptor.scope.entryId,
-        keyVersion: descriptor.keyVersion,
-        memberKeyGeneration: descriptor.memberKeyGeneration,
-      })
-      const wrapKey = await deriveVaultSubkey(vaultKey, descriptorContext(envelopes.entryKey.descriptor))
-      const entryDek = await openVaultEnvelope(envelopes.entryKey, wrapKey, { wrappingVkVersion: 1 })
-      const indexKey = await deriveVaultSubkey(entryDek, descriptorContext(envelopes.memberIndex.descriptor))
-      const secretKey = await deriveVaultSubkey(entryDek, descriptorContext(envelopes.memberSecret.descriptor))
-      await expect(openVaultEnvelope(envelopes.memberIndex, indexKey)).resolves.toBeInstanceOf(Uint8Array)
-      await expect(openVaultEnvelope(envelopes.memberSecret, secretKey, { operation: 1 })).resolves.toBeInstanceOf(Uint8Array)
-      await expect(openVaultEnvelope(envelopes.memberSecret, entryDek, { operation: 1 })).rejects.toThrow()
-      wipe(wrapKey); wipe(entryDek); wipe(indexKey); wipe(secretKey)
+      // The Entry DEK opens only for the Entry coordinates it is bound to.
+      const entryDek = openEntryKey(envelopes.entryKey, vaultKey, coordinates)
+      expect(entryDek.kind).toBe('entry-key')
+      entryDek.free()
+      expect(() => openEntryKey(envelopes.entryKey, vaultKey, { ...coordinates, entryId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff' })).toThrow()
       expect((await openMemberIndex(envelopes.entryKey, envelopes.memberIndex, vaultKey, coordinates)).memberLabel).toBe('Database')
       expect((await openMemberSecret(envelopes.entryKey, envelopes.memberSecret, vaultKey, coordinates)).content.password).toBe('secret')
       await expect(openMemberIndex(envelopes.entryKey, envelopes.memberIndex, vaultKey, { ...coordinates, entryId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff' }))
         .rejects.toThrow('outer resource scope')
       await expect(openMemberSecret(envelopes.entryKey, envelopes.memberSecret, vaultKey, { ...coordinates, revision: '2' }))
         .rejects.toThrow('outer Entry revision')
-    } finally { wipe(vaultKey); wipe(discoveryKey) }
+    } finally { vaultKey.free(); discoveryKey.free(); agentMessagePrivateKey.free() }
   })
 
   it('binds update projections to their independent monotonic revisions', async () => {
-    const vaultKey = await randomBytes(32)
-    const discoveryKey = await randomBytes(32)
+    const { vaultKey, vdk: discoveryKey, agentMessagePrivateKey } = await createdVaultKeys(scope)
     const secret = {
       schema: 'palladin.member-secret.v1' as const, memberLabel: 'Token', agentLabel: null,
       discoverable: false, description: null, icon: null, color: null, entryType: 'key' as const,
@@ -89,6 +77,6 @@ describe('canonical Entry protocol', () => {
         entryId: envelopes.entryKey.descriptor.scope.entryId!,
         revision: '9',
       })).resolves.toMatchObject({ memberLabel: 'Token' })
-    } finally { wipe(vaultKey); wipe(discoveryKey) }
+    } finally { vaultKey.free(); discoveryKey.free(); agentMessagePrivateKey.free() }
   })
 })

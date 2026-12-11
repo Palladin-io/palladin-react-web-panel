@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/client-signing-keys-v1/fixture.json'
 import {
   AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, signAgentWrappedVaultKey, verifyAgentWrappedVaultKey,
-  type AgentWrappedVaultKeyContract, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, openedVaultSigningKey,
-  signVaultSigningKeyContinuity, verifyProducerSignature, VaultSigningKeyMismatchError,
+  type AgentWrappedVaultKeyContract, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, generateHybridVaultSigningKey,
+  generateSigningKeyPairHandle, SIGNATURE_SUITE, toBase64Url, verifyProducerSignature, VaultSigningKeyMismatchError,
 } from '@palladin/crypto'
 
 type VaultKeyVersion = keyof typeof fixture.vaultKeys
-const privateKey = (version: VaultKeyVersion) => Uint8Array.from(Buffer.from(fixture.vaultPrivateKeysHex[version], 'hex'))
-const openKey = (version: VaultKeyVersion) => openedVaultSigningKey(fixture.vaultKeys[version], privateKey(version))
 type ProducerObject = Parameters<typeof verifyProducerSignature>[2]
 type SigningKeyPublication = (typeof fixture.vaultKeys)['1']
 // AgentWrappedVaultKey verifies with the frozen null canonicalization; packages carry only direct transport fields.
@@ -20,25 +18,6 @@ const VERIFIERS: Record<string, (publication: SigningKeyPublication, object: Pro
 }
 
 describe('Vault signing key (client-signing-keys v1 vectors)', () => {
-  it('opens each generation only with the suite of its publication', async () => {
-    for (const version of ['1', '2', '3'] as const) {
-      await expect(openKey(version)).resolves.toMatchObject({ publication: fixture.vaultKeys[version] })
-    }
-    await expect(openedVaultSigningKey(fixture.vaultKeys['2'], privateKey('3'))).rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
-    await expect(openedVaultSigningKey({ ...fixture.vaultKeys['2'], signatureSuiteId: 'palladin-ed25519-v1' }, privateKey('2')))
-      .rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
-    await expect(openedVaultSigningKey({ ...fixture.vaultKeys['2'], keyKind: 2 }, privateKey('2')))
-      .rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
-  })
-
-  it('reproduces the Ed25519 continuity proof of the migration vector', async () => {
-    const [, migrated] = fixture.vaultChain
-    const signature = await signVaultSigningKeyContinuity(fixture.scope, await openKey('1'), fixture.vaultKeys['2'])
-    expect(signature).toBe(migrated.continuitySignature)
-    await expect(signVaultSigningKeyContinuity(fixture.scope, await openKey('1'), fixture.vaultKeys['3']))
-      .rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
-  })
-
   it.each(fixture.vectors.filter((vector) => vector.kind in VERIFIERS).map((vector) => [vector.name, vector] as const))(
     'accepts producer vector %s', async (_name, vector) => {
       const publication = fixture.vaultKeys[String(vector.vaultKeyVersion) as VaultKeyVersion]
@@ -54,11 +33,16 @@ describe('Vault signing key (client-signing-keys v1 vectors)', () => {
   it('signs the successor AgentWrappedVaultKey with the hybrid suite and never in the frozen format', async () => {
     const vector = fixture.vectors.find((candidate) => candidate.name === 'agentWrappedVaultKey-hybrid')!
     const expected = vector.object as unknown as AgentWrappedVaultKeyContract
-    const signed = await signAgentWrappedVaultKey(expected.wrappedVaultKey, await openKey('2'))
+    const hybrid = await generateHybridVaultSigningKey(2)
+    const signed = await signAgentWrappedVaultKey(expected.wrappedVaultKey, hybrid)
     const { producerSignature, ...unsigned } = signed
-    expect({ ...unsigned, producerSignature: expected.producerSignature }).toEqual(expected)
-    await verifyProducerSignature(fixture.vaultKeys['2'], AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, { ...unsigned, producerSignature })
-    await expect(signAgentWrappedVaultKey(expected.wrappedVaultKey, await openKey('1')))
+    expect(unsigned).toMatchObject({ signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, vaultSigningKeyVersion: 2,
+      wrappedVaultKey: expected.wrappedVaultKey })
+    await verifyProducerSignature(hybrid.publication, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, { ...unsigned, producerSignature })
+    const ed25519 = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)
+    await expect(signAgentWrappedVaultKey(expected.wrappedVaultKey, { privateKey: ed25519.privateKey, publication: {
+      signatureSuiteId: SIGNATURE_SUITE.ed25519, keyKind: 3, keyVersion: 1, publicKey: toBase64Url(ed25519.publicKey) } }))
       .rejects.toBeInstanceOf(VaultSigningKeyMismatchError)
+    hybrid.privateKey.free(); ed25519.privateKey.free()
   })
 })

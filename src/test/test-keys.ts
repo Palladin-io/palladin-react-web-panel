@@ -1,5 +1,6 @@
 import {
-  concatBytes, constantTimeEqual, deriveRecipientPublicKey, deriveSigningPublicKey, generateRecipientKeyPairHandle,
+  concatBytes, constantTimeEqual, createVaultProtocolPayload, deriveRecipientPublicKey, openMemberVaultKeyHandle,
+  openVaultDerivedKey, deriveSigningPublicKey, generateRecipientKeyPairHandle,
   generateSigningKeyPairHandle, importMasterKeyFromDeviceEnvelope, KEY_WRAPPER_SUITE, SIGNATURE_SUITE, type SecretKeyHandle,
 } from '@palladin/crypto'
 
@@ -51,4 +52,24 @@ export async function signingKeyHandle(): Promise<SecretKeyHandle> {
 /** A legacy X25519 recipient key pair from the core's test build (bytes of that build only). */
 export function x25519KeyPair(): TestKeyPair {
   return x25519SeedKeyPair(crypto.getRandomValues(new Uint8Array(32)))
+}
+
+/** The Vault key, VDK and Vault Agent Message key of a Vault the core creates for `scope`, as handles. */
+export async function createdVaultKeys(scope: { organizationId: string; vaultId: string }) {
+  const member = await generateRecipientKeyPairHandle()
+  const memberKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
+  const created = await createVaultProtocolPayload({
+    ...scope, memberId: '5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e', memberKeyVersion: 1, memberKey,
+    metadata: { schema: 'palladin.member-vault-metadata.v1', name: 'Fixture', description: null, icon: null, color: null, grantMode: 'granular' },
+  })
+  const vaultKey = await openMemberVaultKeyHandle(created.creatorVaultKey, memberKey)
+  member.privateKey.free()
+  const expected = { ...scope, keyVersion: 1 }
+  const message = created.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 3)!
+  return {
+    created,
+    vaultKey,
+    vdk: openVaultDerivedKey(created.discoveryKey, vaultKey, expected, 'vault-discovery-key'),
+    agentMessagePrivateKey: openVaultDerivedKey(message, vaultKey, expected, 'vault-agent-message-private-key'),
+  }
 }
