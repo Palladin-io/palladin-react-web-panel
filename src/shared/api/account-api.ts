@@ -40,7 +40,7 @@ export interface AccountResponse {
   salt?: string
   /**
    * base64-encoded private key wrapped with the master key
-   * (layout: `nonce || ciphertext`, matching `encryptWithKey`).
+   * (layout: `nonce || ciphertext`, produced by `sealAccountPrivateKey`).
    * Present once the user has completed onboarding.
    */
   encryptedPrivateKey?: string
@@ -51,7 +51,7 @@ export interface AccountResponse {
   recoverySalt?: string
   /**
    * base64-encoded private key wrapped with the recovery key
-   * (layout: `nonce || ciphertext`, matching `encryptWithKey`).
+   * (layout: `nonce || ciphertext`, produced by `sealAccountPrivateKey`).
    * Present once the user has completed onboarding — consumed by
    * the recovery flow to re-wrap the private key with a new MK.
    */
