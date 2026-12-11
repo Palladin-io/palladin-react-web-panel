@@ -1,6 +1,6 @@
 import { ed25519SeedKeyPair, x25519SeedKeyPair, xchacha20Poly1305Encrypt } from '../../test/test-keys'
 import {
-  generateRecipientKeyPair, RECIPIENT_KEY_KIND, type RecipientKeyPair, recipientFingerprint, concatBytes,
+  generateRecipientKeyPairHandle, RECIPIENT_KEY_KIND, recipientFingerprint, concatBytes,
   encodeBase64Url, signVaultObject, type CanonicalJson,
 } from '@palladin/crypto'
 import 'fake-indexeddb/auto'
@@ -203,7 +203,7 @@ describe('submission review pipeline with the real crypto layer', () => {
 })
 
 describe('approver key changes with the real crypto layer', () => {
-  function recipient(memberId: string, pair: RecipientKeyPair, hasWrap: boolean, memberKeyVersion = 1) {
+  function recipient(memberId: string, pair: { keySuiteId: string; publicKey: Uint8Array }, hasWrap: boolean, memberKeyVersion = 1) {
     return {
       memberId, memberKeyVersion, hasWrap, memberPublicKey: encodeBase64Url(pair.publicKey), memberKeySuiteId: pair.keySuiteId,
       memberKeyFingerprint: recipientFingerprint({
@@ -214,11 +214,11 @@ describe('approver key changes with the real crypto layer', () => {
 
   it('bootstraps wraps for exactly the challenge approver set, not a stale GET list', async () => {
     // Approver keys are sealed only to active-suite Member keys.
-    const caller = await generateRecipientKeyPair()
-    useAuthStore.setState({ privateKey: new Uint8Array(caller.privateKey), memberKeySuiteId: caller.keySuiteId })
+    const caller = await generateRecipientKeyPairHandle()
+    useAuthStore.setState({ privateKey: caller.privateKey, memberKeySuiteId: caller.keySuiteId, memberKeyVersion: 2 })
     mocks.getAccount.mockResolvedValue({ userId: fixture.context.memberId, memberKeyVersion: 2, memberPublicKeySuiteId: caller.keySuiteId })
-    const colleague = await generateRecipientKeyPair()
-    const outsider = await generateRecipientKeyPair()
+    const colleague = await generateRecipientKeyPairHandle()
+    const outsider = await generateRecipientKeyPairHandle()
     const self = recipient(fixture.context.memberId, caller, false, 2)
     const colleagueId = '2c2c2c2c-2c2c-4c2c-8c2c-2c2c2c2c2c2c'
     mocks.issueApproverKeyChallenge.mockResolvedValue({
@@ -239,11 +239,13 @@ describe('approver key changes with the real crypto layer', () => {
       organizationId: fixture.context.organizationId, memberId: fixture.context.memberId,
       memberKeyVersion: 2, memberKey: { privateKey: caller.privateKey, keySuiteId: caller.keySuiteId },
     })
-    secretsSeen.push(opened.messagePrivateKey.exportBytes(), opened.signingSecret.exportBytes())
+    // The opened approver keys exist only as core handles, never as JavaScript bytes.
+    expect([opened.messagePrivateKey.kind, opened.signingSecret.kind]).toEqual(['approver-message-private-key', 'signing-private-key'])
+    opened.messagePrivateKey.free(); opened.signingSecret.free()
   })
 
   it('does not add approvers to a frozen v1 key set, which is rotated to v3 first', async () => {
-    const newcomer = await generateRecipientKeyPair()
+    const newcomer = await generateRecipientKeyPairHandle()
     const newcomerId = '4c4c4c4c-4c4c-4c4c-8c4c-4c4c4c4c4c4c'
     mocks.issueApproverKeyChallenge.mockResolvedValue({
       challengeId: 'c2', issuedAt: '2026-10-29T09:00:00Z', approverSetRevision: '2', approverSetDigest: 'ignored', expiresAt: '',
