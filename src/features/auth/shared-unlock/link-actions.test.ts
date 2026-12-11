@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../stores/auth-store'
 import { sharedUnlockLinks } from './link-runtime'
 import { disconnectSharedUnlockLink, reconnectSharedUnlockLink } from './link-actions'
+import { testKey, isFreed } from '../../../test/test-keys'
 
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.test', sharedUnlockExtensionId: 'a'.repeat(32) } }))
 const accountId = '11111111-1111-4111-8111-111111111111', linkId = '22222222-2222-4222-8222-222222222222'
@@ -19,7 +20,7 @@ beforeEach(async () => {
   localStorage.clear()
   vi.stubGlobal('navigator', { locks: { request: async (_name: string, action: () => Promise<unknown>) => action() } })
   useAuthStore.setState({ userId: accountId, accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array([1, 2]), new Uint8Array([3, 4]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(3))
   await sharedUnlockLinks.adopt(scope, linkId); await sharedUnlockLinks.observe(scope, active)
 })
 afterEach(async () => {
@@ -32,7 +33,7 @@ it('locks locally before waits and revokes the own profile through own Identity 
     .mockResolvedValueOnce(response(active)).mockResolvedValueOnce(response(revoked))
   vi.stubGlobal('fetch', fetcher)
   const keys = useAuthStore.getState().masterKey!, work = disconnectSharedUnlockLink(input())
-  expect([...keys]).toEqual([0, 0]); expect(useAuthStore.getState().isVaultLocked).toBe(true)
+  expect(isFreed(keys)).toBe(true); expect(useAuthStore.getState().isVaultLocked).toBe(true)
   await work
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([scope.apiUrl + '/api/account/shared-unlock',
     scope.apiUrl + '/api/account/shared-unlock/links/' + linkId, scope.apiUrl + '/api/account/shared-unlock/links/' + linkId + '/disconnect'])
@@ -107,10 +108,10 @@ it('does not apply a late reconnect to a newer own session of the same account',
   vi.stubGlobal('fetch', fetcher)
   const work = reconnectSharedUnlockLink(input()); const rejected = expect(work).rejects.toThrow()
   await vi.waitFor(() => expect(finish).toBeDefined())
-  useAuthStore.getState().unlockVault(new Uint8Array([5]), new Uint8Array([6]))
+  useAuthStore.getState().unlockVault(testKey(5), testKey(6))
   const next = useAuthStore.getState().masterKey
   finish(response(reopened)); await rejected
-  expect(useAuthStore.getState().masterKey).toBe(next); expect([...next!]).toEqual([5])
+  expect(useAuthStore.getState().masterKey).toBe(next); expect(isFreed(next!)).toBe(false)
   expect((await sharedUnlockLinks.read(scope))?.disconnectId).toBe(marker.disconnectId)
 })
 

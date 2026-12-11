@@ -9,6 +9,10 @@ const cryptoMocks = vi.hoisted(() => ({
   wipe: vi.fn(),
 }))
 
+vi.mock('../../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { cryptoMocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: cryptoMocks.openMemberVaultKey,
 }))

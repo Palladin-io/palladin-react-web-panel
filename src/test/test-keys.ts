@@ -64,11 +64,12 @@ export async function createdVaultKeys(scope: { organizationId: string; vaultId:
     metadata: { schema: 'palladin.member-vault-metadata.v1', name: 'Fixture', description: null, icon: null, color: null, grantMode: 'granular' },
   })
   const vaultKey = await openMemberVaultKeyHandle(created.creatorVaultKey, memberKey)
-  member.privateKey.free()
   const expected = { ...scope, keyVersion: 1 }
   const message = created.vaultPrivateKeys.find((envelope) => envelope.descriptor.purpose === 3)!
   return {
     created,
+    /** The creator's Member key authority; it stays alive for tests that reopen the Vault key. */
+    member: memberKey,
     vaultKey,
     vdk: openVaultDerivedKey(created.discoveryKey, vaultKey, expected, 'vault-discovery-key'),
     agentMessagePrivateKey: openVaultDerivedKey(message, vaultKey, expected, 'vault-agent-message-private-key'),
@@ -91,4 +92,23 @@ export async function openedApproverKeys(organizationId: string) {
   try {
     return await openOwnApproverKeys(manifest, wraps, { organizationId, memberId, memberKeyVersion: 1, memberKey })
   } finally { self.privateKey.free() }
+}
+
+let vaultKeySource: Promise<() => Promise<SecretKeyHandle>> | undefined
+
+/** A fresh handle of one core-created Vault key per call, for mocks of code that frees what it opens. */
+export async function freshVaultKey(): Promise<SecretKeyHandle> {
+  vaultKeySource ??= createdVaultKeys({ organizationId: '7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c', vaultId: '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d7d' })
+    .then((keys) => () => openMemberVaultKeyHandle(keys.created.creatorVaultKey, keys.member))
+  return (await vaultKeySource)()
+}
+
+/** Whether a handle has been freed (a freed handle no longer answers its kind). */
+export function isFreed(handle: SecretKeyHandle): boolean {
+  try { void handle.kind; return false } catch { return true }
+}
+
+/** A distinct core key handle for store lifetime tests that never use the key cryptographically. */
+export function testKey(fill: number): SecretKeyHandle {
+  return masterKeyHandle(new Uint8Array(32).fill(fill))
 }

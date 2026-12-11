@@ -1,3 +1,4 @@
+import { SecretKeyHandle } from '@palladin/crypto'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -14,6 +15,10 @@ vi.mock('../../auth', () => ({ memberKeyFor: (privateKey: Uint8Array) => ({ priv
 vi.mock('../../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
+vi.mock('../../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openKey }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
@@ -26,7 +31,7 @@ beforeEach(() => {
   mocks.privateKey = new Uint8Array(32)
   mocks.getVault.mockResolvedValue({ memberVaultKey: {} })
   mocks.getEntry.mockResolvedValue({ organizationId: 'org', currentRevision: '3', entryKey: {}, memberSecret: {} })
-  mocks.openKey.mockResolvedValue(new Uint8Array(32))
+  mocks.openKey.mockImplementation(async () => (await import('../../../test/test-keys')).freshVaultKey())
   mocks.openSecret.mockResolvedValue({})
   mocks.fields.mockReturnValue([{ id: 'credential.password', label: 'Password', access: 'onGrantValue' }])
 })
@@ -37,7 +42,7 @@ it('reads field labels only after selecting a restricted scope', async () => {
   await waitFor(() => expect(mocks.fields).toHaveBeenCalled())
   await userEvent.click(screen.getByRole('button', { name: 'Choose fields' }))
   expect(screen.getByRole('option', { name: 'Password' })).toBeInTheDocument()
-  expect(mocks.openSecret).toHaveBeenCalledWith({}, {}, expect.any(Uint8Array), {
+  expect(mocks.openSecret).toHaveBeenCalledWith({}, {}, expect.any(SecretKeyHandle), {
     organizationId: 'org', vaultId: 'vault', entryId: 'entry', revision: '3',
   })
   expect(mocks.wipe).toHaveBeenCalled()

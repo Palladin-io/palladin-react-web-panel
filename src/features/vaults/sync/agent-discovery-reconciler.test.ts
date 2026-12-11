@@ -38,6 +38,7 @@ vi.mock('../../auth', () => ({
 }))
 
 import { reconcileAgentDiscovery } from './agent-discovery-reconciler'
+import { signingKeyHandle } from '../../../test/test-keys'
 
 const vaultId = '11111111-1111-4111-8111-111111111111'
 
@@ -69,7 +70,7 @@ describe('reconcileAgentDiscovery', () => {
     mocks.getVault.mockResolvedValue(encryptedVault)
     mocks.loadSigning.mockImplementation(async () => ({
       vault: encryptedVault,
-      signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1' }, privateKey: new Uint8Array(64).fill(9) },
+      signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1' }, privateKey: await signingKeyHandle() },
     }))
   })
 
@@ -104,6 +105,6 @@ describe('reconcileAgentDiscovery', () => {
     expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith(vaultId, expect.any(Uint8Array), expect.any(AbortSignal))
     const signing = (await mocks.loadSigning.mock.results[0].value).signing
     expect(mocks.createMaterial.mock.calls[0][3]).toMatchObject({ manifestSigning: signing })
-    expect(signing.privateKey.every((byte: number) => byte === 0)).toBe(true)
+    expect(() => signing.privateKey.kind).toThrow()
   })
 })

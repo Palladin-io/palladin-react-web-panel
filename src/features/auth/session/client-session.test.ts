@@ -1,4 +1,5 @@
 vi.mock('./browser-session', () => ({ logoutBrowserSession: vi.fn().mockResolvedValue(undefined) }))
+import { testKey, isFreed } from '../../../test/test-keys'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { analytics } from '../../../shared/lib/analytics'
 import { queryClient } from '../../../shared/api/query-client'
@@ -58,8 +59,8 @@ describe('client session cleanup', () => {
       isOnboarded: true,
     })
     useAuthStore.getState().unlockVault(
-      new Uint8Array([1, 2]),
-      new Uint8Array([3, 4]),
+      testKey(1),
+      testKey(3),
     )
     const masterKey = useAuthStore.getState().masterKey!
     const privateKey = useAuthStore.getState().privateKey!
@@ -78,8 +79,8 @@ describe('client session cleanup', () => {
     clearClientSession()
 
     expect(captureClientSessionGeneration()).toBe(generation + 1)
-    expect(Array.from(masterKey)).toEqual([0, 0])
-    expect(Array.from(privateKey)).toEqual([0, 0])
+    expect(isFreed(masterKey)).toBe(true)
+    expect(isFreed(privateKey)).toBe(true)
     expect(useAuthStore.getState()).toMatchObject({
       accessToken: null,
       sessionId: null,

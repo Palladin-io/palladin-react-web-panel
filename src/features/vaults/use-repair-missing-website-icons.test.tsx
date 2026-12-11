@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   order: [] as string[],
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/api/public-assets-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/api/public-assets-api')>(),
   ensureWebsiteIconsUntilSettled: mocks.ensureIcons,

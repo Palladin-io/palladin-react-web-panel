@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createdVaultKeys } from '../../test/test-keys'
 import type { AgentSubmissionPayload } from '../../shared/crypto/agent-submission'
+import { openMemberVaultKeyHandle as openMemberVaultKey, openVaultDerivedKey } from '@palladin/crypto'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from '../../shared/crypto/entry-draft'
 
@@ -11,8 +13,10 @@ const ENTRY = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f'
 const MEMBER = '0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c'
 
 const mocks = vi.hoisted(() => ({
-  vaultKey: new Uint8Array(32).fill(0x31),
-  privateKey: new Uint8Array(32).fill(7),
+  // Fresh handles of one core-created Vault key; the code under test frees each one it opens.
+  vaultKey: null as unknown as () => Promise<import('@palladin/crypto').SecretKeyHandle>,
+  discoveryKey: null as unknown as () => Promise<import('@palladin/crypto').SecretKeyHandle>,
+  privateKey: { member: 'opaque' },
   approve: vi.fn(),
   openVaultProjection: vi.fn(),
   vault: null as unknown,
@@ -29,9 +33,9 @@ vi.mock('../vaults/api/vault-api', () => ({ issueEntryCreationChallenge: async (
 vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: async () => mocks.vault }))
 vi.mock('../vaults/use-update-canonical-entry', () => ({ prepareCanonicalEntryUpdate: vi.fn() }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: async () => new Uint8Array(mocks.vaultKey),
+  openMemberVaultKey: () => mocks.vaultKey(),
   openVaultProjection: mocks.openVaultProjection,
-  openVaultDiscoveryKey: async () => new Uint8Array(32).fill(0x32),
+  openVaultDiscoveryKey: () => mocks.discoveryKey(),
 }))
 vi.mock('./api/submissions-api', () => ({ approveSubmissionAsNewEntry: mocks.approve, approveSubmissionAsUpdate: vi.fn() }))
 
@@ -54,10 +58,23 @@ const payload: AgentSubmissionPayload = {
   content: { username: 'u@example.invalid', password: 'p-secret', url: 'https://site.example.invalid/login' },
 }
 
+let otherVaultKey: import('@palladin/crypto').SecretKeyHandle
+beforeAll(async () => {
+  const keys = await createdVaultKeys({ organizationId: ORG, vaultId: VAULT })
+  const member = keys.member
+  mocks.vaultKey = () => openMemberVaultKey(keys.created.creatorVaultKey, member)
+  mocks.discoveryKey = async () => {
+    const vaultKey = await mocks.vaultKey()
+    try { return openVaultDerivedKey(keys.created.discoveryKey, vaultKey, { organizationId: ORG, vaultId: VAULT, keyVersion: 1 }, 'vault-discovery-key') }
+    finally { vaultKey.free() }
+  }
+  otherVaultKey = (await createdVaultKeys({ organizationId: ORG, vaultId: OTHER_VAULT })).vaultKey
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.vault = vaultFor(VAULT, ORG)
-  mocks.openVaultProjection.mockImplementation(async () => ({ vaultKey: new Uint8Array(mocks.vaultKey) }))
+  mocks.openVaultProjection.mockImplementation(async () => ({ vaultKey: await mocks.vaultKey() }))
   mocks.approve.mockResolvedValue({})
 })
 
@@ -68,13 +85,14 @@ describe('approve-new encryption', () => {
     const { entry } = mocks.approve.mock.calls[0][1]
     expect(JSON.stringify(entry)).not.toContain('p-secret')
     const coordinates = { organizationId: ORG, vaultId: VAULT, entryId: ENTRY, revision: '1' }
-    const opened = await openMemberSecret(entry.entryKey, entry.memberSecret, new Uint8Array(mocks.vaultKey), coordinates)
+    const vaultKey = await mocks.vaultKey()
+    const opened = await openMemberSecret(entry.entryKey, entry.memberSecret, vaultKey, coordinates)
     expect(opened).toEqual(toMemberSecret({
       label: 'Approved', agentLabel: 'Approved', type: 1, policy: defaultAgentVisibilityPolicy(1),
       payload: { type: 1, username: 'u@example.invalid', password: 'p-secret', url: 'https://site.example.invalid/login', fields: [] },
     }))
-    await expect(openMemberSecret(entry.entryKey, entry.memberSecret, new Uint8Array(32).fill(0x99), coordinates)).rejects.toThrow()
-    await expect(openMemberSecret(entry.entryKey, entry.memberSecret, new Uint8Array(mocks.vaultKey),
+    await expect(openMemberSecret(entry.entryKey, entry.memberSecret, otherVaultKey, coordinates)).rejects.toThrow()
+    await expect(openMemberSecret(entry.entryKey, entry.memberSecret, vaultKey,
       { ...coordinates, vaultId: OTHER_VAULT })).rejects.toThrow()
   })
 

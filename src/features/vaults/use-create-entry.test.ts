@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   wipe: vi.fn(),
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('./api/vault-api', () => ({
   createEntry: mocks.createEntry,
   updateCanonicalEntry: mocks.updateEntry,

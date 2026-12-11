@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   createCapturedCredentialSecret, defaultCredentialAgentFieldAccess, projectCanonicalCredentialDiscovery,
   projectCanonicalGrantPayload, sealCanonicalCredentialEntry, openMemberSecret as openSharedMemberSecret,
-  randomBytes, wipe, parseOtpauthUri, totpParamsFromSecret, projectAgentDiscovery, projectGrantPayload,
+  parseOtpauthUri, totpParamsFromSecret, projectAgentDiscovery, projectGrantPayload,
 } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import { openMemberSecret, sealCanonicalEntry } from './entry-protocol'
+import { createdVaultKeys } from '../../test/test-keys'
+
+const scope = { organizationId: '00112233-4455-6677-8899-aabbccddeeff', vaultId: '11112222-3333-4444-8555-666677778888' }
 
 describe('CVT-573 Credential web / extension package contract', () => {
   it.each([
@@ -16,8 +19,7 @@ describe('CVT-573 Credential web / extension package contract', () => {
     const secret = toMemberSecret({ label: 'Example', agentLabel: 'Example', type: 1,
       payload: { type: 1, username: 'alice', password: 'test-password', fields },
       policy: defaultAgentVisibilityPolicy(1, fields) })
-    const vk = await randomBytes(32)
-    const vdk = await randomBytes(32)
+    const { vaultKey: vk, vdk } = await createdVaultKeys(scope)
     try {
       for (const operation of [1, 2] as const) {
         const coordinates = { organizationId: '00112233-4455-6677-8899-aabbccddeeff',
@@ -30,7 +32,7 @@ describe('CVT-573 Credential web / extension package contract', () => {
         })
         expect(JSON.stringify(projectAgentDiscovery(secret))).not.toContain(params.secret)
       }
-    } finally { wipe(vk); wipe(vdk) }
+    } finally { vk.free(); vdk.free() }
   })
 
   const input = { label: 'Example', username: 'alice', password: 'Literal password!',
@@ -62,8 +64,7 @@ describe('CVT-573 Credential web / extension package contract', () => {
   })
 
   it('decrypts create and update envelopes across both consumers with independent Entry key revisions', async () => {
-    const vk = await randomBytes(32)
-    const vdk = await randomBytes(32)
+    const { vaultKey: vk, vdk } = await createdVaultKeys(scope)
     try {
       const coordinates = { organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888', entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
@@ -74,6 +75,6 @@ describe('CVT-573 Credential web / extension package contract', () => {
       const updatedCoordinates = { ...coordinates, revision: '2', entryKeyRevision: '1', entryKeyVersion: 2 }
       const updated = await sealCanonicalCredentialEntry(updatedCoordinates, next, vk, vdk, 2)
       expect(await openMemberSecret(updated.entryKey, updated.memberSecret, vk, updatedCoordinates)).toEqual(next)
-    } finally { wipe(vk); wipe(vdk) }
+    } finally { vk.free(); vdk.free() }
   })
 })

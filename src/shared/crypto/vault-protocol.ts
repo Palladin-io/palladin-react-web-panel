@@ -1,6 +1,6 @@
 import {
   openMemberVaultKeyHandle, openVaultDerivedKey, openVaultProjectionHandle, type EncryptedVaultProjection,
-  type KeyInput, type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract, type OpenVaultProjectionHandleResult,
+  type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract, type OpenVaultProjectionHandleResult,
   type SecretKeyHandle, type VaultEnvelopeContract,
 } from '@palladin/crypto'
 
@@ -32,7 +32,7 @@ export async function openVaultDiscoveryKey(
     currentKeyEpoch: { vdkVersion: number }
     discoveryKey: VaultEnvelopeContract<{ wrappingVaultKeyVersion: number }>
   },
-  vaultKey: KeyInput,
+  vaultKey: SecretKeyHandle,
 ): Promise<SecretKeyHandle> {
   return openVaultDerivedKey(vault.discoveryKey, vaultKey, {
     organizationId: vault.organizationId, vaultId: vault.id, keyVersion: vault.currentKeyEpoch.vdkVersion,

@@ -3,6 +3,7 @@ import { env } from '../../../shared/lib/env'
 import { useAuthStore } from '../stores/auth-store'
 import { sharedUnlockLinks } from '../shared-unlock/link-runtime'
 import { clearClientSession, logoutAndReload } from './client-session'
+import { testKey, isFreed } from '../../../test/test-keys'
 
 vi.mock('../../../shared/lib/env', async importOriginal => ({
   ...await importOriginal<typeof import('../../../shared/lib/env')>(),
@@ -28,7 +29,7 @@ beforeEach(async () => {
   replace = vi.fn()
   Object.defineProperty(window, 'location', { configurable: true, value: { origin: originalLocation.origin, replace } })
   useAuthStore.getState().setTokens({ accessToken: 'own-access', sessionId: 'own-refresh', userId: accountId, isOnboarded: true })
-  useAuthStore.getState().unlockVault(new Uint8Array([1, 2]), new Uint8Array([3, 4]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(3))
   await sharedUnlockLinks.adopt(scope, linkId)
 })
 afterEach(async () => {
@@ -44,7 +45,7 @@ describe('actual manual Web logout with a saved link', () => {
   it('persists a pending shared logout before reload while wiping keys immediately', async () => {
     const keys = useAuthStore.getState().masterKey!
     const logout = logoutAndReload()
-    expect([...keys]).toEqual([0, 0])
+    expect(isFreed(keys)).toBe(true)
     expect(useAuthStore.getState().userId).toBeNull()
     await logout
     expect((await sharedUnlockLinks.read(scope))!.pending).toMatchObject([{ action: 'logout' }])
