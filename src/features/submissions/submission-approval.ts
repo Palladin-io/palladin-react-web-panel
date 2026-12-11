@@ -8,7 +8,7 @@ import { sealEntryShareCopy } from '../../shared/crypto/entry-share-copy-encrypt
 import { buildCanonicalGrantEnvelope, listGrantableFields } from '../../shared/crypto/grant-protocol'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { wipe } from '../../shared/crypto/sodium'
-import type { MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
+import { parsePublicAssetIconReference, type MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
 import { openVaultProjection } from '../../shared/crypto/vault-protocol'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
 import { useAuthStore } from '../auth'
@@ -105,13 +105,18 @@ export interface ApproveAsNewEntryInput {
   vaultId: string
   payload: AgentSubmissionPayload
   label: string
-  /** Absent when the approver disabled the default Agent access. */
+  /** Public website icon shown during review; only a public-asset reference is stored. */
+  iconReference?: string
+  /** Absent when the Agent is inactive or existing access already covers the target. */
   agent?: SubmissionGrantRecipient
 }
 
 export async function approveAsNewEntry(input: ApproveAsNewEntryInput): Promise<ApproveSubmissionResponse> {
   const { privateKey, organizationId, memberId } = currentAuthority()
-  const secret = newEntrySecretFromSubmission(input.payload, input.label)
+  const websiteIcon = parsePublicAssetIconReference(input.iconReference)
+  const secret = websiteIcon
+    ? { ...newEntrySecretFromSubmission(input.payload, input.label), icon: websiteIcon }
+    : newEntrySecretFromSubmission(input.payload, input.label)
   const [vault, challenge] = await Promise.all([
     getEncryptedVault(input.vaultId),
     issueEntryCreationChallenge(input.vaultId),

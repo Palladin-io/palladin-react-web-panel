@@ -1,5 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useWebsiteIcon } from '../../shared/hooks/use-website-icon'
+import { EntryIcon } from '../vaults/components/entry-icon'
+import { ENTRY_TYPE_CREDENTIAL } from '../vaults/types'
 import { AgentAvatar } from '../agents'
 import { Icon } from '../../shared/components/icon'
 import { Tooltip } from '../../shared/components/tooltip'
@@ -114,7 +117,7 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
           <p className={`${headerTextFlow} text-heading-sm font-semibold text-[var(--cv-t1)]`}>
             {title}
           </p>
-          <p className={`${headerTextFlow} text-meta text-[var(--cv-t3)]`}>
+          <p className={`${headerTextFlow} mt-1 text-meta text-[var(--cv-t3)]`}>
             {subtitle}
           </p>
         </div>
@@ -161,6 +164,7 @@ function RowValue({ value }: { value: DetailRowValue }) {
     const date = new Date(value.iso)
     return <span>{Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString(i18n.language)}</span>
   }
+  if (value.kind === 'site') return <SiteValue host={value.host} />
   if (value.kind === 'entry') {
     return (
       <span className="block truncate">
@@ -202,6 +206,16 @@ function CardAvatar({ header }: { header: CardHeaderIcon }) {
       style={{ background: tone.bg }}
     >
       <Icon name={header.glyph} size={18} color={tone.color} />
+    </span>
+  )
+}
+
+function SiteValue({ host }: { host: string }) {
+  const icon = useWebsiteIcon(host)
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {icon ? <EntryIcon icon={icon} type={ENTRY_TYPE_CREDENTIAL} size={18} bare /> : null}
+      <Tooltip content={host} className="block min-w-0 truncate">{host}</Tooltip>
     </span>
   )
 }

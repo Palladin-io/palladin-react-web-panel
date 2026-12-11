@@ -26,31 +26,34 @@ describe('agent submission notifications', () => {
   it('resolves the card from the authorized submissions list and localises it', () => {
     const resolved = resolveNotificationItem(pending, {
       vaults: new Map(), agents: new Map(),
-      submissions: new Map([[submissionId, { agentId, agentName: 'Deploy Bot', submissionKind: 2, entryType: 1 }]]),
+      submissions: new Map([[submissionId, {
+        agentId, agentName: 'Deploy Bot', submissionKind: 2, entryType: 1, target: {}, site: 'github.com',
+      }]]),
     })
     render(<NotificationCard item={resolved} />)
     expect(screen.getByText('Agent submission')).toBeInTheDocument()
     expect(screen.getByText('Deploy Bot proposed a secret')).toBeInTheDocument()
     expect(screen.getByText('Password update')).toBeInTheDocument()
     expect(screen.getByText('Credential')).toBeInTheDocument()
-    expect(screen.getByText('0d0d0d0d…0d0d0d')).toBeInTheDocument()
+    expect(screen.getByText('github.com')).toBeInTheDocument()
+    expect(screen.queryByText('0d0d0d0d…0d0d0d')).not.toBeInTheDocument()
   })
 
   it('renders an unresolved card with neutral placeholders instead of hiding it', () => {
     render(<NotificationCard item={pending} />)
     expect(screen.getByText('Agent submission')).toBeInTheDocument()
-    expect(screen.getAllByText('—')).toHaveLength(2)
+    expect(screen.getAllByText('—')).toHaveLength(3)
   })
 
-  it('routes the card, toast and push to the decision view only for pending submissions', () => {
-    expect(notificationDeepLink(pending)).toEqual({ to: '/submissions/$submissionId', params: { submissionId } })
+  it('opens the review in the Inbox from toasts and keeps the card actions on the card', () => {
+    expect(notificationDeepLink(pending)).toBeNull()
     expect(notificationDeepLink({ ...pending, type: 'submission_resolved' })).toBeNull()
     const payload = parseNotificationPayload({
       subjectId: submissionId, type: 'submission_pending', category: 'actionRequired',
       metadata: { submissionId }, occurredAt: '2026-10-29T08:00:00Z',
     })!
-    expect(notificationOpenTarget(payload)).toEqual({ to: '/submissions/$submissionId', params: { submissionId } })
-    expect(notificationOpenTarget({ ...payload, data: {} })).toEqual({ to: '/submissions/$submissionId', params: { submissionId } })
+    expect(notificationOpenTarget(payload)).toEqual({ to: '/inbox', search: { review: submissionId } })
+    expect(notificationOpenTarget({ ...payload, data: {} })).toEqual({ to: '/inbox', search: { review: submissionId } })
     expect(notificationOpenTarget({ ...payload, type: 'grant_pending' })).toEqual({ to: '/inbox' })
   })
 

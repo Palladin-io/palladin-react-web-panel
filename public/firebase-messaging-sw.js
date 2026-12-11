@@ -57,11 +57,11 @@ function safeInternalPath(link) {
 const OPAQUE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 // Built locally from an allow-listed type and an opaque UUID; the route guards
-// still check the session and GrantManage before anything is shown.
+// Inbox still checks the session and GrantManage before the review opens.
 function localNotificationLink(data) {
   if (data && data.type === 'submission_pending' && typeof data.subjectId === 'string'
     && OPAQUE_ID.test(data.subjectId)) {
-    return '/submissions/' + data.subjectId.toLowerCase()
+    return '/inbox?review=' + data.subjectId.toLowerCase()
   }
   return '/inbox'
 }

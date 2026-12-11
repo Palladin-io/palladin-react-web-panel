@@ -9,6 +9,9 @@ export interface SubmissionResolutionSource {
   agentName: string
   submissionKind: number
   entryType: number
+  target: { vaultId?: string; entryId?: string }
+  /** Host from the locally verified payload, when the reviewer can open it. */
+  site?: string
 }
 
 interface ResolutionSources {
@@ -28,6 +31,12 @@ function resolvedMetadata(
     next.agentId ??= submission.agentId
     next.submissionKind = String(submission.submissionKind)
     next.submissionEntryType = String(submission.entryType)
+    const targetEntry = submission.target.vaultId && submission.target.entryId
+      ? sources.vaults.get(submission.target.vaultId)?.entries.get(submission.target.entryId)
+      : undefined
+    const site = submission.site
+      ?? (targetEntry && !targetEntry.corrupt ? targetEntry.payload?.urlDomain : undefined)
+    if (site) next.submissionSite = site
   }
   const vault = metadata.vaultId ? sources.vaults.get(metadata.vaultId) : undefined
   const entry = metadata.entryId ? vault?.entries.get(metadata.entryId) : undefined
@@ -64,29 +73,24 @@ export function resolveNotificationPayload(
   return { ...payload, data: resolvedMetadata(payload.data, sources, payload.type) }
 }
 
-/** Toast "Open" target: a pending submission opens its decision view, everything else the Inbox. */
+/** Toast "Open" target: a pending submission opens its review in the Inbox, everything else the Inbox. */
 export function notificationOpenTarget(payload: NotificationPayload):
-  | { to: '/submissions/$submissionId'; params: { submissionId: string } }
+  | { to: '/inbox'; search: { review: string } }
   | { to: '/inbox' } {
   if (payload.type === 'submission_pending') {
     const submissionId = payload.data.submissionId ?? payload.subjectId
-    return { to: '/submissions/$submissionId', params: { submissionId } }
+    return { to: '/inbox', search: { review: submissionId } }
   }
   return { to: '/inbox' }
 }
 
 export function notificationDeepLink(item: NotificationItem):
-  | { to: '/vaults/$vaultId/grants/$grantId'; params: { vaultId: string; grantId: string } }
   | { to: '/agents/$agentId'; params: { agentId: string } }
-  | { to: '/vaults/$vaultId'; params: { vaultId: string }; search?: { tab: 'agents' } }
+  | { to: '/vaults/$vaultId'; params: { vaultId: string }; search: { tab: 'agents'; grant?: string } }
   | { to: '/vaults/$vaultId/entries/$entryId'; params: { vaultId: string; entryId: string }; search?: { tab: 'sharing' } }
-  | { to: '/submissions/$submissionId'; params: { submissionId: string } }
   | null {
-  const { agentId, vaultId, entryId, grantId, submissionId } = item.metadata ?? {}
-  if (item.type === 'submission_pending') {
-    return submissionId ? { to: '/submissions/$submissionId', params: { submissionId } } : null
-  }
-  if (item.type === 'submission_resolved') return null
+  const { agentId, vaultId, entryId, grantId } = item.metadata ?? {}
+  if (item.type === 'submission_pending' || item.type === 'submission_resolved') return null
   if (item.type === 'entry_share_received') {
     return vaultId && entryId
       ? { to: '/vaults/$vaultId/entries/$entryId', params: { vaultId, entryId }, search: { tab: 'sharing' } }
@@ -95,11 +99,12 @@ export function notificationDeepLink(item: NotificationItem):
   if (item.type.startsWith('agent_') && agentId) {
     return { to: '/agents/$agentId', params: { agentId } }
   }
-  if (item.type.startsWith('grant_') && vaultId && grantId) {
-    return { to: '/vaults/$vaultId/grants/$grantId', params: { vaultId, grantId } }
-  }
   if (item.type.startsWith('grant_') && vaultId) {
-    return { to: '/vaults/$vaultId', params: { vaultId }, search: { tab: 'agents' } }
+    return {
+      to: '/vaults/$vaultId',
+      params: { vaultId },
+      search: grantId ? { tab: 'agents', grant: grantId } : { tab: 'agents' },
+    }
   }
   if (vaultId && entryId) {
     return { to: '/vaults/$vaultId/entries/$entryId', params: { vaultId, entryId } }

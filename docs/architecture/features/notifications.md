@@ -47,9 +47,11 @@ checkbox remains authoritative; no global preference switch is introduced.
 
 `submission_pending` is an action-required Inbox card whose only metadata is the
 opaque `submissionId`. Agent name, kind and Entry type come from the authorized
-`GET /api/submissions` list; **Review** opens `/submissions/:submissionId`, and the
-Inbox header links to the submissions list with its pending count for members with
-`GrantManage`. Toasts use generic local copy and open the decision view. Web Push
-keeps its generic lock-screen copy; the service worker routes only
-`submission_pending` with a UUID subject to that view and everything else to the
-Inbox. `submission_resolved` is a history card without toast or deep link.
+`GET /api/submissions` lists; the card offers **Deny** and **Review** (the review
+dialog opens in the Inbox via `?review=`), and a trashed submission's
+`submission_resolved` History card offers **Restore**. Toasts use generic local copy
+and open the review. Web Push keeps its generic lock-screen copy; the service worker
+routes only `submission_pending` with a UUID subject to `/inbox?review=` and
+everything else to the Inbox. Grant history cards' **View Access** selects the exact
+grant in the Vault Agents tab. Decision buttons carry no icons; Deny and Approve use
+the `danger` / `positive` text colours on the neutral outline.

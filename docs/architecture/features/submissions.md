@@ -11,16 +11,27 @@ backend stores only signed ciphertext; the browser verifies and decrypts locally
 The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capture updates, description, and typed custom fields without changing the v1 transport.
 
 ## How it's organized
-- `/submissions` and `/submissions/:submissionId` use `ResponsiveMasterDetail`:
-  the left panel lists Pending or Trash (`?view=trashed`), the right panel is
-  the decision view or the trash restore card. The routes redirect members
-  without `GrantManage` to the Inbox; the backend stays authoritative.
-- The Inbox renders `submission_pending` as an action card with **Review** and
-  shows a **Submissions** link with the pending count. Notification metadata
-  carries only the opaque `submissionId`; Agent name, kind and Entry type are
-  resolved from the authorized submissions list. Toasts and Web Push open the
-  decision view; the service worker builds that path locally from an
-  allow-listed type and a UUID subject.
+- There is no separate submissions page. The Inbox is the only surface:
+  `submission_pending` is a To-do card with **Deny** and **Review**; Review opens
+  `SubmissionReviewDialog` (`?review=:submissionId`, replaced in history so closing
+  never reopens it). A denied submission's `submission_resolved` History card offers
+  **Restore** while it is in the 30-day trash. Members without `GrantManage` see no
+  decision actions; the backend stays authoritative.
+- Notification metadata carries only the opaque `submissionId`; Agent name, kind,
+  Entry type and target are resolved from the authorized pending/trashed lists.
+  The card's **Website** row shows the target Entry's domain for updates, and for
+  new Entries the host of the locally verified payload: the Inbox opens pending
+  submissions through the same in-memory review query the dialog uses, so the
+  plaintext lifetime is unchanged (dropped on unmount and lock). Toasts and Web Push
+  open `/inbox?review=:submissionId`; the service worker builds that path locally
+  from an allow-listed type and a UUID subject.
+- The review dialog follows the accepted workbench design: agent card, a read-only
+  `ReadCard` of proposed values (secrets masked with reveal/copy) with Type and
+  Submitted last, and for a new Entry an editable band with the brand header wash
+  holding the website icon, Name and a searchable `IconSelect` of writable Vaults.
+  A password update shows Entry and Vault read-only instead. The website icon comes
+  from `useWebsiteIcon` (public hostname only) and is stored on the approved Entry
+  as its public-asset icon reference.
 - `ApproverKeyReconciler` (mounted in the authenticated shell) maintains the
   organization approver key set without clicks: bootstrap when absent, wrap the
   current keys for new approvers, rotate after a removed approver or a changed
@@ -63,9 +74,8 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
 - **Default Agent access** needs a successful Agent lookup; while it loads or after
   a failure (retryable), Approve stays disabled instead of approving without it.
   Otherwise it is one GRANULAR grant for that Entry with `inject`
-  only, no expiry and no use limit. It is omitted when the approver turns it off,
-  when the Agent is inactive, or when an active FULL grant or an Entry grant
-  already covers the target (the existing access is shown instead).
+  only, no expiry and no use limit. It is omitted when the Agent is inactive, or
+  when an active FULL grant or an Entry grant already covers the target.
 - `submission_pending` and `submission_resolved` realtime/push events invalidate
   the submission lists through the shared notification invalidation hook.
 - Deny moves to the 30-day trash; restore returns the submission to pending.

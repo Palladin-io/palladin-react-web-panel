@@ -1,4 +1,3 @@
-export { GrantsPage } from "./grants-page";
 export { PendingGrantsPage } from "./pending-grants-page";
 export { OrgGrantsPanel } from "./components/org-grants-panel";
 export { PendingGrantsPanel } from "./components/pending-grants-panel";
@@ -24,10 +23,8 @@ export type { GrantMethod } from "./grant-methods";
 export {
   GRANTS_QUERY_KEY,
   PENDING_GRANTS_QUERY_KEY,
-  vaultGrantsQueryKey,
-  grantDetailQueryKey,
 } from "./query-keys";
-export type { Grant, GrantStatus } from "./api/grants-api";
+export type { GrantStatus } from "./api/grants-api";
 export type { PendingGrant } from "./api/pending-grants-api";
 // Promoted for the Notification Center: the Inbox shares the grant
 // date/relative-time formatters and the org-grant type + granular discriminant.

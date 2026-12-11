@@ -6,6 +6,7 @@ const VAULT_TABS: VaultDetailTab[] = ['entries', 'agents', 'audit-log', 'members
 interface VaultDetailSearch {
   tab?: VaultDetailTab
   import?: boolean
+  grant?: string
 }
 
 export const Route = createFileRoute('/_authenticated/vaults_/$vaultId')({
@@ -18,6 +19,9 @@ export const Route = createFileRoute('/_authenticated/vaults_/$vaultId')({
     if (search.import === true || search.import === 'true') {
       validated.import = true
     }
+    if (typeof search.grant === 'string' && search.grant) {
+      validated.grant = search.grant
+    }
     return validated
   },
   component: VaultDetailRoute,
@@ -25,6 +29,13 @@ export const Route = createFileRoute('/_authenticated/vaults_/$vaultId')({
 
 function VaultDetailRoute() {
   const { vaultId } = Route.useParams()
-  const { tab, import: openImport } = Route.useSearch()
-  return <VaultDetailPage vaultId={vaultId} initialTab={tab} initialImport={openImport} />
+  const { tab, import: openImport, grant } = Route.useSearch()
+  return (
+    <VaultDetailPage
+      vaultId={vaultId}
+      initialTab={tab}
+      initialImport={openImport}
+      highlightGrantId={grant}
+    />
+  )
 }

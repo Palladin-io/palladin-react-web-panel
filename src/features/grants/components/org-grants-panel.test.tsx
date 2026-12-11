@@ -86,6 +86,23 @@ describe('OrgGrantsPanel footer actions', () => {
     } as unknown as ReturnType<typeof useOrgGrants>)
   })
 
+  it('selects and scrolls to the grant opened from an Inbox deep link', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const covering = { ...expiredGrant, id: 'grant-2', status: 'active' as const, canRevoke: true, canGrantAgain: false }
+    mockOrgGrants.mockReturnValue({
+      data: { items: [expiredGrant, covering], nextCursor: null },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useOrgGrants>)
+    const { container } = render(<OrgGrantsPanel vaultId="vault-1" highlightGrantId="grant-2" />)
+    const selected = container.querySelectorAll('[aria-current="true"]')
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toHaveTextContent('Revoke')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the creation date in the details rather than repeating access status', () => {
     render(<OrgGrantsPanel vaultId="vault-1" />)
     const row = screen.getByText('Created').parentElement!
