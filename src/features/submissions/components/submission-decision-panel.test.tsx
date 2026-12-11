@@ -303,6 +303,20 @@ describe('SubmissionReviewDialog — password update', () => {
     expect(input).not.toHaveProperty('iconReference')
   })
 
+  it('shows an Agent-proposed rename before applying it with the update', async () => {
+    const data = opened('update')
+    renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, label: 'Renamed login' } })
+    expect(rowValue('New name')).toHaveTextContent('Renamed login')
+    await clickApproveWhenReady()
+    expect(mocks.approveMutate.mock.calls[0][0]).toMatchObject({ kind: 'update', label: 'Renamed login' })
+  })
+
+  it('does not show a rename row when the proposed name equals the current one', () => {
+    const data = opened('update')
+    renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, label: 'Example login' } })
+    expect(screen.queryByText('New name')).not.toBeInTheDocument()
+  })
+
   it('keeps an existing entry grant instead of adding a second one', async () => {
     mocks.coverage = 'entry'
     renderPanel('update')

@@ -2175,6 +2175,7 @@
   "submissions.review.headlineUpdate": "Proposes a new password",
   "submissions.review.searchVaults": "Search vaults",
   "submissions.review.noVaults": "No matching vaults",
+  "submissions.review.newName": "New name",
   "submissions.review.entry": "Entry",
   "submissions.review.entryType": "Type",
   "submissions.review.submitted": "Submitted",

@@ -28,7 +28,7 @@ import {
 import type { GrantPolicyBody } from '../grant-policy'
 import { parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
-import { useOrgGrants } from '../use-org-grants'
+import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
@@ -111,10 +111,9 @@ export function OrgGrantsPanel({
   // Fetch the org list, scoped to the given filter (mutually exclusive embeds).
   // No server status filter — we filter client-side so the multi-select works
   // without N requests. Pending is always dropped here.
-  const grants = useOrgGrants(
-    agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {},
-    canManage,
-  )
+  const scope = agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {}
+  const grants = useOrgGrants(scope, canManage)
+  const located = useLocatedOrgGrant(scope, highlightGrantId, grants.data, canManage)
   // Vault names and Entry labels are encrypted vault metadata and therefore
   // intentionally do not come from the backend grant projection. Resolve them
   // from the in-memory member sync store when the Vault is unlocked; keep any
@@ -122,7 +121,10 @@ export function OrgGrantsPanel({
   const memberVaults = useMemberSyncStore((state) => state.vaults)
   const items = useMemo(
     () =>
-      (grants.data?.items ?? [])
+      [
+        ...(grants.data?.items ?? []),
+        ...(located.data && !grants.data?.items.some((grant) => grant.id === located.data!.id) ? [located.data] : []),
+      ]
         .filter((g) => g.status !== GRANT_STATUS_PENDING)
         .map((grant) => {
           const memberVault = memberVaults.get(grant.vaultId)
@@ -134,7 +136,7 @@ export function OrgGrantsPanel({
             ? { ...grant, vaultName, entryLabel }
             : grant
         }),
-    [grants.data, memberVaults],
+    [grants.data, located.data, memberVaults],
   )
   const reasons = useGrantReasons(items)
 

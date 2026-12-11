@@ -170,6 +170,9 @@ function SubmissionReviewForm({ item, opened, onClose }: {
   const targetVault = target.vaultId ? vaults.get(target.vaultId) : undefined
   const targetIndex = target.entryId ? targetVault?.entries.get(target.entryId)?.payload : undefined
   const [label, setLabel] = useState(payload.label ?? targetIndex?.memberLabel ?? '')
+  // An update applies the Agent-proposed name too, so it must be visible before approval.
+  const proposedRename = target.kind === 'update' && payload.label?.trim()
+    && payload.label.trim() !== targetIndex?.memberLabel ? payload.label.trim() : null
   const websiteIcon = useWebsiteIcon(payload.content.url)
   const targetEntry = target.entryId ? targetVault?.entries.get(target.entryId) : undefined
   const entryIcon = mode === 'update' && targetEntry
@@ -391,6 +394,11 @@ function SubmissionReviewForm({ item, opened, onClose }: {
                   {targetIndex?.memberLabel ?? t('submissions.review.unknownEntry')}
                 </span>
               </ReadRow>
+              {proposedRename && (
+                <ReadRow label={t('submissions.review.newName')}>
+                  <span className="block truncate font-semibold">{proposedRename}</span>
+                </ReadRow>
+              )}
               <ReadRow
                 label={t('submissions.review.vault')}
                 actions={shownVault ? (
