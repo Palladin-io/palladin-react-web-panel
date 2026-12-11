@@ -1,5 +1,6 @@
 import {
-  concatBytes, constantTimeEqual, createVaultProtocolPayload, deriveRecipientPublicKey, openMemberVaultKeyHandle,
+  buildApproverKeySetChange, concatBytes, constantTimeEqual, openOwnApproverKeys, RECIPIENT_KEY_KIND, recipientFingerprint,
+  toBase64Url, createVaultProtocolPayload, deriveRecipientPublicKey, openMemberVaultKeyHandle,
   openVaultDerivedKey, deriveSigningPublicKey, generateRecipientKeyPairHandle,
   generateSigningKeyPairHandle, importMasterKeyFromDeviceEnvelope, KEY_WRAPPER_SUITE, SIGNATURE_SUITE, type SecretKeyHandle,
 } from '@palladin/crypto'
@@ -72,4 +73,22 @@ export async function createdVaultKeys(scope: { organizationId: string; vaultId:
     vdk: openVaultDerivedKey(created.discoveryKey, vaultKey, expected, 'vault-discovery-key'),
     agentMessagePrivateKey: openVaultDerivedKey(message, vaultKey, expected, 'vault-agent-message-private-key'),
   }
+}
+
+/** A bootstrapped approver key set opened by its only approver: handles of the approver key kinds. */
+export async function openedApproverKeys(organizationId: string) {
+  const memberId = '6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f6f'
+  const self = await generateRecipientKeyPairHandle()
+  const memberKey = { keySuiteId: self.keySuiteId, privateKey: self.privateKey }
+  const approver = {
+    memberId, memberKeyVersion: 1, memberPublicKey: toBase64Url(self.publicKey), memberKeySuiteId: self.keySuiteId, hasWrap: false,
+    memberKeyFingerprint: recipientFingerprint({ keySuiteId: self.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, publicKey: self.publicKey }),
+  }
+  const { manifest, wraps } = await buildApproverKeySetChange({
+    kind: 'bootstrap', organizationId, memberId, memberKey,
+    challenge: { issuedAt: '2026-12-01T08:00:00Z', approverSetRevision: '1', approvers: [approver] },
+  })
+  try {
+    return await openOwnApproverKeys(manifest, wraps, { organizationId, memberId, memberKeyVersion: 1, memberKey })
+  } finally { self.privateKey.free() }
 }

@@ -1,7 +1,7 @@
-import { SecretKeyHandle } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/agent-structure-signatures-v1/fixture.json'
 import { openSubmissionAsApprover, type SubmissionApproverAuthority } from './agent-submission'
+import { openedApproverKeys } from '../../test/test-keys'
 
 // palladin-protocol contracts/agent-structure-signatures/v1, vendored byte-for-byte. The submission
 // vectors reuse agent-submission/v1 identity and wraps, so a valid signature proceeds to the
@@ -16,6 +16,8 @@ interface SubmissionVector {
 const vectors = (fixture.vectors as SubmissionVector[]).filter((vector) => vector.kind === 'submission')
 const negatives = (fixture.negative as SubmissionVector[]).filter((vector) => vector.kind === 'submission')
 const keys = { hybrid: fixture.keys.hybrid, ed25519: fixture.keys.ed25519 }
+// An unrelated approver key: the vectors stop before it would ever be used.
+const unrelatedApproverKey = (await openedApproverKeys('7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a')).messagePrivateKey
 
 function authority(vector: SubmissionVector, currentKey = keys[vector.currentKey]): SubmissionApproverAuthority {
   return {
@@ -26,7 +28,7 @@ function authority(vector: SubmissionVector, currentKey = keys[vector.currentKey
     approverKeys: {
       keyVersion: 99,
       messagePublicKey: new Uint8Array(32),
-      messagePrivateKey: SecretKeyHandle.importBytes('approver-message-private-key', new Uint8Array(32)),
+      messagePrivateKey: unrelatedApproverKey,
       messageKeyFingerprint: 'unrelated',
     },
   }
