@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { useAuthStore, getIsAuthenticated, memberKeyFor } from './auth-store'
-import { handleOf } from '../../../test/test-keys'
+import { masterKeyHandle, memberKeyPair } from '../../../test/test-keys'
 
 describe('auth-store', () => {
   beforeEach(() => {
@@ -164,10 +164,10 @@ describe('auth-store', () => {
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
   })
 
-  it('owns the unlocked key handles and frees them on lock, expiry and logout', () => {
+  it('owns the unlocked key handles and frees them on lock, expiry and logout', async () => {
     for (const end of ['lockVault', 'expireSession', 'logout'] as const) {
-      const mk = handleOf('master-key', new Uint8Array(32).fill(1))
-      const pk = handleOf('member-private-key', new Uint8Array(32).fill(2))
+      const mk = masterKeyHandle(new Uint8Array(32).fill(1))
+      const pk = (await memberKeyPair()).privateKey
       useAuthStore.getState().unlockVault(mk, pk)
 
       const state = useAuthStore.getState()
@@ -181,21 +181,21 @@ describe('auth-store', () => {
     }
   })
 
-  it('pairs the Member key with the account key version and refuses an unknown version', () => {
-    const privateKey = handleOf('member-private-key', new Uint8Array(32).fill(2))
+  it('pairs the Member key with the account key version and refuses an unknown version', async () => {
+    const privateKey = (await memberKeyPair()).privateKey
     useAuthStore.getState().unlockVault(null, privateKey, undefined, 'palladin-xwing-v1', 4)
     expect(memberKeyFor(privateKey)).toEqual({ privateKey, keySuiteId: 'palladin-xwing-v1', keyVersion: 4 })
 
-    const unversioned = handleOf('member-private-key', new Uint8Array(32).fill(3))
+    const unversioned = (await memberKeyPair()).privateKey
     useAuthStore.getState().unlockVault(null, unversioned, undefined, 'palladin-xwing-v1')
     expect(() => memberKeyFor(unversioned)).toThrow('Member key version is unknown')
     expect(() => memberKeyFor(privateKey)).toThrow('Vault was locked')
   })
 
-  it('frees the replaced handles when a new unlock takes over', () => {
-    const first = [handleOf('master-key', new Uint8Array(32).fill(1)), handleOf('member-private-key', new Uint8Array(32).fill(2))] as const
+  it('frees the replaced handles when a new unlock takes over', async () => {
+    const first = [masterKeyHandle(new Uint8Array(32).fill(1)), (await memberKeyPair()).privateKey] as const
     useAuthStore.getState().unlockVault(first[0], first[1])
-    const next = handleOf('member-private-key', new Uint8Array(32).fill(3))
+    const next = (await memberKeyPair()).privateKey
     useAuthStore.getState().unlockVault(null, next)
 
     expect(() => first[0].kind).toThrow()

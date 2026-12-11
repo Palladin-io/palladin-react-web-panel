@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSharedUnlockSourceOffer, encryptWithKey, hashSharedUnlockKeyContext,
-  hashSharedUnlockTranscript, randomBytes, toBase64Url, generateRecipientKeyPair } from '@palladin/crypto'
+import { createSharedUnlockSourceOffer, sealAccountPrivateKey, hashSharedUnlockKeyContext,
+  hashSharedUnlockTranscript, randomBytes, toBase64Url, generateRecipientKeyPairHandle } from '@palladin/crypto'
 import { coordinateSharedUnlockBrowser } from './browser-runtime'
 import type { SharedUnlockBrowserRoute } from './browser-channel'
 import type { SharedUnlockOperationMessage } from './browser-operation-message'
@@ -9,7 +9,7 @@ import { sharedUnlockLinks } from './link-runtime'
 import { sharedUnlockPreferences } from './preference-state-runtime'
 import { useAuthStore } from '../stores/auth-store'
 import fixtures from './fixtures/browser-session-api'
-import { keyBytes } from '../../../test/test-keys'
+import { holdsMasterKey, masterKeyHandle } from '../../../test/test-keys'
 
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.example.test', sharedUnlockExtensionId: '' } }))
 const baseline = fixtures.responses.find(r => r.type === 'operation' && r.body.context?.direction === 'extension-to-web')!.body as SharedUnlockOperation
@@ -79,17 +79,17 @@ it.each([false, true])('installs keys through the real browser receiver after re
   const offer = sent.find(message => message.payload.kind === 'receiver-offer')!.payload
   if (offer.kind !== 'receiver-offer') throw new Error('Missing receiver offer')
   const source = await createSharedUnlockSourceOffer({ recipientPublicKey: offer.publicKey, assertCurrent: () => {} }); cleanup.push(() => source.dispose())
-  const masterKey = await randomBytes(32), member = await generateRecipientKeyPair()
-  cleanup.push(() => { masterKey.fill(0); member.privateKey.fill(0) })
-  const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) }
+  const masterKey = await randomBytes(32), member = await generateRecipientKeyPairHandle()
+  cleanup.push(() => { masterKey.fill(0); member.privateKey.free() })
+  const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(sealAccountPrivateKey(member.privateKey, masterKeyHandle(masterKey), 'master-key')) }
   const context = { ...baseline.context, linkId: target.linkId, webGeneration: own.payload.generation, extensionGeneration: generation, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) }
   const operation: SharedUnlockOperation = { ...baseline, context, keyContext, recipientPublicKey: offer.publicKey, kemCiphertext: source.kemCiphertext,
     recipientProofPublicKey: offer.proofPublicKey, transcriptHash: await hashSharedUnlockTranscript(context, offer.publicKey, source.kemCiphertext) }
   const participant = source.bind(context, operation.transcriptHash); cleanup.push(() => participant.dispose())
-  emit({ attemptId, payload: { kind: 'handoff', operation, envelope: await participant.seal(masterKey) } })
+  emit({ attemptId, payload: { kind: 'handoff', operation, envelope: await participant.seal(masterKeyHandle(masterKey)) } })
   await vi.waitFor(() => expect(useAuthStore.getState().isVaultLocked).toBe(false))
-  expect(keyBytes(useAuthStore.getState().masterKey)).toEqual(masterKey)
-  expect(keyBytes(useAuthStore.getState().privateKey)).toEqual(member.privateKey)
+  expect(holdsMasterKey(useAuthStore.getState().masterKey, masterKey)).toBe(true)
+  expect(useAuthStore.getState().privateKey!.matches(member.privateKey)).toBe(true)
   expect(useAuthStore.getState().accessToken).toBe('new-own-access')
   expect((await sharedUnlockLinks.read(scope))?.linkId).toBe(target.linkId)
   expect(sent.some(message => message.payload.kind === 'ack')).toBe(true)

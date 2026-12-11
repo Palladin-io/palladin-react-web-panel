@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { HTTPError } from 'ky'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deriveIdentityV2, decodeBase64Url, encodeBase64Url } from '@palladin/crypto'
+import { deriveIdentityV2Keys, decodeBase64Url, encodeBase64Url } from '@palladin/crypto'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
 import { useTotpEnrollment } from './use-totp'
 
@@ -37,7 +37,8 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 async function expectedCredential() {
-  const identity = await deriveIdentityV2(PASSWORD, SECRET_KEY, USER_ID, decodeBase64Url(KDF_SALT, 16))
+  const identity = await deriveIdentityV2Keys(PASSWORD, SECRET_KEY, USER_ID, decodeBase64Url(KDF_SALT, 16))
+  identity.masterKey.free()
   return encodeBase64Url(identity.authCredential)
 }
 

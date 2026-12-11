@@ -1,19 +1,23 @@
 import { KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from './auth-store'
-import { handleOf, keyBytes } from '../../../test/test-keys'
+import { holdsMasterKey, masterKeyHandle, memberKeyPair } from '../../../test/test-keys'
 
 const now = 1800000000000
 const prior = { accessToken: 'old-own-access', sessionId: 'old-own-refresh', userId: 'account-a', isOnboarded: true }
 const received = { ...prior, accessToken: 'new-own-access', sessionId: 'new-own-refresh' }
 const limits = { unlockedAtMs: now - 100000, idleDeadlineMs: now + 20000,
   absoluteDeadlineMs: now + 40000, offlineDeadlineMs: now + 30000 }
+// Fresh Member key handles per test; pending() takes one, so a freed handle is never reused.
+let memberKeys: SecretKeyHandle[] = []
 const pending = () => ({
   expected: { ...useAuthStore.getState() }, accountId: prior.userId, session: received,
-  keys: { masterKey: handleOf('master-key', new Uint8Array(32).fill(11)), privateKey: handleOf('member-private-key', new Uint8Array(32).fill(22)), memberKeySuiteId: KEY_WRAPPER_SUITE.active }, limits,
+  keys: { masterKey: masterKeyHandle(new Uint8Array(32).fill(11)), privateKey: memberKeys.pop()!,
+    memberKeySuiteId: KEY_WRAPPER_SUITE.active, memberKeyVersion: 2 }, limits,
 })
 
-beforeEach(() => {
+beforeEach(async () => {
+  memberKeys = await Promise.all(Array.from({ length: 4 }, async () => (await memberKeyPair()).privateKey))
   vi.useFakeTimers()
   vi.setSystemTime(now)
   useAuthStore.getState().logout()
@@ -26,7 +30,7 @@ describe('own shared-unlock session publication', () => {
     const input = pending()
     const observed: boolean[] = []
     const unsubscribe = useAuthStore.subscribe(state => {
-      if (state.sessionId === received.sessionId) observed.push(!state.isVaultLocked && keyBytes(state.masterKey)?.[0] === 11 && keyBytes(state.privateKey)?.[0] === 22)
+      if (state.sessionId === received.sessionId) observed.push(!state.isVaultLocked && holdsMasterKey(state.masterKey, new Uint8Array(32).fill(11)) && state.privateKey === input.keys.privateKey)
     })
     try {
       const generation = useAuthStore.getState().installSharedUnlock(input)
@@ -57,7 +61,7 @@ describe('own shared-unlock session publication', () => {
       if (change === 'logout') store.logout()
       if (change === 'account') store.setTokens({ ...prior, userId: 'account-b' })
       if (change === 'refresh') store.setTokens({ ...prior, sessionId: 'rotated-own-refresh' })
-      if (change === 'unlock') store.unlockVault(handleOf('master-key', new Uint8Array(32).fill(3)), handleOf('member-private-key', new Uint8Array(32).fill(4)))
+      if (change === 'unlock') store.unlockVault(masterKeyHandle(new Uint8Array(32).fill(3)), memberKeys.pop()!)
       const current = useAuthStore.getState()
       expect(() => current.installSharedUnlock(input)).toThrow('cancelled')
       expect(useAuthStore.getState()).toBe(current)
@@ -90,7 +94,7 @@ describe('own shared-unlock session publication', () => {
     const current = useAuthStore.getState()
     expect(() => current.installSharedUnlock({ ...input, keys: { masterKey: current.masterKey!, privateKey: current.privateKey! } })).toThrow('cancelled')
     expect(useAuthStore.getState()).toBe(current)
-    expect(keyBytes(current.masterKey)?.[0]).toBe(11)
+    expect(holdsMasterKey(current.masterKey, new Uint8Array(32).fill(11))).toBe(true)
   })
 
   it('wipes published copies and restores the previous own locked session if persistence fails', () => {

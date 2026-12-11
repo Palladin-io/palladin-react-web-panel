@@ -41,7 +41,7 @@ import {
   nextApproverKeyAction,
   runApproverKeyChange,
 } from './approver-keys'
-import { handleOf } from '../../test/test-keys'
+import { memberKeyPair, signingKeyHandle } from '../../test/test-keys'
 
 const approver = (memberId: string, hasWrap: boolean) => ({
   memberId, memberKeyVersion: 1, memberKeyFingerprint: 'f', memberPublicKey: 'p', hasWrap,
@@ -64,8 +64,7 @@ beforeEach(() => {
   mocks.issueApproverKeyChallenge.mockResolvedValue({ challengeId: 'c1', issuedAt: 'now', approverSetRevision: '2', approvers: [] })
   mocks.buildApproverKeySetChange.mockResolvedValue({ manifest: { m: 1 }, wraps: [] })
   mocks.openOwnApproverKeys.mockImplementation(async () => ({
-    keyVersion: 1, messagePrivateKey: handleOf('approver-message-private-key', new Uint8Array(32).fill(5)),
-    signingSecret: handleOf('signing-private-key', new Uint8Array(32).fill(6)),
+    keyVersion: 1, messagePrivateKey: (await memberKeyPair()).privateKey, signingSecret: await signingKeyHandle(),
   }))
 })
 

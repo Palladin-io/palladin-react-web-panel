@@ -1,8 +1,14 @@
-import { concatBytes, deriveSigningPublicKey, getCryptoProvider, SecretKeyHandle, SIGNATURE_SUITE } from '@palladin/crypto'
+import {
+  concatBytes, constantTimeEqual, deriveRecipientPublicKey, deriveSigningPublicKey, generateRecipientKeyPairHandle,
+  generateSigningKeyPairHandle, importMasterKeyFromDeviceEnvelope, KEY_WRAPPER_SUITE, SIGNATURE_SUITE, type SecretKeyHandle,
+} from '@palladin/crypto'
 
 // Test-only key material for vendored contract fixtures; caller-chosen nonces and seeds come from the
 // core's test build in @palladin/crypto-testing, never from production code.
-export { aeadXChaChaSealWithNonce as xchacha20Poly1305Encrypt, x25519SeedKeyPair } from '@palladin/crypto-testing'
+import { x25519SeedKeyPair } from '@palladin/crypto-testing'
+
+export { aeadXChaChaSealWithNonce as xchacha20Poly1305Encrypt } from '@palladin/crypto-testing'
+export { x25519SeedKeyPair }
 
 export interface TestKeyPair {
   publicKey: Uint8Array
@@ -15,20 +21,34 @@ export async function ed25519SeedKeyPair(seed: Uint8Array): Promise<TestKeyPair>
   return { publicKey, privateKey: concatBytes(seed, publicKey) }
 }
 
-export function ed25519KeyPair(): Promise<TestKeyPair> {
-  return ed25519SeedKeyPair(getCryptoProvider().randomBytes(32))
+/** A Master Key handle for fixtures; the core's only byte import of a Master Key (device envelope). */
+export function masterKeyHandle(bytes: Uint8Array): SecretKeyHandle {
+  return importMasterKeyFromDeviceEnvelope(new Uint8Array(bytes))
 }
 
+/** Whether `handle` holds the Master Key `bytes`, compared in constant time inside the core. */
+export function holdsMasterKey(handle: SecretKeyHandle | null | undefined, bytes: Uint8Array): boolean {
+  if (!handle) return false
+  const expected = masterKeyHandle(bytes)
+  try { return handle.matches(expected) } finally { expected.free() }
+}
+
+/** Whether `handle` is the private key of `publicKey`, recomputed by the core. */
+export async function holdsPrivateKeyOf(
+  handle: SecretKeyHandle | null | undefined, publicKey: Uint8Array, keySuiteId: string = KEY_WRAPPER_SUITE.active,
+): Promise<boolean> {
+  return handle ? constantTimeEqual(await deriveRecipientPublicKey(keySuiteId, handle), publicKey) : false
+}
+
+/** A fresh Member private key handle with its public key. */
+export const memberKeyPair = generateRecipientKeyPairHandle
+
+/** A fresh signing private key handle, for tests that only need a key of that kind. */
+export async function signingKeyHandle(): Promise<SecretKeyHandle> {
+  return (await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519MlDsa65)).privateKey
+}
+
+/** A legacy X25519 recipient key pair from the core's test build (bytes of that build only). */
 export function x25519KeyPair(): TestKeyPair {
-  return getCryptoProvider().boxKeypair()
-}
-
-/** Key material for assertions: a core handle's bytes (transitional export) or the bytes themselves. */
-export function keyBytes(key: Uint8Array | SecretKeyHandle | null | undefined): Uint8Array | null {
-  if (!key) return null
-  return key instanceof SecretKeyHandle ? key.exportBytes() : key
-}
-
-export function handleOf(kind: string, bytes: Uint8Array): SecretKeyHandle {
-  return SecretKeyHandle.importBytes(kind, new Uint8Array(bytes))
+  return x25519SeedKeyPair(crypto.getRandomValues(new Uint8Array(32)))
 }

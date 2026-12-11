@@ -1,14 +1,13 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  computeQrSignInSas, generateQrSignInKeyPair, parseQrSignInQr, sealQrSignInEnvelope, type QrSignInKeyPair,
+  computeQrSignInSas, generateRecipientKeyPairHandle, parseQrSignInQr, sealQrSignInEnvelope, type QrSignInKeyPair,
   type QrSignInMaterial, type QrSignInQr, encodeBase64Url,
 } from '@palladin/crypto'
 import type { AccountResponse } from '../../../shared/api/account-api'
 import { AuthRateLimitError } from '../api/auth-api'
 import { useAuthStore } from '../stores/auth-store'
 import { useQrSignIn } from './use-qr-sign-in'
-import { keyBytes } from '../../../test/test-keys'
 
 const api = vi.hoisted(() => ({ start: vi.fn(), claim: vi.fn(), revoke: vi.fn(), getAccount: vi.fn() }))
 const store = vi.hoisted(() => ({ calls: [] as Array<{ accountId: string; secret: Uint8Array }> }))
@@ -65,7 +64,7 @@ function session(userId = accountId) {
 }
 
 let relayedKey = ''
-let memberKey: QrSignInKeyPair
+let memberKey: Awaited<ReturnType<typeof generateRecipientKeyPairHandle>>
 
 async function phoneApproves(scanned: QrSignInQr, phoneAccountId = accountId) {
   const recipientPublicKey = Uint8Array.from(atob(relayedKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
@@ -100,7 +99,7 @@ describe('useQrSignIn', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     useAuthStore.getState().logout()
-    memberKey = await generateQrSignInKeyPair()
+    memberKey = await generateRecipientKeyPairHandle()
     tracked.keyPairs.length = 0
     tracked.materials.length = 0
     store.calls.length = 0
@@ -134,7 +133,7 @@ describe('useQrSignIn', () => {
     expect(auth.isVaultLocked).toBe(false)
     expect(auth.accessToken).toBe(session().accessToken)
     expect(auth.masterKey).toBeNull()
-    expect(keyBytes(auth.privateKey)).toEqual(memberKey.privateKey)
+    expect(auth.privateKey!.matches(memberKey.privateKey)).toBe(true)
     expect(auth.memberKeySuiteId).toBe('palladin-xwing-v1')
     expect(store.calls).toEqual([{ accountId, secret }])
     expect(api.claim).toHaveBeenCalledWith(signInId, 'poll')

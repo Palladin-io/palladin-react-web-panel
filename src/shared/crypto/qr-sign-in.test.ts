@@ -1,4 +1,4 @@
-import { generateQrSignInKeyPair, parseQrSignInQr, sealQrSignInEnvelope, toBase64Url } from '@palladin/crypto'
+import { generateRecipientKeyPairHandle, parseQrSignInQr, sealQrSignInEnvelope, toBase64Url } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createQrSignInKeyPair, openQrSignInMaterial, qrSignInQr, type QrSignInRequest } from './qr-sign-in'
 
@@ -13,7 +13,7 @@ let account: { memberPublicKey: string; memberKeyVersion: number; memberKeySuite
 
 beforeAll(async () => {
   request = { signInId, challenge, keyPair: await createQrSignInKeyPair() }
-  const member = await generateQrSignInKeyPair()
+  const member = await generateRecipientKeyPairHandle()
   account = { memberPublicKey: toBase64Url(member.publicKey), memberKeyVersion: 3, memberKeySuiteId: 'palladin-xwing-v1' }
   const envelope = await sealQrSignInEnvelope(
     {

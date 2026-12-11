@@ -1,6 +1,6 @@
 import {
-  deriveIdentityV2, generateRecipientKeyPair, parseSecretKey, deriveKey, RECOVERY_KEY_SALT_BYTES,
-  decryptWithKey, encryptWithKey, randomBytes, decodeBase64Url, encodeBase64Url,
+  deriveIdentityV2Keys, generateRecipientKeyPairHandle, parseSecretKey, deriveRecoveryKeyHandle, RECOVERY_KEY_SALT_BYTES,
+  openAccountPrivateKeyHandle, sealAccountPrivateKey, randomBytes, decodeBase64Url, encodeBase64Url,
 } from '@palladin/crypto'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
@@ -56,13 +56,13 @@ describe('useRecover', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     useAuthStore.setState({ userId })
-    const member = await generateRecipientKeyPair()
+    const member = await generateRecipientKeyPairHandle()
     const recoverySalt = await randomBytes(RECOVERY_KEY_SALT_BYTES)
-    const recoveryKey = await deriveKey(joinMnemonic(phrase), recoverySalt)
+    const recoveryKey = await deriveRecoveryKeyHandle(joinMnemonic(phrase), recoverySalt)
     mocks.account.mockResolvedValue({
       userId, email: 'user@example.com', memberPublicKeySuiteId: member.keySuiteId,
       recoverySalt: encodeBase64Url(recoverySalt),
-      encryptedPrivateKeyByRecovery: encodeBase64Url(await encryptWithKey(member.privateKey, recoveryKey)),
+      encryptedPrivateKeyByRecovery: encodeBase64Url(sealAccountPrivateKey(member.privateKey, recoveryKey, 'recovery-key')),
       kdf,
     })
     mocks.challenge.mockResolvedValue({ version: 2, sealedChallenge: 'challenge', expiresAt: '' })
@@ -86,13 +86,14 @@ describe('useRecover', () => {
 
     const secret = parseSecretKey(userId, recovered.kit.secretKey)
     expect(stored).toEqual([Array.from(secret)])
-    const identity = await deriveIdentityV2('new password 1', secret, userId, decodeBase64Url(payload.newKdfSalt, 16))
+    const identity = await deriveIdentityV2Keys('new password 1', secret, userId, decodeBase64Url(payload.newKdfSalt, 16))
     expect(encodeBase64Url(identity.authCredential)).toBe(payload.newAuthCredential)
     const account = await mocks.account()
-    const rk = await deriveKey(joinMnemonic(phrase), decodeBase64Url(account.recoverySalt))
-    const original = await decryptWithKey(decodeBase64Url(account.encryptedPrivateKeyByRecovery), rk)
-    expect(Array.from(await decryptWithKey(decodeBase64Url(payload.newEncryptedPrivateKey), identity.masterKey)))
-      .toEqual(Array.from(original))
+    const rk = await deriveRecoveryKeyHandle(joinMnemonic(phrase), decodeBase64Url(account.recoverySalt))
+    const original = openAccountPrivateKeyHandle(decodeBase64Url(account.encryptedPrivateKeyByRecovery), rk, 'recovery-key')
+    const rewrapped = openAccountPrivateKeyHandle(decodeBase64Url(payload.newEncryptedPrivateKey), identity.masterKey, 'master-key')
+    expect(rewrapped.matches(original)).toBe(true)
+    for (const key of [identity.masterKey, rk, original, rewrapped]) key.free()
     expect(recovered.recoveryMnemonic).toHaveLength(24)
   })
 

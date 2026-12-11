@@ -3,7 +3,8 @@ import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  deriveRecipientPublicKey, deriveIdentityV2, KEY_WRAPPER_SUITE, parseSecretKey, deriveKey, decryptWithKey,
+  deriveRecipientPublicKey, deriveIdentityV2Keys, KEY_WRAPPER_SUITE, parseSecretKey, deriveRecoveryKeyHandle,
+  openAccountPrivateKeyHandle,
   decodeBase64Url, encodeBase64Url,
 } from '@palladin/crypto'
 import type { RegisterPayload } from '../api/auth-api'
@@ -116,16 +117,17 @@ describe('useRegister', () => {
     expect(JSON.stringify(payload)).not.toContain(kit.secretKey)
     expect(storedSecret).toHaveLength(32)
 
-    const identity = await deriveIdentityV2(PASSWORD, secret, payload.accountId, decodeBase64Url(payload.kdfSalt, 16))
+    const identity = await deriveIdentityV2Keys(PASSWORD, secret, payload.accountId, decodeBase64Url(payload.kdfSalt, 16))
     expect(encodeBase64Url(identity.authCredential)).toBe(payload.authCredential)
 
-    const privateKey = await decryptWithKey(decodeBase64Url(payload.encryptedPrivateKey), identity.masterKey)
+    const privateKey = openAccountPrivateKeyHandle(decodeBase64Url(payload.encryptedPrivateKey), identity.masterKey, 'master-key')
     const derivedPublic = await deriveRecipientPublicKey(KEY_WRAPPER_SUITE.active, privateKey)
     expect(encodeBase64Url(derivedPublic)).toBe(payload.publicKey)
 
-    const rk = await deriveKey(MNEMONIC.join(' '), decodeBase64Url(payload.recoverySalt))
-    const viaRecovery = await decryptWithKey(decodeBase64Url(payload.encryptedPrivateKeyByRecovery), rk)
-    expect(Array.from(viaRecovery)).toEqual(Array.from(privateKey))
+    const rk = await deriveRecoveryKeyHandle(MNEMONIC.join(' '), decodeBase64Url(payload.recoverySalt))
+    const viaRecovery = openAccountPrivateKeyHandle(decodeBase64Url(payload.encryptedPrivateKeyByRecovery), rk, 'recovery-key')
+    expect(viaRecovery.matches(privateKey)).toBe(true)
+    for (const key of [identity.masterKey, privateKey, rk, viaRecovery]) key.free()
   })
   it('revokes a late registration session after the form unmounts without publishing keys', async () => {
     let respond!: (value: object) => void

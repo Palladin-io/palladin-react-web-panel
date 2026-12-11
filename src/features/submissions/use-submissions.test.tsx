@@ -37,7 +37,7 @@ vi.mock('../grants', async (importOriginal) => ({
 
 import { act } from '@testing-library/react'
 import { useApproveSubmission, useDenySubmission, useExistingAgentAccess, useRestoreSubmission, useSubmissionReview, useSubmissions } from './use-submissions'
-import { handleOf } from '../../test/test-keys'
+import { memberKeyPair, signingKeyHandle } from '../../test/test-keys'
 
 const AGENT = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b'
 const item: SubmissionListItem = {
@@ -59,8 +59,7 @@ const SIGNING_KEY = { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyKind: 
 
 describe('useSubmissionReview', () => {
   it('verifies with the JWT organization, the requested submission, the listed Agent and its directory key, then wipes the approver keys', async () => {
-    const keys = { keyVersion: 1, messagePrivateKey: handleOf('approver-message-private-key', new Uint8Array(32).fill(4)),
-      signingSecret: handleOf('signing-private-key', new Uint8Array(32).fill(5)) }
+    const keys = { keyVersion: 1, messagePrivateKey: (await memberKeyPair()).privateKey, signingSecret: await signingKeyHandle() }
     mocks.loadOwnApproverKeys.mockResolvedValue({ keys, authority: { organizationId: 'org' } })
     mocks.getSubmission.mockResolvedValue({ submission: { s: 1 }, agentSigningKey: SIGNING_KEY })
     mocks.openSubmissionAsApprover.mockResolvedValue({ content: { password: 'x' } })
