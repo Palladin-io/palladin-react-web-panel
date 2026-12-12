@@ -4,16 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import {
-  effectiveReturnResultToAgent,
-  normalizeScriptExecutionMetadata,
-  type ScriptExecutionMetadataV1,
-} from '../../../shared/crypto/script-execution'
-import { wipe } from '../../../shared/crypto/sodium'
+  effectiveReturnResultToAgent, normalizeScriptExecutionMetadata, type ScriptExecutionMetadataV1, } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { shortenKey } from '../../../shared/lib/shorten-key'
-import { useAuthStore } from '../../auth'
+import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../../vaults/api/vault-api'
 import { getEncryptedVault } from '../../vaults/sync/member-sync-api'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export function ScriptGrantSummary({
   vaultId,
@@ -44,13 +42,13 @@ export function ScriptGrantSummary({
     }
 
     void (async () => {
-      let vaultKey: Uint8Array | undefined
+      let vaultKey: SecretKeyHandle | undefined
       try {
         const [vault, detail] = await Promise.all([
           getEncryptedVault(vaultId),
           getCanonicalEntry(vaultId, scriptEntryId),
         ])
-        vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
+        vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
         const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
           organizationId: detail.organizationId,
           vaultId,
@@ -76,7 +74,7 @@ export function ScriptGrantSummary({
           onStatusChange(null)
         }
       } finally {
-        if (vaultKey) wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     })()
     return () => { active = false }

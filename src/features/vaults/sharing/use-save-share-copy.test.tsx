@@ -4,17 +4,21 @@ import { HTTPError } from 'ky'
 import { useAuthStore } from '../../auth'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { useSaveShareCopy } from './use-save-share-copy'
-import type { EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), challenge: vi.fn(), create: vi.fn(), name: vi.fn(), seal: vi.fn(),
   vaultChallenge: vi.fn(), account: vi.fn(), createVault: vi.fn(), createDefaultVault: vi.fn(), vaultPayload: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  createVaultProtocolPayload: api.vaultPayload,
+}))
 vi.mock('../sync/member-sync-api', () => ({ listEncryptedVaults: api.list, getEncryptedVault: api.get }))
 vi.mock('../api/vault-api', () => ({ issueEntryCreationChallenge: api.challenge, createEntry: api.create,
   issueVaultCreationChallenge: api.vaultChallenge, createVault: api.createVault }))
 vi.mock('../../../shared/crypto/entry-share-copy-encryption', () => ({ readEntryShareCopyVaultName: api.name, sealEntryShareCopy: api.seal }))
-vi.mock('../../../shared/crypto/create-vault-protocol', () => ({ createVaultProtocolPayload: api.vaultPayload }))
-vi.mock('../../../shared/api/account-api', () => ({ getAccount: api.account, createDefaultVault: api.createDefaultVault }))
+vi.mock('../../../shared/api/account-api', () => ({
+  memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1', getAccount: api.account, createDefaultVault: api.createDefaultVault }))
 
 const snapshot = fixture.snapshot as EntryShareSnapshot
 const organizationId = '11111111-1111-4111-8111-111111111111'
@@ -27,7 +31,7 @@ const material = { entryKey: { encrypted: 'fresh-key' }, memberSecret: { encrypt
 beforeEach(() => {
   vi.resetAllMocks()
   useMemberSyncStore.getState().clear()
-  useAuthStore.setState({ userId: memberId, emailVerified: true, privateKey: new Uint8Array(32).fill(7), cryptoSessionGeneration: 1,
+  useAuthStore.setState({ userId: memberId, emailVerified: true, memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(7), cryptoSessionGeneration: 1,
     accessToken: `header.${btoa(JSON.stringify({ sub: memberId, org_id: organizationId }))}.signature`, isVaultLocked: false, permissions: 8 })
   api.list.mockResolvedValue([{ id: vaultId, isDefault: false }])
   api.name.mockResolvedValue('Destination')

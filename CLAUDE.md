@@ -89,9 +89,9 @@ Web references: `docs/architecture/component-catalog.md`,
 | Server State | TanStack Query | Caching, polling, SignalR-driven invalidation |
 | Client State | Zustand | Crypto keys in memory, UI state |
 | Forms | React Hook Form + Zod | Validation for entries, grants, import wizard |
-| Crypto | libsodium-wrappers | WASM (~200KB), lazy-loaded |
+| Crypto | `@palladin/crypto` (Rust core, WebAssembly) | One shared core; `init()` loads the `.wasm` asset at startup |
 | Real-time | @microsoft/signalr | Grant approval push, browser extension bridge |
-| Auth | OAuth 2.0 implicit token (`@react-oauth/google`) | Google active; Apple/X stubbed. Google returns an `access_token` client-side, POSTed to `/api/auth/oauth/google` for the app JWT. No code-exchange/PKCE endpoint on the backend today — revisit if one lands. |
+| Auth | E-mail + master password, QR sign-in | No third-party OAuth providers; the client derives AuthCredential locally (see `docs/architecture/features/auth.md`). |
 | HTTP | ky | Lightweight fetch wrapper with interceptors |
 | Icons | Lucide React | Consistent icon set |
 | Toasts | Sonner | Non-blocking notifications |
@@ -103,7 +103,7 @@ Web references: `docs/architecture/component-catalog.md`,
 src/
   app/                    # App shell, providers, router
   features/               # Feature modules (vertical slices)
-    auth/                  # OAuth login, session management
+    auth/                  # Login, session management
     onboarding/            # Master password setup, recovery key backup
     unlock/                # Master password unlock screen
     recovery/              # Recovery key flow
@@ -119,7 +119,7 @@ src/
     settings/              # Account settings, data export, deletion
   shared/
     api/                   # API client, interceptors, types
-    crypto/                # libsodium wrappers, key management
+    crypto/                # web glue over @palladin/crypto, key management
     hooks/                 # Shared React hooks
     components/            # Shared UI components
     lib/                   # Utilities, constants
@@ -137,11 +137,11 @@ src/
 - When the backend provides an authoritative discriminator such as `GrantType`, require and consume that exact field at the API boundary. Never infer it from nullable fields, payload shape, endpoint, aliases, or current UI behavior.
 
 ### Crypto Layer (`shared/crypto/`)
-- All encryption/decryption logic lives here — nowhere else
-- Keys (MK, private key, VK) exist **only in JS memory** (Zustand store)
-- Never persist keys to localStorage, sessionStorage, or IndexedDB
+- Cryptography lives in `@palladin/crypto`; this folder only adapts it to web state and APIs. Never reimplement a package operation locally
+- Keys (MK, Member private key, VK, VDK, Entry DEK, signing keys) are core `SecretKeyHandle`s; their bytes stay inside the WebAssembly core. The auth store owns the MK and Member key handles and frees them on lock, expiry and logout; every other handle is released by the operation that opened it (`shared/crypto/key-lifetime.ts`)
+- Never persist keys to localStorage, sessionStorage, or IndexedDB. Sole exception: the identity v2 Secret Key, stored only as ciphertext under a non-extractable WebCrypto key through `shared/crypto/secret-key.ts` kept on sign-out (re-login on this browser needs only the password), replaced by recovery and deleted only by Settings › Security › "Remove account from this browser"
 - Closing the tab destroys all keys — this is by design
-- libsodium WASM is lazy-loaded on first crypto operation
+- `main.tsx` awaits `init()` before the application starts; synchronous package operations throw before it. Tests load the module in `src/test/setup.ts`
 
 ### State Management
 - **Zustand** for client-only state: unlocked keys, UI preferences
@@ -160,7 +160,7 @@ When creating a resource that requires a server-assigned ID before a secondary a
 3. Use `blob:` URLs (via `URL.createObjectURL`) for local preview during step 1 — never upload to S3 without an ID.
 
 ### Theme-Aware Auth Pages
-Full-screen authentication pages (`/login`, `/unlock`, onboarding, recovery and verification) must use the shared `auth-surface` class and `--cv-auth-*` tokens. Never add a nested `class="dark"` or a hardcoded dark gradient to these pages: logout and vault lock preserve the user's persisted theme, so every auth surface must render in that same theme.
+Full-screen authentication pages (`/login`, `/unlock`, registration, first setup, recovery, QR and Secret Key pairing, verification and invitations) render through `AuthStepShell`: one card centred on the auth canvas (landing grain and vignette; warm sand `--cv-auth-sand` with white grain and bloom in light, near-black edges in dark), a brand header and footer with the card gradient and grain, the step title in the header, only fields in the body, and one footer row `[icon: back or other sign-in method] | [one secondary action] | [primary Button variant="accent", remaining width]` (the primary alone takes 100%). Field issues and flow errors appear under the card as a DangerZone (`issues`/`error`, with `aria-invalid`/`aria-describedby`), the password strength zone with its checklist sits under the card too, rare links go under the card, and phrase/Kit steps confirm with `ConfirmCheckbox`. Height changes animate (200 ms, off with `prefers-reduced-motion`). Never use glass, steppers or a nested `class="dark"`: logout and vault lock preserve the user's persisted theme.
 
 ### API Client
 - Base URL from env: `VITE_API_URL`
@@ -261,8 +261,8 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 | Password generator | `PasswordGeneratorPopover` | In-field "generate" affordance for secret inputs; via `SecretInput`'s `onGenerate`. See `forms-and-validation.md` |
 | Error panel | `ErrorState` | Failed-query panel with Retry |
 | Route error boundary | `ErrorBoundary` | Wrap feature routes |
-| Password strength | `PasswordStrengthBar` | Master-password fields |
-| Auth CTA / wordmark | `AuthSubmitButton` / `AppWordmark` | Auth surfaces only |
+| Password strength | `PasswordStrengthZone` / `PasswordStrengthBar` | Under the auth card (with checklist) / settings password change |
+| Auth step layout | `AuthStepShell` | Every full-screen auth step |
 
 The catalog distinguishes implemented controls from proposed extractions. Never create a second implementation of a listed control; ask before designing a missing pattern.
 
@@ -321,10 +321,10 @@ Never force all-caps on UI text — no `uppercase` Tailwind class and no `text-t
 
 ### Security
 - **CSP delivered as HTTP headers** via `public/_headers` (Cloudflare/Netlify format) — NOT a `<meta>` tag, and NOT enforced by Vite. It is the single source of truth for the allow-list and MUST be updated whenever the app talks to a new external origin. Full rationale + directive-by-directive breakdown: `docs/architecture/security.md`.
-  - `script-src` is `'self'` + Google Identity + `*.gstatic.com`; there is **no `unsafe-inline`/`unsafe-eval` for scripts** (the theme bootstrap is an external `/init-theme.js`). `style-src` DOES allow `'unsafe-inline'` — Tailwind and our inline `style={{}}` attributes require it.
-- **SRI is enforced on the Firebase compat scripts** the service worker loads (`public/firebase-messaging-sw.js`) via a pinned-SHA-384 `fetch(url, { integrity })` guard before `importScripts`. (libsodium WASM is bundled by Vite, not loaded as an external script, so it needs no SRI.)
+  - `script-src` is `'self'` + `*.gstatic.com` (Firebase compat scripts); there is **no `unsafe-inline`/`unsafe-eval` for scripts** (the theme bootstrap is an external `/init-theme.js`). `style-src` DOES allow `'unsafe-inline'` — Tailwind and our inline `style={{}}` attributes require it.
+- **SRI is enforced on the Firebase compat scripts** the service worker loads (`public/firebase-messaging-sw.js`) via a pinned-SHA-384 `fetch(url, { integrity })` guard before `importScripts`. (The `@palladin/crypto` WebAssembly module is a bundled build asset, not an external script, so it needs no SRI.)
 - **Tokens:** access tokens and logical session identity stay in memory; the browser refresh token is an HttpOnly, Secure, SameSite=Strict cookie. Use the dedicated `/api/browser/` transport, exact-Origin/header CSRF boundary and Web Locks. Never add JSON refresh-token transport or persistence to web. HTTPS setup and migration: `docs/architecture/security.md`. Idle + absolute session timeouts (`useSessionTimeout`) wipe keys + access token on walk-away.
-- No secrets in env vars except API URL + public Firebase/OAuth config
+- No secrets in env vars except API URL + public Firebase config
 - Sanitize all user-provided content before rendering
 
 ## Analytics (PostHog)

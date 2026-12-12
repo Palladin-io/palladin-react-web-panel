@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { encodeBase64Url } from '@palladin/crypto'
 import { SharedUnlockApi } from './api'
 import { SharedUnlockSourceAuthority, type ManualUnlockContext } from './source-authority'
 import fixtures from './fixtures/browser-session-api'

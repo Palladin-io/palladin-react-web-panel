@@ -1,6 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { connectSharedUnlockBrowser, type SharedUnlockNativeRuntime } from './browser-channel'
-vi.mock('../../../shared/crypto/sodium', () => ({ randomBytes: async () => new Uint8Array(32), wipe: (bytes: Uint8Array) => bytes.fill(0) }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  randomBytes: async () => new Uint8Array(32), wipe: (bytes: Uint8Array) => bytes.fill(0),
+}))
 function event<T extends unknown[]>() {
   const listeners = new Set<(...args: T) => void>()
   return { addListener: (callback: (...args: T) => void) => listeners.add(callback),

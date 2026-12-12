@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
+import { EmergencyKitPanel } from '../../../../shared/components/emergency-kit-panel'
 import { RecoveryKeyConfirmationForm } from '../../../../shared/components/recovery-key-confirmation-form'
-import { RecoveryKeyDisplay } from '../../../../shared/components/recovery-key-display'
+import { RecoveryKeySaveStep } from '../../../../shared/components/recovery-key-save-step'
+import type { EmergencyKitMaterial } from '../../../../shared/crypto/secret-key'
 
 interface RegisterRecoveryStepProps {
   mnemonic: string[]
@@ -9,27 +10,11 @@ interface RegisterRecoveryStepProps {
   onContinue: () => void
 }
 
-export function RegisterRecoveryStep({
-  mnemonic,
-  onBack,
-  onContinue,
-}: RegisterRecoveryStepProps) {
+export function RegisterRecoveryStep({ mnemonic, onBack, onContinue }: RegisterRecoveryStepProps) {
   const { t } = useTranslation()
-
   return (
-    <AuthStepShell
-      title={t('onboarding.recoveryKeyTitle')}
-      subtitle={t('onboarding.recoveryKeySubtitle')}
-      progress={{ current: 1, total: 3 }}
-      onBack={onBack}
-      backLabel={t('common.back')}
-    >
-      <RecoveryKeyDisplay
-        mnemonic={mnemonic}
-        continueLabel={t('onboarding.savedRecoveryKey')}
-        onContinue={onContinue}
-      />
-    </AuthStepShell>
+    <RecoveryKeySaveStep mnemonic={mnemonic} title={t('onboarding.recoveryKeyTitle')} continueLabel={t('common.continue')}
+      onBack={onBack} onContinue={onContinue} />
   )
 }
 
@@ -48,22 +33,24 @@ export function RegisterRecoveryConfirmStep({
   onBack,
   onConfirmed,
 }: RegisterRecoveryConfirmStepProps) {
-  const { t } = useTranslation()
-
   return (
-    <AuthStepShell
-      title={t('onboarding.confirmTitle')}
-      subtitle={t('onboarding.confirmSubtitle')}
-      progress={{ current: 2, total: 3 }}
-      onBack={isSubmitting ? undefined : onBack}
-      backLabel={t('common.back')}
-    >
-      <RecoveryKeyConfirmationForm
-        mnemonic={mnemonic}
-        isSubmitting={isSubmitting}
-        error={error}
-        onConfirmed={onConfirmed}
-      />
-    </AuthStepShell>
+    <RecoveryKeyConfirmationForm
+      mnemonic={mnemonic}
+      isSubmitting={isSubmitting}
+      error={error}
+      onBack={onBack}
+      onConfirmed={onConfirmed}
+    />
+  )
+}
+
+export function RegisterEmergencyKitStep({ kit, onContinue }: { kit: EmergencyKitMaterial; onContinue: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <EmergencyKitPanel
+      kit={kit}
+      title={t('emergencyKit.title')}
+      onContinue={onContinue}
+    />
   )
 }

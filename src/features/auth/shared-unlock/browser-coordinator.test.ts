@@ -43,13 +43,13 @@ function endpoint(role: "web" | "extension", source: boolean) {
     selectLink: vi.fn(async (_accountId, proposed) => proposed ?? linkId),
     prepareSource: vi.fn(async () => ({ linkEpoch: operation.context.linkEpoch, preferenceRevision: operation.context.preferenceRevision })),
     checkReceiver: vi.fn(async () => {}),
-    source: vi.fn(async (binding, _signal, check) => ({ publicKey: operation.sourcePublicKey, cancel: vi.fn(), send: async (input: Parameters<Awaited<ReturnType<SharedUnlockCoordinatorClient["source"]>>["send"]>[0]) => {
+    source: vi.fn(async (binding, _signal, check) => ({ cancel: vi.fn(), send: async (input: Parameters<Awaited<ReturnType<SharedUnlockCoordinatorClient["source"]>>["send"]>[0]) => {
       await input.verifyRecipient(); check();
       const context = { ...operation.context, ...binding, direction: role === "web" ? "web-to-extension" as const : "extension-to-web" as const };
-      const packet = { operation: { ...operation, context, sourcePublicKey: operation.sourcePublicKey,
+      const packet = { operation: { ...operation, context,
         recipientPublicKey: input.recipientPublicKey, recipientProofPublicKey: input.recipientProofPublicKey },
-      envelope: { protocol: "palladin.shared-unlock.v1", suite: "X25519-HKDF-SHA256-XCHACHA20POLY1305", context,
-        sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: input.recipientPublicKey, nonce: "A".repeat(32), ciphertext: "A".repeat(64) } as SharedUnlockEnvelope };
+      envelope: { protocol: "palladin.shared-unlock.v2", suite: "XWING-HKDF-SHA256-XCHACHA20POLY1305", context,
+        recipientPublicKey: input.recipientPublicKey, kemCiphertext: operation.kemCiphertext, nonce: "A".repeat(32), ciphertext: "A".repeat(64) } as SharedUnlockEnvelope };
       input.send(packet);
       return { operationId: context.operationId, webGeneration: context.webGeneration, extensionGeneration: context.extensionGeneration };
     } })),

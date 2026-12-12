@@ -30,7 +30,10 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({
     entryKey.historical ? mocks.decryptHistorical(undefined, memberSecret) : mocks.decryptCurrent({ id: entryKey.entryId }),
 }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ fromMemberSecret: (value: unknown) => value }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 
 const privateKey = new Uint8Array(32).fill(3)
 const records = [
@@ -59,7 +62,7 @@ function secret(label: string, password = `secret-${label}`) {
 describe('useExportEntries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey })
+    useAuthStore.setState({ privateKey, memberKeyVersion: 1 })
     useMemberSyncStore.setState({
       status: 'ready',
       vaults: new Map([['vault', {

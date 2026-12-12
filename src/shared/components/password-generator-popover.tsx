@@ -9,7 +9,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   generatePassword,
-} from '../crypto/password-generator'
+} from '@palladin/crypto'
 
 export interface PasswordGeneratorPopoverProps {
   /** Called with the accepted password when the user clicks "Use password". */

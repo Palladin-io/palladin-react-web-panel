@@ -3,6 +3,7 @@ import { HTTPError } from 'ky'
 import { useAuthStore, getIsAuthenticated } from '../stores/auth-store'
 import { bootstrapBrowserSession, refreshBrowserSession } from './browser-session'
 import { browserSessionPost } from '../../../shared/api/browser-session-transport'
+import { testKey, isFreed } from '../../../test/test-keys'
 vi.mock('../../../shared/api/browser-session-transport', () => ({ browserSessionPost: vi.fn() }))
 vi.mock('../../../shared/lib/analytics', () => ({ analytics: { reset: vi.fn() } }))
 const session = { accessToken: 'synthetic-access', sessionId: 'session', userId: 'u', isOnboarded: true }
@@ -60,18 +61,18 @@ it('coalesces concurrent refresh without sending session secrets', async () => {
 it('clears keys when revalidation discovers a different account', async () => {
   const { revalidateBrowserSession } = await import('./browser-session')
   useAuthStore.getState().setTokens(session)
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
   const oldKeys = useAuthStore.getState().masterKey!
   vi.mocked(browserSessionPost).mockResolvedValue({ ...session, sessionId: 'other-session', userId: 'other' })
   await revalidateBrowserSession()
-  expect([...oldKeys]).toEqual([0])
+  expect(isFreed(oldKeys)).toBe(true)
   expect(useAuthStore.getState()).toMatchObject({ userId: 'other', isVaultLocked: true })
 })
 
 it('keeps existing limits on a same-session refresh', async () => {
   const { revalidateBrowserSession } = await import('./browser-session')
   useAuthStore.getState().setTokens(session)
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
   const limits = useAuthStore.getState().unlockLimits
   vi.mocked(browserSessionPost).mockResolvedValue({ ...session, accessToken: 'renewed' })
   await revalidateBrowserSession()
@@ -96,7 +97,7 @@ it('reconciles a shared handoff for the same account and org without renewing ke
   const { publishBrowserSessionNotice } = await import('./browser-session-notice')
   const jwt = `header.${btoa(JSON.stringify({ org_id: 'org' }))}.signature`
   useAuthStore.getState().setTokens({ ...session, accessToken: jwt })
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
   const { masterKey, unlockLimits } = useAuthStore.getState()
   publishBrowserSessionNotice('shared', 'new-shared')
   vi.mocked(browserSessionPost).mockResolvedValue({ ...session, accessToken: jwt, sessionId: 'new-shared' })
@@ -111,7 +112,7 @@ it('does not accept a shared-continuation hint across organizations', async () =
   const { publishBrowserSessionNotice } = await import('./browser-session-notice')
   const jwt = (org_id: string) => `header.${btoa(JSON.stringify({ org_id }))}.signature`
   useAuthStore.getState().setTokens({ ...session, accessToken: jwt('old-org') })
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
   publishBrowserSessionNotice('shared', 'new-shared')
   vi.mocked(browserSessionPost).mockResolvedValue({ ...session, accessToken: jwt('new-org'), sessionId: 'new-shared' })
   await revalidateBrowserSession()

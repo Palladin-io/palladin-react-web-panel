@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../auth', () => ({ useAuthStore: { getState: () => mocks.state } }))
-vi.mock('../../shared/api/account-api', () => ({ getAccount: mocks.getAccount }))
+vi.mock('../../shared/api/account-api', () => ({
+  memberKeySuiteOf: (account: { memberPublicKeySuiteId?: string | null }) => account.memberPublicKeySuiteId ?? 'palladin-x25519-sealed-box-v1', getAccount: mocks.getAccount }))
 vi.mock('./api/submissions-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api/submissions-api')>()),
   getApproverKeys: mocks.getApproverKeys,
@@ -40,6 +41,7 @@ import {
   nextApproverKeyAction,
   runApproverKeyChange,
 } from './approver-keys'
+import { memberKeyPair, signingKeyHandle } from '../../test/test-keys'
 
 const approver = (memberId: string, hasWrap: boolean) => ({
   memberId, memberKeyVersion: 1, memberKeyFingerprint: 'f', memberPublicKey: 'p', hasWrap,
@@ -48,7 +50,7 @@ const approver = (memberId: string, hasWrap: boolean) => ({
 function state(overrides: Partial<ApproverKeysResponse> = {}): ApproverKeysResponse {
   return {
     status: 'ready', keyVersion: 1, approverSetRevision: '1',
-    manifest: { keyVersion: 1, manifestRevision: '1' } as ApproverKeysResponse['manifest'],
+    manifest: { schema: 'palladin.organization-approver-manifest.v3', keyVersion: 1, manifestRevision: '1' } as ApproverKeysResponse['manifest'],
     myWraps: [{}, {}] as ApproverKeysResponse['myWraps'],
     approvers: [approver(USER, true)], approverSetDigest: 'd', rotationRequired: false,
     ...overrides,
@@ -62,7 +64,7 @@ beforeEach(() => {
   mocks.issueApproverKeyChallenge.mockResolvedValue({ challengeId: 'c1', issuedAt: 'now', approverSetRevision: '2', approvers: [] })
   mocks.buildApproverKeySetChange.mockResolvedValue({ manifest: { m: 1 }, wraps: [] })
   mocks.openOwnApproverKeys.mockImplementation(async () => ({
-    keyVersion: 1, messagePrivateKey: new Uint8Array(32).fill(5), signingSeed: new Uint8Array(32).fill(6),
+    keyVersion: 1, messagePrivateKey: (await memberKeyPair()).privateKey, signingSecret: await signingKeyHandle(),
   }))
 })
 
@@ -76,6 +78,14 @@ describe('nextApproverKeyAction', () => {
     expect(nextApproverKeyAction(state({ status: 'future-state' }))).toBeNull()
   })
 
+  it('rotates a frozen v1 or v2 key set to the hybrid v3 schema before adding approvers', () => {
+    for (const schema of ['palladin.organization-approver-manifest.v1', 'palladin.organization-approver-manifest.v2']) {
+      const frozen = { keyVersion: 1, manifestRevision: '1', schema } as ApproverKeysResponse['manifest']
+      expect(nextApproverKeyAction(state({ manifest: frozen }))).toBe('rotate')
+      expect(nextApproverKeyAction(state({ manifest: frozen, approvers: [approver(USER, true), approver('n', false)] }))).toBe('rotate')
+    }
+  })
+
   it('leaves a ready set alone when the caller holds no current wraps', () => {
     expect(nextApproverKeyAction(state({ myWraps: [], rotationRequired: true }))).toBeNull()
     expect(nextApproverKeyAction(state({ myWraps: [], approvers: [approver('n', false)] }))).toBeNull()
@@ -85,7 +95,8 @@ describe('nextApproverKeyAction', () => {
 describe('currentMemberAuthority', () => {
   it('combines the JWT organization, Identity key version and the in-memory Member key', async () => {
     await expect(currentMemberAuthority()).resolves.toEqual({
-      organizationId: ORG, memberId: USER, memberKeyVersion: 2, memberPrivateKey: mocks.state.privateKey,
+      organizationId: ORG, memberId: USER, memberKeyVersion: 2,
+      memberKey: { privateKey: mocks.state.privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' },
     })
   })
 
@@ -116,8 +127,8 @@ describe('runApproverKeyChange', () => {
       kind: 'rotate', organizationId: ORG, memberId: USER, currentManifest: current.manifest, currentKeys: opened,
     }))
     expect(mocks.submitApproverKeySetChange).toHaveBeenCalledWith('rotate', { challengeId: 'c1', manifest: { m: 1 }, wraps: [] })
-    expect(opened.messagePrivateKey.every((byte: number) => byte === 0)).toBe(true)
-    expect(opened.signingSeed.every((byte: number) => byte === 0)).toBe(true)
+    expect(() => opened.messagePrivateKey.kind).toThrow()
+    expect(() => opened.signingSecret.kind).toThrow()
   })
 
   it('bootstraps and re-bootstraps without opening existing keys', async () => {

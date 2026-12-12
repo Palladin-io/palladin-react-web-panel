@@ -24,22 +24,11 @@ describe('RecoveryKeyStep', () => {
     expect(screen.getByText('24')).toBeInTheDocument()
   })
 
-  it('uses theme-aware auth surfaces for the mnemonic and its actions', () => {
+  it('keeps the phrase out of analytics capture and offers an export', () => {
     render(<RecoveryKeyStep mnemonic={SAMPLE_WORDS} onContinue={vi.fn()} />)
 
-    const firstWord = screen.getByText('alpha')
-    const mnemonicList = firstWord.closest('ol')
-    expect(mnemonicList).toHaveClass('text-[var(--cv-t1)]')
-    expect(mnemonicList?.parentElement).toHaveClass(
-      'border-[var(--cv-auth-control-border)]',
-      'bg-[var(--cv-auth-control-bg)]',
-    )
-    expect(firstWord.closest('li')).toHaveClass('bg-[var(--cv-bg-subtle)]')
-    expect(screen.getByText('1')).toHaveClass('text-[var(--cv-auth-muted)]')
-    expect(screen.getByRole('button', { name: /copy to clipboard/i }))
-      .toHaveClass('auth-glass-button')
-    expect(screen.getByRole('button', { name: /export as .txt/i }))
-      .toHaveClass('auth-glass-button')
+    expect(screen.getByText('alpha').closest('ol')).toHaveClass('ph-no-capture')
+    expect(screen.getByRole('button', { name: /export as .txt/i })).toBeInTheDocument()
   })
 
   it('copies the mnemonic to the clipboard', async () => {
@@ -65,14 +54,17 @@ describe('RecoveryKeyStep', () => {
     ).toBeInTheDocument()
   })
 
-  it('calls onContinue when the user proceeds', async () => {
+  it('continues only after the saved-phrase acknowledgement', async () => {
     const onContinue = vi.fn()
     const user = userEvent.setup()
     render(<RecoveryKeyStep mnemonic={SAMPLE_WORDS} onContinue={onContinue} />)
 
-    await user.click(
-      screen.getByRole('button', { name: /i've saved my recovery key/i }),
-    )
+    await user.click(screen.getByRole('button', { name: /^continue$/i }))
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(screen.getByRole('checkbox', { name: /saved my recovery key/i })).toHaveAttribute('aria-invalid', 'true')
+
+    await user.click(screen.getByRole('checkbox', { name: /saved my recovery key/i }))
+    await user.click(screen.getByRole('button', { name: /^continue$/i }))
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 

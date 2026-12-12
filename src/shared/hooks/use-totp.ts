@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { generateTotp, type TotpCode } from '../crypto/totp'
+import { generateTotp, type TotpCode } from '@palladin/crypto'
 import type { TotpParams } from '../../features/vaults/types'
 
 /**

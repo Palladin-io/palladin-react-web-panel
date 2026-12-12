@@ -2,20 +2,16 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { AuthRateLimitError } from '../api/auth-api'
+import { SecretKeyRequiredError } from '../../../shared/crypto/identity-kdf'
 import { LoginPage } from './login-page'
 import { useAuthStore } from '../stores/auth-store'
 
 // Controllable mock for the password-login handshake.
-const pending = vi.hoisted(() => ({ password: false, totp: false, oauth: false, manual: false }))
+const pending = vi.hoisted(() => ({ password: false, totp: false, manual: false }))
 const startMutate = vi.hoisted(() => vi.fn())
 const totpMutate = vi.hoisted(() => vi.fn())
 const navigateMock = vi.hoisted(() => vi.fn())
 const clearClientSessionMock = vi.hoisted(() => vi.fn())
-const googleLoginMock = vi.hoisted(() => vi.fn())
-
-vi.mock('@react-oauth/google', () => ({
-  useGoogleLogin: () => googleLoginMock,
-}))
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
@@ -24,8 +20,9 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
-vi.mock('../hooks/use-login', () => ({
-  useLogin: () => ({ mutate: vi.fn(), isPending: pending.oauth, isError: false }),
+// The QR flow stays in its first state so the test exercises the method switch, not the network.
+vi.mock('../hooks/use-qr-sign-in', () => ({
+  useQrSignIn: () => ({ state: { step: 'starting' }, restart: vi.fn(), cancel: vi.fn() }),
 }))
 
 vi.mock('../hooks/use-password-login', () => ({
@@ -42,6 +39,12 @@ vi.mock('../session/client-session', async () => ({
   clearClientSession: clearClientSessionMock,
 }))
 
+vi.mock('./secret-key-required-step', () => ({
+  SecretKeyRequiredStep: ({ onSecretKeyStored }: { onSecretKeyStored: () => void }) => (
+    <button type="button" onClick={onSecretKeyStored}>synthetic secret key received</button>
+  ),
+}))
+
 vi.mock('../hooks/use-identity-kdf-migration', () => ({
   useIdentityKdfMigration: () => ({
     mutate: vi.fn(),
@@ -51,13 +54,12 @@ vi.mock('../hooks/use-identity-kdf-migration', () => ({
 
 describe('LoginPage', () => {
   beforeEach(() => {
-    pending.password = pending.totp = pending.oauth = pending.manual = false
+    pending.password = pending.totp = pending.manual = false
     useAuthStore.getState().logout()
     startMutate.mockReset()
     totpMutate.mockReset()
     navigateMock.mockReset()
     clearClientSessionMock.mockReset().mockResolvedValue(undefined)
-    googleLoginMock.mockReset()
   })
 
   it('reacts to an automatic session installation and preserves the validated deep link', async () => {
@@ -72,7 +74,7 @@ describe('LoginPage', () => {
     expect(navigateMock).toHaveBeenCalledOnce()
   })
 
-  it.each(['password', 'totp', 'oauth', 'manual'] as const)('waits for pending %s work before reacting to installed keys', (kind) => {
+  it.each(['password', 'totp', 'manual'] as const)('waits for pending %s work before reacting to installed keys', (kind) => {
     pending[kind] = true
     const view = render(<LoginPage redirectTo="/vaults" />)
     act(() => {
@@ -118,37 +120,39 @@ describe('LoginPage', () => {
 
   it('renders the wordmark and the email/password fields', () => {
     const { container } = render(<LoginPage />)
-    expect(screen.getByRole('heading', { name: /palladin/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /sign in/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/account secret/i)).not.toBeInTheDocument()
-    expect(container.firstElementChild).toHaveClass('auth-surface')
+    expect(container.firstElementChild).toHaveClass('auth-shell')
     expect(container.firstElementChild).not.toHaveClass('dark')
-    expect(container.querySelector('.auth-logo-glow')).toBeInTheDocument()
-    expect(screen.getByText(/create an account/i).closest('a')).toHaveClass('auth-glass-button')
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute('href', expect.stringMatching(/^\/register/))
   })
 
-  it('keeps Google enabled and Apple/X disabled', () => {
+  it('offers only e-mail and password or a QR code, without OAuth providers', async () => {
+    const user = userEvent.setup()
     render(<LoginPage />)
-    const signIn = screen.getByRole('button', { name: /^sign in$/i })
-    const google = screen.getByRole('button', { name: /continue with google/i })
-    const apple = screen.getByRole('button', { name: /continue with apple/i })
-    const x = screen.getByRole('button', { name: /continue with x/i })
+    expect(screen.queryByRole('button', { name: /google|apple|continue with x/i })).not.toBeInTheDocument()
+    const qr = screen.getByRole('button', { name: /sign in with qr code/i })
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument()
 
-    expect(google).toBeEnabled()
-    expect(apple).toBeDisabled()
-    expect(x).toBeDisabled()
-    expect(signIn).toHaveClass('h-control')
-    expect(screen.getByText(/create an account/i).closest('a')).toHaveClass('h-control')
-    expect(google).toHaveClass('h-control')
-    expect(apple).toHaveClass('h-control')
-    expect(x).toHaveClass('h-control')
+    await user.click(qr)
+    expect(screen.getByRole('heading', { name: /sign in with qr code/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /use e-mail and password/i }))
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument()
   })
 
-  it('renders the rotating welcome line and terms footer', () => {
+  it('renders the terms footer and lists every missing field under the card', async () => {
+    const user = userEvent.setup()
     render(<LoginPage />)
-    expect(screen.getByText(/zero-knowledge by design/i)).toBeInTheDocument()
     expect(screen.getByText(/by continuing, you agree to our/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(startMutate).not.toHaveBeenCalled()
+    const issues = screen.getByRole('alert')
+    expect(issues).toHaveTextContent(/email is required/i)
+    expect(issues).toHaveTextContent(/master password is required/i)
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-describedby', issues.id)
   })
 
   it('submits email + password through the login handshake', async () => {
@@ -166,15 +170,35 @@ describe('LoginPage', () => {
     })
   })
 
-  it('clears the previous client session before opening Google login', async () => {
+  it('keeps the entered credentials while signing in again after the Secret Key arrives, and after a failure', async () => {
     const user = userEvent.setup()
-    render(<LoginPage />)
+    startMutate.mockImplementationOnce((_input, options) => {
+      options.onError(new SecretKeyRequiredError('11111111-1111-4111-8111-111111111111'))
+    })
+    const view = render(<LoginPage />)
+    await user.type(screen.getByLabelText(/email/i), 'jan@example.com')
+    await user.type(screen.getByLabelText(/master password/i), 'hunter2hunter2')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
-    await user.click(screen.getByRole('button', { name: /continue with google/i }))
+    pending.password = true
+    await user.click(screen.getByRole('button', { name: /synthetic secret key received/i }))
+    expect(startMutate).toHaveBeenLastCalledWith(
+      { email: 'jan@example.com', password: 'hunter2hunter2' }, expect.anything())
+    expect(screen.getByLabelText(/email/i)).toHaveValue('jan@example.com')
+    expect(screen.getByLabelText(/master password/i)).toHaveValue('hunter2hunter2')
+    expect(screen.getByRole('button', { name: /signing in/i })).toBeDisabled()
 
-    expect(clearClientSessionMock).toHaveBeenCalledOnce()
-    expect(clearClientSessionMock.mock.invocationCallOrder[0])
-      .toBeLessThan(googleLoginMock.mock.invocationCallOrder[0])
+    pending.password = false
+    act(() => {
+      const options = startMutate.mock.lastCall?.[1]
+      options.onError(new Error('synthetic failure'))
+      options.onSettled()
+    })
+    view.rerender(<LoginPage />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByLabelText(/email/i)).toHaveValue('jan@example.com')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(startMutate).toHaveBeenCalledTimes(3)
   })
 
   it('advances to the TOTP challenge when the server requires it', async () => {

@@ -45,7 +45,10 @@ vi.mock('../../vaults/use-vaults', () => ({ useVaults: () => ({ data: { vaults: 
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: scriptCrypto.getVault }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: scriptCrypto.openVaultKey }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: scriptCrypto.openSecret }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: scriptCrypto.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: scriptCrypto.wipe,
+}))
 const localSearch = vi.hoisted(() => ({ entries: [] as Array<{
   id: string; vaultId: string; vaultName: string; label: string; type: number
 }> }))
@@ -66,7 +69,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     toastError.mockReset()
     toastSuccess.mockReset()
     isPending = false
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
     scriptCrypto.getEntry.mockReset()
     scriptCrypto.getVault.mockReset()
     scriptCrypto.openSecret.mockReset()

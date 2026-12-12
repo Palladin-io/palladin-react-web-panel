@@ -10,7 +10,7 @@
 # NOTE (HIBP): `api.pwnedpasswords.com` powers the registration breached-password check via k-anonymity — only the first 5 chars of the password's SHA-1 hash leave the browser, never the password.
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://*.gstatic.com; connect-src 'self' __PALLADIN_CONNECTION_ORIGINS__ __PALLADIN_FIREFOX_EXTENSION_SCHEME__ https://accounts.google.com https://eu.i.posthog.com/i/v0/e/ https://*.googleapis.com https://www.gstatic.com https://*.s3.eu-west-1.amazonaws.com https://api.pwnedpasswords.com; frame-src https://accounts.google.com __PALLADIN_FIREFOX_EXTENSION_SCHEME__; img-src 'self' data: blob: __PALLADIN_PUBLIC_ASSET_ORIGIN__; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.gstatic.com; connect-src 'self' __PALLADIN_CONNECTION_ORIGINS__ __PALLADIN_FIREFOX_EXTENSION_SCHEME__ https://eu.i.posthog.com/i/v0/e/ https://*.googleapis.com https://www.gstatic.com https://*.s3.eu-west-1.amazonaws.com https://api.pwnedpasswords.com; frame-src __PALLADIN_FIREFOX_EXTENSION_SCHEME__; img-src 'self' data: blob: __PALLADIN_PUBLIC_ASSET_ORIGIN__; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

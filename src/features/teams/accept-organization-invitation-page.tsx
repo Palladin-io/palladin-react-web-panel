@@ -3,8 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { hasApiErrorKey } from '../../shared/api/error-response'
 import { AuthStepShell } from '../../shared/components/auth-step-shell'
-import { AuthSubmitButton } from '../../shared/components/auth-submit-button'
-import { Icon } from '../../shared/components/icon'
+import { Button } from '../../shared/components/button'
 import { clearPushTokenOnLogout } from '../notifications'
 import { logoutAndReload } from '../auth'
 import { useAcceptOrganizationInvitation } from './use-accept-organization-invitation'
@@ -78,19 +77,12 @@ export function AcceptOrganizationInvitationPage({
   if (accept.isSuccess) {
     return (
       <AuthStepShell
-        showLogo
-        align="center"
-        logoAlt={t('auth.appName')}
         title={t('team.invitationAccept.successTitle')}
-        subtitle={t('team.invitationAccept.successSubtitle')}
-      >
-        <AuthSubmitButton
-          type="button"
-          onClick={() => navigate({ to: '/unlock', search: { redirect: '/' } })}
-        >
+        actions={<Button variant="accent" size="sm"
+          onClick={() => navigate({ to: '/unlock', search: { redirect: '/' } })}>
           {t('team.invitationAccept.openOrganization')}
-        </AuthSubmitButton>
-      </AuthStepShell>
+        </Button>}
+      />
     )
   }
 
@@ -99,57 +91,18 @@ export function AcceptOrganizationInvitationPage({
 
   return (
     <AuthStepShell
-      showLogo
-      align="center"
-      logoAlt={t('auth.appName')}
-      title={t(
-        errorKey
-          ? 'team.invitationAccept.errorTitle'
-          : 'team.invitationAccept.title',
-      )}
-      subtitle={t(
-        errorKey
-          ? `team.invitationAccept.errors.${errorKey}`
-          : 'team.invitationAccept.subtitle',
-      )}
-    >
-      {!errorKey && (
-        <div className="mb-4 flex items-start gap-3 rounded-lg border border-[var(--cv-auth-control-border)] bg-[var(--cv-auth-control-bg)] px-3 py-3 text-left">
-          <Icon name="group_add" className="mt-0.5 shrink-0 text-[var(--cv-primary)]" />
-          <p className="text-meta text-[var(--cv-auth-secondary)]">
-            {t('team.invitationAccept.confirmHint')}
-          </p>
-        </div>
-      )}
-
-      {errorKey ? (
-        <div className="flex flex-col gap-3">
-          {errorKey === 'emailMismatch' && (
-            <AuthSubmitButton type="button" onClick={handleDifferentAccount}>
-              {t('team.invitationAccept.useDifferentAccount')}
-            </AuthSubmitButton>
-          )}
-          {errorKey === 'generic' && (
-            <AuthSubmitButton
-              type="button"
-              onClick={handleAccept}
-              disabled={accept.isPending}
-            >
-              {t('team.invitationAccept.retry')}
-            </AuthSubmitButton>
-          )}
-        </div>
-      ) : (
-        <AuthSubmitButton
-          type="button"
-          onClick={handleAccept}
-          disabled={accept.isPending}
-        >
-          {accept.isPending
-            ? t('team.invitationAccept.accepting')
-            : t('team.invitationAccept.accept')}
-        </AuthSubmitButton>
-      )}
-    </AuthStepShell>
+      title={t(errorKey ? 'team.invitationAccept.errorTitle' : 'team.invitationAccept.title')}
+      message={t(errorKey ? `team.invitationAccept.errors.${errorKey}` : 'team.invitationAccept.confirmHint')}
+      actions={errorKey === 'emailMismatch'
+        ? <Button variant="accent" size="sm" onClick={handleDifferentAccount}>
+          {t('team.invitationAccept.useDifferentAccount')}
+        </Button>
+        : errorKey === 'generic' || !errorKey
+          ? <Button variant="accent" size="sm" onClick={handleAccept} disabled={accept.isPending}>
+            {errorKey ? t('team.invitationAccept.retry')
+              : accept.isPending ? t('team.invitationAccept.accepting') : t('team.invitationAccept.accept')}
+          </Button>
+          : undefined}
+    />
   )
 }

@@ -2,8 +2,8 @@
 
 Identity owns the current consent and its history. `PrivacyPrompt` offers optional
 choices over the authenticated application on its first eligible entry, after
-registration, email verification and key setup/unlock. Registration and new OAuth
-sessions resume normal auth guards and preserve their requested destination.
+registration, email verification and key setup/unlock. Registration sessions
+resume normal auth guards and preserve their requested destination.
 The legacy `/privacy-choices` URL only redirects through those guards; it never
 renders a form or starts consent reads. Later edits live at `/settings/privacy`.
 Closing a prompt does not imply a consent decision.

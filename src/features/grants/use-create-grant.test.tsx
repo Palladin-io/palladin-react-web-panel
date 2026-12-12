@@ -1,3 +1,4 @@
+import { SecretKeyHandle } from '@palladin/crypto'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
@@ -7,13 +8,14 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   getEntry: vi.fn(),
   getVault: vi.fn(),
-  openVaultKey: vi.fn(async () => new Uint8Array(32)),
+  openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openSigningKey: vi.fn(async () => new Uint8Array(64)),
   decrypt: vi.fn(async () => ({ schemaVersion: 1, entryType: 'key' })),
   produce: vi.fn(),
   fields: vi.fn(() => [{ id: 'value' }]),
   buildFull: vi.fn(),
   buildScriptPackage: vi.fn(),
+  loadSigning: vi.fn(),
   wipe: vi.fn(),
   privateKey: new Uint8Array(32),
   vaultState: { status: 'ready' },
@@ -30,24 +32,32 @@ vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getV
 vi.mock('../../shared/stores/member-sync-store', () => ({ useMemberSyncStore: {
   getState: () => ({ vaults: new Map([['v1', mocks.vaultState]]) }),
 } }))
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openVaultKey,
-  openVaultDerivedEnvelope: mocks.openSigningKey,
+  openVaultDiscoveryKey: mocks.openSigningKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.decrypt }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({ buildCanonicalGrantEnvelope: mocks.produce, listGrantableFields: mocks.fields }))
-vi.mock('../../shared/crypto/x25519-wrapper', () => ({ buildAgentWrappedVaultKey: mocks.buildFull }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  buildCanonicalGrantEnvelopeV3: mocks.produce, listGrantableFields: mocks.fields,
+  wipe: mocks.wipe,
+  buildAgentWrappedVaultKey: mocks.buildFull,
+  listGrantableFieldIds: vi.fn(() => ['value']),
+}))
+vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({
+  loadOwnedVaultSigningKey: mocks.loadSigning,
+}))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
-vi.mock('../../shared/crypto/vault-plaintext', async (original) => ({
-  ...await original<typeof import('../../shared/crypto/vault-plaintext')>(),
-  listGrantableFieldIds: vi.fn(() => ['value']),
-}))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
-vi.mock('../auth', () => ({ useAuthStore: { getState: () => ({ privateKey: mocks.privateKey }) } }))
+vi.mock('../auth', () => ({ memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' }), useAuthStore: { getState: () => ({ privateKey: mocks.privateKey }) } }))
 
 import { useCreateGrant } from './use-create-grant'
+import { signingKeyHandle } from '../../test/test-keys'
 
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient({ defaultOptions: {
@@ -75,6 +85,10 @@ describe('useCreateGrant', () => {
       memberSecret: {},
     })
     mocks.produce.mockResolvedValue({ descriptor: { binding: {} } })
+    mocks.loadSigning.mockImplementation(async () => ({
+      vault: (await mocks.getVault.mock.results[0].value),
+      signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 6 }, privateKey: await signingKeyHandle() },
+    }))
     mocks.buildFull.mockResolvedValue({
       wrappedVaultKey: { descriptor: {}, encodedSealedKeyPackage: 'sealed' },
     })
@@ -198,13 +212,16 @@ describe('useCreateGrant', () => {
 
     expect(mocks.buildFull).toHaveBeenCalledTimes(1)
     expect(mocks.buildFull).toHaveBeenCalledWith(expect.objectContaining({
-      vaultKey: expect.any(Uint8Array),
+      vaultKey: expect.any(SecretKeyHandle),
       agentAccessEpoch: 2,
       vaultKeyVersion: 2,
       recipientAgentKeyVersion: 4,
-      vaultSigningKeyVersion: 5,
-      vaultSigningPrivateKey: expect.any(Uint8Array),
+      vaultSigning: expect.objectContaining({ publication: expect.objectContaining({ keyVersion: 6 }) }),
     }))
+    // The Vault is migrated to its hybrid key before the wrapper is signed, and that key is wiped afterwards.
+    expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith('v1', expect.any(SecretKeyHandle), mocks.privateKey)
+    const { signing } = await mocks.loadSigning.mock.results[0].value
+    expect(() => signing.privateKey.kind).toThrow()
     const [, body] = mocks.create.mock.calls[0]
     expect(body.agentWrappedVaultKey).toBeDefined()
     expect(body.grantEntry).toBeUndefined()

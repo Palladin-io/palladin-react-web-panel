@@ -62,8 +62,8 @@ export interface SharedUnlockOperationInput {
   readonly documentBinding: string;
   readonly webGeneration: string;
   readonly extensionGeneration: string;
-  readonly sourcePublicKey: string;
   readonly recipientPublicKey: string;
+  readonly kemCiphertext: string;
   readonly recipientProofPublicKey: string;
 }
 

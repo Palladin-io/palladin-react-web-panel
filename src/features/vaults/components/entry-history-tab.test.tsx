@@ -31,7 +31,10 @@ vi.mock('../sync/member-sync-api', () => ({
     memberKeyGeneration: 1,
   })),
 }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: vi.fn(),
+}))
 vi.mock('../../../shared/hooks/use-organization-member-directory', () => ({
   useOrganizationMemberDirectory: () => ({
     nameById: { '33332233-4455-4677-8899-aabbccddeeff': 'Ada Admin' },
@@ -79,7 +82,7 @@ const previousItem = {
 describe('EntryHistoryTab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 7 })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 7 })
     mocks.history.mockReturnValue({ data: { pages: [{ items: [item] }] }, isPending: false, isError: false,
       hasNextPage: true, isFetchingNextPage: false,
       fetchNextPage: vi.fn().mockResolvedValue({ data: { pages: [{ items: [item] }, { items: [previousItem] }] } }),
@@ -169,7 +172,7 @@ describe('EntryHistoryTab', () => {
     await user.click(screen.getByRole('button', { name: /reveal/i }))
     expect(await screen.findByDisplayValue('Old label')).toBeInTheDocument()
 
-    act(() => useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) }))
+    act(() => useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) }))
 
     await waitFor(() => expect(screen.queryByDisplayValue('Old label')).not.toBeInTheDocument())
   })
@@ -181,7 +184,7 @@ describe('EntryHistoryTab', () => {
     render(<EntryHistoryTab detail={detail as never} />)
 
     await user.click(screen.getByRole('button', { name: /reveal/i }))
-    act(() => useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) }))
+    act(() => useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) }))
     await act(async () => finishDecrypt?.(oldCanonicalSecret))
 
     await waitFor(() => expect(screen.queryByDisplayValue('Old label')).not.toBeInTheDocument())

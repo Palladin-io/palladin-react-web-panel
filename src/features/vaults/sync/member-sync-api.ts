@@ -21,6 +21,7 @@ export {
   memberSecretEnvelopeSchema,
   vaultEntryKeyEnvelopeSchema,
 } from './entry-envelope-schema'
+import { KEY_WRAPPER_SUITE, ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE } from '@palladin/crypto'
 
 const MAXIMUM_SYNC_RESPONSE_BYTES = 4 * 1024 * 1024
 const syncCursor = z.string().max(2_048)
@@ -70,6 +71,8 @@ const encryptedVaultSummarySchema = z.object({
   discoverySequence: canonicalU64,
   memberKeyGeneration: u32,
   currentKeyEpoch: vaultKeyEpochSchema,
+  // The outer metadata revision is the authority the metadata envelope is checked against.
+  metadataRevision: canonicalU64,
   memberVaultMetadata: memberVaultMetadataEnvelopeSchema,
   memberVaultKey: memberVaultKeyEnvelopeSchema,
   discoveryKey: vaultDiscoveryKeyEnvelopeSchema,
@@ -91,12 +94,15 @@ const encryptedVaultSummarySchema = z.object({
   }
 })
 
+const SIGNING_SCHEME_IDS: readonly string[] = [ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE]
+
+// Agent message keys name their key-wrapper suite (recipient-key-publication); the signing key its signature suite.
 const vaultPublicKeySchema = z.object({
   protocolVersion: z.literal(2),
-  schemeId: z.enum(['palladin-x25519-v1', 'palladin-ed25519-v1']),
+  schemeId: z.enum([KEY_WRAPPER_SUITE.legacy, KEY_WRAPPER_SUITE.active, ED25519_SIGNATURE_SUITE, HYBRID_SIGNATURE_SUITE]),
   keyKind: z.union([
-    z.literal('agentMessageX25519').transform(() => 1 as const),
-    z.literal('manifestSigningEd25519').transform(() => 2 as const),
+    z.literal('agentMessage').transform(() => 1 as const),
+    z.literal('manifestSigning').transform(() => 2 as const),
     z.literal(1),
     z.literal(2),
   ]),
@@ -104,8 +110,7 @@ const vaultPublicKeySchema = z.object({
   encodedPublicKey: z.string().min(1),
   fingerprint: z.string().min(1),
 }).superRefine((key, context) => {
-  if ((key.keyKind === 1 && key.schemeId !== 'palladin-x25519-v1')
-    || (key.keyKind === 2 && key.schemeId !== 'palladin-ed25519-v1')) {
+  if ((key.keyKind === 1) === SIGNING_SCHEME_IDS.includes(key.schemeId)) {
     context.addIssue({ code: 'custom', message: 'Vault public key kind does not match its scheme' })
   }
 })
@@ -115,8 +120,8 @@ const vaultPublicKeySchema = z.object({
 // while accepting additive transport fields from either endpoint.
 const encryptedVaultDetailSchema = encryptedVaultSummarySchema.safeExtend({
   organizationId: canonicalUuid,
-  metadataRevision: canonicalU64,
   vaultAgentMessagePublicKey: vaultPublicKeySchema,
+  vaultAgentMessageKeySuiteId: z.enum([KEY_WRAPPER_SUITE.legacy, KEY_WRAPPER_SUITE.active]),
   vaultManifestSigningPublicKey: vaultPublicKeySchema,
 }).superRefine((vault, context) => {
   if (vault.metadataRevision !== vault.memberVaultMetadata.descriptor.resourceRevision) {
@@ -366,6 +371,14 @@ export async function readBoundedJson(response: Response): Promise<unknown> {
 async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   if (!response.ok) throw new Error(`Vault sync request failed with status ${response.status}`)
   return schema.parse(await readBoundedJson(response))
+}
+
+/** The organization of the authenticated session; never the scope a Vault envelope claims for itself. */
+export function authenticatedOrganizationId(): string {
+  const token = useAuthStore.getState().accessToken
+  const organizationId = token ? parseJwtPayload(token).org_id : null
+  if (typeof organizationId !== 'string') throw new Error('Member sync has no authenticated organization')
+  return organizationId
 }
 
 export class MemberSyncResetRequiredError extends Error {

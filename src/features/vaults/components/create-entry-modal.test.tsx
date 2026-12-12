@@ -10,7 +10,7 @@ import {
   ENTRY_TYPE_SCRIPT,
   type Vault,
 } from '../types'
-import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery } from '../../../shared/crypto/vault-plaintext'
+import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery } from '@palladin/crypto'
 import { toMemberSecret } from '../../../shared/crypto/entry-draft'
 import { CreateEntryModal } from './create-entry-modal'
 
@@ -88,7 +88,6 @@ const VAULT: Vault = {
   entryCount: 0,
   activeGrantCount: 0,
   memberCount: 1,
-  wrappedVK: 'AAAAAAAA',
 }
 
 function wrapper({ children }: { children: ReactNode }) {

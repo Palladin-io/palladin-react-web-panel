@@ -6,10 +6,9 @@ import {
 } from '../../shared/api/public-assets-api'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
-import { wipe } from '../../shared/crypto/sodium'
+import { publicAssetIconReference, type SecretKeyHandle } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { publicAssetIconReference } from '../../shared/crypto/vault-plaintext'
-import { useAuthStore } from '../auth'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type DecryptedMemberVault } from './sync/member-sync-store'
@@ -18,6 +17,7 @@ import {
   invalidateCanonicalEntryQueries,
   updateCanonicalEntryNow,
 } from './use-update-canonical-entry'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 interface MissingWebsiteIconCandidate {
   entryId: string
@@ -56,7 +56,7 @@ function missingWebsiteIconCandidates(
   })
 }
 
-function assertUnlockSession(privateKey: Uint8Array, cryptoSessionGeneration: number): void {
+function assertUnlockSession(privateKey: SecretKeyHandle, cryptoSessionGeneration: number): void {
   const session = useAuthStore.getState()
   if (session.privateKey !== privateKey
     || session.cryptoSessionGeneration !== cryptoSessionGeneration) {
@@ -116,7 +116,7 @@ export function useRepairMissingWebsiteIcons(vaultId: string, entryId?: string) 
         try {
           const detail = await getCanonicalEntry(vaultId, candidate.entryId)
           assertUnlockSession(privateKey, cryptoSessionGeneration)
-          const vaultKey = await openMemberVaultKey(encryptedVault.memberVaultKey, privateKey)
+          const vaultKey = await openMemberVaultKey(encryptedVault.memberVaultKey, memberKeyFor(privateKey))
           let previous: MemberSecretView
           try {
             previous = fromMemberSecret(await openMemberSecret(
@@ -131,7 +131,7 @@ export function useRepairMissingWebsiteIcons(vaultId: string, entryId?: string) 
               },
             ))
           } finally {
-            wipe(vaultKey)
+            releaseKey(vaultKey)
           }
           assertUnlockSession(privateKey, cryptoSessionGeneration)
 

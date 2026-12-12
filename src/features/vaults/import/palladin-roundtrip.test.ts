@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from '../../../shared/crypto/entry-draft'
-import { encodeMemberSecret, parseMemberSecret } from '../../../shared/crypto/vault-plaintext'
-import { toPalladinJson, type ExportVault } from '../export'
+import { encodeMemberSecret, parseMemberSecret } from '@palladin/crypto'
+import { toPalladinCsv, toPalladinJson, type ExportVault } from '../export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { toImportDraft } from '../use-import-entries'
 import { parseText } from './index'
@@ -111,12 +111,107 @@ describe('palladin-json export → import round-trip', () => {
     expect(draft.content.fields?.[0].value).toMatchObject({ secret: 'JBSWY3DPEHPK3PXP', digits: 6, period: 30 })
   })
 
-  it('reports Script entries as skipped instead of importing them as Credentials', () => {
+  it('parses a Script with its source ids so the import can rewrite its refs', () => {
+    const execution = { contractVersion: 1, description: 'Deploys', parameters: [] }
     const parsed = parseText(toPalladinJson([{
       id: 'source-vault', name: 'Prod',
-      entries: [{ name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi', interpreter: 'bash' }],
+      entries: [
+        { id: 'src-key', name: 'Key', type: ENTRY_TYPE_KEY, value: 'k',
+          customFields: [{ id: 'f1', label: 'Region', type: 'text', value: 'eu' }] },
+        { id: 'src-script', name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi\n', interpreter: 'bash', execution,
+          refs: [{ env: 'TOKEN', vaultId: 'source-vault', entryId: 'src-key', field: 'value' }] },
+      ],
+    }]))
+
+    expect(parsed.skipped.count).toBe(0)
+    expect(parsed.entries[0]).toMatchObject({ sourceId: 'src-key' })
+    expect([...parsed.entries[0].sourceFieldIds!.keys()]).toEqual(['f1'])
+    expect(parsed.entries[1]).toMatchObject({
+      label: 'Deploy', type: ENTRY_TYPE_SCRIPT, sourceId: 'src-script', value: 'echo hi\n', interpreter: 'bash', execution,
+      refs: [{ env: 'TOKEN', entryId: 'src-key', field: 'value' }],
+    })
+  })
+
+  it('skips a Script whose contract cannot be restored', () => {
+    const parsed = parseText(toPalladinJson([{
+      id: 'source-vault', name: 'Prod',
+      entries: [
+        { name: 'Bad interpreter', type: ENTRY_TYPE_SCRIPT, value: 'echo', interpreter: 'ruby' },
+        { name: 'Bad refs', type: ENTRY_TYPE_SCRIPT, value: 'echo', interpreter: 'sh',
+          refs: [{ env: 'X' }] as unknown as ExportVault['entries'][number]['refs'] },
+      ],
     }]))
     expect(parsed.entries).toEqual([])
-    expect(parsed.skipped.count).toBe(1)
+    expect(parsed.skipped).toEqual({ count: 2, reasons: { nonLogin: 2 } })
+  })
+})
+
+describe('palladin export lifecycle on import', () => {
+  const credential = (name: string) => ({ name, type: ENTRY_TYPE_CREDENTIAL, username: 'user', password: 'pass' })
+  const lifecycleVault: ExportVault[] = [{
+    id: 'source-vault',
+    name: 'Prod',
+    entries: [
+      { ...credential('Active'), state: 'active', revision: '3' },
+      { ...credential('Active'), state: 'active', revision: '2', historical: true },
+      { ...credential('Archived'), state: 'archived', revision: '2' },
+      { ...credential('Archived'), state: 'archived', revision: '1', historical: true },
+      { ...credential('Deleted'), state: 'deleted', revision: '4' },
+      { ...credential('Deleted'), state: 'deleted', revision: '1', historical: true },
+      credential('Legacy without state'),
+      { name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi', interpreter: 'bash', state: 'active' },
+    ],
+  }]
+
+  const activeAndArchived = [
+    { label: 'Active', archived: false },
+    { label: 'Archived', archived: true },
+    { label: 'Legacy without state', archived: false },
+  ]
+
+  it('JSON skips deleted and historical rows, keeps archived Entries archived and imports Scripts', () => {
+    const parsed = parseText(toPalladinJson(lifecycleVault))
+
+    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false })))
+      .toEqual([...activeAndArchived, { label: 'Deploy', archived: false }])
+    expect(parsed.skipped).toEqual({ count: 4, reasons: { historical: 3, deleted: 1 } })
+  })
+
+  it('CSV also skips Scripts, which it cannot restore', () => {
+    const parsed = parseText(toPalladinCsv(lifecycleVault.flatMap((vault) => vault.entries)))
+
+    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false }))).toEqual(activeAndArchived)
+    expect(parsed.skipped).toEqual({ count: 5, reasons: { historical: 3, deleted: 1, script: 1 } })
+  })
+})
+
+it('imports a Credential whose only secret is a custom field', () => {
+  const parsed = parseText(toPalladinJson([{ id: 'source-vault', name: 'Prod', entries: [{
+    name: 'Custom only', type: ENTRY_TYPE_CREDENTIAL,
+    customFields: [{ id: 'f1', label: 'Recovery code', type: 'concealed', value: 'custom-secret' }],
+  }] }]))
+
+  expect(parsed.skipped.count).toBe(0)
+  expect(parsed.entries).toHaveLength(1)
+  expect(parsed.entries[0].fields?.map(({ label, value }) => ({ label, value })))
+    .toEqual([{ label: 'Recovery code', value: 'custom-secret' }])
+})
+
+describe('palladin import icons', () => {
+  const sourceIcon = 'public-asset:00000000-0000-4000-8000-000000000001|3|' + encodeURIComponent('https://assets.source.example/icons/source.png')
+  const entry = { label: 'GitHub', type: ENTRY_TYPE_CREDENTIAL, username: 'u', password: 'p', url: 'https://github.com', icon: sourceIcon } as const
+  const asset = (id: string, revision: number) => ({
+    id, type: 'websiteIcon', name: 'github.com', revision, url: `https://assets.palladin.io/icons/${id}.png`,
+  })
+
+  it('replaces a source-catalog reference with this catalog\'s hostname icon', () => {
+    expect(toImportDraft(entry, asset('00000000-0000-4000-8000-000000000002', 1)).iconReference)
+      .toBe('public-asset:00000000-0000-4000-8000-000000000002|1|' + encodeURIComponent('https://assets.palladin.io/icons/00000000-0000-4000-8000-000000000002.png'))
+  })
+
+  it('keeps a source asset only when this catalog confirms it', () => {
+    expect(toImportDraft(entry, undefined, new Map([['00000000-0000-4000-8000-000000000001', asset('00000000-0000-4000-8000-000000000001', 4)]])).iconReference)
+      .toBe('public-asset:00000000-0000-4000-8000-000000000001|4|' + encodeURIComponent('https://assets.palladin.io/icons/00000000-0000-4000-8000-000000000001.png'))
+    expect(toImportDraft(entry).iconReference).toBeUndefined()
   })
 })

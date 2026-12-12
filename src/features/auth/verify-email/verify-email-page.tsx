@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { Trans, useTranslation } from 'react-i18next'
-import { Loader2, XCircle } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 import { AuthStepShell } from '../../../shared/components/auth-step-shell'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
+import { Button } from '../../../shared/components/button'
 import { ErrorState } from '../../../shared/components/error-state'
 import { clearPushTokenOnLogout } from '../../notifications'
 import { getIsAuthenticated, useAuthStore } from '../stores/auth-store'
@@ -68,39 +68,17 @@ function VerifyEmailGate({ redirectTo }: { redirectTo?: string }) {
 
   return (
     <AuthStepShell
-      showBrand
-      align="center"
       title={t('verifyEmail.pendingTitle')}
-      subtitle={t('verifyEmail.pendingSubtitle')}
+      message={account?.email
+        ? t('verifyEmail.pendingBody', { email: account.email })
+        : t('verifyEmail.pendingBodyNoEmail')}
+      actions={<Button variant="accent" size="sm" onClick={resend} disabled={isPending || cooldown > 0}>
+        {resendLabel}
+      </Button>}
+      secondary={<Button variant="subtle" size="sm" onClick={handleLogout}>{t('common.logout')}</Button>}
     >
-      <div className="flex flex-col items-center gap-4">
-        <p className="text-center text-meta text-[var(--cv-auth-secondary)]">
-          {account?.email ? (
-            <Trans i18nKey="verifyEmail.pendingBody" values={{ email: account.email }} />
-          ) : (
-            <Trans i18nKey="verifyEmail.pendingBodyNoEmail" />
-          )}
-        </p>
-
-        {verification.isError ? <ErrorState message={t('verifyEmail.sessionError')} retryLabel={t('verifyEmail.retrySession')}
-          onRetry={() => { void verification.refetch() }} /> : null}
-
-        <AuthSubmitButton
-          type="button"
-          onClick={resend}
-          disabled={isPending || cooldown > 0}
-        >
-          {resendLabel}
-        </AuthSubmitButton>
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="text-ui text-[var(--cv-auth-muted)] transition-colors hover:text-[var(--cv-t1)]"
-        >
-          {t('common.logout')}
-        </button>
-      </div>
+      {verification.isError ? <ErrorState message={t('verifyEmail.sessionError')} retryLabel={t('verifyEmail.retrySession')}
+        onRetry={() => { void verification.refetch() }} /> : null}
     </AuthStepShell>
   )
 }
@@ -149,26 +127,17 @@ function VerifyEmailResult({ token, authenticated, redirectTo }: VerifyEmailResu
     return () => window.clearTimeout(id)
   }, [outcome, authenticated, navigate, redirectTo])
 
-  const forwardAction = authenticated ? (
-    <AuthSubmitButton type="button" onClick={() => redirectTo ? navigate({ href: redirectTo }) : navigate({ to: '/' })}>
-      {t('verifyEmail.goToApp')}
-    </AuthSubmitButton>
-  ) : (
-    <Link to="/login" search={redirectTo ? { redirect: redirectTo } : {}} className="w-full">
-      <AuthSubmitButton type="button" className="w-full">
-        {t('verifyEmail.goToLogin')}
-      </AuthSubmitButton>
-    </Link>
+  const forwardAction = (
+    <Button variant="accent" size="sm" onClick={() => authenticated
+      ? (redirectTo ? navigate({ href: redirectTo }) : navigate({ to: '/' }))
+      : navigate({ to: '/login', search: redirectTo ? { redirect: redirectTo } : {} })}>
+      {authenticated ? t('verifyEmail.goToApp') : t('verifyEmail.goToLogin')}
+    </Button>
   )
 
   if (outcome === 'pending') {
     return (
-      <AuthStepShell
-        showBrand
-        align="center"
-        title={t('verifyEmail.verifyingTitle')}
-        subtitle={t('verifyEmail.verifyingSubtitle')}
-      >
+      <AuthStepShell title={t('verifyEmail.verifyingTitle')}>
         <div className="flex justify-center py-2">
           <Loader2 className="h-6 w-6 animate-spin text-[var(--cv-primary)]" />
         </div>
@@ -177,31 +146,15 @@ function VerifyEmailResult({ token, authenticated, redirectTo }: VerifyEmailResu
   }
 
   if (outcome === 'verified') {
-    return (
-      <AuthStepShell
-        showBrand
-        align="center"
-        title={t('verifyEmail.successTitle')}
-        subtitle={t('verifyEmail.successSubtitle')}
-      >
-        <div className="flex flex-col items-center gap-4">{forwardAction}</div>
-      </AuthStepShell>
-    )
+    return <AuthStepShell title={t('verifyEmail.successTitle')} actions={forwardAction} />
   }
 
-  // expired | invalid
   const isExpired = outcome === 'expired'
   return (
     <AuthStepShell
-      showBrand
-      align="center"
       title={isExpired ? t('verifyEmail.expiredTitle') : t('verifyEmail.invalidTitle')}
-      subtitle={isExpired ? t('verifyEmail.expiredSubtitle') : t('verifyEmail.invalidSubtitle')}
-    >
-      <div className="flex flex-col items-center gap-4">
-        <XCircle className="h-10 w-10 text-[var(--cv-primary)]" />
-        {forwardAction}
-      </div>
-    </AuthStepShell>
+      message={isExpired ? t('verifyEmail.expiredSubtitle') : t('verifyEmail.invalidSubtitle')}
+      actions={forwardAction}
+    />
   )
 }

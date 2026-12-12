@@ -2,18 +2,11 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelope,
-  GRANT_DELIVERY_POLICY,
-  listGrantableFields,
-} from '../../shared/crypto/grant-protocol'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import {
-  grantPayloadPolicyFieldId,
-  projectAgentDiscovery,
-  type MemberSecretV1,
-} from '../../shared/crypto/vault-plaintext'
-import { wipe } from '../../shared/crypto/sodium'
-import { useAuthStore } from '../auth'
+  buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
+  projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
+} from '@palladin/crypto'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
+import { memberKeyFor, useAuthStore } from '../auth'
 import {
   GRANT_STATUS_ACTIVE,
   GRANT_TYPE_GRANULAR,
@@ -26,6 +19,9 @@ import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMateri
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
+import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class ActiveGrantRefreshRequiredError extends Error {
   constructor() {
@@ -57,6 +53,11 @@ async function activeVaultGrants(vaultId: string): Promise<OrgGrant[]> {
     cursor = page.nextCursor ?? undefined
   } while (cursor)
   return result
+}
+
+function scriptGrantsReferencing(grants: OrgGrant[], entryId: string): OrgGrant[] {
+  return grants.filter((grant) => grant.type === GRANT_TYPE_SCRIPT_EXECUTION
+    && grant.scriptScopes.some((scope) => scope.entryId === entryId))
 }
 
 export interface PreparedCanonicalEntryUpdate {
@@ -110,10 +111,10 @@ export async function prepareCanonicalEntryUpdate(
   }
   const privateKey = useAuthStore.getState().privateKey
   if (!privateKey) throw new Error('Vault is locked')
-  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
-  let discoveryKey: Uint8Array | undefined
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
+  let discoveryKey: SecretKeyHandle | undefined
   try {
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
     if ((!nextCanonicalMemberSecret && !draft) || (!previousCanonicalMemberSecret && !previous)) {
       throw new Error('Canonical Entry update requires the previous and next secret')
     }
@@ -138,8 +139,7 @@ export async function prepareCanonicalEntryUpdate(
     if (nextSecret.entryType === 'creditCard' && granularGrants.length > 0) {
       throw new ActiveGrantRefreshRequiredError()
     }
-    const scriptGrants = grants.filter((grant) => grant.type === GRANT_TYPE_SCRIPT_EXECUTION
-      && grant.scriptScopes.some((scope) => scope.entryId === targetEntryId))
+    const scriptGrants = scriptGrantsReferencing(grants, targetEntryId)
     const nextDiscovery = projectAgentDiscovery(nextSecret)
     const previousDiscovery = projectAgentDiscovery(previousSecret)
     const agentDiscoveryChanged = JSON.stringify(nextDiscovery) !== JSON.stringify(previousDiscovery)
@@ -164,7 +164,7 @@ export async function prepareCanonicalEntryUpdate(
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
       deliveryPolicy: detail.deliveryPolicy,
-      grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>[],
+      grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }
     if (granularGrants.length > 0) {
@@ -184,9 +184,10 @@ export async function prepareCanonicalEntryUpdate(
             .filter((fieldId) => grantable.has(fieldId))
           if (approvedFieldIds.length === 0) throw new ActiveGrantRefreshRequiredError()
           const approvedMethods = grantMethodsMask(methods)
-          grantEnvelopes.push(await buildCanonicalGrantEnvelope({
+          grantEnvelopes.push(await buildCanonicalGrantEnvelopeV3({
             secret: nextSecret,
             agentPublicKey: grant.agentPublicKey,
+            agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
             approvedFieldIds,
             organizationId: detail.organizationId, vaultId, grantId: grant.id,
             agentId: grant.agentId, entryId: targetEntryId, entryRevision: nextRevision,
@@ -208,30 +209,42 @@ export async function prepareCanonicalEntryUpdate(
       material.grantEnvelopes = grantEnvelopes
     }
     if (scriptGrants.length > 0) {
-      const overrides = new Map([[targetEntryId, { detail, secret: nextSecret, revision: nextRevision }]])
-      for (const grant of scriptGrants) {
-        const parent = grant.scriptScopes.find((scope) => scope.isScript)
-        if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey
-          || !grant.recipientAgentKeyVersion || !grant.scriptPackageRevision) {
-          throw new ActiveGrantRefreshRequiredError()
+      const { vault: signingVault, signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
+      try {
+        // A signing-key migration refreshes every Script package, so its revisions must be reloaded.
+        const currentScriptGrants = signingVault.currentKeyEpoch.manifestSigningKeyVersion
+          === vault.currentKeyEpoch.manifestSigningKeyVersion
+          ? scriptGrants
+          : scriptGrantsReferencing(await activeVaultGrants(vaultId), targetEntryId)
+        const overrides = new Map([[targetEntryId, { detail, secret: nextSecret, revision: nextRevision }]])
+        for (const grant of currentScriptGrants) {
+          const parent = grant.scriptScopes.find((scope) => scope.isScript)
+          if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey
+            || !grant.recipientAgentKeyVersion || !grant.scriptPackageRevision) {
+            throw new ActiveGrantRefreshRequiredError()
+          }
+          try {
+            material.scriptGrantPackages.push(await buildCompleteScriptExecutionPackage({
+              organizationId: detail.organizationId,
+              vaultId,
+              scriptEntryId: parent.entryId,
+              agentId: grant.agentId,
+              agentAccessEpoch: grant.agentAccessEpoch,
+              grantId: grant.id,
+              packageRevision: (BigInt(grant.scriptPackageRevision) + 1n).toString(),
+              recipientAgentKeyVersion: grant.recipientAgentKeyVersion,
+              agentPublicKey: grant.agentPublicKey,
+              agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              overrides,
+              vaultSigning: signing,
+            }))
+          } catch {
+            throw new ActiveGrantRefreshRequiredError()
+          }
         }
-        try {
-          material.scriptGrantPackages.push(await buildCompleteScriptExecutionPackage({
-            organizationId: detail.organizationId,
-            vaultId,
-            scriptEntryId: parent.entryId,
-            agentId: grant.agentId,
-            agentAccessEpoch: grant.agentAccessEpoch,
-            grantId: grant.id,
-            packageRevision: (BigInt(grant.scriptPackageRevision) + 1n).toString(),
-            recipientAgentKeyVersion: grant.recipientAgentKeyVersion,
-            agentPublicKey: grant.agentPublicKey,
-            vaultKey,
-            overrides,
-          }))
-        } catch {
-          throw new ActiveGrantRefreshRequiredError()
-        }
+      } finally {
+        wipeVaultSigningKey(signing)
       }
     }
     // Ciphertext prepared by an invalidated unlock session must never be
@@ -243,8 +256,8 @@ export async function prepareCanonicalEntryUpdate(
     }
     return { material, nextSecret, nextRevision, memberKeyGeneration: vault.memberKeyGeneration }
   } finally {
-    wipe(vaultKey)
-    if (discoveryKey) wipe(discoveryKey)
+    releaseKey(vaultKey)
+    releaseKey(discoveryKey)
   }
 }
 

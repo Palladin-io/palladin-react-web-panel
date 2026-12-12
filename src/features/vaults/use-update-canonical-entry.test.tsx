@@ -7,8 +7,9 @@ import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './typ
 import { ActiveGrantRefreshRequiredError, useUpdateCanonicalEntry } from './use-update-canonical-entry'
 
 const mocks = vi.hoisted(() => ({
+  loadSigning: vi.fn(async () => ({ vault: { currentKeyEpoch: { manifestSigningKeyVersion: 2 } }, signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
   getGrants: vi.fn(), getVault: vi.fn(),
-  openVaultKey: vi.fn(async () => new Uint8Array(32).fill(1)),
+  openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openDiscoveryKey: vi.fn(async () => new Uint8Array(32).fill(2)),
   createMaterial: vi.fn(async () => ({ entryKey: {}, memberIndex: {}, memberSecret: {}, agentDiscovery: null })),
   toSecret: vi.fn(({ type }: { type: number }) => ({
@@ -27,28 +28,32 @@ vi.mock('../grants', () => ({
   getOrgGrants: mocks.getGrants,
 }))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ sealCanonicalEntry: mocks.createMaterial }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ toMemberSecret: mocks.toSecret }))
-vi.mock('../../shared/crypto/vault-plaintext', () => ({
-  grantPayloadPolicyFieldId: vi.fn((_type: string, fieldId: string) => fieldId),
-  projectAgentDiscovery: vi.fn(() => null),
-}))
-vi.mock('../../shared/crypto/grant-protocol', () => ({
-  buildCanonicalGrantEnvelope: mocks.produce,
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  buildCanonicalGrantEnvelopeV3: mocks.produce,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   listGrantableFields: vi.fn(() => [
     { id: 'value', label: 'value', access: 'onGrantValue' },
     { id: 'custom:new', label: 'New field', access: 'onGrantValue' },
   ]),
+  wipe: mocks.wipe,
+  grantPayloadPolicyFieldId: vi.fn((_type: string, fieldId: string) => fieldId),
+  projectAgentDiscovery: vi.fn(() => null),
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
+vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
 
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: {
@@ -69,10 +74,10 @@ const input = {
 describe('useUpdateCanonicalEntry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 1 })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 1 })
     mocks.getGrants.mockResolvedValue({ items: [], nextCursor: null })
     mocks.getVault.mockResolvedValue({ memberVaultKey: {}, memberKeyGeneration: 3,
-      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1 }, discoveryKey: {} })
+      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, manifestSigningKeyVersion: 2 }, discoveryKey: {} })
   })
 
   it('atomically refreshes each active covering grant against the new Entry revision', async () => {
@@ -194,6 +199,31 @@ describe('useUpdateCanonicalEntry', () => {
     ])
   })
 
+  it('reloads Script package revisions that a signing-key migration just refreshed', async () => {
+    const scriptGrant = (scriptPackageRevision: string) => ({
+      id: 'script-grant', type: 'scriptExecution', agentId: 'agent', agentAccessEpoch: 7,
+      agentPublicKey: 'PK', recipientAgentKeyVersion: 4, scriptPackageRevision,
+      entryScopes: [], methods: 'exec',
+      scriptScopes: [{ entryId: 'entry', entryRevision: '1', isScript: true }],
+    })
+    mocks.getGrants
+      .mockResolvedValueOnce({ items: [scriptGrant('9')], nextCursor: null })
+      .mockResolvedValueOnce({ items: [scriptGrant('10')], nextCursor: null })
+    mocks.getVault.mockResolvedValue({ memberVaultKey: {}, memberKeyGeneration: 3,
+      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, manifestSigningKeyVersion: 1 }, discoveryKey: {} })
+    const scriptInput = {
+      ...input,
+      previous: { ...input.previous, entryType: ENTRY_TYPE_SCRIPT },
+      draft: { ...input.draft, entryType: ENTRY_TYPE_SCRIPT, content: { type: ENTRY_TYPE_SCRIPT, script: 'echo ok', refs: [] } },
+    }
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    result.current.mutate(scriptInput as never)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mocks.getGrants).toHaveBeenCalledTimes(2)
+    expect(mocks.buildScriptPackage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ packageRevision: '11' }))
+  })
+
   it('submits canonical ciphertext without grant material when no coverage exists and wipes keys', async () => {
     const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
     result.current.mutate(input as never)
@@ -257,7 +287,7 @@ describe('useUpdateCanonicalEntry', () => {
     result.current.mutate(input as never)
     await waitFor(() => expect(mocks.createMaterial).toHaveBeenCalled())
 
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
     finishMaterial?.({ entryKey: {}, memberIndex: {}, memberSecret: {}, agentDiscovery: null })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -292,7 +322,7 @@ describe('useUpdateCanonicalEntry', () => {
     await waitFor(() => expect(mocks.getGrants).toHaveBeenCalled())
 
     useAuthStore.setState({
-      privateKey: new Uint8Array(32).fill(9),
+      memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9),
       cryptoSessionGeneration: cryptoSessionGeneration + 1,
     })
     finishGrants?.({ items: [], nextCursor: null })

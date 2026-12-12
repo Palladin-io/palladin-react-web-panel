@@ -1,9 +1,11 @@
-import { ENVELOPE_PURPOSE } from './envelope'
-import { assertEnvelopeScope, type VaultEnvelopeContract } from './vault-envelope'
-import { openVaultProjection, openVaultDerivedEnvelope, type EncryptedVaultProjection } from './vault-protocol'
+import {
+  ENVELOPE_PURPOSE, assertEnvelopeScope, type EncryptedVaultProjection, type MemberKeyAuthority,
+  type MemberSecretV1, type VaultEnvelopeContract,
+} from '@palladin/crypto'
+import { openVaultProjection, openVaultDiscoveryKey } from './vault-protocol'
 import { sealCanonicalEntry } from './entry-protocol'
-import { wipe } from './sodium'
-import type { MemberSecretV1 } from './vault-plaintext'
+import { releaseKey } from './key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface EntryShareCopyVault extends EncryptedVaultProjection {
   currentKeyEpoch: { vaultKeyVersion: number; vdkVersion: number }
@@ -15,23 +17,23 @@ export interface EntryShareCopyAuthority {
   vaultId: string
 }
 
-function assertVault(vault: EncryptedVaultProjection, authority: EntryShareCopyAuthority) {
+function assertVault(vault: Pick<EncryptedVaultProjection, 'id' | 'organizationId'>, authority: EntryShareCopyAuthority) {
   if (vault.id !== authority.vaultId || vault.organizationId !== authority.organizationId) {
     throw new Error('Shared copy target does not match the selected Vault')
   }
 }
 
 export async function readEntryShareCopyVaultName(vault: EncryptedVaultProjection,
-  authority: EntryShareCopyAuthority, privateKey: Uint8Array, signal: AbortSignal): Promise<string> {
+  authority: EntryShareCopyAuthority, privateKey: MemberKeyAuthority, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted()
   assertVault(vault, authority)
   const opened = await openVaultProjection(vault, privateKey, authority.memberId)
   try { signal.throwIfAborted(); return opened.metadata.name }
-  finally { wipe(opened.vaultKey) }
+  finally { releaseKey(opened.vaultKey) }
 }
 
 export async function sealEntryShareCopy(secret: MemberSecretV1, vault: EntryShareCopyVault,
-  authority: EntryShareCopyAuthority & { entryId: string }, privateKey: Uint8Array, signal: AbortSignal) {
+  authority: EntryShareCopyAuthority & { entryId: string }, privateKey: MemberKeyAuthority, signal: AbortSignal) {
   signal.throwIfAborted()
   assertVault(vault, authority)
   const wrapper = vault.memberVaultKey.wrappedVaultKey.descriptor
@@ -46,15 +48,15 @@ export async function sealEntryShareCopy(secret: MemberSecretV1, vault: EntrySha
   assertEnvelopeScope(discovery, { organizationId: authority.organizationId,
     vaultId: authority.vaultId, purpose: ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk })
   const opened = await openVaultProjection(vault, privateKey, authority.memberId)
-  let discoveryKey: Uint8Array | undefined
+  let discoveryKey: SecretKeyHandle | undefined
   try {
     signal.throwIfAborted()
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, opened.vaultKey)
     signal.throwIfAborted()
     const material = await sealCanonicalEntry({ ...authority, revision: '1', memberKeyGeneration: vault.memberKeyGeneration,
       vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion, vdkVersion: vault.currentKeyEpoch.vdkVersion },
     secret, opened.vaultKey, discoveryKey, 1)
     signal.throwIfAborted()
     return material
-  } finally { wipe(opened.vaultKey); if (discoveryKey) wipe(discoveryKey) }
+  } finally { releaseKey(opened.vaultKey); releaseKey(discoveryKey) }
 }

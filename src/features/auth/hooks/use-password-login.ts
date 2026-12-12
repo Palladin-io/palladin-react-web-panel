@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import {
-  assertIdentityKdfProfile,
-  deriveIdentityV1,
-  IDENTITY_KDF_PROFILE_ID,
-  IDENTITY_SECURITY_VERSION,
+  assertCurrentIdentityProfile,
+  CURRENT_IDENTITY_PROFILE,
+  deriveAccountIdentity,
+  SecretKeyRequiredError,
+  type IdentityKdfOutputs,
 } from '../../../shared/crypto/identity-kdf'
-import { decodeBase64Url, encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
-import { decryptWithKey, wipe } from '../../../shared/crypto/sodium'
-import { getAccount, type AccountResponse } from '../../../shared/api/account-api'
+import { loadDeviceSecretKey } from '../../../shared/crypto/secret-key'
+import { decodeBase64Url, encodeBase64Url, openAccountPrivateKeyHandle, wipe, type SecretKeyHandle } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import { getAccount, memberKeySuiteOf, type AccountResponse } from '../../../shared/api/account-api'
 import type { AuthResponse } from '../../../shared/api/types'
 import {
   revokeUninstalledLoginSession,
@@ -25,39 +27,37 @@ import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
 
 interface PendingV2Unlock {
-  masterKey: Uint8Array
+  /** Owned until the store takes it; null once handed off. */
+  masterKey: SecretKeyHandle | null
   authCredential: Uint8Array
   challengeToken: string
   bootstrap: LoginKdfBootstrap
   attempt: ReturnType<typeof beginManualUnlockAttempt>
 }
 
-function assertAuthenticatedV2Account(
+/** The authenticated account must still be the exact profile the anonymous bootstrap ran. */
+function assertAuthenticatedAccountProfile(
   account: AccountResponse,
   bootstrap: LoginKdfBootstrap,
 ): void {
   if (!account.kdf
     || account.userId !== bootstrap.accountId
-    || account.kdf.securityVersion !== IDENTITY_SECURITY_VERSION
-    || account.kdf.minimumSecurityVersion > IDENTITY_SECURITY_VERSION
-    || account.kdf.profileId !== IDENTITY_KDF_PROFILE_ID
+    || account.kdf.securityVersion !== bootstrap.securityVersion
+    || account.kdf.minimumSecurityVersion > CURRENT_IDENTITY_PROFILE.securityVersion
+    || account.kdf.profileId !== bootstrap.profileId
     || account.kdf.kdfSalt !== bootstrap.kdfSalt) {
     throw new Error('security-version-downgrade')
   }
-  assertIdentityKdfProfile({
-    ...account.kdf,
-    memoryKiB: bootstrap.memoryKiB,
-    iterations: bootstrap.iterations,
-    parallelism: bootstrap.parallelism,
-  })
+  assertCurrentIdentityProfile(account.kdf)
 }
 
+/** On success the auth store owns `masterKey`; on failure the caller still does. */
 async function unlockWithMasterKey(
   response: AuthResponse,
-  masterKey: Uint8Array,
+  masterKey: SecretKeyHandle,
   authCredential: Uint8Array,
   attempt: ReturnType<typeof beginManualUnlockAttempt>,
-  bootstrap?: LoginKdfBootstrap,
+  bootstrap: LoginKdfBootstrap,
 ): Promise<AccountResponse> {
   attempt.assertCurrent()
   useAuthStore.getState().setTokens(response)
@@ -65,19 +65,21 @@ async function unlockWithMasterKey(
     const account = await getAccount()
     attempt.assertCurrent()
     if (!account.encryptedPrivateKey) throw new Error('Account key material is missing')
-    if (bootstrap) assertAuthenticatedV2Account(account, bootstrap)
+    assertAuthenticatedAccountProfile(account, bootstrap)
 
     const encryptedPrivateKey = decodeBase64Url(account.encryptedPrivateKey, 4096)
-    let privateKey: Uint8Array | null = null
+    let privateKey: SecretKeyHandle | null = null
     try {
-      privateKey = await decryptWithKey(encryptedPrivateKey, masterKey)
+      privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, masterKey, 'master-key')
       attempt.assertCurrent()
-      useAuthStore.getState().unlockVault(masterKey, privateKey)
+      useAuthStore.getState().unlockVault(masterKey, privateKey, undefined, memberKeySuiteOf(account),
+        account.memberKeyVersion ?? null)
+      privateKey = null
       await prepareManualSharedUnlock(account, authCredential)
       return account
     } finally {
       wipe(encryptedPrivateKey)
-      if (privateKey) wipe(privateKey)
+      releaseKey(privateKey)
     }
   } catch (error) {
     if (attempt.isCurrent()) await clearClientSession()
@@ -106,7 +108,7 @@ export function usePasswordLogin() {
     if (pendingTimeout.current) clearTimeout(pendingTimeout.current)
     pendingTimeout.current = null
     if (!pendingV2.current) return
-    wipe(pendingV2.current.masterKey)
+    releaseKey(pendingV2.current.masterKey)
     wipe(pendingV2.current.authCredential)
     pendingV2.current = null
   }, [])
@@ -160,41 +162,45 @@ export function usePasswordLogin() {
     mutationFn: async ({ email, password, attempt, cleanup }: PasswordStart): Promise<LoginStartResult> => {
       let issued: AuthResponse | undefined
       let installed = false
-      let kdfSalt: Uint8Array | undefined
-      let identity: Awaited<ReturnType<typeof deriveIdentityV1>> | undefined
+      let accountSecret: Uint8Array | null = null
+      let identity: IdentityKdfOutputs | undefined
+      let masterKeyOwned = true
       try {
         await cleanup
         attempt.assertCurrent()
-        const bootstrap = await fetchLoginKdf(email, IDENTITY_KDF_PROFILE_ID)
+        const bootstrap = await fetchLoginKdf(email)
         attempt.assertCurrent()
-        assertIdentityKdfProfile(bootstrap)
-        kdfSalt = decodeBase64Url(bootstrap.kdfSalt, 16)
-        identity = await deriveIdentityV1(password, bootstrap.accountId, kdfSalt)
+        assertCurrentIdentityProfile(bootstrap)
+        accountSecret = await loadDeviceSecretKey(bootstrap.accountId)
+        if (!accountSecret) throw new SecretKeyRequiredError(bootstrap.accountId)
+        identity = await deriveAccountIdentity({ password, accountId: bootstrap.accountId, kdf: bootstrap, accountSecret })
         attempt.assertCurrent()
         const response = await passwordLogin({
           email,
-          securityVersion: IDENTITY_SECURITY_VERSION,
-          kdfProfileId: IDENTITY_KDF_PROFILE_ID,
+          securityVersion: bootstrap.securityVersion,
+          kdfProfileId: bootstrap.profileId,
           authCredential: encodeBase64Url(identity.authCredential),
         })
         if (!isTotpRequired(response)) issued = response
         attempt.assertCurrent()
         if (isTotpRequired(response)) {
           pendingV2.current = {
-            masterKey: new Uint8Array(identity.masterKey),
+            masterKey: identity.masterKey,
             authCredential: new Uint8Array(identity.authCredential),
             challengeToken: response.challengeToken,
             bootstrap,
             attempt,
           }
+          masterKeyOwned = false
           return { kind: 'totp', challengeToken: response.challengeToken }
         }
         await unlockWithMasterKey(response, identity.masterKey, identity.authCredential, attempt, bootstrap)
+        masterKeyOwned = false
         installed = true
         return { kind: 'done' }
       } finally {
-        if (kdfSalt) wipe(kdfSalt)
-        if (identity) { wipe(identity.authCredential); wipe(identity.masterKey) }
+        if (accountSecret) wipe(accountSecret)
+        if (identity) { wipe(identity.authCredential); if (masterKeyOwned) releaseKey(identity.masterKey) }
         if (pendingV2.current?.attempt !== attempt) finish(attempt)
         if (issued && !installed) await revokeUninstalledLoginSession(issued.accessToken)
       }
@@ -211,7 +217,9 @@ export function usePasswordLogin() {
       try {
         if (pending !== pendingV2.current) throw new Error('Expired pending login state')
         pending.attempt.assertCurrent()
+        if (!pending.masterKey) throw new Error('Expired pending login state')
         await unlockWithMasterKey(response, pending.masterKey, pending.authCredential, pending.attempt, pending.bootstrap)
+        pending.masterKey = null
         installed = true
       } finally {
         finish(pending.attempt)

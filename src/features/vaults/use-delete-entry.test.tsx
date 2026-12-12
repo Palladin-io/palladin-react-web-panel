@@ -18,18 +18,25 @@ const mocks = vi.hoisted(() => ({
   reconcile: vi.fn(),
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./api/vault-api', () => ({
   getCanonicalEntry: mocks.getEntry,
   deleteEntry: mocks.deleteEntry,
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: mocks.decrypt, sealCanonicalEntry: mocks.createMaterial,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 vi.mock('./sync/member-sync-store', () => ({
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map([['vault', { entries: new Map([['entry', { entryId: 'entry', state: 'active', memberIndexRevision: '3', currentRevision: '7', currentKeyVersion: 2 }]]) }]]), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
@@ -53,7 +60,7 @@ function wrapper({ children }: { children: ReactNode }) {
 describe('useDeleteEntry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
     mocks.getEntry.mockResolvedValue({
       organizationId: 'org', currentRevision: '7', currentKeyVersion: 2,
@@ -110,7 +117,7 @@ describe('useDeleteEntry', () => {
     act(() => { mutation = result.current.mutateAsync('entry').catch((error: unknown) => error) })
     await waitFor(() => expect(signal).toBeDefined())
     await act(async () => {
-      useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+      useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
       await mutation!
     })
     expect(signal!.aborted).toBe(true)
@@ -135,7 +142,7 @@ describe('useDeleteEntry', () => {
     let mutation: Promise<unknown>
     act(() => { mutation = result.current.mutateAsync('entry').catch((error: unknown) => error) })
     await waitFor(() => expect(release).toBeTypeOf('function'))
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
     let error: unknown
     await act(async () => { release!(); error = await mutation! })
     expect(error).toBeInstanceOf(Error)

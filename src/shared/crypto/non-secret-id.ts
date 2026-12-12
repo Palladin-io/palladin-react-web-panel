@@ -1,5 +1,4 @@
-import { sha256Digest } from '@palladin/crypto'
-import { toBase64Url } from './encoding'
+import { sha256Digest, toBase64Url } from '@palladin/crypto'
 
 /**
  * Derive an opaque, stable identifier from non-secret values.

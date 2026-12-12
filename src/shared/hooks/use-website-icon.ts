@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ensureWebsiteIconsWithin, normalizePublicHostname } from '../api/public-assets-api'
-import { publicAssetIconReference } from '../crypto/vault-plaintext'
+import { publicAssetIconReference } from '@palladin/crypto'
 
 /**
  * Public website icon for a URL or hostname, as an Entry icon reference. Only the

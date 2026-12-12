@@ -17,16 +17,16 @@ describe('RegisterCredentialsStep', () => {
     pwnedCheck.mockReset().mockResolvedValue({ pwned: false, count: 0 })
   })
 
-  it('keeps Continue disabled until email, strong password and match are valid', async () => {
+  it('reports every missing requirement on submit instead of continuing', async () => {
+    const onContinue = vi.fn()
     const user = userEvent.setup()
-    render(<RegisterCredentialsStep onContinue={vi.fn()} />)
-    const cont = screen.getByRole('button', { name: /continue/i })
-    expect(cont).toBeDisabled()
+    render(<RegisterCredentialsStep onContinue={onContinue} />)
 
-    await user.type(screen.getByLabelText(/email/i), 'user@example.com')
-    await user.type(screen.getByLabelText(/^master password$/i), 'StrongPass123')
-    await user.type(screen.getByLabelText(/confirm master password/i), 'StrongPass123')
-    expect(cont).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument()
+    expect(screen.getByText(/too short/i)).toBeInTheDocument()
+    expect(screen.getByText(/passwords don't match/i)).toBeInTheDocument()
   })
 
   it('passes the trimmed email and password to onContinue', async () => {
@@ -52,7 +52,7 @@ describe('RegisterCredentialsStep', () => {
 
     await user.type(screen.getByLabelText(/^master password$/i), 'StrongPass123')
     expect(
-      await screen.findByText(/password found in a data breach/i),
+      await screen.findByText(/found in a data breach/i),
     ).toBeInTheDocument()
   })
 })

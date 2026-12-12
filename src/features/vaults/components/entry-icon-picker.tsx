@@ -10,7 +10,7 @@ import {
 import { IconColorBrowser } from './vault-icon-browser'
 import { VAULT_ICON_ALL, VAULT_ICON_COLORS } from './vault-presentation'
 import { trustedPublicAssetUrl } from '../../../shared/api/public-assets-api'
-import { parsePublicAssetIconReference, publicAssetIconReference } from '../../../shared/crypto/vault-plaintext'
+import { parsePublicAssetIconReference, publicAssetIconReference } from '@palladin/crypto'
 
 export interface EntryIconPickerProps {
   value: string | undefined

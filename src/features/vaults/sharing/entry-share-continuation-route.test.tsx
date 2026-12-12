@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routeTree } from '../../../routeTree.gen'
 import { useAuthStore } from '../../auth'
 import { captureEntryShareIngress, clearPendingEntryShare, readPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
-import { entryShareFragment } from '../../../shared/crypto/entry-share-link'
+import { entryShareFragment } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { installEntryShareNavigation } from '../../../shared/lib/entry-share-navigation'
 
@@ -14,7 +14,6 @@ const api = vi.hoisted(() => ({ open: vi.fn(), receive: vi.fn(), confirm: vi.fn(
 vi.mock('./recipient-api', () => ({ openRecipientSession: api.open, receiveEntryShare: api.receive,
   confirmRecipientDisplay: api.confirm, endRecipientShare: vi.fn(), requestRecipientOtp: vi.fn(),
   verifyRecipientOtp: vi.fn(), verifyRecipientSecret: vi.fn() }))
-vi.mock('@react-oauth/google', () => ({ useGoogleLogin: () => vi.fn() }))
 let client: QueryClient
 const sharePath = `/share/${fixture.scope.shareId}`
 

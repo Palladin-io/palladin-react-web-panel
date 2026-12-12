@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   getEntry: vi.fn(),
   getVault: vi.fn(),
-  openVaultKey: vi.fn(async () => new Uint8Array(32)),
+  openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openMemberSecret: vi.fn(),
   openReason: vi.fn(),
   listFields: vi.fn(),
@@ -15,13 +15,20 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
 vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openMemberSecret }))
-vi.mock('../../shared/crypto/reason-protocol', () => ({ openEncryptedReason: mocks.openReason }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({ listGrantableFields: mocks.listFields }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  openEncryptedReason: mocks.openReason,
+  listGrantableFields: mocks.listFields,
+  wipe: mocks.wipe,
+}))
 
-import { ENVELOPE_PURPOSE } from '../../shared/crypto/envelope'
+import { ENVELOPE_PURPOSE } from '@palladin/crypto'
 import { useAuthStore } from '../auth'
 import type { PendingGrant } from './api/pending-grants-api'
 import { GrantReviewUnavailableError, useGrantApprovalReview } from './use-grant-approval-review'
@@ -41,6 +48,9 @@ const grant = {
   agentSigningPublicKey: 'signing-public-key',
   agentSigningKeyVersion: 2,
   agentSigningKeyFingerprint: 'fingerprint',
+  agentSigningKey: {
+    signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyKind: 2, keyVersion: 2, publicKey: 'hybrid-public-key',
+  },
   encryptedReason: {
     descriptor: {
       scope: {
@@ -65,7 +75,7 @@ describe('useGrantApprovalReview', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
     mocks.getVault.mockResolvedValue({
       memberVaultKey: {},
       currentKeyEpoch: { agentMessageKeyVersion: 4 },
@@ -108,5 +118,27 @@ describe('useGrantApprovalReview', () => {
     expect(mocks.openReason).not.toHaveBeenCalled()
     expect(mocks.listFields).not.toHaveBeenCalled()
     expect(mocks.wipe).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses approval review when the grant has no current Agent signing key publication', async () => {
+    const { result } = renderHook(() => useGrantApprovalReview({ ...grant, agentSigningKey: null }), { wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as GrantReviewUnavailableError).stage).toBe('preflight')
+    expect(mocks.openVaultKey).not.toHaveBeenCalled()
+    expect(mocks.openReason).not.toHaveBeenCalled()
+  })
+
+  it('verifies the reason with the current key publication and never accepts a frozen reason after rotation', async () => {
+    mocks.openMemberSecret.mockResolvedValue({ schemaVersion: 1, entryType: 'login', content: {} })
+    mocks.openReason.mockRejectedValue(new Error('frozen Ed25519 format'))
+    const { result } = renderHook(() => useGrantApprovalReview(grant), { wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as GrantReviewUnavailableError).stage).toBe('encryptedReason')
+    const agentSigning = mocks.openReason.mock.calls[0]?.[3] as Record<string, unknown>
+    expect(agentSigning.current).toEqual(grant.agentSigningKey)
+    expect(agentSigning).not.toHaveProperty('acceptFrozenAfterRotation')
+    expect(mocks.listFields).not.toHaveBeenCalled()
   })
 })

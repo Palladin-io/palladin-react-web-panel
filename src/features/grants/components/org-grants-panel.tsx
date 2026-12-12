@@ -185,12 +185,14 @@ export function OrgGrantsPanel({
       || (grant.type !== GRANT_TYPE_FULL && !scopedEntryId)) return
 
     let agentPublicKey: string | null | undefined
+    let agentKeySuiteId: string | null | undefined
     let recipientAgentKeyVersion: number | null | undefined
     let agentAccessEpoch: number | null | undefined
     setIsResolvingRegrantRecipient(true)
     try {
       const agent = await getAgent(grant.agentId)
       agentPublicKey = agent.publicKey
+      agentKeySuiteId = agent.keySuiteId
       recipientAgentKeyVersion = agent.recipientKeyVersion
       agentAccessEpoch = agent.accessEpoch
     } catch {
@@ -206,6 +208,7 @@ export function OrgGrantsPanel({
     ...(scopedEntryId ? { entryId: scopedEntryId } : {}),
     ...(reviewedScriptRevision ? { reviewedScriptRevision } : {}),
         agentPublicKey,
+        agentKeySuiteId,
         recipientAgentKeyVersion,
         agentAccessEpoch,
         type: grant.type,

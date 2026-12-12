@@ -1,6 +1,6 @@
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
-import { normalizeEntry, type RawEntry } from './normalize'
-import type { ImportFormat, ParsedEntry, SkippedTally } from './types'
+import type { RawEntry } from './normalize'
+import type { ImportFormat } from './types'
 
 /**
  * A JSON source profile: a structural `detect` on the parsed root plus an
@@ -189,9 +189,10 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 }
 
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
-// { version:1, vaults:[{ entries:[{ name, type, username, password, value, urlDomain, notes,
-//   totp, card fields, agentLabel, description, icon, color, customFields }] }] } — our own
-//   export. Scripts are skipped: their refs point at Entry ids of the exporting Vault.
+// { version:1, vaults:[{ entries:[{ id, name, type, username, password, value, urlDomain, notes,
+//   totp, card fields, agentLabel, description, icon, color, customFields, interpreter, execution,
+//   refs, state, historical }] }] } — our own export. Script refs name source Entry `id`s; the
+//   import rewrites them onto the newly created Entries.
 const palladin: JsonProfile = {
   id: 'palladin-json',
   detect: (data) =>
@@ -211,6 +212,7 @@ const palladin: JsonProfile = {
         const isScript = entry.type === ENTRY_TYPE_SCRIPT || entry.type === 'script'
         out.push({
           type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
+          sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),
           password: str(entry.password),
@@ -226,6 +228,11 @@ const palladin: JsonProfile = {
           icon: str(entry.icon),
           color: str(entry.color),
           fields: entry.customFields,
+          interpreter: str(entry.interpreter),
+          execution: entry.execution,
+          refs: entry.refs,
+          state: entry.state === 'archived' || entry.state === 'deleted' ? entry.state : undefined,
+          historical: entry.historical === true,
         })
       }
     }
@@ -244,23 +251,4 @@ export const JSON_PROFILES: JsonProfile[] = [
 
 export function detectJsonProfile(data: unknown): JsonProfile | null {
   return JSON_PROFILES.find((p) => p.detect(data)) ?? null
-}
-
-/** Normalise a profile's raw entries, tallying rows dropped for no secret material. */
-export function collectRaw(raws: RawEntry[]): {
-  entries: ParsedEntry[]
-  skipped: SkippedTally
-} {
-  const entries: ParsedEntry[] = []
-  const skipped: SkippedTally = { count: 0, reasons: {} }
-  for (const raw of raws) {
-    const entry = normalizeEntry(raw)
-    if (entry) {
-      entries.push(entry)
-    } else {
-      skipped.count += 1
-      skipped.reasons.nonLogin = (skipped.reasons.nonLogin ?? 0) + 1
-    }
-  }
-  return { entries, skipped }
 }

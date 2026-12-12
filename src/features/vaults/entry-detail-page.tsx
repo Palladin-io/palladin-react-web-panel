@@ -13,7 +13,7 @@ import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { NotesField } from './components/notes-field'
 import { SecretInput } from '../../shared/components/secret-input'
 import { firstError, required, validUrl } from '../../shared/lib/validation'
-import { presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { presentationIconReference, parseOtpauthUri, formatOtpauthUri } from '@palladin/crypto'
 import {
   ENTRY_FIELD,
   fromMemberSecret,
@@ -74,7 +74,6 @@ import {
   splitCredentialTotp,
   validateCustomFields,
 } from './entry-blob'
-import { formatOtpauthUri, parseOtpauthUri } from '../../shared/crypto/totp'
 import { CustomFieldsEditor } from './components/custom-fields-editor'
 import { SignInMethodField } from './components/sign-in-method-field'
 import { hasRecognizedSignInMethod } from './sign-in-method'

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useAuthStore } from '../auth'
 import { shortenKey } from '../../shared/lib/shorten-key'
-import { presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { presentationIconReference } from '@palladin/crypto'
 import type { DecryptedMemberVault } from './sync/member-sync-store'
 import { buildMemberEntryList, type MemberEntryListItem } from './sync/member-entry-list'
 

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fromBase64Url, toBase64 } from './encoding'
-import { buildCanonicalGrantEnvelope } from './grant-protocol'
-import { deriveVaultSubkey } from './hkdf'
-import { loadSodium, wipe } from './sodium'
-import { openVaultEnvelope, toEnvelopeDescriptor } from './vault-envelope'
-import { openKeyFromX25519Recipient, type X25519WrapperContext } from './x25519-wrapper'
-import type { MemberSecretV1 } from './vault-plaintext'
+import { generateAgentKeyPair, openGrantEnvelopeAsAgent } from '@palladin/crypto-testing'
+import { toBase64, buildCanonicalGrantEnvelopeV3, type MemberSecretV1 } from '@palladin/crypto'
 
 const secret: MemberSecretV1 = {
   schema: 'palladin.member-secret.v1', memberLabel: 'Database', agentLabel: 'Database',
@@ -24,8 +19,7 @@ const secret: MemberSecretV1 = {
 
 describe('canonical Grant protocol', () => {
   it.each(['none', 'primary', 'custom'] as const)('binds fields and emits native TOTP source (%s)', async (totpKind) => {
-    const sodium = await loadSodium()
-    const agent = sodium.crypto_box_keypair()
+    const agent = generateAgentKeyPair()
     const source = { source: 'totp', secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', algorithm: 'SHA1', digits: 8, period: 30 } as const
     const withTotp = totpKind !== 'none'
     const totpId = totpKind === 'custom' ? 'custom:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' : 'credential.totp'
@@ -39,14 +33,14 @@ describe('canonical Grant protocol', () => {
       content: { ...secret.content, totp: { secret: source.secret, algorithm: source.algorithm, digits: source.digits, period: source.period, issuer: null, account: null } },
     } : secret
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
         agentId: 'cccccccc-dddd-4eee-8fff-000000000000',
         entryRevision: '7', memberKeyGeneration: 3,
-        agentPublicKey: toBase64(agent.publicKey), recipientKeyVersion: 4,
+        agentPublicKey: toBase64(agent.publicKey), agentKeySuiteId: agent.keySuiteId, recipientKeyVersion: 4,
         grantEnvelopeRevision: '8', grantKeyVersion: 5,
         approvedFieldIds: selected, approvedMethods: 1, secret: inputSecret,
       })
@@ -55,68 +49,33 @@ describe('canonical Grant protocol', () => {
       expect(envelope.wrappedGrantDek.descriptor.resourceRevision).toBe('8')
       expect(envelope.wrappedGrantDek.descriptor.wrappedKeyVersion).toBe(5)
       expect(envelope.fieldIds).toEqual(selected)
-      const wrapper = envelope.wrappedGrantDek.descriptor
-      const grantDek = await openKeyFromX25519Recipient(
-        fromBase64Url(envelope.wrappedGrantDek.encodedSealedKeyPackage),
-        agent.publicKey,
-        agent.privateKey,
-        {
-          protocolVersion: wrapper.protocolVersion,
-          wrapperSuiteId: wrapper.wrapperSuiteId,
-          purpose: wrapper.purpose,
-          organizationId: wrapper.scope.organizationId,
-          vaultId: wrapper.scope.vaultId,
-          entryId: wrapper.scope.entryId ?? undefined,
-          grantOrRequestId: wrapper.scope.grantOrRequestId ?? undefined,
-          agentId: wrapper.scope.agentId ?? undefined,
-          resourceRevision: BigInt(wrapper.resourceRevision),
-          wrappedKeyVersion: wrapper.wrappedKeyVersion,
-          memberKeyGeneration: wrapper.memberKeyGeneration ?? undefined,
-          recipientKeyKind: wrapper.recipientKeyKind,
-          recipientKeyVersion: wrapper.recipientKeyVersion,
-          recipientFingerprint: fromBase64Url(wrapper.recipientFingerprint),
-          parentDescriptorHash: fromBase64Url(wrapper.parentDescriptorHash!),
-        } satisfies X25519WrapperContext,
-      )
-      const descriptor = toEnvelopeDescriptor(envelope.descriptor)
-      const { resourceRevision, ...kdfContext } = descriptor
-      void resourceRevision
-      const payloadKey = await deriveVaultSubkey(grantDek, kdfContext)
-      try {
-        const plaintext = await openVaultEnvelope(envelope, payloadKey, {
-          entryRevision: 7n,
-          wrapperSuiteId: envelope.descriptor.binding.wrapperSuiteId,
-          recipientKeyVersion: envelope.descriptor.binding.recipientKeyVersion,
-          recipientKeyFingerprint: fromBase64Url(envelope.descriptor.binding.recipientKeyFingerprint),
-          methods: envelope.descriptor.binding.approvedMethods,
-          deliveryPolicy: envelope.descriptor.binding.deliveryPolicy,
-          fieldSetCommitment: fromBase64Url(envelope.descriptor.binding.fieldSetCommitment),
-        })
-        expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
-          entryType: 'credential', schema: 'palladin.grant-payload.v3',
-          fields: [
-            { id: 'credential.password', kind: 'concealed', mode: 'value', value: 'secret' },
-            // v3 carries the Member's label only on custom fields.
-            ...(withTotp ? [{
-              id: totpId, kind: 'totp', mode: 'derived',
-              ...(totpId.startsWith('custom:') ? { label: 'Synthetic 2FA' } : {}),
-              value: source,
-            }] : []),
-          ],
-        })
-        wipe(plaintext)
-      } finally {
-        wipe(payloadKey)
-        wipe(grantDek)
-      }
+      // The agent opens the delivery-bound envelope with its own key against the Grant it expects.
+      const plaintext = openGrantEnvelopeAsAgent(envelope, { ...agent, keyVersion: 4 }, {
+        organizationId: '00112233-4455-6677-8899-aabbccddeeff', vaultId: '11112222-3333-4444-8555-666677778888',
+        entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+        agentId: 'cccccccc-dddd-4eee-8fff-000000000000', resourceRevision: '8', keyVersion: 5, memberKeyGeneration: 3,
+        entryRevision: '7', methods: 1, deliveryPolicy: envelope.descriptor.binding.deliveryPolicy, fieldIds: selected,
+      })
+      expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
+        entryType: 'credential', schema: 'palladin.grant-payload.v3',
+        fields: [
+          { id: 'credential.password', kind: 'concealed', mode: 'value', value: 'secret' },
+          // v3 carries the Member's label only on custom fields.
+          ...(withTotp ? [{
+            id: totpId, kind: 'totp', mode: 'derived',
+            ...(totpId.startsWith('custom:') ? { label: 'Synthetic 2FA' } : {}),
+            value: source,
+          }] : []),
+        ],
+      })
+      plaintext.fill(0)
     } finally {
-      wipe(agent.privateKey); wipe(agent.publicKey)
+      agent.privateKey.fill(0)
     }
   })
 
   it('preserves selected methods with standard delivery for Script payloads', async () => {
-    const sodium = await loadSodium()
-    const agent = sodium.crypto_box_keypair()
+    const agent = generateAgentKeyPair()
     const scriptSecret: MemberSecretV1 = {
       schema: 'palladin.member-secret.v1', memberLabel: 'Deploy', agentLabel: 'Deploy',
       discoverable: true, description: null, icon: null, color: null, entryType: 'script',
@@ -128,13 +87,13 @@ describe('canonical Grant protocol', () => {
       content: { source: 'echo ok', interpreter: 'bash', refs: [], notes: null, customFields: [] },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
         agentId: 'cccccccc-dddd-4eee-8fff-000000000000', entryRevision: '1',
-        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), recipientKeyVersion: 1,
+        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), agentKeySuiteId: agent.keySuiteId, recipientKeyVersion: 1,
         grantEnvelopeRevision: '1', grantKeyVersion: 1,
         approvedFieldIds: ['script.source'], approvedMethods: 6, secret: scriptSecret,
       })
@@ -142,40 +101,38 @@ describe('canonical Grant protocol', () => {
       expect(envelope.descriptor.binding.approvedMethods).toBe(6)
       expect(envelope.descriptor.binding.deliveryPolicy).toBe(0)
     } finally {
-      wipe(agent.privateKey); wipe(agent.publicKey)
+      agent.privateKey.fill(0)
     }
   })
 
   it('derives structural field IDs from the namespaced payload', async () => {
-    const sodium = await loadSodium()
-    const agent = sodium.crypto_box_keypair()
+    const agent = generateAgentKeyPair()
     const notesSecret: MemberSecretV1 = {
       ...secret,
       content: { ...secret.content, notes: 'private note' },
       agentFieldAccess: { ...secret.agentFieldAccess, notes: 'onGrantValue' },
     }
     try {
-      const envelope = await buildCanonicalGrantEnvelope({
+      const envelope = await buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
         agentId: 'cccccccc-dddd-4eee-8fff-000000000000',
         entryRevision: '1', memberKeyGeneration: 1,
-        agentPublicKey: toBase64(agent.publicKey), recipientKeyVersion: 1,
+        agentPublicKey: toBase64(agent.publicKey), agentKeySuiteId: agent.keySuiteId, recipientKeyVersion: 1,
         grantEnvelopeRevision: '1', grantKeyVersion: 1,
         approvedFieldIds: ['notes'], approvedMethods: 1, secret: notesSecret,
       })
 
       expect(envelope.fieldIds).toEqual(['credential.notes'])
     } finally {
-      wipe(agent.privateKey); wipe(agent.publicKey)
+      agent.privateKey.fill(0)
     }
   })
 
   it('rejects the unregistered Credit Card preview from GrantPayload v2', async () => {
-    const sodium = await loadSodium()
-    const agent = sodium.crypto_box_keypair()
+    const agent = generateAgentKeyPair()
     const cardSecret: MemberSecretV1 = {
       schema: 'palladin.member-secret.v1', memberLabel: 'Company card', agentLabel: 'Company card',
       discoverable: true, description: null, icon: null, color: null, entryType: 'creditCard',
@@ -192,37 +149,36 @@ describe('canonical Grant protocol', () => {
       },
     }
     try {
-      await expect(buildCanonicalGrantEnvelope({
+      await expect(buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
         agentId: 'cccccccc-dddd-4eee-8fff-000000000000', entryRevision: '1',
-        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), recipientKeyVersion: 1,
+        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), agentKeySuiteId: agent.keySuiteId, recipientKeyVersion: 1,
         grantEnvelopeRevision: '1', grantKeyVersion: 1,
         approvedFieldIds: ['creditCard.cardNumber'], approvedMethods: 6, secret: cardSecret,
       })).rejects.toThrow(/not registered/)
     } finally {
-      wipe(agent.privateKey); wipe(agent.publicKey)
+      agent.privateKey.fill(0)
     }
   })
 
   it('rejects fields outside the approved Agent policy', async () => {
-    const sodium = await loadSodium()
-    const agent = sodium.crypto_box_keypair()
+    const agent = generateAgentKeyPair()
     try {
-      await expect(buildCanonicalGrantEnvelope({
+      await expect(buildCanonicalGrantEnvelopeV3({
         organizationId: '00112233-4455-6677-8899-aabbccddeeff',
         vaultId: '11112222-3333-4444-8555-666677778888',
         entryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         grantId: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
         agentId: 'cccccccc-dddd-4eee-8fff-000000000000', entryRevision: '1',
-        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), recipientKeyVersion: 1,
+        memberKeyGeneration: 1, agentPublicKey: toBase64(agent.publicKey), agentKeySuiteId: agent.keySuiteId, recipientKeyVersion: 1,
         grantEnvelopeRevision: '1', grantKeyVersion: 1,
         approvedFieldIds: ['credential.url'], approvedMethods: 1, secret,
       })).rejects.toThrow('not grantable')
     } finally {
-      wipe(agent.privateKey); wipe(agent.publicKey)
+      agent.privateKey.fill(0)
     }
   })
 })

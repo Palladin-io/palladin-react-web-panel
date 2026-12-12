@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { entryShareFragment, parseEntryShareFragment } from '../crypto/entry-share-link'
+import { entryShareFragment, parseEntryShareFragment } from '@palladin/crypto'
 import { captureEntryShareIngress, clearPendingEntryShare, readPendingEntryShare } from './entry-share-ingress'
 
 const shareId = '00112233-4455-4677-8899-aabbccddeeff'

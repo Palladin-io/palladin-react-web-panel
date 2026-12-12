@@ -10,11 +10,7 @@ import {
   withNewSignInMethodPolicy,
   type AgentVisibilityPolicy,
 } from './entry-draft'
-import {
-  allowedAgentFieldAccess as allowedV2AgentFieldAccess,
-  defaultAgentVisibilityPolicy as defaultV2AgentVisibilityPolicy,
-} from './vault-v2-entry'
-import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery, projectMemberIndex } from './vault-plaintext'
+import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery, projectMemberIndex } from '@palladin/crypto'
 
 const SIGN_IN_ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b'
 const POLICY_ID = `custom:${SIGN_IN_ID}`
@@ -35,7 +31,6 @@ function credential(fields: CustomField[], policy: AgentVisibilityPolicy) {
 describe('palladin.signin.v1 Agent policy', () => {
   it('allows only never or discovery for a valid binding on a Credential', () => {
     expect(allowedAgentFieldAccess(ENTRY_TYPE_CREDENTIAL, POLICY_ID, binding.type, binding.value)).toEqual(['never', 'discovery'])
-    expect(allowedV2AgentFieldAccess(ENTRY_TYPE_CREDENTIAL, POLICY_ID, binding.type, binding.value)).toEqual(['never', 'discovery'])
   })
 
   it('allows only never for retired values and on other entry types', () => {
@@ -43,15 +38,12 @@ describe('palladin.signin.v1 Agent policy', () => {
       [ENTRY_TYPE_CREDENTIAL, retired], [ENTRY_TYPE_KEY, binding], [ENTRY_TYPE_SCRIPT, binding], [ENTRY_TYPE_CREDIT_CARD, binding],
     ] as const) {
       expect(allowedAgentFieldAccess(type, POLICY_ID, field.type, field.value)).toEqual(['never'])
-      expect(allowedV2AgentFieldAccess(type, POLICY_ID, field.type, field.value)).toEqual(['never'])
       expect(defaultAgentVisibilityPolicy(type, [field]).fields[POLICY_ID]).toBe('never')
-      expect(defaultV2AgentVisibilityPolicy(type, [field]).fields[POLICY_ID]).toBe('never')
     }
   })
 
   it('defaults a valid binding on a discoverable Credential to discovery', () => {
     expect(defaultAgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, [binding]).fields[POLICY_ID]).toBe('discovery')
-    expect(defaultV2AgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, [binding]).fields[POLICY_ID]).toBe('discovery')
   })
 
   it('rejects a grant mode for the binding at the canonical encoder', () => {
@@ -127,19 +119,17 @@ describe('palladin.signin.v1 persistence', () => {
 })
 
 describe('multiple sign-in methods v2', () => {
-  it('supports v2 policy in both adapters, with independent existing restrictions', () => {
+  it('supports v2 policy, with independent existing restrictions', () => {
     const first = { ...binding, type: 'palladin.signin.v2' }
     const second = { ...first, id: 'ABCDEFAB-1234-4234-8234-ABCDEFABCDEF' }
-    for (const adapter of [allowedAgentFieldAccess, allowedV2AgentFieldAccess]) {
-      expect(adapter(ENTRY_TYPE_CREDENTIAL, POLICY_ID, first.type, first.value)).toEqual(['never', 'discovery'])
-      expect(adapter(ENTRY_TYPE_KEY, POLICY_ID, first.type, first.value)).toEqual(['never'])
-    }
+    expect(allowedAgentFieldAccess(ENTRY_TYPE_CREDENTIAL, POLICY_ID, first.type, first.value)).toEqual(['never', 'discovery'])
+    expect(allowedAgentFieldAccess(ENTRY_TYPE_KEY, POLICY_ID, first.type, first.value)).toEqual(['never'])
     const original = defaultAgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, [binding])
     const restricted = { ...original, fields: { ...original.fields, [POLICY_ID]: 'never' as const } }
     const next = withNewSignInMethodPolicy(ENTRY_TYPE_CREDENTIAL, [binding], [first, second], restricted)
     expect(next.fields[POLICY_ID]).toBe('never')
     expect(next.fields['custom:ABCDEFAB-1234-4234-8234-ABCDEFABCDEF']).toBe('discovery')
-    expect(defaultV2AgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, [first]).fields[POLICY_ID]).toBe('discovery')
+    expect(defaultAgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, [first]).fields[POLICY_ID]).toBe('discovery')
   })
   it('seals two methods without accounts in discovery and retains their policies and opaque data', () => {
     const first = { ...binding, type: 'palladin.signin.v2' }

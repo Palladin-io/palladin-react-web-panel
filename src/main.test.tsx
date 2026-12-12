@@ -19,7 +19,6 @@ vi.mock('react-dom/client', async importOriginal => {
 beforeEach(() => {
   vi.resetModules(); vi.useFakeTimers(); f.bootstrap.mockReset(); f.lifecycle.mockReset()
   vi.stubEnv('VITE_API_URL', 'https://api.example.test')
-  vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'synthetic-client')
   vi.stubEnv('VITE_SIGNALR_HUB_URL', 'https://api.example.test/hubs/notifications')
   document.body.innerHTML = '<div id="root"></div>'
 })
@@ -53,7 +52,7 @@ it('clears the presentation timeout after successful startup', async () => {
 
 async function captureShare() {
   const ingress = await import('./shared/lib/entry-share-ingress')
-  const { entryShareFragment } = await import('./shared/crypto/entry-share-link')
+  const { entryShareFragment } = await import('@palladin/crypto')
   const id = '00112233-4455-4677-8899-aabbccddeeff'
   window.history.replaceState(null, '', `/share/${id}${entryShareFragment({ key: new Uint8Array(32).fill(3), accessToken: new Uint8Array(32).fill(7) })}`)
   ingress.captureEntryShareIngress(window)

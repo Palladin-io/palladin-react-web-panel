@@ -3,6 +3,7 @@ import { env } from '../../../shared/lib/env'
 import { useAuthStore } from '../stores/auth-store'
 import { sharedUnlockLinks } from '../shared-unlock/link-runtime'
 import { lockClientSession } from './manual-lock'
+import { testKey, isFreed } from '../../../test/test-keys'
 
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.test', sharedUnlockExtensionId: 'a'.repeat(32) } }))
 const accountId = '11111111-1111-4111-8111-111111111111', linkId = '22222222-2222-4222-8222-222222222222'
@@ -14,7 +15,7 @@ beforeEach(async () => {
   vi.stubGlobal('navigator', { locks: { request: async (_name: string, action: () => Promise<unknown>) => action() } })
   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('offline synthetic transport')))
   useAuthStore.setState({ userId: accountId, accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array([1, 2]), new Uint8Array([3, 4]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(3))
   await sharedUnlockLinks.adopt(scope, linkId)
 })
 afterEach(async () => {
@@ -24,7 +25,7 @@ afterEach(async () => {
 
 it('wipes local keys synchronously, preserves its own login and persists offline lock for later repair', async () => {
   const own = useAuthStore.getState(), locking = lockClientSession()
-  expect([...own.masterKey!]).toEqual([0, 0]); expect([...own.privateKey!]).toEqual([0, 0])
+  expect(isFreed(own.masterKey!)).toBe(true); expect(isFreed(own.privateKey!)).toBe(true)
   expect(useAuthStore.getState()).toMatchObject({ isVaultLocked: true, userId: accountId, accessToken: 'own-access', sessionId: 'own-refresh' })
   await locking
   expect((await sharedUnlockLinks.read(scope))!.pending).toMatchObject([{ action: 'lock' }])
@@ -69,11 +70,11 @@ it.each([accountId, '33333333-3333-4333-8333-333333333333'])('does not complete 
   const locking = lockClientSession()
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
   useAuthStore.setState({ userId: nextAccount, accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array([5]), new Uint8Array([6]))
+  useAuthStore.getState().unlockVault(testKey(5), testKey(6))
   const next = useAuthStore.getState()
   finish(reply({ sharedUnlockEnabled: true, revision: 4 })); await locking
   expect(fetcher).toHaveBeenCalledOnce()
-  expect(useAuthStore.getState().masterKey).toBe(next.masterKey); expect([...next.masterKey!]).toEqual([5])
+  expect(useAuthStore.getState().masterKey).toBe(next.masterKey); expect(isFreed(next.masterKey!)).toBe(false)
   expect((await sharedUnlockLinks.read(scope))!.pending).toMatchObject([{ action: 'lock' }])
 })
 

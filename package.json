@@ -21,20 +21,15 @@
     "@codemirror/state": "^6.7.0",
     "@codemirror/view": "^6.43.5",
     "@microsoft/signalr": "^10.0.11",
-    "@noble/hashes": "2.4.0",
-    "@palladin/crypto": "0.17.3",
-    "@react-oauth/google": "^0.13.4",
-    "@scure/bip39": "^2.0.1",
+    "@palladin/crypto": "0.18.0-rc.5",
     "@tanstack/react-query": "^5.90.21",
     "@tanstack/react-router": "^1.170.18",
     "@uiw/react-codemirror": "^4.25.10",
     "fflate": "^0.8.3",
     "firebase": "^11.10.0",
-    "hash-wasm": "^4.12.0",
     "i18next": "^26.0.5",
     "jsqr": "^1.4.0",
     "ky": "^1.14.3",
-    "libsodium-wrappers": "^0.8.2",
     "lucide-react": "^1.28.0",
     "papaparse": "^5.5.4",
     "qrcode": "^1.5.4",
@@ -48,10 +43,7 @@
     "zustand": "^5.0.11"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.14.5",
-    "@palladin/crypto": {
-      "zod": "$zod"
-    }
+    "@grpc/grpc-js": "1.14.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -60,7 +52,6 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@types/libsodium-wrappers": "^0.7.14",
     "@types/node": "^24.10.1",
     "@types/papaparse": "^5.5.2",
     "@types/qrcode": "^1.5.5",

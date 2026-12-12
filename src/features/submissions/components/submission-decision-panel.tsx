@@ -38,7 +38,7 @@ import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../../vaults/types'
 import { useMemberSyncStore, type DecryptedMemberVault } from '../../vaults/sync/member-sync-store'
 import type { SubmissionListItem } from '../api/submissions-api'
 import { StaleSubmissionTargetError } from '../submission-approval'
-import { hostOf, submissionSummaryKeys } from '../submission-presentation'
+import { submissionSummaryKeys } from '../submission-presentation'
 import { useApproverKeyPresentation } from '../use-approver-keys'
 import {
   SUBMISSIONS_QUERY_KEY,
@@ -49,6 +49,7 @@ import {
   type OpenedSubmission,
 } from '../use-submissions'
 import { ApproverKeyNotice } from './approver-key-notice'
+import { urlCredentialHost } from '../../../shared/lib/credential-host'
 
 export interface SubmissionReviewDialogProps {
   item: SubmissionListItem
@@ -133,7 +134,7 @@ interface DuplicateHint {
 }
 
 function findDuplicate(vaults: ReadonlyMap<string, DecryptedMemberVault>, payload: AgentSubmissionPayload): DuplicateHint | null {
-  const host = hostOf(payload.content.url)
+  const host = urlCredentialHost(payload.content.url)
   const username = payload.content.username
   if (!host || !username) return null
   for (const vault of vaults.values()) {
@@ -213,7 +214,8 @@ function SubmissionReviewForm({ item, opened, onClose }: {
 
   function handleApprove() {
     const grantRecipient = !covered && agentActive
-      ? { agentId: item.agentId, publicKey: agent.data!.publicKey!, recipientKeyVersion: agent.data!.recipientKeyVersion }
+      ? { agentId: item.agentId, publicKey: agent.data!.publicKey!, publicKeySuiteId: agent.data!.keySuiteId,
+        recipientKeyVersion: agent.data!.recipientKeyVersion }
       : undefined
     const input = mode === 'new'
       ? {

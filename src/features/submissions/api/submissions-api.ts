@@ -1,3 +1,4 @@
+import type { SigningKeyPublication, buildCanonicalGrantEnvelopeV3 } from '@palladin/crypto'
 import { api } from '../../../shared/api/client'
 import type {
   AgentEntrySubmission,
@@ -6,7 +7,6 @@ import type {
   OrganizationApproverManifest,
 } from '../../../shared/crypto/agent-submission'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
-import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
 import type { EntryUpdateMaterial } from '../../vaults/api/vault-api'
 
 export const APPROVER_KEY_STATUS_ABSENT = 'absent'
@@ -83,9 +83,8 @@ export interface SubmissionListItem {
 
 export interface SubmissionDetailResponse {
   submission: AgentEntrySubmission
-  /** The submitting Agent's Ed25519 key from the Agent directory, base64url. */
-  agentEd25519PublicKey: string
-  agentEd25519KeyVersion: number
+  /** The Agent's current signing key: a v3 submission verifies only with it, a frozen one only while it is Ed25519. */
+  agentSigningKey: SigningKeyPublication
 }
 
 export async function listSubmissions(state: SubmissionListState): Promise<SubmissionListItem[]> {
@@ -103,7 +102,7 @@ export interface SubmissionGrantBody {
   vaultId: string
   entryId: string
   agentId: string
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>
+  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>
   fieldSelectionMode: 'all'
   methods: string
 }

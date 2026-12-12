@@ -1,8 +1,8 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { openMemberIndex } from '../../../shared/crypto/entry-protocol'
 import { openVaultProjection } from '../../../shared/crypto/vault-protocol'
-import type { MemberVaultMetadataV1 } from '../../../shared/crypto/vault-plaintext'
-import { wipe } from '../../../shared/crypto/sodium'
+import { type MemberVaultMetadataV1, type SecretKeyHandle } from '@palladin/crypto'
+import { memberKeyFor } from '../../auth'
 import {
   assertMemberSyncPageAuthority,
   getMemberDeltaPage,
@@ -10,6 +10,7 @@ import {
   listEncryptedVaults,
   MemberSyncAccessDeniedError,
   MemberSyncResetRequiredError,
+  authenticatedOrganizationId,
   type EncryptedVaultSummary,
   type CurrentMemberEntryAccessContext,
   type MemberDeltaPage,
@@ -18,6 +19,7 @@ import {
 } from './member-sync-api'
 import { MemberSyncCacheQuotaError, type MemberSyncCache } from './member-sync-cache'
 import { memberVaultStructure, useMemberSyncStore, type MemberIndexRecord } from './member-sync-store'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 
 const CACHE_PAGE_ITEMS = 100
 const PROJECTION_CHUNK_ITEMS = 25
@@ -143,7 +145,7 @@ export class MemberSyncEngine {
     this.yieldControl = yieldControl
   }
 
-  async synchronize(userId: string, memberPrivateKey: Uint8Array, signal: AbortSignal): Promise<void> {
+  async synchronize(userId: string, memberPrivateKey: SecretKeyHandle, signal: AbortSignal): Promise<void> {
     const store = useMemberSyncStore.getState()
     store.begin()
     try {
@@ -207,23 +209,25 @@ export class MemberSyncEngine {
 
   private async synchronizeVault(
     userId: string,
-    memberPrivateKey: Uint8Array,
+    memberPrivateKey: SecretKeyHandle,
     vault: EncryptedVaultSummary,
     projectionBudget: ProjectionBudget,
     signal: AbortSignal,
   ): Promise<void> {
     const budgetBeforeVault = projectionBudget.count
-    const organizationId = vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId
-    let vaultKey: Uint8Array
+    const organizationId = authenticatedOrganizationId()
+    let vaultKey: SecretKeyHandle
     let metadata: MemberVaultMetadataV1
     try {
       const opened = await openVaultProjection({
         id: vault.id,
         organizationId,
         memberKeyGeneration: vault.memberKeyGeneration,
+        metadataRevision: vault.metadataRevision,
+        currentKeyEpoch: vault.currentKeyEpoch,
         memberVaultMetadata: vault.memberVaultMetadata,
         memberVaultKey: vault.memberVaultKey,
-      }, memberPrivateKey, userId)
+      }, memberKeyFor(memberPrivateKey), userId)
       vaultKey = opened.vaultKey
       metadata = opened.metadata
     } catch (error) {
@@ -285,14 +289,14 @@ export class MemberSyncEngine {
       if (error instanceof MemberVaultSyncFailure || signal.aborted) throw error
       throw new MemberVaultSyncFailure('sync', error, metadata)
     } finally {
-      wipe(vaultKey)
+      releaseKey(vaultKey)
     }
   }
 
   private async decryptCachedIndex(
     userId: string,
     vault: EncryptedVaultSummary,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     projectionBudget: ProjectionBudget,
     signal: AbortSignal,
   ): Promise<Map<string, MemberIndexRecord>> {
@@ -310,7 +314,7 @@ export class MemberSyncEngine {
   private async rebuildSnapshot(
     userId: string,
     vault: EncryptedVaultSummary,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     metadata: MemberVaultMetadataV1,
     projectionBudget: ProjectionBudget,
     signal: AbortSignal,
@@ -333,7 +337,7 @@ export class MemberSyncEngine {
   private async rebuildSnapshotAttempt(
     userId: string,
     vault: EncryptedVaultSummary,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     metadata: MemberVaultMetadataV1,
     projectionBudget: ProjectionBudget,
     signal: AbortSignal,
@@ -374,7 +378,7 @@ export class MemberSyncEngine {
     userId: string,
     vault: EncryptedVaultSummary,
     namespace: string,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     entries: Map<string, MemberIndexRecord>,
     afterSequence: string,
     projectionBudget: ProjectionBudget,
@@ -401,7 +405,7 @@ export class MemberSyncEngine {
   private async applyActiveDelta(
     userId: string,
     vault: EncryptedVaultSummary,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     metadata: MemberVaultMetadataV1,
     entries: Map<string, MemberIndexRecord>,
     afterSequence: string,
@@ -458,7 +462,7 @@ export class MemberSyncEngine {
     items: MemberSyncItem[],
     entries: Map<string, MemberIndexRecord>,
     vault: EncryptedVaultSummary,
-    vaultKey: Uint8Array,
+    vaultKey: SecretKeyHandle,
     projectionBudget: ProjectionBudget,
     signal: AbortSignal,
   ): Promise<void> {
@@ -477,7 +481,7 @@ export class MemberSyncEngine {
           }
           try {
             const payload = await openMemberIndex(item.entryKey, item.memberIndex, vaultKey, {
-              organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+              organizationId: authenticatedOrganizationId(),
               vaultId: vault.id,
               entryId: item.entryId,
               revision: item.memberIndexRevision,

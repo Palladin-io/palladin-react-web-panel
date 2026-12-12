@@ -1,4 +1,5 @@
-import type { CustomField, EntryType } from '../types'
+import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
+import type { CustomField, EntryType, ScriptInterpreter, ScriptRef } from '../types'
 
 /**
  * Stable identifiers for every source format the wizard understands. The
@@ -32,8 +33,8 @@ export type ImportFormat =
 /**
  * A single entry recovered from a source file, before it is encrypted. Fields
  * are already `.trim()`-ed and TOTP is normalised to an `otpauth://` URI. `value`
- * is only populated for KEY-type entries (Palladin JSON round-trip); every other
- * source produces CREDENTIAL entries.
+ * is only populated for KEY and SCRIPT entries (Palladin JSON round-trip); other
+ * sources produce CREDENTIAL entries.
  */
 export interface ParsedEntry {
   label: string
@@ -55,9 +56,19 @@ export interface ParsedEntry {
   icon?: string
   color?: string
   fields?: CustomField[]
+  /** Created, then moved to Archive through the regular Entry lifecycle. */
+  archived?: boolean
+  /** Entry id in the exporting Vault (Palladin JSON); the target of source Script refs. */
+  sourceId?: string
+  /** Source custom field id → fresh imported field id, for rewriting Script refs. */
+  sourceFieldIds?: ReadonlyMap<string, string>
+  /** Script entries: `value` holds the source, refs still name source Entry ids until import rewrites them. */
+  interpreter?: ScriptInterpreter
+  execution?: ScriptExecutionMetadataV1
+  refs?: ScriptRef[]
 }
 
-/** Non-login rows we deliberately drop, tallied by reason for the preview step. */
+/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, and CSV `script`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>

@@ -1,5 +1,6 @@
-import { getAccount } from '../../shared/api/account-api'
+import { getAccount, memberKeySuiteOf } from '../../shared/api/account-api'
 import {
+  APPROVER_MANIFEST_SCHEMA_V3,
   buildApproverKeySetChange,
   openOwnApproverKeys,
   wipeApproverKeys,
@@ -55,18 +56,24 @@ export async function currentMemberAuthority(): Promise<ApproverMemberAuthority>
     || !account.memberKeyVersion || account.userId !== userId || !userId) {
     throw new ApproverKeysLockedError()
   }
-  return { organizationId, memberId: userId, memberKeyVersion: account.memberKeyVersion, memberPrivateKey: privateKey }
+  return {
+    organizationId, memberId: userId, memberKeyVersion: account.memberKeyVersion,
+    memberKey: { privateKey, keySuiteId: memberKeySuiteOf(account) },
+  }
 }
 
 export function isServedApprover(state: ApproverKeysResponse): boolean {
   return state.status === APPROVER_KEY_STATUS_READY && (state.myWraps?.length ?? 0) === 2 && state.manifest !== null
 }
 
-/** Automatic maintenance needs no decision; re-bootstrap is always explicit. */
+/**
+ * Automatic maintenance needs no decision; re-bootstrap is always explicit. A
+ * frozen v1/v2 key set (Ed25519 signing key) is rotated to v3 on unlock.
+ */
 export function nextApproverKeyAction(state: ApproverKeysResponse): ApproverKeySetChangeKind | null {
   if (state.status === APPROVER_KEY_STATUS_ABSENT) return 'bootstrap'
   if (!isServedApprover(state)) return null
-  if (state.rotationRequired) return 'rotate'
+  if (state.rotationRequired || state.manifest!.schema !== APPROVER_MANIFEST_SCHEMA_V3) return 'rotate'
   if (state.approvers.some((approver) => !approver.hasWrap)) return 'addApprovers'
   return null
 }
@@ -91,13 +98,13 @@ export async function runApproverKeyChange(
       kind,
       organizationId: authority.organizationId,
       memberId: authority.memberId,
-      memberPrivateKey: authority.memberPrivateKey,
+      memberKey: authority.memberKey,
       challenge,
       ...(state.manifest ? { currentManifest: state.manifest } : {}),
       ...(currentKeys ? { currentKeys } : {}),
     })
     // Material prepared by an invalidated unlock session is never submitted.
-    if (useAuthStore.getState().privateKey !== authority.memberPrivateKey) throw new ApproverKeysLockedError()
+    if (useAuthStore.getState().privateKey !== authority.memberKey.privateKey) throw new ApproverKeysLockedError()
     await submitApproverKeySetChange(CHANGE_ROUTE[kind], { challengeId: challenge.challengeId, ...change })
   } finally {
     if (currentKeys) wipeApproverKeys(currentKeys)

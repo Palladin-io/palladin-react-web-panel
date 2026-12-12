@@ -5,11 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 import i18n from '../../../shared/lib/i18n'
 import { captureEntryShareIngress, clearPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
-import { entryShareFragment } from '../../../shared/crypto/entry-share-link'
+import { entryShareFragment, prepareEntryShare } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { EntryShareReceiverPage } from './entry-share-receiver-page'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
-import { prepareEntryShare } from '../../../shared/crypto/entry-share'
 import { env } from '../../../shared/lib/env'
 
 const api = vi.hoisted(() => ({ open: vi.fn(), otp: vi.fn(), verifyOtp: vi.fn(), verifyAccount: vi.fn(), secret: vi.fn(), receive: vi.fn(), confirm: vi.fn(), end: vi.fn(), error: vi.fn(), save: vi.fn(), success: vi.fn() }))

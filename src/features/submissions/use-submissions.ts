@@ -6,7 +6,6 @@ import {
   type AgentEntrySubmission,
   type AgentSubmissionPayload,
 } from '../../shared/crypto/agent-submission'
-import { decodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
 import { useAuthStore } from '../auth'
 import { GRANT_STATUS_ACTIVE, GRANT_TYPE_FULL, GRANT_TYPE_GRANULAR, getOrgGrants } from '../grants'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from '../grants/query-keys'
@@ -53,10 +52,11 @@ async function openSubmission(item: SubmissionListItem, signal: AbortSignal): Pr
       organizationId: authority.organizationId,
       submissionId: item.submissionId,
       agentId: item.agentId,
-      agentEd25519PublicKey: decodeBase64Url(detail.agentEd25519PublicKey),
+      agentSigningKey: detail.agentSigningKey,
       approverKeys: keys,
     })
-    return { submission: detail.submission, payload }
+    // The core checked the payload against the submission contract before returning it.
+    return { submission: detail.submission, payload: payload as unknown as AgentSubmissionPayload }
   } finally {
     wipeApproverKeys(keys)
   }
