@@ -1,18 +1,22 @@
+import type { ReactNode } from 'react'
 import { SubmissionCustomFields } from './submission-custom-fields'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { hasApiErrorKey } from '../../../shared/api/error-response'
 import { Button } from '../../../shared/components/button'
+import { InfoZone } from '../../../shared/components/info-zone'
+import { CopyButton } from '../../../shared/components/copy-button'
+import { DialogFooter } from '../../../shared/components/dialog-footer'
+import { IconSelect } from '../../../shared/components/icon-select'
+import { ModalShell } from '../../../shared/components/modal-shell'
+import { READ_CARD_CLASSES, ReadCard, ReadRow, ReadSecretRow, ReadValueRow } from '../../../shared/components/read-rows'
 import { ErrorState } from '../../../shared/components/error-state'
 import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
-import { FormSelect } from '../../../shared/components/form-select'
-import { FormTextarea } from '../../../shared/components/form-textarea'
 import { Icon } from '../../../shared/components/icon'
-import { SecretInput } from '../../../shared/components/secret-input'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
-import { ToggleSwitch } from '../../../shared/components/toggle-switch'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import {
   AgentSubmissionCryptoError,
@@ -20,13 +24,19 @@ import {
   submissionCanCreateEntry,
   type AgentSubmissionPayload,
 } from '../../../shared/crypto/agent-submission'
-import { DETAIL_SURFACE_CLASSES } from '../../../shared/lib/styles'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { AGENT_STATUS_ACTIVE, AgentAvatar, getAgent } from '../../agents'
 import { useAuthStore } from '../../auth'
-import { formatGrantDate, formatRelativeTime } from '../../grants'
+import { formatGrantDate } from '../../grants'
+import { EntryIcon } from '../../vaults/components/entry-icon'
+import { VaultIconCircle } from '../../vaults/components/vault-icon-circle'
+import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
+import { buildMemberVaultList } from '../../vaults/sync/member-vault-list'
+import { useWebsiteIcon } from '../../../shared/hooks/use-website-icon'
+import { memberEntryPresentation } from '../../vaults/sync/member-entry-list'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../../vaults/types'
 import { useMemberSyncStore, type DecryptedMemberVault } from '../../vaults/sync/member-sync-store'
-import type { ApproveSubmissionResponse, SubmissionListItem } from '../api/submissions-api'
+import type { SubmissionListItem } from '../api/submissions-api'
 import { StaleSubmissionTargetError } from '../submission-approval'
 import { submissionSummaryKeys } from '../submission-presentation'
 import { useApproverKeyPresentation } from '../use-approver-keys'
@@ -41,47 +51,80 @@ import {
 import { ApproverKeyNotice } from './approver-key-notice'
 import { urlCredentialHost } from '../../../shared/lib/credential-host'
 
-export interface SubmissionDecisionPanelProps {
+export interface SubmissionReviewDialogProps {
   item: SubmissionListItem
-  onApproved: (result: ApproveSubmissionResponse) => void
+  onClose: () => void
 }
 
-export function SubmissionDecisionPanel({ item, onApproved }: SubmissionDecisionPanelProps) {
+/** Review of one pending submission; deciding it removes it from the pending list. */
+export function SubmissionReviewDialog({ item, onClose }: SubmissionReviewDialogProps) {
   const { t } = useTranslation()
   const keyPresentation = useApproverKeyPresentation()
   const review = useSubmissionReview(keyPresentation === 'ready' ? item : undefined)
 
-  if (keyPresentation !== 'ready') return <ApproverKeyNotice presentation={keyPresentation} />
-  if (review.isPending) return <SkeletonBlock height="16rem" rounded="xl" />
-  if (review.isError) {
-    const code = review.error instanceof AgentSubmissionCryptoError ? review.error.code : null
-    return (
-      <div className="flex flex-col gap-4">
-        <ErrorState
-          message={code ? t('submissions.review.unverified', { code }) : t('submissions.review.loadFailed')}
-          retryLabel={t('submissions.review.retry')}
-          onRetry={() => review.refetch()}
-        />
-        <DenyOnlyFooter item={item} />
-      </div>
-    )
+  if (keyPresentation === 'ready' && review.isSuccess) {
+    return <SubmissionReviewForm key={item.submissionId} item={item} opened={review.data} onClose={onClose} />
   }
-  return <SubmissionReviewForm key={item.submissionId} item={item} opened={review.data} onApproved={onApproved} />
+  const code = review.error instanceof AgentSubmissionCryptoError ? review.error.code : null
+  return (
+    <ReviewShell
+      onClose={onClose}
+      footer={
+        <DialogFooter>
+          {keyPresentation === 'ready' && review.isError
+            ? <DenyButton item={item} className="flex-1" />
+            : (
+              <Button variant="subtle" size="sm" className="flex-1" onClick={onClose}>
+                {t('common.close')}
+              </Button>
+            )}
+        </DialogFooter>
+      }
+    >
+      {keyPresentation !== 'ready' ? <ApproverKeyNotice presentation={keyPresentation} />
+        : review.isError ? (
+          <ErrorState
+            message={code ? t('submissions.review.unverified', { code }) : t('submissions.review.loadFailed')}
+            retryLabel={t('submissions.review.retry')}
+            onRetry={() => review.refetch()}
+          />
+        ) : <SkeletonBlock height="16rem" rounded="xl" />}
+    </ReviewShell>
+  )
 }
 
-function DenyOnlyFooter({ item }: { item: SubmissionListItem }) {
+function ReviewShell({ onClose, footer, children }: {
+  onClose?: () => void
+  footer: ReactNode
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  return (
+    <ModalShell
+      ariaLabel={t('submissions.detailLabel')}
+      title={t('submissions.detailLabel')}
+      onClose={onClose}
+      trapFocus
+      width={560}
+      surfaceClassName="dialog-brand-chrome"
+      footer={footer}
+    >
+      {children}
+    </ModalShell>
+  )
+}
+
+function DenyButton({ item, className }: { item: SubmissionListItem; className: string }) {
   const { t } = useTranslation()
   const deny = useDenySubmission()
   return (
-    <div className="flex justify-end">
-      <Button variant="subtle" size="sm" disabled={deny.isPending}
-        onClick={() => deny.mutate(item.submissionId, {
-          onSuccess: () => toast.success(t('submissions.decision.denied')),
-          onError: () => toast.error(t('submissions.decision.denyFailed')),
-        })}>
-        {t('submissions.decision.deny')}
-      </Button>
-    </div>
+    <Button variant="danger" size="sm" className={className} disabled={deny.isPending}
+      onClick={() => deny.mutate(item.submissionId, {
+        onSuccess: () => toast.success(t('submissions.decision.denied')),
+        onError: () => toast.error(t('submissions.decision.denyFailed')),
+      })}>
+      {t('submissions.decision.deny')}
+    </Button>
   )
 }
 
@@ -108,22 +151,14 @@ function findDuplicate(vaults: ReadonlyMap<string, DecryptedMemberVault>, payloa
 
 type Conflict = 'stale' | 'typeMismatch' | null
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <dt className="shrink-0 text-ui text-[var(--cv-t3)]">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-ui font-medium text-[var(--cv-t1)]">{value}</dd>
-    </div>
-  )
-}
-
-function SubmissionReviewForm({ item, opened, onApproved }: {
+function SubmissionReviewForm({ item, opened, onClose }: {
   item: SubmissionListItem
   opened: OpenedSubmission
-  onApproved: (result: ApproveSubmissionResponse) => void
+  onClose: () => void
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { payload, submission } = opened
   const target = submission.target
   const vaults = useMemberSyncStore((state) => state.vaults)
@@ -136,6 +171,14 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
   const targetVault = target.vaultId ? vaults.get(target.vaultId) : undefined
   const targetIndex = target.entryId ? targetVault?.entries.get(target.entryId)?.payload : undefined
   const [label, setLabel] = useState(payload.label ?? targetIndex?.memberLabel ?? '')
+  // An update applies the Agent-proposed name too, so it must be visible before approval.
+  const proposedRename = target.kind === 'update' && payload.label?.trim()
+    && payload.label.trim() !== targetIndex?.memberLabel ? payload.label.trim() : null
+  const websiteIcon = useWebsiteIcon(payload.content.url)
+  const targetEntry = target.entryId ? targetVault?.entries.get(target.entryId) : undefined
+  const entryIcon = mode === 'update' && targetEntry
+    ? memberEntryPresentation(targetEntry)
+    : { type: submissionEntryTypeName(submission.entryType) === 'key' ? ENTRY_TYPE_KEY : ENTRY_TYPE_CREDENTIAL, icon: websiteIcon }
   // Derived, not initialised once: after a deep-link unlock the Vaults arrive later. An explicit
   // choice wins while that Vault stays writable; otherwise the suggestion, then the first Vault.
   const [chosenVaultId, setVaultId] = useState<string | null>(null)
@@ -143,14 +186,15 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
   const vaultId = isWritable(chosenVaultId) ? chosenVaultId!
     : isWritable(target.suggestedVaultId) ? target.suggestedVaultId! : writableVaults[0]?.vaultId ?? ''
   const [labelTouched, setLabelTouched] = useState(false)
-  const [grantEnabled, setGrantEnabled] = useState(true)
-  const [shown, setShown] = useState<Record<string, boolean>>({})
   const [conflict, setConflict] = useState<Conflict>(null)
   const approve = useApproveSubmission()
   const deny = useDenySubmission()
   const summary = submissionSummaryKeys(item)
   const entryType = submissionEntryTypeName(submission.entryType)
   const accessVaultId = mode === 'update' ? target.vaultId : vaultId
+  const vaultItems = useMemo(() => buildMemberVaultList(vaults), [vaults])
+  const shownVault = vaultItems.find((vault) => vault.id === (mode === 'update' ? target.vaultId : vaultId))
+
   const coverage = useExistingAgentAccess(item.agentId, accessVaultId, mode === 'update' ? target.entryId : undefined)
   const agent = useQuery({
     queryKey: ['submissions', 'agent', item.agentId],
@@ -160,7 +204,7 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
   const agentActive = agent.data?.status === AGENT_STATUS_ACTIVE && Boolean(agent.data.publicKey)
   const covered = coverage.data === 'full' || coverage.data === 'entry'
   // The default grant needs the authoritative Agent key; never fall back to approving without it.
-  const awaitingAgent = grantEnabled && !covered && !agent.isSuccess
+  const awaitingAgent = !covered && !agent.isSuccess
   const duplicate = mode === 'new' && entryType === 'credential' ? findDuplicate(vaults, payload) : null
   const labelValid = mode === 'update' || label.trim().length > 0
   const busy = approve.isPending || deny.isPending
@@ -169,12 +213,15 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
     && (mode === 'update' || Boolean(vaultId)) && !coverage.isPending && !awaitingAgent
 
   function handleApprove() {
-    const grantRecipient = grantEnabled && !covered && agentActive
+    const grantRecipient = !covered && agentActive
       ? { agentId: item.agentId, publicKey: agent.data!.publicKey!, publicKeySuiteId: agent.data!.keySuiteId,
         recipientKeyVersion: agent.data!.recipientKeyVersion }
       : undefined
     const input = mode === 'new'
-      ? { kind: 'new' as const, submissionId: item.submissionId, vaultId, payload, label: label.trim(), agent: grantRecipient }
+      ? {
+          kind: 'new' as const, submissionId: item.submissionId, vaultId, payload, label: label.trim(), agent: grantRecipient,
+          ...(websiteIcon ? { iconReference: websiteIcon } : {}),
+        }
       : {
           kind: 'update' as const, submissionId: item.submissionId, vaultId: target.vaultId!, entryId: target.entryId!,
           expectedEntryRevision: target.expectedEntryRevision!, payload, agent: grantRecipient,
@@ -182,8 +229,16 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
         }
     approve.mutate(input, {
       onSuccess: (result) => {
-        toast.success(t('submissions.decision.approved'))
-        onApproved(result)
+        toast.success(t('submissions.decision.approved'), {
+          action: {
+            label: t('submissions.decision.openEntry'),
+            onClick: () => navigate({
+              to: '/vaults/$vaultId/entries/$entryId',
+              params: { vaultId: result.vaultId, entryId: result.entryId },
+            }),
+          },
+        })
+        onClose()
       },
       onError: async (error) => {
         if (error instanceof StaleSubmissionTargetError || await hasApiErrorKey(error, 'stale-target-revision')) {
@@ -230,155 +285,185 @@ function SubmissionReviewForm({ item, opened, onApproved }: {
   }
 
   const content = payload.content
-  const secretField = (id: 'password' | 'value', labelKey: string) => content[id] !== undefined ? (
-    <SecretInput
-      id={`submission-${id}`}
-      label={t(labelKey)}
-      value={content[id]!}
-      onChange={() => undefined}
-      readOnly
-      monospace={id === 'value'}
-      shown={Boolean(shown[id])}
-      onToggleShown={() => setShown((current) => ({ ...current, [id]: !current[id] }))}
-    />
-  ) : null
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className={`${DETAIL_SURFACE_CLASSES} p-4`}>
-        <div className="flex min-w-0 items-start gap-3">
-          <AgentAvatar agent={{ name: item.agentName, agentId: item.agentId, iconKey: agent.data?.iconKey ?? null, iconColor: agent.data?.iconColor ?? null }} size={40} />
+    <ReviewShell
+      onClose={busy ? undefined : onClose}
+      footer={
+        <DialogFooter>
+          <Button variant="danger" size="sm" className="flex-1" disabled={busy} onClick={handleDeny}>
+            {t('submissions.decision.deny')}
+          </Button>
+          <Button variant="positive" size="sm" className="flex-[2]" disabled={!canApprove} onClick={handleApprove}>
+            {approve.isPending ? t('submissions.decision.approving') : t('submissions.decision.approve')}
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className={`${READ_CARD_CLASSES} flex items-start gap-2.5 px-[0.875rem] py-2.5`}>
+          <AgentAvatar
+            agent={{ name: item.agentName, agentId: item.agentId, iconKey: agent.data?.iconKey ?? null, iconColor: agent.data?.iconColor ?? null }}
+            size={36}
+          />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-heading font-bold text-[var(--cv-t1)]">{item.agentName}</h2>
-            <p className="truncate text-meta text-[var(--cv-t3)]">{formatRelativeTime(item.createdAt, t)}</p>
+            <p className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]">{item.agentName}</p>
+            <p className="mt-1 truncate text-meta text-[var(--cv-t3)]">
+              {t(mode === 'update' ? 'submissions.review.headlineUpdate' : 'submissions.review.headlineNew')}
+            </p>
           </div>
         </div>
-        <dl className="mt-5 flex flex-col gap-3 border-t border-[var(--cv-divider)] pt-4">
-          <DetailRow label={t('submissions.review.proposal')} value={t(summary.kindKey)} />
-          <DetailRow label={t('submissions.review.entryType')} value={t(summary.typeKey)} />
-          <DetailRow label={t('submissions.review.submitted')} value={formatGrantDate(item.createdAt)} />
-          {target.kind === 'update' && (
-            <DetailRow
-              label={t('submissions.review.updates')}
-              value={`${targetIndex?.memberLabel ?? t('submissions.review.unknownEntry')}${
-                targetVault?.metadata?.name ? ` · ${targetVault.metadata.name}` : ''}`}
-            />
-          )}
-        </dl>
-      </section>
 
-      {target.kind === 'update' && (payload.schema !== 'palladin.agent-submission-payload.v2' || content.password !== undefined) && (
-        <WarningZone title={t('submissions.review.updateWarningTitle')}>
-          {t('submissions.review.updateWarning')}
-        </WarningZone>
-      )}
-
-      {conflict === 'stale' && (
-        <WarningZone title={t('submissions.review.staleTitle')}>{t('submissions.review.stale')}</WarningZone>
-      )}
-      {conflict === 'typeMismatch' && (
-        <WarningZone title={t('submissions.review.typeMismatchTitle')}>{t('submissions.review.typeMismatch')}</WarningZone>
-      )}
-      {conflict && (
-        <div className="flex flex-col items-end gap-2">
-          {!canCreate && <p className="text-meta text-[var(--cv-t3)]">{t('submissions.review.incompleteNew')}</p>}
-          <Button variant="subtle" size="sm" icon="add" disabled={!canCreate} onClick={switchToNewEntry}>
-            {t('submissions.review.saveAsNew')}
-          </Button>
-        </div>
-      )}
-
-      <section className={`${DETAIL_SURFACE_CLASSES} flex flex-col gap-3 p-4`}>
-        <FormInput
-          id="submission-label"
-          label={t('submissions.review.label')}
-          value={label}
-          maxLength={256}
-          onChange={(event) => setLabel(event.target.value)}
-          onBlur={() => setLabelTouched(true)}
-          error={labelTouched && !labelValid}
-        />
-        <FeedbackSlot visible={labelTouched && !labelValid} color="red">
-          {t('submissions.review.labelRequired')}
-        </FeedbackSlot>
-        {mode === 'new' && (
-          <FormSelect
-            id="submission-vault"
-            label={t('submissions.review.vault')}
-            value={vaultId}
-            onChange={(event) => setVaultId(event.target.value)}
-            disabled={writableVaults.length === 0}
-          >
-            {writableVaults.map((vault) => (
-              <option key={vault.vaultId} value={vault.vaultId}>{vault.metadata!.name}</option>
-            ))}
-          </FormSelect>
-        )}
-        {payload.description !== undefined && (
-          <FormTextarea id="submission-description" label={t('submissions.review.description')} value={payload.description} readOnly />
-        )}
-        {content.username !== undefined && (
-          <FormInput id="submission-username" label={t('submissions.review.username')} value={content.username} readOnly />
-        )}
-        {secretField('password', target.kind === 'update' ? 'submissions.review.newPassword' : 'submissions.review.password')}
-        {secretField('value', 'submissions.review.value')}
-        {content.url !== undefined && (
-          <FormInput id="submission-url" label={t('submissions.review.url')} value={content.url} readOnly />
-        )}
-        {content.notes !== undefined && (
-          <FormTextarea id="submission-notes" label={t('submissions.review.notes')} value={content.notes} readOnly />
-        )}
-        {content.customFields && content.customFields.length > 0 && <SubmissionCustomFields fields={content.customFields} />}
         {duplicate && (
           <p className="flex items-start gap-2 text-meta text-[var(--cv-t3)]" role="status">
             <Icon name="info" size={16} className="mt-0.5 shrink-0" />
             <span>{t('submissions.review.duplicate', { label: duplicate.label, vault: duplicate.vaultName })}</span>
           </p>
         )}
-      </section>
 
-      <section className={`${DETAIL_SURFACE_CLASSES} p-4`} aria-labelledby="submission-access-title">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 id="submission-access-title" className="text-heading-sm font-bold text-[var(--cv-t1)]">
-              {t('submissions.access.title')}
-            </h3>
-            <p className="mt-1 text-ui text-[var(--cv-t3)]">
-              {coverage.data === 'full' ? t('submissions.access.coveredFull', { agent: item.agentName })
-                : coverage.data === 'entry' ? t('submissions.access.coveredEntry', { agent: item.agentName })
-                  : agent.isError ? t('submissions.access.agentLoadFailed')
-                  : !agentActive && agent.isSuccess ? t('submissions.access.agentInactive')
-                    : t('submissions.access.description', { agent: item.agentName })}
-            </p>
-          </div>
-          {!covered && agent.isError && (
-            <Button variant="subtle" size="sm" onClick={() => agent.refetch()}>
-              {t('submissions.access.retry')}
+        {conflict === 'stale' && (
+          <WarningZone title={t('submissions.review.staleTitle')}>{t('submissions.review.stale')}</WarningZone>
+        )}
+        {conflict === 'typeMismatch' && (
+          <WarningZone title={t('submissions.review.typeMismatchTitle')}>{t('submissions.review.typeMismatch')}</WarningZone>
+        )}
+        {conflict && (
+          <div className="flex flex-col items-end gap-2">
+            {!canCreate && <p className="text-meta text-[var(--cv-t3)]">{t('submissions.review.incompleteNew')}</p>}
+            <Button variant="subtle" size="sm" icon="add" disabled={!canCreate} onClick={switchToNewEntry}>
+              {t('submissions.review.saveAsNew')}
             </Button>
+          </div>
+        )}
+
+        <ReadCard>
+          {mode === 'new' ? (
+            <div className="card-brand-header rounded-t-xl px-4 py-3">
+              <div className="flex items-end gap-2">
+                <div className="flex h-control shrink-0 items-center">
+                  <EntryIcon icon={entryIcon.icon ?? undefined} type={entryIcon.type} size={36} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <FormInput
+                    id="submission-label"
+                    label={t('submissions.review.label')}
+                    value={label}
+                    maxLength={256}
+                    onChange={(event) => setLabel(event.target.value)}
+                    onBlur={() => setLabelTouched(true)}
+                    error={labelTouched && !labelValid}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <IconSelect
+                    id="submission-vault"
+                    label={t('submissions.review.vault')}
+                    value={vaultId}
+                    disabled={writableVaults.length === 0}
+                    onChange={setVaultId}
+                    searchPlaceholder={t('submissions.review.searchVaults')}
+                    emptyText={t('submissions.review.noVaults')}
+                    options={writableVaults.flatMap((vault) => {
+                      const item = vaultItems.find((candidate) => candidate.id === vault.vaultId)
+                      return item ? [{
+                        value: item.id,
+                        label: item.name ?? '',
+                        icon: (
+                          <VaultIconCircle
+                            vaultId={item.id}
+                            icon={item.icon ?? DEFAULT_VAULT_ICON}
+                            color={item.color ?? DEFAULT_VAULT_COLOR}
+                            size={26}
+                            bare
+                          />
+                        ),
+                      }] : []
+                    })}
+                  />
+                </div>
+              </div>
+              <FeedbackSlot visible={labelTouched && !labelValid} color="red">
+                {t('submissions.review.labelRequired')}
+              </FeedbackSlot>
+            </div>
+          ) : (
+            <>
+              <ReadRow
+                label={t('submissions.review.entry')}
+                actions={<EntryIcon icon={entryIcon.icon ?? undefined} type={entryIcon.type} size={36} />}
+              >
+                <span className="block truncate font-semibold">
+                  {targetIndex?.memberLabel ?? t('submissions.review.unknownEntry')}
+                </span>
+              </ReadRow>
+              {proposedRename && (
+                <ReadRow label={t('submissions.review.newName')}>
+                  <span className="block truncate font-semibold">{proposedRename}</span>
+                </ReadRow>
+              )}
+              <ReadRow
+                label={t('submissions.review.vault')}
+                actions={shownVault ? (
+                  <VaultIconCircle
+                    vaultId={shownVault.id}
+                    icon={shownVault.icon ?? DEFAULT_VAULT_ICON}
+                    color={shownVault.color ?? DEFAULT_VAULT_COLOR}
+                    size={36}
+                  />
+                ) : undefined}
+              >
+                <span className="block truncate">{shownVault?.name ?? t('submissions.review.unknownEntry')}</span>
+              </ReadRow>
+            </>
           )}
-          {!covered && !agent.isError && (
-            <ToggleSwitch
-              checked={grantEnabled && agentActive}
-              label={t('submissions.access.toggle')}
-              disabled={!agentActive || busy}
-              onChange={setGrantEnabled}
+          {payload.description !== undefined && (
+            <ReadValueRow label={t('submissions.review.description')} value={payload.description} multiline />
+          )}
+          {content.username !== undefined && (
+            <ReadValueRow label={t('submissions.review.username')} value={content.username} copyLabel={t('vault.entry.copyUsername')} />
+          )}
+          {content.password !== undefined && (
+            <ReadSecretRow
+              label={t(target.kind === 'update' ? 'submissions.review.newPassword' : 'submissions.review.password')}
+              value={content.password}
+              copyLabel={t('vault.entry.copyPassword')}
             />
           )}
-        </div>
-      </section>
+          {content.value !== undefined && (
+            <ReadSecretRow label={t('submissions.review.value')} value={content.value} monospace />
+          )}
+          {content.url !== undefined && (
+            <ReadRow label={t('submissions.review.url')} actions={<CopyButton value={content.url} label={t('vault.entry.copyUrl')} />}>
+              <span className="block truncate" title={content.url}>{content.url}</span>
+            </ReadRow>
+          )}
+          {content.notes !== undefined && (
+            <ReadValueRow label={t('submissions.review.notes')} value={content.notes} multiline />
+          )}
+          <ReadRow label={t('submissions.review.entryType')}>{t(summary.typeKey)}</ReadRow>
+          <ReadRow label={t('submissions.review.submitted')}>{formatGrantDate(item.createdAt)}</ReadRow>
+        </ReadCard>
 
-      {!canManageVaults && (
-        <p className="text-meta text-[var(--cv-t3)]" role="status">{t('submissions.decision.vaultManageRequired')}</p>
-      )}
+        {content.customFields && content.customFields.length > 0 && <SubmissionCustomFields fields={content.customFields} />}
 
-      <div className="flex justify-end gap-2 border-t border-[var(--cv-divider)] pt-4">
-        <Button variant="subtle" size="sm" disabled={busy} onClick={handleDeny}>
-          {t('submissions.decision.deny')}
-        </Button>
-        <Button variant="positive" size="sm" icon="check" disabled={!canApprove} onClick={handleApprove}>
-          {approve.isPending ? t('submissions.decision.approving') : t('submissions.decision.approve')}
-        </Button>
+        {!covered && agent.isError && (
+          <ErrorState
+            message={t('submissions.access.agentLoadFailed')}
+            retryLabel={t('submissions.access.retry')}
+            onRetry={() => agent.refetch()}
+          />
+        )}
+
+        {!canManageVaults && (
+          <p className="text-meta text-[var(--cv-t3)]" role="status">{t('submissions.decision.vaultManageRequired')}</p>
+        )}
+
+        {target.kind === 'update' && (payload.schema !== 'palladin.agent-submission-payload.v2' || content.password !== undefined) && (
+          <InfoZone title={t('submissions.review.updateWarningTitle')}>
+            {t('submissions.review.updateWarning')}
+          </InfoZone>
+        )}
       </div>
-    </div>
+    </ReviewShell>
   )
 }

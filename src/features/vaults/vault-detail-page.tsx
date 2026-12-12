@@ -38,6 +38,8 @@ export interface VaultDetailPageProps {
   initialTab?: VaultDetailTab
   /** Opens Import once when arriving from an onboarding deep link. */
   initialImport?: boolean
+  /** Grant to select in the Agents tab (deep link from an Inbox grant card). */
+  highlightGrantId?: string
 }
 
 /**
@@ -50,7 +52,12 @@ export interface VaultDetailPageProps {
  * settings form so settings are reachable without leaving the page;
  * the dedicated `/vaults/:id/settings` route stays as a deep link.
  */
-export function VaultDetailPage({ vaultId, initialTab, initialImport = false }: VaultDetailPageProps) {
+export function VaultDetailPage({
+  vaultId,
+  initialTab,
+  initialImport = false,
+  highlightGrantId,
+}: VaultDetailPageProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const vault = useVault(vaultId)
@@ -85,6 +92,7 @@ export function VaultDetailPage({ vaultId, initialTab, initialImport = false }: 
   ) : (
     <>
       <DetailBody
+        highlightGrantId={highlightGrantId}
         vault={vault.data}
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -162,6 +170,7 @@ interface DetailBodyProps {
   onExport: () => void
   onAddAgent: () => void
   showHeader?: boolean
+  highlightGrantId?: string
 }
 
 function DetailBody({
@@ -174,6 +183,7 @@ function DetailBody({
   onExport,
   onAddAgent,
   showHeader = true,
+  highlightGrantId,
 }: DetailBodyProps) {
   const { t } = useTranslation()
   const subtitle = t('vault.subtitle.entryCount', { count: vault.entryCount })
@@ -214,11 +224,11 @@ function DetailBody({
       {activeTab === 'entries' ? (
         // The entries tab pins its own search bar and scrolls only the list.
         <div className="min-h-0 flex-1">
-          <TabPanel activeTab={activeTab} vault={vault} />
+          <TabPanel activeTab={activeTab} vault={vault} highlightGrantId={highlightGrantId} />
         </div>
       ) : (
         <ScrollArea>
-          <TabPanel activeTab={activeTab} vault={vault} />
+          <TabPanel activeTab={activeTab} vault={vault} highlightGrantId={highlightGrantId} />
         </ScrollArea>
       )}
     </div>
@@ -261,15 +271,17 @@ function TabActions({ activeTab, onAddEntry, onImport, onExport, onAddAgent }: T
 function TabPanel({
   activeTab,
   vault,
+  highlightGrantId,
 }: {
   activeTab: VaultDetailTab
   vault: Vault
+  highlightGrantId?: string
 }) {
   switch (activeTab) {
     case 'entries':
       return <VaultEntriesTab vault={vault} />
     case 'agents':
-      return <VaultAgentsTab vaultId={vault.id} />
+      return <VaultAgentsTab vaultId={vault.id} highlightGrantId={highlightGrantId} />
     case 'audit-log':
       return <VaultDetailAuditLog vaultId={vault.id} />
     case 'members':

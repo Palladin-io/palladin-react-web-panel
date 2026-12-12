@@ -35,19 +35,3 @@ export const GRANT_MUTATION_INVALIDATION_KEYS = [
   GRANTS_QUERY_KEY,
   APPROVAL_AUDIT_LOG_QUERY_KEY,
 ] as const
-
-/** Filters accepted by the per-vault grants list endpoint. */
-export interface GrantListFilters {
-  status?: string
-  agentId?: string
-}
-
-/** Key for the per-vault grants list, scoped by its active filters. */
-export function vaultGrantsQueryKey(vaultId: string, filters: GrantListFilters = {}) {
-  return ['grants', 'vault', vaultId, filters] as const
-}
-
-/** Key for a single grant's detail. */
-export function grantDetailQueryKey(vaultId: string, grantId: string) {
-  return ['grants', 'vault', vaultId, 'detail', grantId] as const
-}

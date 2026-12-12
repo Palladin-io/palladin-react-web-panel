@@ -1,5 +1,5 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { Icon } from '../../../shared/components/icon'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
+import { SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
 import { useAuthStore } from '../../auth'
 import { PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { getAgent } from '../../agents'
@@ -27,7 +28,7 @@ import {
 import type { GrantPolicyBody } from '../grant-policy'
 import { parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
-import { useOrgGrants } from '../use-org-grants'
+import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
@@ -76,9 +77,17 @@ export interface OrgGrantsPanelProps {
    * tab already names the view, and the time markers add noise there.
    */
   bare?: boolean
+  /** Grant opened from an Inbox deep link: selected and scrolled into view. */
+  highlightGrantId?: string
 }
 
-export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPanelProps = {}) {
+export function OrgGrantsPanel({
+  agentId,
+  vaultId,
+  entryId,
+  bare,
+  highlightGrantId,
+}: OrgGrantsPanelProps = {}) {
   const { t } = useTranslation()
   const [statusFilter, setStatusFilter] = useState<Set<GrantStatus>>(new Set())
   const [search, setSearch] = useState('')
@@ -102,10 +111,9 @@ export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPan
   // Fetch the org list, scoped to the given filter (mutually exclusive embeds).
   // No server status filter — we filter client-side so the multi-select works
   // without N requests. Pending is always dropped here.
-  const grants = useOrgGrants(
-    agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {},
-    canManage,
-  )
+  const scope = agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {}
+  const grants = useOrgGrants(scope, canManage)
+  const located = useLocatedOrgGrant(scope, highlightGrantId, grants.data, canManage)
   // Vault names and Entry labels are encrypted vault metadata and therefore
   // intentionally do not come from the backend grant projection. Resolve them
   // from the in-memory member sync store when the Vault is unlocked; keep any
@@ -113,7 +121,10 @@ export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPan
   const memberVaults = useMemberSyncStore((state) => state.vaults)
   const items = useMemo(
     () =>
-      (grants.data?.items ?? [])
+      [
+        ...(grants.data?.items ?? []),
+        ...(located.data && !grants.data?.items.some((grant) => grant.id === located.data!.id) ? [located.data] : []),
+      ]
         .filter((g) => g.status !== GRANT_STATUS_PENDING)
         .map((grant) => {
           const memberVault = memberVaults.get(grant.vaultId)
@@ -125,7 +136,7 @@ export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPan
             ? { ...grant, vaultName, entryLabel }
             : grant
         }),
-    [grants.data, memberVaults],
+    [grants.data, located.data, memberVaults],
   )
   const reasons = useGrantReasons(items)
 
@@ -298,6 +309,7 @@ export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPan
                 onRevoke={() => setRevokeTarget(grant)}
                 onRegrant={() => setRegrantTarget(grant)}
                 disabled={revoke.isPending || regrantBusy}
+                highlighted={grant.id === highlightGrantId}
               />
             </li>
           ))}
@@ -325,6 +337,7 @@ export function OrgGrantsPanel({ agentId, vaultId, entryId, bare }: OrgGrantsPan
                       onRevoke={() => setRevokeTarget(grant)}
                       onRegrant={() => setRegrantTarget(grant)}
                       disabled={revoke.isPending || regrantBusy}
+                      highlighted={grant.id === highlightGrantId}
                     />
                   </li>
                 ))}
@@ -363,12 +376,14 @@ function OrgGrantRow({
   onRevoke,
   onRegrant,
   disabled,
+  highlighted,
 }: {
   grant: OrgGrant
   accessReason?: string
   onRevoke: () => void
   onRegrant: () => void
   disabled: boolean
+  highlighted: boolean
 }) {
   const { t } = useTranslation()
   const presentation = grantStatusPresentation(grant.status)
@@ -379,9 +394,20 @@ function OrgGrantRow({
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
   const activeCoveringGrantId = grant.activeCoveringGrantIds[0]
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (highlighted) cardRef.current?.scrollIntoView({ block: 'center' })
+  }, [highlighted])
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+    <div
+      ref={cardRef}
+      aria-current={highlighted || undefined}
+      className={`overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]${
+        highlighted ? ` ${SELECTED_NAVIGATION_CARD_CLASSES}` : ''
+      }`}
+    >
       <div className="flex items-center gap-2 px-[0.875rem] py-2.5">
         <AgentAvatar
           agent={{ name: agentName, agentId: grant.agentId ?? '', iconKey: grant.agentIconKey ?? null, iconColor: grant.agentIconColor ?? null }}
@@ -488,8 +514,9 @@ function OrgGrantRow({
             {t('grants.org.alreadyActive')}
           </span>
           <Link
-            to="/vaults/$vaultId/grants/$grantId"
-            params={{ vaultId: grant.vaultId, grantId: activeCoveringGrantId }}
+            to="/vaults/$vaultId"
+            params={{ vaultId: grant.vaultId }}
+            search={{ tab: 'agents', grant: activeCoveringGrantId }}
             className={`${POSITIVE_BUTTON_SM_CLASS} shrink-0`}
           >
             {t('grants.org.showActiveGrant')}

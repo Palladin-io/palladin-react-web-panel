@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationItem } from "./notifications-api";
 
 const markRead = vi.hoisted(() => vi.fn());
@@ -114,10 +114,24 @@ vi.mock("../grants", async (importOriginal) => ({
   useGrantHistoryMetadata: () => grantHistoryMetadata,
 }));
 
-const submissionsState = vi.hoisted(() => ({ canReview: false, pending: [] as unknown[] }));
+const submissionsState = vi.hoisted(() => ({
+  canReview: false,
+  pending: [] as unknown[],
+  trashed: [] as unknown[],
+  deny: vi.fn(),
+  restore: vi.fn(),
+}));
 vi.mock("../submissions", () => ({
   useCanReviewSubmissions: () => submissionsState.canReview,
-  useSubmissions: () => ({ data: submissionsState.pending }),
+  useSubmissions: (state: string) => ({
+    data: state === "trashed" ? submissionsState.trashed : submissionsState.pending,
+  }),
+  useSubmissionSites: () => new Map(),
+  useDenySubmission: () => ({ mutate: submissionsState.deny, isPending: false }),
+  useRestoreSubmission: () => ({ mutate: submissionsState.restore, isPending: false }),
+  SubmissionReviewDialog: ({ item }: { item: { submissionId: string } }) => (
+    <div role="dialog" aria-label="Submission review">{item.submissionId}</div>
+  ),
 }));
 
 vi.mock("../agents", async (importOriginal) => ({
@@ -223,40 +237,77 @@ vi.mock("./notification-queries", async () => {
 
 import { NotificationCenterPage } from "./notification-center-page";
 
-function renderPage() {
+function renderPage(initialReviewSubmissionId?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <NotificationCenterPage />
+      <NotificationCenterPage initialReviewSubmissionId={initialReviewSubmissionId} />
     </QueryClientProvider>,
   );
 }
 
 describe("NotificationCenterPage", () => {
-  it("routes a pending agent submission card to its decision view", () => {
+  describe("agent submissions", () => {
     const submissionId = "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d";
-    const original = items[0];
-    items[0] = { ...original, id: "s1", type: "submission_pending", metadata: { submissionId } };
-    submissionsState.canReview = true;
-    submissionsState.pending = [{ submissionId, agentId: "a9", agentName: "Form Bot", submissionKind: 1, entryType: 1 }];
-    try {
-      renderPage();
-      expect(screen.getByText("Form Bot proposed a secret")).toBeInTheDocument();
-      expect(screen.getByText("Submissions")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Review" }));
-      expect(navigateMock).toHaveBeenCalledWith({ to: "/submissions/$submissionId", params: { submissionId } });
-    } finally {
+    const submission = { submissionId, agentId: "a9", agentName: "Form Bot", submissionKind: 1, entryType: 1, target: {} };
+    let original: (typeof items)[number];
+
+    beforeEach(() => {
+      original = items[0];
+      items[0] = { ...original, id: "s1", type: "submission_pending", metadata: { submissionId } };
+      submissionsState.canReview = true;
+      submissionsState.pending = [submission];
+    });
+
+    afterEach(() => {
       items[0] = original;
       submissionsState.canReview = false;
       submissionsState.pending = [];
-    }
-  });
+      submissionsState.trashed = [];
+      submissionsState.deny.mockReset();
+      submissionsState.restore.mockReset();
+    });
 
-  it("hides the Submissions link from members who cannot manage access", () => {
-    renderPage();
-    expect(screen.queryByText("Submissions")).not.toBeInTheDocument();
+    it("opens the review in the Inbox instead of a separate page", () => {
+      renderPage();
+      expect(screen.getByText("Form Bot proposed a secret")).toBeInTheDocument();
+      expect(screen.queryByText("Submissions")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Review" }));
+      expect(navigateMock).toHaveBeenCalledWith({ to: "/inbox", search: { review: submissionId }, replace: true });
+    });
+
+    it("renders the review dialog for a deep-linked pending submission only", () => {
+      const { unmount } = renderPage(submissionId);
+      expect(screen.getByRole("dialog", { name: "Submission review" })).toHaveTextContent(submissionId);
+      unmount();
+      renderPage("ffffffff-0d0d-4d0d-8d0d-0d0d0d0d0d0d");
+      expect(screen.queryByRole("dialog", { name: "Submission review" })).not.toBeInTheDocument();
+    });
+
+    it("moves a submission to the trash from its card", () => {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+      expect(submissionsState.deny).toHaveBeenCalledWith(submissionId, expect.anything());
+    });
+
+    it("restores a trashed submission from its History card", () => {
+      items[0] = { ...original, id: "s2", type: "submission_resolved", category: "update", actionState: "resolved",
+        metadata: { submissionId } };
+      submissionsState.pending = [];
+      submissionsState.trashed = [{ ...submission, state: "trashed" }];
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      expect(submissionsState.restore).toHaveBeenCalledWith(submissionId, expect.anything());
+    });
+
+    it("offers no decision actions to members who cannot manage access", () => {
+      submissionsState.canReview = false;
+      renderPage();
+      expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
+    });
   });
 
   it("shows the receipt as history and opens its source Sharing tab without approval actions", () => {
@@ -464,7 +515,7 @@ describe("NotificationCenterPage", () => {
     ).toBeGreaterThan(0);
   });
 
-  it('opens the exact grant detail and marks read when "View Access" is clicked', () => {
+  it('selects the exact grant in the Vault Agents tab and marks read when "View Access" is clicked', () => {
     renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: "View Access" }));
@@ -472,8 +523,9 @@ describe("NotificationCenterPage", () => {
     expect(markRead).toHaveBeenCalledWith("n2");
     // The historical event retains its exact grant, even after expiry.
     expect(navigateMock).toHaveBeenCalledWith({
-      to: "/vaults/$vaultId/grants/$grantId",
-      params: { vaultId: "v1", grantId: "g2" },
+      to: "/vaults/$vaultId",
+      params: { vaultId: "v1" },
+      search: { tab: "agents", grant: "g2" },
     });
   });
 

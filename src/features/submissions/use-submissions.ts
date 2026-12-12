@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   openSubmissionAsApprover,
   wipeApproverKeys,
@@ -20,6 +20,7 @@ import {
   type SubmissionListState,
 } from './api/submissions-api'
 import { loadOwnApproverKeys } from './approver-keys'
+import { hostOf } from './submission-presentation'
 import { approveAsNewEntry, approveAsUpdate, type ApproveAsNewEntryInput, type ApproveAsUpdateInput } from './submission-approval'
 import { useCanReviewSubmissions } from './use-approver-keys'
 
@@ -67,21 +68,53 @@ async function openSubmission(item: SubmissionListItem, signal: AbortSignal): Pr
  * unmounts and is removed as soon as the Vault locks.
  */
 export function useSubmissionReview(item: SubmissionListItem | undefined) {
+  const sessionKey = useReviewSession()
+  const generation = useAuthStore((state) => state.cryptoSessionGeneration)
+  return useQuery(submissionReviewQuery(item, sessionKey, generation))
+}
+
+/**
+ * Website host of each verified pending submission, for its Inbox card. Shares
+ * the review query, so plaintext follows the same in-memory lifetime.
+ */
+export function useSubmissionSites(items: readonly SubmissionListItem[]): ReadonlyMap<string, string> {
+  const sessionKey = useReviewSession()
+  const generation = useAuthStore((state) => state.cryptoSessionGeneration)
+  const results = useQueries({
+    queries: items.map((item) => submissionReviewQuery(item, sessionKey, generation)),
+  })
+  const pairs = results.flatMap((result, index) => {
+    const host = hostOf(result.data?.payload.content.url)
+    return host ? [`${items[index].submissionId} ${host}`] : []
+  })
+  const signature = pairs.join('\n')
+  // Stable identity while the hosts are unchanged, so callers can memoize on it.
+  return useMemo(
+    () => new Map(signature ? signature.split('\n').map((pair) => pair.split(' ') as [string, string]) : []),
+    [signature],
+  )
+}
+
+function useReviewSession() {
   const queryClient = useQueryClient()
   const sessionKey = useAuthStore((state) => state.privateKey)
-  const generation = useAuthStore((state) => state.cryptoSessionGeneration)
   useEffect(() => {
     if (!sessionKey) queryClient.removeQueries({ queryKey: SUBMISSION_REVIEW_QUERY_KEY })
   }, [queryClient, sessionKey])
-  return useQuery({
+  return sessionKey
+}
+
+function submissionReviewQuery(item: SubmissionListItem | undefined, sessionKey: unknown, generation: number) {
+  return {
     queryKey: [...SUBMISSION_REVIEW_QUERY_KEY, item?.submissionId, item?.approverKeyVersion, generation],
-    queryFn: ({ signal }) => openSubmission(item!, signal),
+    queryFn: ({ signal }: { signal: AbortSignal }) => openSubmission(item!, signal),
     enabled: Boolean(sessionKey && item && item.state === 'pending'),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
-  })
+  }
 }
+
 
 export type ExistingAgentAccess = 'none' | 'full' | 'entry'
 

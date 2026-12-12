@@ -52,7 +52,7 @@ describe('notification local resolution', () => {
     const unresolved = resolveNotificationItem(item, { vaults: new Map(), agents: new Map() })
     expect(unresolved.metadata).not.toHaveProperty('vaultName')
     expect(notificationDeepLink(unresolved)).toEqual({
-      to: '/vaults/$vaultId/grants/$grantId', params: { vaultId, grantId: 'grant' },
+      to: '/vaults/$vaultId', params: { vaultId }, search: { tab: 'agents', grant: 'grant' },
     })
     expect(notificationDeepLink({ ...item, type: 'future', metadata: {} })).toBeNull()
   })
@@ -113,9 +113,9 @@ describe('notification local resolution', () => {
 })
 
 describe('grant notification destinations', () => {
-  it.each(['grant_approved', 'grant_denied', 'grant_revoked'])('opens the original %s grant', (type) => {
+  it.each(['grant_approved', 'grant_denied', 'grant_revoked'])('selects the original %s grant in the Vault Agents tab', (type) => {
     expect(notificationDeepLink({ ...item, type })).toEqual({
-      to: '/vaults/$vaultId/grants/$grantId', params: { vaultId, grantId: 'grant' },
+      to: '/vaults/$vaultId', params: { vaultId }, search: { tab: 'agents', grant: 'grant' },
     })
   })
   it('falls back to the Vault when an older notification has no grant ID', () => {

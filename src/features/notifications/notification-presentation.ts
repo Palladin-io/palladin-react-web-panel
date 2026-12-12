@@ -28,6 +28,7 @@ export type DetailRowValue =
   | { kind: 'entry'; entry: string; vault: string | null }
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
+  | { kind: 'site'; host: string }
 
 /** One labelled detail row inside a card. */
 export interface DetailRow {
@@ -349,7 +350,9 @@ export function notificationCardPresentation(
         rows: [
           i18nRow('notifications.card.rowSubmissionKind', submissionKindLabelKey(meta(item, 'submissionKind'))),
           i18nRow('notifications.card.rowType', submissionTypeLabelKey(meta(item, 'submissionEntryType'))),
-          idRow(item, 'notifications.card.rowSubmission', 'submissionId'),
+          meta(item, 'submissionSite')
+            ? { labelKey: 'notifications.card.rowWebsite', value: { kind: 'site', host: meta(item, 'submissionSite')! } }
+            : textRow('notifications.card.rowWebsite', undefined),
         ],
       }
 

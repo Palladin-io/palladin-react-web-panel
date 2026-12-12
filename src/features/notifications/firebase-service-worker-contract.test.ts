@@ -19,10 +19,10 @@ describe('Firebase service-worker visible notification contract', () => {
     expect(source).not.toMatch(/payload\.notification\.(title|body)/)
   })
 
-  it('opens a pending submission decision view built locally from its opaque id', () => {
+  it('opens the Inbox review of a pending submission built locally from its opaque id', () => {
     const link = localNotificationLink()
     const id = '0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d'
-    expect(link({ type: 'submission_pending', subjectId: id })).toBe(`/submissions/${id}`)
+    expect(link({ type: 'submission_pending', subjectId: id })).toBe(`/inbox?review=${id}`)
     expect(link({ type: 'submission_pending', subjectId: '../../evil' })).toBe('/inbox')
     expect(link({ type: 'submission_pending', subjectId: 'https://evil.example' })).toBe('/inbox')
     expect(link({ type: 'grant_pending', subjectId: id, link: '/vaults' })).toBe('/inbox')

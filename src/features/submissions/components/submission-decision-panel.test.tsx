@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   denyMutate: vi.fn(),
   rebootstrapMutate: vi.fn(),
   getAgent: vi.fn(),
+  websiteIcon: null as string | null,
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -43,12 +44,13 @@ vi.mock('../use-submissions', () => ({
   useDenySubmission: () => ({ mutate: mocks.denyMutate, isPending: false }),
   useExistingAgentAccess: () => ({ data: mocks.coverage, isPending: false, refetch: vi.fn() }),
 }))
+vi.mock('../../../shared/hooks/use-website-icon', () => ({ useWebsiteIcon: () => mocks.websiteIcon }))
 vi.mock('../../agents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agents')>()),
   getAgent: mocks.getAgent,
 }))
 
-import { SubmissionDecisionPanel } from './submission-decision-panel'
+import { SubmissionReviewDialog } from './submission-decision-panel'
 
 function entry(entryId: string, label: string, username: string, urlDomain: string): MemberIndexRecord {
   return {
@@ -96,12 +98,27 @@ function opened(kind: 'new' | 'update') {
   }
 }
 
-function renderPanel(kind: 'new' | 'update', onApproved = vi.fn(), data: unknown = opened(kind)) {
-  mocks.review = { isPending: false, isError: false, data, refetch: vi.fn() }
+function renderPanel(kind: 'new' | 'update', onClose = vi.fn(), data: unknown = opened(kind)) {
+  mocks.review = { isPending: false, isError: false, isSuccess: true, data, refetch: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  render(<SubmissionDecisionPanel item={listItem(kind)} onApproved={onApproved} />, { wrapper })
-  return onApproved
+  render(<SubmissionReviewDialog item={listItem(kind)} onClose={onClose} />, { wrapper })
+  return onClose
+}
+
+function renderUnavailable() {
+  return render(<SubmissionReviewDialog item={listItem('new')} onClose={vi.fn()} />)
+}
+
+const vaultPicker = () => screen.getByRole('combobox', { name: 'Vault' })
+
+function chooseVault(name: string) {
+  fireEvent.click(vaultPicker())
+  fireEvent.mouseDown(screen.getByRole('option', { name }))
+}
+
+function rowValue(label: string) {
+  return screen.getByText(label).nextSibling
 }
 
 const apiError = (status: number, code: string) => new HTTPError(
@@ -118,6 +135,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.keyPresentation = 'ready'
   mocks.coverage = 'none'
+  mocks.websiteIcon = null
   mocks.getAgent.mockResolvedValue({ agentId: AGENT, status: 'active', publicKey: 'agent-x25519', recipientKeyVersion: 3, iconKey: null })
   useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
   useMemberSyncStore.setState({
@@ -139,81 +157,83 @@ afterEach(() => {
   consoleSpies.length = 0
 })
 
-describe('SubmissionDecisionPanel — new entry', () => {
-  it('shows the proposal with the secret masked until revealed', () => {
+describe('SubmissionReviewDialog — new entry', () => {
+  it('shows the proposal read-only with the secret masked until revealed', () => {
     renderPanel('new')
-    expect(screen.getByRole('heading', { name: 'Deploy Bot' })).toBeInTheDocument()
-    expect(screen.getByText('Proposal').nextSibling).toHaveTextContent('New entry')
-    expect(screen.getByText('Type').nextSibling).toHaveTextContent('Credential')
+    expect(screen.getByRole('dialog', { name: 'Submission review' })).toBeInTheDocument()
+    expect(screen.getByText('Deploy Bot')).toBeInTheDocument()
+    expect(screen.getByText('Proposes a new entry')).toBeInTheDocument()
+    expect(rowValue('Type')).toHaveTextContent('Credential')
+    expect(rowValue('Username')).toHaveTextContent('synthetic-user@example.invalid')
     expect(screen.getByLabelText('Label')).toHaveValue('Example account')
-    const password = screen.getByLabelText('Password')
-    expect(password).toHaveClass('secret-mask')
+    expect(screen.queryByText(SECRET)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reveal' }))
-    expect(password).not.toHaveClass('secret-mask')
+    expect(screen.getByText(SECRET)).toBeInTheDocument()
     expect(screen.queryByText(/Password probably already changed/i)).not.toBeInTheDocument()
   })
 
   it('offers only synchronized vaults, preselects the suggestion and hints a local duplicate', () => {
     renderPanel('new')
-    const select = screen.getByLabelText('Vault')
-    expect(select).toHaveValue(OTHER_VAULT)
-    expect([...select.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Personal', 'Team'])
+    expect(vaultPicker()).toHaveTextContent('Team')
+    fireEvent.click(vaultPicker())
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Personal', 'Team'])
     expect(screen.getByText('A similar entry already exists: Example login in Personal.')).toBeInTheDocument()
+  })
+
+  it('filters vaults by name in the picker', () => {
+    renderPanel('new')
+    fireEvent.click(vaultPicker())
+    fireEvent.change(screen.getByPlaceholderText('Search vaults'), { target: { value: 'pers' } })
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Personal'])
+    fireEvent.change(screen.getByPlaceholderText('Search vaults'), { target: { value: 'none' } })
+    expect(screen.getByText('No matching vaults')).toBeInTheDocument()
   })
 
   it('selects the suggested vault once Vaults synchronize after a deep-link unlock, without overriding a choice', async () => {
     const synced = useMemberSyncStore.getState().vaults
     useMemberSyncStore.setState({ vaults: new Map() })
     renderPanel('new')
-    expect(screen.getByLabelText('Vault').querySelectorAll('option')).toHaveLength(0)
+    expect(vaultPicker()).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     act(() => useMemberSyncStore.setState({ vaults: synced }))
-    expect(screen.getByLabelText('Vault')).toHaveValue(OTHER_VAULT)
+    expect(vaultPicker()).toHaveTextContent('Team')
     await clickApproveWhenReady()
     expect(mocks.approveMutate.mock.calls[0][0]).toMatchObject({ kind: 'new', vaultId: OTHER_VAULT })
-    fireEvent.change(screen.getByLabelText('Vault'), { target: { value: VAULT } })
+    chooseVault('Personal')
     act(() => useMemberSyncStore.setState({ vaults: new Map(synced) }))
-    expect(screen.getByLabelText('Vault')).toHaveValue(VAULT)
+    expect(vaultPicker()).toHaveTextContent('Personal')
   })
 
-  it('approves into the chosen vault with the edited label and default agent access', async () => {
-    const onApproved = renderPanel('new')
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Give the agent access' })).toBeEnabled())
+  it('approves into the chosen vault with the edited label, website icon and default agent access', async () => {
+    mocks.websiteIcon = 'public-asset:10000000-0000-4000-8000-000000000001|1|https%3A%2F%2Fassets.example.invalid%2Ficon.png'
+    const onClose = renderPanel('new')
     fireEvent.change(screen.getByLabelText('Label'), { target: { value: '  Reviewed account ' } })
-    fireEvent.change(screen.getByLabelText('Vault'), { target: { value: VAULT } })
+    chooseVault('Personal')
     mocks.approveMutate.mockImplementation((_input: unknown, options: MutateOptions) => options.onSuccess?.({ vaultId: VAULT, entryId: 'new' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    await clickApproveWhenReady()
     expect(mocks.approveMutate.mock.calls[0][0]).toMatchObject({
-      kind: 'new', vaultId: VAULT, label: 'Reviewed account',
+      kind: 'new', vaultId: VAULT, label: 'Reviewed account', iconReference: mocks.websiteIcon,
       agent: { agentId: AGENT, publicKey: 'agent-x25519', recipientKeyVersion: 3 },
     })
-    expect(onApproved).toHaveBeenCalledWith({ vaultId: VAULT, entryId: 'new' })
+    expect(onClose).toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith('Saved to the vault', expect.objectContaining({
+      action: expect.objectContaining({ label: 'Open entry' }),
+    }))
   })
 
-  it('approves without a grant when the approver turns agent access off', async () => {
-    renderPanel('new')
-    const toggle = await screen.findByRole('switch', { name: 'Give the agent access' })
-    await waitFor(() => expect(toggle).toBeEnabled())
-    fireEvent.click(toggle)
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-    expect(mocks.approveMutate.mock.calls[0][0].agent).toBeUndefined()
-  })
-
-  it('shows existing FULL access instead of creating another grant', async () => {
+  it('does not add a second grant when existing FULL access covers the vault', async () => {
     mocks.coverage = 'full'
     renderPanel('new')
-    expect(screen.getByText('Deploy Bot already has full access to this vault. Approving does not change it.')).toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     await waitFor(() => expect(mocks.getAgent).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    await clickApproveWhenReady()
     expect(mocks.approveMutate.mock.calls[0][0].agent).toBeUndefined()
   })
 
-  it('cannot grant access to an inactive agent', async () => {
+  it('approves without a grant for an inactive agent', async () => {
     mocks.getAgent.mockResolvedValue({ agentId: AGENT, status: 'deactivated', publicKey: 'k', recipientKeyVersion: 3 })
     renderPanel('new')
-    expect(await screen.findByText('The agent is not active, so it cannot receive access.')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Give the agent access' })).toBeDisabled()
+    await clickApproveWhenReady()
+    expect(mocks.approveMutate.mock.calls[0][0].agent).toBeUndefined()
   })
 
   it('reports a missing label on blur and blocks approval', () => {
@@ -239,11 +259,9 @@ describe('SubmissionDecisionPanel — new entry', () => {
       { agentId: AGENT, status: 'active', publicKey: 'agent-x25519', recipientKeyVersion: 3, iconKey: null })
     renderPanel('new')
     expect(await screen.findByText('Could not load the agent, so its access cannot be prepared.')).toBeInTheDocument()
-    expect(screen.queryByText('The agent is not active, so it cannot receive access.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    await clickApproveWhenReady()
     expect(mocks.approveMutate.mock.calls[0][0].agent).toEqual({ agentId: AGENT, publicKey: 'agent-x25519', recipientKeyVersion: 3 })
   })
 
@@ -261,30 +279,49 @@ describe('SubmissionDecisionPanel — new entry', () => {
   })
 })
 
-describe('SubmissionDecisionPanel — password update', () => {
-  it('warns that the site password was probably already changed and names the target', () => {
+describe('SubmissionReviewDialog — password update', () => {
+  it('shows the target read-only and warns that the site password was probably already changed', () => {
     renderPanel('update')
-    expect(screen.getByRole('alert')).toHaveTextContent(/Password probably already changed/i)
-    expect(screen.getByRole('alert')).toHaveTextContent(/locked out of the account/)
-    expect(screen.getByText('Updates').nextSibling).toHaveTextContent('Example login · Personal')
-    expect(screen.getByLabelText('New password')).toHaveClass('secret-mask')
-    expect(screen.queryByLabelText('Vault')).not.toBeInTheDocument()
+    expect(screen.getByText('Proposes a new password')).toBeInTheDocument()
+    expect(rowValue('Entry')).toHaveTextContent('Example login')
+    expect(rowValue('Vault')).toHaveTextContent('Personal')
+    expect(screen.getByText('Password probably already changed')).toBeInTheDocument()
+    expect(screen.getByText(/locked out of the account/)).toBeInTheDocument()
+    expect(screen.getByText('New password')).toBeInTheDocument()
+    expect(screen.queryByText(SECRET)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Label')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Vault' })).not.toBeInTheDocument()
   })
 
-  it('approves against the signed expected revision without renaming an unchanged label', async () => {
+  it('approves against the signed expected revision without renaming the entry', async () => {
     renderPanel('update')
     await waitFor(() => expect(mocks.getAgent).toHaveBeenCalled())
     await clickApproveWhenReady()
     const input = mocks.approveMutate.mock.calls[0][0]
     expect(input).toMatchObject({ kind: 'update', vaultId: VAULT, entryId: ENTRY, expectedEntryRevision: '7' })
     expect(input).not.toHaveProperty('label')
+    expect(input).not.toHaveProperty('iconReference')
   })
 
-  it('keeps the existing entry grant notice instead of adding a second grant', () => {
+  it('shows an Agent-proposed rename before applying it with the update', async () => {
+    const data = opened('update')
+    renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, label: 'Renamed login' } })
+    expect(rowValue('New name')).toHaveTextContent('Renamed login')
+    await clickApproveWhenReady()
+    expect(mocks.approveMutate.mock.calls[0][0]).toMatchObject({ kind: 'update', label: 'Renamed login' })
+  })
+
+  it('does not show a rename row when the proposed name equals the current one', () => {
+    const data = opened('update')
+    renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, label: 'Example login' } })
+    expect(screen.queryByText('New name')).not.toBeInTheDocument()
+  })
+
+  it('keeps an existing entry grant instead of adding a second one', async () => {
     mocks.coverage = 'entry'
     renderPanel('update')
-    expect(screen.getByText(/already has access to this entry/)).toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    await clickApproveWhenReady()
+    expect(mocks.approveMutate.mock.calls[0][0].agent).toBeUndefined()
   })
 
   it('handles a stale target revision by blocking the update and offering a new entry', async () => {
@@ -295,13 +332,13 @@ describe('SubmissionDecisionPanel — password update', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Save as new entry' }))
     expect(screen.getByLabelText('Label')).toHaveValue('Example login')
-    expect(screen.getByLabelText('Vault')).toBeInTheDocument()
+    expect(vaultPicker()).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     expect(mocks.approveMutate.mock.calls[1][0]).toMatchObject({ kind: 'new', label: 'Example login' })
   })
 })
 
-describe('SubmissionDecisionPanel — server conflicts', () => {
+describe('SubmissionReviewDialog — server conflicts', () => {
   it('treats a server stale-target-revision like a moved target', async () => {
     renderPanel('update')
     mocks.approveMutate.mockImplementationOnce((_input: unknown, options: MutateOptions) => options.onError?.(apiError(409, 'stale-target-revision')))
@@ -333,7 +370,7 @@ describe('SubmissionDecisionPanel — server conflicts', () => {
   })
 })
 
-describe('SubmissionDecisionPanel — asserted entry type', () => {
+describe('SubmissionReviewDialog — asserted entry type', () => {
   it('refuses an update whose type differs from the decrypted target and still allows new entry or deny', async () => {
     renderPanel('update')
     mocks.approveMutate.mockImplementationOnce((_input: unknown, options: MutateOptions) =>
@@ -349,10 +386,10 @@ describe('SubmissionDecisionPanel — asserted entry type', () => {
   })
 })
 
-describe('SubmissionDecisionPanel — unavailable review', () => {
+describe('SubmissionReviewDialog — unavailable review', () => {
   it('shows a verification failure without plaintext and still allows deny', () => {
     mocks.review = { isPending: false, isError: true, error: new AgentSubmissionCryptoError('invalid-agent-signature'), refetch: vi.fn() }
-    render(<SubmissionDecisionPanel item={listItem('new')} onApproved={vi.fn()} />)
+    renderUnavailable()
     expect(screen.getByText(/failed verification.*invalid-agent-signature/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
@@ -361,18 +398,19 @@ describe('SubmissionDecisionPanel — unavailable review', () => {
 
   it('shows a non-cryptographic load failure (e.g. 403 approver-not-current) without crashing', () => {
     mocks.review = { isPending: false, isError: true, error: apiError(403, 'approver-not-current'), refetch: vi.fn() }
-    render(<SubmissionDecisionPanel item={listItem('new')} onApproved={vi.fn()} />)
+    renderUnavailable()
     expect(screen.getByText('Could not open this submission.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument()
   })
 
   it('explains a missing review key and offers explicit re-bootstrap only when unavailable', () => {
     mocks.keyPresentation = 'waiting'
-    const { unmount } = render(<SubmissionDecisionPanel item={listItem('new')} onApproved={vi.fn()} />)
+    const { unmount } = renderUnavailable()
     expect(screen.getByText(/Waiting for another reviewer/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2)
     unmount()
     mocks.keyPresentation = 'unavailable'
-    render(<SubmissionDecisionPanel item={listItem('new')} onApproved={vi.fn()} />)
+    renderUnavailable()
     expect(screen.getByRole('alert')).toHaveTextContent(/Agents must trust a new key/i)
     fireEvent.click(screen.getByRole('button', { name: 'Create new review key' }))
     expect(mocks.rebootstrapMutate).toHaveBeenCalled()
@@ -391,8 +429,10 @@ it('reviews every v2 proposed field and waits for explicit approval', async () =
     ],
   } } }
   renderPanel('update', vi.fn(), proposed)
-  expect(await screen.findByDisplayValue('Captured purpose')).toBeVisible()
-  for (const value of ['second-user', 'review notes', 'https://example.invalid/captured', 'public fixture', 'fixture-token', 'JBSWY3DPEHPK3PXP', 'SHA256', '8', '60', 'Fixture issuer', 'Fixture account']) {
+  for (const value of ['Captured purpose', 'second-user', 'review notes', 'https://example.invalid/captured']) {
+    expect(screen.getByText(value)).toBeVisible()
+  }
+  for (const value of ['public fixture', 'fixture-token', 'JBSWY3DPEHPK3PXP', 'SHA256', '8', '60', 'Fixture issuer', 'Fixture account']) {
     expect(screen.getByDisplayValue(value)).toBeInTheDocument()
   }
   expect(document.getElementById(`custom:${VAULT}-value`)).toHaveValue('line one\nline two')
@@ -406,8 +446,8 @@ it('does not describe a sparse metadata update as a changed password', async () 
   renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, schema: 'palladin.agent-submission-payload.v2', description: '', content: { notes: '' } } })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
   expect(screen.queryByText('Password probably already changed')).not.toBeInTheDocument()
-  expect(screen.getByLabelText('Description')).toHaveValue('')
-  expect(screen.getByLabelText('Notes')).toHaveValue('')
+  expect(screen.getByText('Description')).toBeInTheDocument()
+  expect(screen.getByText('Notes')).toBeInTheDocument()
   expect(mocks.approveMutate).not.toHaveBeenCalled()
 })
 it.each([{}, { username: 'captured-user' }])('blocks saving incomplete v2 sparse content as new after a conflict: %j', async content => {
@@ -416,5 +456,5 @@ it.each([{}, { username: 'captured-user' }])('blocks saving incomplete v2 sparse
   mocks.approveMutate.mockImplementationOnce((_input: unknown, options: MutateOptions) => options.onError?.(new StaleSubmissionTargetError()))
   await clickApproveWhenReady()
   expect(await screen.findByRole('button', { name: 'Save as new entry' })).toBeDisabled()
-  expect(screen.queryByLabelText('Vault')).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Vault' })).not.toBeInTheDocument()
 })

@@ -184,3 +184,34 @@
     height: calc(100% - 3.8rem);
   }
 }
+
+/* Brand wash with contained grain, as the extension's `.cv-brand-header`: review
+   dialog header/footer and the editable band at the top of a read card. */
+.dialog-brand-chrome { background: var(--cv-card-bg); }
+.dialog-brand-chrome > header,
+.dialog-brand-chrome > [data-testid='modal-footer'],
+.card-brand-header {
+  position: relative;
+  isolation: isolate;
+  background: var(--cv-panel-header-bg);
+}
+.dialog-brand-chrome > header::before,
+.dialog-brand-chrome > [data-testid='modal-footer']::before,
+.card-brand-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/textures/brand-grain.svg') repeat;
+  background-size: 9rem;
+  opacity: var(--cv-panel-grain-opacity);
+  mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / .25));
+}
+/* The footer mirrors the header: wash and grain grow toward the dialog edge. */
+.dialog-brand-chrome > [data-testid='modal-footer'] {
+  background: linear-gradient(290deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-card-bg)), var(--cv-card-bg));
+}
+.dialog-brand-chrome > [data-testid='modal-footer']::before {
+  mask-image: linear-gradient(to top, #000, rgb(0 0 0 / .25));
+}

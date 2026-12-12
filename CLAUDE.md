@@ -242,6 +242,7 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 | Password input | `SecretInput` | Secrets with show/hide; masks via `.secret-mask`, never `type=password` |
 | Textarea | `FormTextarea` | Multi-line; `monospace` for code/keys |
 | Select / dropdown | `FormSelect` | Native `<select>` styling with chevron; pass `<option>`s as children |
+| Icon dropdown | `IconSelect` | Options with icons (e.g. Vaults), optional search; portals out of dialogs |
 | Button | `Button` | All buttons; always `size="sm"` |
 | Add / create action | `AddButton` | Opens add/create/generate/invite flows: icon-only plus with translated `label`; submit/confirm buttons retain text |
 | Modal | `ModalShell` + `DialogFooter` | Any dialog; see `dialogs.md` |
@@ -250,6 +251,7 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 | Internal scroll section | `ScrollArea` | Any scrollable list/content region under pinned chrome; see Scroll Model |
 | Skeleton / loader | `SkeletonBlock` | Existing loading placeholder; reuse |
 | Empty state | `EmptyState` | Existing empty-state component; reuse |
+| Read-only values | `ReadCard` / `ReadRow` / `ReadValueRow` / `ReadSecretRow` | Label-over-value rows with copy/reveal, as in Entry details |
 | Responsive master/detail | `ResponsiveMasterDetail` | Wide list + detail columns with narrow route-driven drill-in |
 | Tooltip | `Tooltip` | Truncated text; 150ms delay, only when actually clipped |
 | Icon | `Icon` | Bundled Lucide SVG through the central legacy-name map; never load remote icon fonts or render ligature spans |

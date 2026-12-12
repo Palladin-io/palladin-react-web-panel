@@ -51,7 +51,8 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   danger:
     'bg-[var(--cv-btn-subtle-bg)] text-[var(--cv-primary)] border border-[var(--cv-btn-subtle-border)] hover:bg-[var(--cv-btn-subtle-hover)]',
   positive:
-    'bg-[var(--cv-btn-subtle-bg)] text-[var(--cv-success)] border border-[var(--cv-btn-subtle-border)] hover:bg-[var(--cv-btn-subtle-hover)]',
+    // Darkened on light surfaces for contrast, as in the browser extension.
+    'bg-[var(--cv-btn-subtle-bg)] text-[color-mix(in_srgb,var(--cv-success)_60%,black)] dark:text-[var(--cv-success)] border border-[var(--cv-btn-subtle-border)] hover:bg-[var(--cv-btn-subtle-hover)]',
   premium:
     'btn-premium bg-transparent font-bold border',
 }

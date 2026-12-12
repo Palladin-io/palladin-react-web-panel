@@ -18,6 +18,8 @@ export interface ModalShellProps {
   footer?: ReactNode
   /** Optional surface treatment for the canonical footer row. */
   footerClassName?: string
+  /** Extra classes on the dialog surface, e.g. `dialog-brand-chrome`. */
+  surfaceClassName?: string
   /** Move focus into the dialog, contain Tab navigation, and restore focus on close. */
   trapFocus?: boolean
   /** Design-pixel max width before density scaling. Defaults to 480 (560 for forms). */
@@ -47,6 +49,7 @@ export function ModalShell({
   titleClassName,
   footer,
   footerClassName,
+  surfaceClassName,
   trapFocus = false,
   width = 480,
   children,
@@ -132,7 +135,7 @@ export function ModalShell({
       >
         {backdrop}
         <DialogSurface title={title} titleClassName={titleClassName} footer={footer}
-          footerClassName={footerClassName} onClose={onClose} width={width} className="relative z-10 shadow-xl">
+          footerClassName={footerClassName} onClose={onClose} width={width} className={`relative z-10 shadow-xl ${surfaceClassName ?? ''}`}>
           {children}
         </DialogSurface>
       </div>

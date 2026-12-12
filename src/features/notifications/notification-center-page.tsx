@@ -3,7 +3,7 @@ import { TAB_BUTTON_CLASSES } from "../../shared/lib/styles";
 import type { GrantFieldSelectionMode } from '../../shared/types/grant-field-selection'
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "../../shared/components/button";
@@ -43,7 +43,14 @@ import {
   type ApproveAgentInput,
 } from "../agents";
 import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
-import { useCanReviewSubmissions, useSubmissions } from "../submissions";
+import {
+  SubmissionReviewDialog,
+  useCanReviewSubmissions,
+  useDenySubmission,
+  useRestoreSubmission,
+  useSubmissionSites,
+  useSubmissions,
+} from "../submissions";
 import { NotificationCard } from "./notification-card";
 import { NotificationPreferencesDialog } from "./notification-preferences-dialog";
 import {
@@ -93,10 +100,13 @@ interface AgentTarget {
 export interface NotificationCenterPageProps {
   /** Pre-selects a segment tab when deep-linked (e.g. from a dashboard tile). */
   initialSegment?: Segment;
+  /** Pending submission whose review dialog is open (`?review=` deep link). */
+  initialReviewSubmissionId?: string;
 }
 
 export function NotificationCenterPage({
   initialSegment,
+  initialReviewSubmissionId,
 }: NotificationCenterPageProps = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -113,10 +123,56 @@ export function NotificationCenterPage({
   );
   const canReviewSubmissions = useCanReviewSubmissions();
   const pendingSubmissions = useSubmissions("pending");
-  const submissionsById = useMemo(
+  const trashedSubmissions = useSubmissions("trashed");
+  const pendingSubmissionsById = useMemo(
     () => new Map((pendingSubmissions.data ?? []).map((item) => [item.submissionId, item])),
     [pendingSubmissions.data],
   );
+  const submissionSites = useSubmissionSites(
+    canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
+  );
+  const submissionsById = useMemo(
+    () => new Map(
+      [...(trashedSubmissions.data ?? []), ...(pendingSubmissions.data ?? [])]
+        .map((item) => [
+          item.submissionId,
+          { ...item, site: submissionSites.get(item.submissionId) },
+        ]),
+    ),
+    [pendingSubmissions.data, trashedSubmissions.data, submissionSites],
+  );
+  const trashedSubmissionIds = useMemo(
+    () => new Set((trashedSubmissions.data ?? []).map((item) => item.submissionId)),
+    [trashedSubmissions.data],
+  );
+  const denySubmission = useDenySubmission();
+  const restoreSubmission = useRestoreSubmission();
+  // A decided submission leaves the pending list, which closes its dialog.
+  const reviewItem = initialReviewSubmissionId
+    ? pendingSubmissionsById.get(initialReviewSubmissionId)
+    : undefined;
+
+  function setReviewSubmission(submissionId: string | undefined) {
+    navigate({
+      to: "/inbox",
+      search: submissionId ? { review: submissionId } : {},
+      replace: true,
+    });
+  }
+
+  function handleDenySubmission(submissionId: string) {
+    denySubmission.mutate(submissionId, {
+      onSuccess: () => toast.success(t("submissions.decision.denied")),
+      onError: () => toast.error(t("submissions.decision.denyFailed")),
+    });
+  }
+
+  function handleRestoreSubmission(submissionId: string) {
+    restoreSubmission.mutate(submissionId, {
+      onSuccess: () => toast.success(t("submissions.trash.restored")),
+      onError: () => toast.error(t("submissions.trash.restoreFailed")),
+    });
+  }
 
   // Refresh the feed + summary after a grant action so the resolved card drops
   // out (and its buttons disable) immediately, instead of lingering up to the
@@ -171,7 +227,9 @@ export function NotificationCenterPage({
     approve.isPending ||
     deny.isPending ||
     approveAgent.isPending ||
-    deactivateAgent.isPending;
+    deactivateAgent.isPending ||
+    denySubmission.isPending ||
+    restoreSubmission.isPending;
 
   // Mark a notification read. `markRead` is purely optimistic (patches `readAt`
   // in the feed cache + drops the badge) — no feed invalidation, so this never
@@ -443,19 +501,9 @@ export function NotificationCenterPage({
             onChange={setSegment}
             todoCount={summary.data?.pendingActionCount ?? 0}
           />
-          {canReviewSubmissions && (
-            <Link to="/submissions" className={`mr-1 ${TAB_BUTTON_CLASSES}`}>
-              {t("notifications.center.segSubmissions")}
-              {pendingSubmissions.data?.length ? (
-                <MetadataBadge>{pendingSubmissions.data.length}</MetadataBadge>
-              ) : null}
-              <Icon name="arrow_forward" size={14} />
-            </Link>
-          )}
           <Button
             variant="subtle"
             size="sm"
-            icon="done_all"
             disabled={
               (summary.data?.unreadCount ?? 0) === 0 || markAllRead.isPending
             }
@@ -464,11 +512,12 @@ export function NotificationCenterPage({
             {t("notifications.center.markAllRead")}
           </Button>
           <Button
-            variant="accent"
+            variant="subtle"
             size="sm"
             icon="settings"
             aria-label={t("notifications.prefs.title")}
             title={t("notifications.prefs.title")}
+            className="w-action shrink-0 !px-0"
             onClick={() => setPrefsOpen(true)}
           />
         </div>
@@ -532,6 +581,9 @@ export function NotificationCenterPage({
                           onDeny={setDenyTarget}
                           onApproveAgent={setAgentApproveTarget}
                           onDenyAgent={handleDenyAgent}
+                          canReviewSubmissions={canReviewSubmissions}
+                          onReviewSubmission={setReviewSubmission}
+                          onDenySubmission={handleDenySubmission}
                           onView={handleView}
                         />
                       }
@@ -565,7 +617,24 @@ export function NotificationCenterPage({
                       key={item.id}
                       item={item}
                       onSeen={markRead.mutate}
-                      footer={<ViewFooter item={item} onView={handleView} />}
+                      footer={
+                        canReviewSubmissions
+                        && item.type === "submission_resolved"
+                        && item.metadata?.submissionId
+                        && trashedSubmissionIds.has(item.metadata.submissionId) ? (
+                          <Button
+                            variant="subtle"
+                            size="sm"
+                            className="flex-1"
+                            disabled={busy}
+                            onClick={() => handleRestoreSubmission(item.metadata!.submissionId!)}
+                          >
+                            {t("submissions.trash.restore")}
+                          </Button>
+                        ) : (
+                          <ViewFooter item={item} onView={handleView} />
+                        )
+                      }
                     />
                   ))}
                 </Grid>
@@ -661,6 +730,13 @@ export function NotificationCenterPage({
         />
       )}
 
+      {reviewItem && (
+        <SubmissionReviewDialog
+          item={reviewItem}
+          onClose={() => setReviewSubmission(undefined)}
+        />
+      )}
+
       {prefsOpen && (
         <NotificationPreferencesDialog onClose={() => setPrefsOpen(false)} />
       )}
@@ -724,6 +800,9 @@ function ActionFooter({
   onDeny,
   onApproveAgent,
   onDenyAgent,
+  canReviewSubmissions,
+  onReviewSubmission,
+  onDenySubmission,
   onView,
 }: {
   item: NotificationItem;
@@ -739,16 +818,45 @@ function ActionFooter({
     apiKeyId?: string,
     apiKeySuffix?: string,
   ) => void;
+  canReviewSubmissions: boolean;
+  onReviewSubmission: (submissionId: string) => void;
+  onDenySubmission: (submissionId: string) => void;
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
   const ctx = notificationGrantContext(item);
+  const submissionId = item.metadata?.submissionId;
+
+  if (item.type === "submission_pending" && submissionId && canReviewSubmissions) {
+    return (
+      <>
+        <Button
+          variant="danger"
+          size="sm"
+          className="flex-1"
+          disabled={busy}
+          onClick={() => onDenySubmission(submissionId)}
+        >
+          {t("submissions.decision.deny")}
+        </Button>
+        <Button
+          variant="positive"
+          size="sm"
+          className="flex-1"
+          disabled={busy}
+          onClick={() => onReviewSubmission(submissionId)}
+        >
+          {t("notifications.center.reviewSubmission")}
+        </Button>
+      </>
+    );
+  }
 
   if (item.type === "grant_pending" && ctx) {
     return (
       <>
         <Button
-          variant="subtle"
+          variant="danger"
           size="sm"
           className="flex-1"
           disabled={busy}
@@ -759,7 +867,6 @@ function ActionFooter({
         <Button
           variant="positive"
           size="sm"
-          icon="check"
           className="flex-1"
           disabled={busy || !isApprovableGrantType(grantType ?? "")}
           onClick={() => onApprove(ctx)}
@@ -780,7 +887,7 @@ function ActionFooter({
     return (
       <>
         <Button
-          variant="subtle"
+          variant="danger"
           size="sm"
           className="flex-1"
           disabled={busy}
@@ -831,8 +938,6 @@ function viewLabelKey(item: NotificationItem): string {
   switch (item.type) {
     case "entry_share_received":
       return "notifications.center.viewSharing";
-    case "submission_pending":
-      return "notifications.center.reviewSubmission";
     case "agent_pending":
     case "agent_approved":
       return "notifications.center.viewAgent";
@@ -870,7 +975,6 @@ function ViewFooter({
     <Button
       variant="subtle"
       size="sm"
-      icon="arrow_forward"
       className="flex-1"
       onClick={() => onView(item)}
     >
