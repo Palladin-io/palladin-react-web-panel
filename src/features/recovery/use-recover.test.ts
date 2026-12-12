@@ -110,13 +110,14 @@ describe('useRecover', () => {
     expect(stored[1]).toEqual(Array(32).fill(9))
   })
 
-  it('does not re-create the previous Secret Key after a sign-out during a refused commit', async () => {
+  it('restores the previous Secret Key after a sign-out during a refused commit', async () => {
     mocks.recover.mockImplementationOnce(async () => {
       await clearClientSession()
       throw httpError(409)
     })
     await expect(recover()).rejects.toBeInstanceOf(HTTPError)
-    expect(stored).toHaveLength(1)
+    expect(stored).toHaveLength(2)
+    expect(stored[1]).toEqual(Array(32).fill(9))
   })
 
   it('does not store or commit when the session ended before the device write', async () => {

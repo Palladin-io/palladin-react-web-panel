@@ -9,6 +9,8 @@ import {
 } from '../../../shared/crypto/secret-key'
 import { openAccountPrivateKeyHandle, wipe, decodeBase64Url } from '@palladin/crypto'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
+import { logoutAndReload } from '../session/client-session'
+import { clearPushTokenOnLogout } from '../../notifications'
 
 export const DEVICE_SECRET_KEY_QUERY_KEY = ['device-secret-key'] as const
 
@@ -59,6 +61,12 @@ export function useRevealEmergencyKit() {
   })
 }
 
-export function useForgetThisBrowser() {
-  return useMutation({ mutationFn: (accountId: string) => forgetDeviceSecretKey(accountId) })
+/** Sign-out alone keeps the Secret Key; this deletes it first, then signs out. */
+export function useRemoveAccountFromBrowser() {
+  return useMutation({
+    mutationFn: async (accountId: string) => {
+      await forgetDeviceSecretKey(accountId)
+      await logoutAndReload('/login', clearPushTokenOnLogout)
+    },
+  })
 }

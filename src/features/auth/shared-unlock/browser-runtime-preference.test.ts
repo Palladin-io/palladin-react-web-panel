@@ -168,7 +168,7 @@ it('a rootless Web can select only a staged receiver link after a reconnect hint
   expect(fetcher).not.toHaveBeenCalled()
 })
 
-it('uses own Identity to log out an already-locked Web without a RAM unlock root', async () => {
+it('uses own Identity to log out an already-locked Web without a RAM unlock root, keeping the Secret Key', async () => {
   const linkId = '22222222-2222-4222-8222-222222222222'
   await sharedUnlockLinks.adopt({ ...scope, webOrigin: 'https://web.test', extensionId: 'a'.repeat(32) }, linkId)
   const fetcher = vi.fn<typeof fetch>(async url => new Response(JSON.stringify(String(url).endsWith('/session-state')
@@ -180,7 +180,7 @@ it('uses own Identity to log out an already-locked Web without a RAM unlock root
   const f = start()
   await vi.waitFor(() => expect(useAuthStore.getState().userId).toBeNull())
   expect(useAuthStore.getState()).toMatchObject({ accessToken: null, sessionId: null, masterKey: null, privateKey: null })
-  expect(secretKeys.forget).toHaveBeenCalledWith(root.accountId)
+  expect(secretKeys.forget).not.toHaveBeenCalled()
   expect(fetcher).toHaveBeenCalledWith(apiUrl + '/api/browser/account/shared-unlock/session-state', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ linkId, expectedSessionId: 'own-refresh' }),
     headers: expect.objectContaining({ authorization: 'Bearer own-access' }),

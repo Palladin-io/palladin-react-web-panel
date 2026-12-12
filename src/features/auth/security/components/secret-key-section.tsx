@@ -1,26 +1,25 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Download, KeyRound, MonitorX, QrCode as QrCodeIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { Download, KeyRound, QrCode as QrCodeIcon } from 'lucide-react'
 import { ACCOUNT_QUERY_KEY, getAccount } from '../../../../shared/api/account-api'
 import { Button } from '../../../../shared/components/button'
+import { DangerZone } from '../../../../shared/components/danger-zone'
 import { DialogFooter } from '../../../../shared/components/dialog-footer'
 import { MetadataBadge } from '../../../../shared/components/metadata-badge'
 import { ModalShell } from '../../../../shared/components/modal-shell'
-import { DEVICE_SECRET_KEY_QUERY_KEY, useDeviceSecretKeyStatus, useForgetThisBrowser } from '../../hooks/use-secret-key'
+import { useDeviceSecretKeyStatus, useRemoveAccountFromBrowser } from '../../hooks/use-secret-key'
 import { AddPhoneDialog } from './add-phone-dialog'
 import { EmergencyKitDialog } from './emergency-kit-dialog'
 
-/** Secret Key, Emergency Kit re-download and device transfer. */
+/** Secret Key, Emergency Kit re-download, device transfer and removing the account from this browser. */
 export function SecretKeySection() {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
   const account = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: getAccount, staleTime: 5 * 60 * 1000 })
   const accountId = account.data?.userId
   const stored = useDeviceSecretKeyStatus(accountId)
-  const forget = useForgetThisBrowser()
-  const [dialog, setDialog] = useState<'kit' | 'phone' | 'forget' | null>(null)
+  const remove = useRemoveAccountFromBrowser()
+  const [dialog, setDialog] = useState<'kit' | 'phone' | 'remove' | null>(null)
 
   const kdf = account.data?.kdf
   if (!kdf || !accountId) return null
@@ -40,47 +39,45 @@ export function SecretKeySection() {
       </div>
 
       {onThisBrowser && (
-        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-[var(--cv-divider)] pt-4">
-          <Button variant="danger" size="sm" onClick={() => setDialog('forget')}>
-            <MonitorX size={14} /> {t('secretKey.settings.forget')}
-          </Button>
-          <Button variant="subtle" size="sm" onClick={() => setDialog('phone')}>
-            <QrCodeIcon size={14} /> {t('secretKey.settings.addPhone')}
-          </Button>
-          <Button variant="accent" size="sm" onClick={() => setDialog('kit')}>
-            <Download size={14} /> {t('secretKey.settings.downloadKit')}
-          </Button>
-        </div>
+        <>
+          <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-[var(--cv-divider)] pt-4">
+            <Button variant="subtle" size="sm" onClick={() => setDialog('phone')}>
+              <QrCodeIcon size={14} /> {t('secretKey.settings.addPhone')}
+            </Button>
+            <Button variant="accent" size="sm" onClick={() => setDialog('kit')}>
+              <Download size={14} /> {t('secretKey.settings.downloadKit')}
+            </Button>
+          </div>
+          <DangerZone className="mt-4" title={t('secretKey.settings.remove')} description={t('secretKey.settings.removeHint')}>
+            <Button variant="accent" size="sm" onClick={() => setDialog('remove')}>
+              {t('secretKey.settings.removeAction')}
+            </Button>
+          </DangerZone>
+        </>
       )}
 
       {dialog === 'kit' && <EmergencyKitDialog onClose={() => setDialog(null)} />}
       {dialog === 'phone' && <AddPhoneDialog accountId={accountId} onClose={() => setDialog(null)} />}
-      {dialog === 'forget' && (
+      {dialog === 'remove' && (
         <ModalShell
-          onClose={forget.isPending ? undefined : () => setDialog(null)}
-          ariaLabel={t('secretKey.settings.forgetTitle')}
-          title={t('secretKey.settings.forgetTitle')}
+          onClose={remove.isPending ? undefined : () => setDialog(null)}
+          ariaLabel={t('secretKey.settings.removeTitle')}
+          title={t('secretKey.settings.removeTitle')}
           width={440}
           footer={
             <DialogFooter>
-              <Button variant="subtle" size="sm" className="flex-1" disabled={forget.isPending}
+              <Button variant="subtle" size="sm" className="flex-1" disabled={remove.isPending}
                 onClick={() => setDialog(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button variant="danger" size="sm" className="flex-[2]" disabled={forget.isPending}
-                onClick={() => forget.mutate(accountId, {
-                  onSuccess: () => {
-                    void queryClient.invalidateQueries({ queryKey: DEVICE_SECRET_KEY_QUERY_KEY })
-                    toast.success(t('secretKey.settings.forgotten'))
-                    setDialog(null)
-                  },
-                })}>
-                {t('secretKey.settings.forget')}
+              <Button variant="danger" size="sm" className="flex-[2]" disabled={remove.isPending}
+                onClick={() => remove.mutate(accountId)}>
+                {t('secretKey.settings.removeAction')}
               </Button>
             </DialogFooter>
           }
         >
-          <p className="text-ui text-[var(--cv-t2)]">{t('secretKey.settings.forgetBody')}</p>
+          <p className="text-ui text-[var(--cv-t2)]">{t('secretKey.settings.removeBody')}</p>
         </ModalShell>
       )}
     </section>

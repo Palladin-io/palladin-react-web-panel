@@ -17,7 +17,8 @@ export { DeviceWrapperError, SecretKeyError }
  * The Secret Key (identity v2 Account Secret) is the one key this browser may
  * persist, and only as AES-GCM ciphertext under a non-extractable WebCrypto
  * key (identity-kdf v3 `browserNonExtractableWrapper`). It never reaches the
- * backend, logs or analytics.
+ * backend, logs or analytics. Sign-out keeps it, like a remembered account;
+ * only removing the account from this browser or recovery replaces or deletes it.
  */
 export const generateSecretKey = generateAccountSecret
 
@@ -29,7 +30,7 @@ export function storeDeviceSecretKey(accountId: string, secretKey: Uint8Array): 
   return storeAccountSecretOnDevice(accountId, secretKey)
 }
 
-/** Best effort: a missing IndexedDB must not block sign-out. */
+/** Best effort: a missing IndexedDB must not block removing the account from this browser. */
 export async function forgetDeviceSecretKey(accountId: string): Promise<void> {
   try {
     await deleteAccountSecretFromDevice(accountId)

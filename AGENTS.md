@@ -139,7 +139,7 @@ src/
 ### Crypto Layer (`shared/crypto/`)
 - Cryptography lives in `@palladin/crypto`; this folder only adapts it to web state and APIs. Never reimplement a package operation locally
 - Keys (MK, Member private key, VK, VDK, Entry DEK, signing keys) are core `SecretKeyHandle`s; their bytes stay inside the WebAssembly core. The auth store owns the MK and Member key handles and frees them on lock, expiry and logout; every other handle is released by the operation that opened it (`shared/crypto/key-lifetime.ts`)
-- Never persist keys to localStorage, sessionStorage, or IndexedDB. Sole exception: the identity v2 Secret Key, stored only as ciphertext under a non-extractable WebCrypto key through `shared/crypto/secret-key.ts` and deleted on sign-out and recovery
+- Never persist keys to localStorage, sessionStorage, or IndexedDB. Sole exception: the identity v2 Secret Key, stored only as ciphertext under a non-extractable WebCrypto key through `shared/crypto/secret-key.ts` kept on sign-out (re-login on this browser needs only the password), replaced by recovery and deleted only by Settings › Security › "Remove account from this browser"
 - Closing the tab destroys all keys — this is by design
 - `main.tsx` awaits `init()` before the application starts; synchronous package operations throw before it. Tests load the module in `src/test/setup.ts`
 

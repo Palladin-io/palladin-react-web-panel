@@ -80,9 +80,8 @@ async function loadPreviousSecretKey(accountId: string): Promise<Uint8Array | nu
   }
 }
 
-async function restorePreviousSecretKey(accountId: string, previous: Uint8Array | null, generation: number): Promise<void> {
-  // A sign-out since the recovery started has already deleted the device wrapper; never re-create it.
-  if (!clientSessionGenerationMatches(generation)) return
+/** Sign-out keeps the device wrapper, so a refused commit always puts the previous Secret Key back. */
+async function restorePreviousSecretKey(accountId: string, previous: Uint8Array | null): Promise<void> {
   try {
     if (previous) await storeDeviceSecretKey(accountId, previous)
     else await forgetDeviceSecretKey(accountId)
@@ -137,7 +136,7 @@ async function recoverWithNewSecretKey(
         recoveryProof,
       })
     } catch (error) {
-      if (isRejected(error)) await restorePreviousSecretKey(account.userId, previous, generation)
+      if (isRejected(error)) await restorePreviousSecretKey(account.userId, previous)
       throw error
     }
     return emergencyKitMaterial(account.userId, account.email, material.secretKey)
