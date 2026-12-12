@@ -5,6 +5,7 @@ import {
   vaultSigningPublication, vaultSigningPublicKeyContract, wipeVaultSigningKey, type VaultSigningKey,
 } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import { unlockSessionSignal } from '../../auth'
 import { buildCompleteScriptExecutionPackage } from '../script-execution-package'
 import { getEncryptedVault, type EncryptedVaultDetail } from '../sync/member-sync-api'
 import {
@@ -271,4 +272,21 @@ export async function loadVaultSigningKey(
 ): Promise<{ vault: EncryptedVaultDetail; signing: VaultSigningKey }> {
   const vault = await prepareVaultForSigning(vaultId, vaultKey, signal)
   return { vault, signing: await openCurrentVaultSigningKey(vault, vaultKey) }
+}
+
+/**
+ * `loadVaultSigningKey` owned by the unlocked session of `privateKey`: lock, expiry, logout or a
+ * replacing unlock aborts it, so a pending migration is never published after that boundary.
+ */
+export async function loadOwnedVaultSigningKey(
+  vaultId: string,
+  vaultKey: SecretKeyHandle,
+  privateKey: SecretKeyHandle,
+): Promise<{ vault: EncryptedVaultDetail; signing: VaultSigningKey }> {
+  const owner = unlockSessionSignal(privateKey)
+  try {
+    return await loadVaultSigningKey(vaultId, vaultKey, owner.signal)
+  } finally {
+    owner.release()
+  }
 }

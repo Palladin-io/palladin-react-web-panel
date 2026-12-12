@@ -15,11 +15,18 @@ const registerMock = vi.hoisted(() => vi.fn())
 const setTokensMock = vi.hoisted(() => vi.fn())
 const unlockVaultMock = vi.hoisted(() => vi.fn())
 const storeSecretMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const getAccountMock = vi.hoisted(() => vi.fn())
+const clearSessionMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const storeState = vi.hoisted(() => ({ sessionId: null as string | null }))
 
 vi.mock('../api/auth-api', () => ({ register: registerMock, revokeUninstalledLoginSession: revokeMock }))
+vi.mock('../session/client-session', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../session/client-session')>(),
+  clearClientSession: clearSessionMock,
+}))
 vi.mock('../../../shared/api/account-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../shared/api/account-api')>(),
-  getAccount: vi.fn(async () => ({ userId: (registerMock.mock.lastCall![0] as RegisterPayload).accountId, memberKeyVersion: 1 })),
+  getAccount: getAccountMock,
 }))
 vi.mock('../../../shared/crypto/secret-key', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../shared/crypto/secret-key')>(),
@@ -33,6 +40,7 @@ vi.mock('../stores/auth-store', () => ({
     getState: () => ({
       setTokens: setTokensMock,
       unlockVault: unlockVaultMock,
+      sessionId: storeState.sessionId,
       privateKey: new Uint8Array(32).fill(7),
     }),
   },
@@ -55,7 +63,13 @@ describe('useRegister', () => {
       isOnboarded: true,
       emailVerified: false,
     })
-    setTokensMock.mockReset()
+    setTokensMock.mockReset().mockImplementation((response: { sessionId: string }) => { storeState.sessionId = response.sessionId })
+    storeState.sessionId = null
+    clearSessionMock.mockClear()
+    revokeMock.mockClear()
+    getAccountMock.mockReset().mockImplementation(async () => ({
+      userId: (registerMock.mock.lastCall![0] as RegisterPayload).accountId, memberKeyVersion: 1,
+    }))
     unlockVaultMock.mockReset()
     storeSecretMock.mockClear()
   })
@@ -144,4 +158,42 @@ describe('useRegister', () => {
     expect(revokeMock).toHaveBeenCalledWith('issued-access')
   })
 
+  it('clears and revokes its installed session when the account read fails', async () => {
+    getAccountMock.mockRejectedValueOnce(new Error('account read failed'))
+    const { result } = renderHook(() => useRegister(), { wrapper })
+    await expect(result.current.mutateAsync({ email: 'user@example.com', masterPassword: PASSWORD, recoveryMnemonic: MNEMONIC }))
+      .rejects.toThrow('account read failed')
+    expect(clearSessionMock).toHaveBeenCalledOnce()
+    expect(unlockVaultMock).not.toHaveBeenCalled()
+    expect(revokeMock).toHaveBeenCalledWith('a')
+  })
+
+  it('clears its own session when the form unmounts during the account read, but not a newer one', async () => {
+    let answer!: () => void
+    getAccountMock.mockImplementationOnce(() => new Promise(resolve => {
+      answer = () => resolve({ userId: (registerMock.mock.lastCall![0] as RegisterPayload).accountId, memberKeyVersion: 1 })
+    }))
+    const first = renderHook(() => useRegister(), { wrapper })
+    const pending = first.result.current.mutateAsync({ email: 'user@example.com', masterPassword: PASSWORD, recoveryMnemonic: MNEMONIC })
+    const rejected = expect(pending).rejects.toThrow('cancelled')
+    await vi.waitFor(() => expect(getAccountMock).toHaveBeenCalledOnce())
+    first.unmount()
+    answer()
+    await rejected
+    expect(clearSessionMock).toHaveBeenCalledOnce()
+
+    clearSessionMock.mockClear()
+    getAccountMock.mockImplementationOnce(() => new Promise(resolve => {
+      answer = () => resolve({ userId: (registerMock.mock.lastCall![0] as RegisterPayload).accountId, memberKeyVersion: 1 })
+    }))
+    const second = renderHook(() => useRegister(), { wrapper })
+    const stale = second.result.current.mutateAsync({ email: 'user@example.com', masterPassword: PASSWORD, recoveryMnemonic: MNEMONIC })
+    const staleRejected = expect(stale).rejects.toThrow('cancelled')
+    await vi.waitFor(() => expect(getAccountMock).toHaveBeenCalledTimes(2))
+    second.unmount()
+    storeState.sessionId = 'newer-login'
+    answer()
+    await staleRejected
+    expect(clearSessionMock).not.toHaveBeenCalled()
+  })
 })

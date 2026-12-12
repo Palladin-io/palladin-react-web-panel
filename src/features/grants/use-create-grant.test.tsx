@@ -49,7 +49,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   listGrantableFieldIds: vi.fn(() => ['value']),
 }))
 vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({
-  loadVaultSigningKey: mocks.loadSigning,
+  loadOwnedVaultSigningKey: mocks.loadSigning,
 }))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
@@ -219,7 +219,7 @@ describe('useCreateGrant', () => {
       vaultSigning: expect.objectContaining({ publication: expect.objectContaining({ keyVersion: 6 }) }),
     }))
     // The Vault is migrated to its hybrid key before the wrapper is signed, and that key is wiped afterwards.
-    expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith('v1', expect.any(SecretKeyHandle))
+    expect(mocks.loadSigning).toHaveBeenCalledExactlyOnceWith('v1', expect.any(SecretKeyHandle), mocks.privateKey)
     const { signing } = await mocks.loadSigning.mock.results[0].value
     expect(() => signing.privateKey.kind).toThrow()
     const [, body] = mocks.create.mock.calls[0]

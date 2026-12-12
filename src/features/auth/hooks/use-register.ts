@@ -17,6 +17,7 @@ import i18n from '../../../shared/lib/i18n'
 import { joinMnemonic } from '../../../shared/lib/mnemonic'
 import { register, revokeUninstalledLoginSession } from '../api/auth-api'
 import { useAuthStore } from '../stores/auth-store'
+import { clearClientSession } from '../session/client-session'
 
 export interface RegisterInput {
   email: string
@@ -84,15 +85,21 @@ export function useRegister() {
         attempt.assertCurrent()
         // Establish the session, then land the user already unlocked; the store takes both handles.
         useAuthStore.getState().setTokens(response)
-        // The Member key version is the account's, never assumed for a new key.
-        const account = await getAccount()
-        attempt.assertCurrent()
-        if (account.userId !== accountId) throw new Error('Registered account changed')
-        useAuthStore
-          .getState()
-          .unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId,
-            account.memberKeyVersion ?? null)
-        installed = true
+        try {
+          // The Member key version is the account's, never assumed for a new key.
+          const account = await getAccount()
+          attempt.assertCurrent()
+          if (account.userId !== accountId) throw new Error('Registered account changed')
+          useAuthStore
+            .getState()
+            .unlockVault(material.masterKey, memberKey.privateKey, undefined, memberKey.keySuiteId,
+              account.memberKeyVersion ?? null)
+          installed = true
+        } catch (error) {
+          // A cancelled attempt must still remove its own installed session, but never a newer one.
+          if (attempt.isCurrent() || useAuthStore.getState().sessionId === response.sessionId) await clearClientSession()
+          throw error
+        }
         return emergencyKitMaterial(accountId, email, material.secretKey)
       } finally {
         wipeAccountSecurityMaterial(material, { masterKeyHandedOff: installed })

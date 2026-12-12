@@ -19,7 +19,7 @@ import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMateri
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
-import { loadVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
+import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
@@ -53,6 +53,11 @@ async function activeVaultGrants(vaultId: string): Promise<OrgGrant[]> {
     cursor = page.nextCursor ?? undefined
   } while (cursor)
   return result
+}
+
+function scriptGrantsReferencing(grants: OrgGrant[], entryId: string): OrgGrant[] {
+  return grants.filter((grant) => grant.type === GRANT_TYPE_SCRIPT_EXECUTION
+    && grant.scriptScopes.some((scope) => scope.entryId === entryId))
 }
 
 export interface PreparedCanonicalEntryUpdate {
@@ -134,8 +139,7 @@ export async function prepareCanonicalEntryUpdate(
     if (nextSecret.entryType === 'creditCard' && granularGrants.length > 0) {
       throw new ActiveGrantRefreshRequiredError()
     }
-    const scriptGrants = grants.filter((grant) => grant.type === GRANT_TYPE_SCRIPT_EXECUTION
-      && grant.scriptScopes.some((scope) => scope.entryId === targetEntryId))
+    const scriptGrants = scriptGrantsReferencing(grants, targetEntryId)
     const nextDiscovery = projectAgentDiscovery(nextSecret)
     const previousDiscovery = projectAgentDiscovery(previousSecret)
     const agentDiscoveryChanged = JSON.stringify(nextDiscovery) !== JSON.stringify(previousDiscovery)
@@ -205,10 +209,15 @@ export async function prepareCanonicalEntryUpdate(
       material.grantEnvelopes = grantEnvelopes
     }
     if (scriptGrants.length > 0) {
-      const { signing } = await loadVaultSigningKey(vaultId, vaultKey)
+      const { vault: signingVault, signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
       try {
+        // A signing-key migration refreshes every Script package, so its revisions must be reloaded.
+        const currentScriptGrants = signingVault.currentKeyEpoch.manifestSigningKeyVersion
+          === vault.currentKeyEpoch.manifestSigningKeyVersion
+          ? scriptGrants
+          : scriptGrantsReferencing(await activeVaultGrants(vaultId), targetEntryId)
         const overrides = new Map([[targetEntryId, { detail, secret: nextSecret, revision: nextRevision }]])
-        for (const grant of scriptGrants) {
+        for (const grant of currentScriptGrants) {
           const parent = grant.scriptScopes.find((scope) => scope.isScript)
           if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey
             || !grant.recipientAgentKeyVersion || !grant.scriptPackageRevision) {

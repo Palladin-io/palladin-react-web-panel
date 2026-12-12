@@ -7,7 +7,7 @@ import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './typ
 import { ActiveGrantRefreshRequiredError, useUpdateCanonicalEntry } from './use-update-canonical-entry'
 
 const mocks = vi.hoisted(() => ({
-  loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
+  loadSigning: vi.fn(async () => ({ vault: { currentKeyEpoch: { manifestSigningKeyVersion: 2 } }, signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
   getGrants: vi.fn(), getVault: vi.fn(),
   openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openDiscoveryKey: vi.fn(async () => new Uint8Array(32).fill(2)),
@@ -50,7 +50,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   projectAgentDiscovery: vi.fn(() => null),
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
-vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))
+vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
@@ -77,7 +77,7 @@ describe('useUpdateCanonicalEntry', () => {
     useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), cryptoSessionGeneration: 1 })
     mocks.getGrants.mockResolvedValue({ items: [], nextCursor: null })
     mocks.getVault.mockResolvedValue({ memberVaultKey: {}, memberKeyGeneration: 3,
-      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1 }, discoveryKey: {} })
+      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, manifestSigningKeyVersion: 2 }, discoveryKey: {} })
   })
 
   it('atomically refreshes each active covering grant against the new Entry revision', async () => {
@@ -197,6 +197,31 @@ describe('useUpdateCanonicalEntry', () => {
     expect(mocks.update.mock.calls[0][2].scriptGrantPackages).toEqual([
       { grantId: 'script-grant', packageRevision: '10' },
     ])
+  })
+
+  it('reloads Script package revisions that a signing-key migration just refreshed', async () => {
+    const scriptGrant = (scriptPackageRevision: string) => ({
+      id: 'script-grant', type: 'scriptExecution', agentId: 'agent', agentAccessEpoch: 7,
+      agentPublicKey: 'PK', recipientAgentKeyVersion: 4, scriptPackageRevision,
+      entryScopes: [], methods: 'exec',
+      scriptScopes: [{ entryId: 'entry', entryRevision: '1', isScript: true }],
+    })
+    mocks.getGrants
+      .mockResolvedValueOnce({ items: [scriptGrant('9')], nextCursor: null })
+      .mockResolvedValueOnce({ items: [scriptGrant('10')], nextCursor: null })
+    mocks.getVault.mockResolvedValue({ memberVaultKey: {}, memberKeyGeneration: 3,
+      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, manifestSigningKeyVersion: 1 }, discoveryKey: {} })
+    const scriptInput = {
+      ...input,
+      previous: { ...input.previous, entryType: ENTRY_TYPE_SCRIPT },
+      draft: { ...input.draft, entryType: ENTRY_TYPE_SCRIPT, content: { type: ENTRY_TYPE_SCRIPT, script: 'echo ok', refs: [] } },
+    }
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    result.current.mutate(scriptInput as never)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mocks.getGrants).toHaveBeenCalledTimes(2)
+    expect(mocks.buildScriptPackage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ packageRevision: '11' }))
   })
 
   it('submits canonical ciphertext without grant material when no coverage exists and wipes keys', async () => {

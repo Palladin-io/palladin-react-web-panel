@@ -29,7 +29,11 @@ vi.mock('./migration-api', async (original) => ({
   migrateVaultSigningKey: mocks.migrate,
 }))
 
-import { buildVaultSigningKeyMigration, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError } from './vault-signing-key-migration'
+import { useAuthStore } from '../../auth'
+import { testKey } from '../../../test/test-keys'
+import {
+  buildVaultSigningKeyMigration, loadOwnedVaultSigningKey, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError,
+} from './vault-signing-key-migration'
 
 const { organizationId, vaultId } = fixture.scope
 const scope = { organizationId, vaultId }
@@ -334,5 +338,29 @@ describe('prepareVaultForSigning', () => {
 
     await expect(prepareVaultForSigning(vaultId, vaultKey)).rejects.toBeInstanceOf(HTTPError)
     expect(mocks.migrate).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('loadOwnedVaultSigningKey', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('never publishes a migration after the owning unlocked session locks', async () => {
+    const { vault, vaultKey, source } = await ed25519Vault()
+    useAuthStore.getState().unlockVault(testKey(1), testKey(2), undefined, undefined, 1)
+    const owner = useAuthStore.getState().privateKey!
+    let answerSource!: () => void
+    mocks.getVault.mockResolvedValue(vault)
+    mocks.getSource.mockImplementation(() => new Promise(resolve => { answerSource = () => resolve(source) }))
+
+    const loading = loadOwnedVaultSigningKey(vaultId, vaultKey, owner)
+    await vi.waitFor(() => expect(mocks.getSource).toHaveBeenCalledOnce())
+    useAuthStore.getState().lockVault()
+    answerSource()
+
+    await expect(loading).rejects.toThrow('Vault was locked')
+    expect(mocks.getSource).toHaveBeenCalledWith(vaultId, expect.objectContaining({ aborted: true }))
+    expect(mocks.migrate).not.toHaveBeenCalled()
   })
 })

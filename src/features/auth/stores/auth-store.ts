@@ -285,6 +285,20 @@ export function memberKeyFor(privateKey: SecretKeyHandle): MemberKeyAuthority {
   return { privateKey, keySuiteId: state.memberKeySuiteId ?? KEY_WRAPPER_SUITE.active, keyVersion: state.memberKeyVersion }
 }
 
+/**
+ * Aborts once the unlocked session that owns `privateKey` ends (lock, expiry, logout or a replacing
+ * unlock), so work it started cannot publish after that boundary. The caller releases the subscription.
+ */
+export function unlockSessionSignal(privateKey: SecretKeyHandle): { signal: AbortSignal; release: () => void } {
+  const controller = new AbortController()
+  const abortWhenEnded = (state: AuthState) => {
+    if (state.privateKey !== privateKey) controller.abort(new Error('Vault was locked'))
+  }
+  abortWhenEnded(useAuthStore.getState())
+  const release = useAuthStore.subscribe(abortWhenEnded)
+  return { signal: controller.signal, release }
+}
+
 export function getIsAuthenticated() {
   // Memory state is populated only by a successful browser-session bootstrap.
   const { accessToken, sessionId } = useAuthStore.getState()

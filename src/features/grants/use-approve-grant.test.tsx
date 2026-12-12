@@ -37,7 +37,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
-vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadVaultSigningKey: mocks.loadSigning }))
+vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 vi.mock('./api/pending-grants-api', () => ({ approveGrant: mocks.approve }))
 
 import { MissingGrantMaterialError, useApproveGrant } from './use-approve-grant'

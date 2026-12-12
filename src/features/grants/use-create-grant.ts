@@ -7,7 +7,7 @@ import {
   buildCanonicalGrantEnvelopeV3, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
   buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { loadVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
+import { loadOwnedVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { useMemberSyncStore } from '../../shared/stores/member-sync-store'
@@ -92,7 +92,7 @@ export function useCreateGrant() {
       try {
         if (type === GRANT_TYPE_FULL) {
           assertCurrentUnlockSession(privateKey)
-          const { vault: signingVault, signing } = await loadVaultSigningKey(vaultId, vaultKey)
+          const { vault: signingVault, signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
           let agentWrappedVaultKey
           try {
             agentWrappedVaultKey = await buildAgentWrappedVaultKey({
@@ -128,7 +128,7 @@ export function useCreateGrant() {
             || !entryId || !reviewedScriptRevision) {
             throw new MissingGrantMaterialError()
           }
-          const { signing } = await loadVaultSigningKey(vaultId, vaultKey)
+          const { signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
           let scriptPackage
           try {
             scriptPackage = await buildCompleteScriptExecutionPackage({
