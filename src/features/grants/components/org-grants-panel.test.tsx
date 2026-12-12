@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { useMemberSyncStore } from '../../vaults/sync/member-sync-store'
-import { useOrgGrants } from '../use-org-grants'
+import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { formatGrantDate } from './grant-format'
 import { OrgGrantsPanel } from './org-grants-panel'
 
@@ -18,7 +18,7 @@ vi.mock('../../auth', () => ({
   useAuthStore: (selector: (state: { permissions: number }) => unknown) => selector(authState),
 }))
 vi.mock('../../agents', () => ({ getAgent }))
-vi.mock('../use-org-grants', () => ({ useOrgGrants: vi.fn() }))
+vi.mock('../use-org-grants', () => ({ useOrgGrants: vi.fn(), useLocatedOrgGrant: vi.fn(() => ({ data: undefined })) }))
 vi.mock('../use-grant-reasons', () => ({
   useGrantReasons: () => new Map([
     ['["grant-1","vault-1","entry-1","agent-1"]', 'Deploy the release'],
@@ -84,6 +84,32 @@ describe('OrgGrantsPanel footer actions', () => {
       isError: false,
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useOrgGrants>)
+  })
+
+  it('selects and scrolls to the grant opened from an Inbox deep link', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const covering = { ...expiredGrant, id: 'grant-2', status: 'active' as const, canRevoke: true, canGrantAgain: false }
+    mockOrgGrants.mockReturnValue({
+      data: { items: [expiredGrant, covering], nextCursor: null },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useOrgGrants>)
+    const { container } = render(<OrgGrantsPanel vaultId="vault-1" highlightGrantId="grant-2" />)
+    const selected = container.querySelectorAll('[aria-current="true"]')
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toHaveTextContent('Revoke')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('selects a deep-linked grant that is beyond the first loaded page', () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const older = { ...expiredGrant, id: 'grant-older', entryLabel: 'Archived token' }
+    vi.mocked(useLocatedOrgGrant).mockReturnValueOnce({ data: older } as unknown as ReturnType<typeof useLocatedOrgGrant>)
+    const { container } = render(<OrgGrantsPanel vaultId="vault-1" highlightGrantId="grant-older" />)
+    expect(useLocatedOrgGrant).toHaveBeenCalledWith({ vaultId: 'vault-1' }, 'grant-older', expect.anything(), true)
+    expect(container.querySelector('[aria-current="true"]')).toHaveTextContent('Archived token')
   })
 
   it('shows the creation date in the details rather than repeating access status', () => {

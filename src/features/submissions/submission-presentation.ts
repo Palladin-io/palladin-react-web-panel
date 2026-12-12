@@ -17,3 +17,8 @@ export function submissionSummaryKeys(item: Pick<SubmissionListItem, 'submission
     icon: item.entryType === SUBMISSION_ENTRY_TYPE.key ? 'key' : 'password',
   }
 }
+
+export function hostOf(url: string | undefined): string | null {
+  if (!url) return null
+  try { return new URL(url).hostname.toLowerCase() } catch { return null }
+}

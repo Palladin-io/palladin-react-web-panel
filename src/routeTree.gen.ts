@@ -27,7 +27,6 @@ import { Route as AuthenticatedEntriesRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedInboxRouteImport } from './routes/_authenticated/inbox'
 import { Route as AuthenticatedSecurityRouteImport } from './routes/_authenticated/security'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
-import { Route as AuthenticatedSubmissionsRouteImport } from './routes/_authenticated/submissions'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedUnlockRouteImport } from './routes/_authenticated/unlock'
 import { Route as AuthenticatedVaultsRouteImport } from './routes/_authenticated/vaults'
@@ -45,16 +44,13 @@ import { Route as AuthenticatedSettingsPermissionsRouteImport } from './routes/_
 import { Route as AuthenticatedSettingsPrivacyRouteImport } from './routes/_authenticated/settings.privacy'
 import { Route as AuthenticatedSettingsSecurityRouteImport } from './routes/_authenticated/settings.security'
 import { Route as AuthenticatedSettingsTeamRouteImport } from './routes/_authenticated/settings.team'
-import { Route as AuthenticatedSubmissionsSubmissionIdRouteImport } from './routes/_authenticated/submissions_.$submissionId'
 import { Route as AuthenticatedVaultsVaultIdRouteImport } from './routes/_authenticated/vaults_.$vaultId'
 import { Route as AuthenticatedSettingsApiKeysKeyIdRouteImport } from './routes/_authenticated/settings.api-keys_.$keyId'
 import { Route as AuthenticatedSettingsPermissionsRoleIdRouteImport } from './routes/_authenticated/settings.permissions_.$roleId'
 import { Route as AuthenticatedSettingsTeamMemberIdRouteImport } from './routes/_authenticated/settings.team_.$memberId'
-import { Route as AuthenticatedVaultsVaultIdGrantsRouteImport } from './routes/_authenticated/vaults_.$vaultId_.grants'
 import { Route as AuthenticatedVaultsVaultIdSettingsRouteImport } from './routes/_authenticated/vaults_.$vaultId_.settings'
 import { Route as AuthenticatedSettingsTeamInvitationsInvitationIdRouteImport } from './routes/_authenticated/settings.team_.invitations_.$invitationId'
 import { Route as AuthenticatedVaultsVaultIdEntriesEntryIdRouteImport } from './routes/_authenticated/vaults_.$vaultId_.entries_.$entryId'
-import { Route as AuthenticatedVaultsVaultIdGrantsGrantIdRouteImport } from './routes/_authenticated/vaults_.$vaultId_.grants_.$grantId'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -145,12 +141,6 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedSubmissionsRoute =
-  AuthenticatedSubmissionsRouteImport.update({
-    id: '/submissions',
-    path: '/submissions',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -249,12 +239,6 @@ const AuthenticatedSettingsTeamRoute =
     path: '/team',
     getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
-const AuthenticatedSubmissionsSubmissionIdRoute =
-  AuthenticatedSubmissionsSubmissionIdRouteImport.update({
-    id: '/submissions_/$submissionId',
-    path: '/submissions/$submissionId',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedVaultsVaultIdRoute =
   AuthenticatedVaultsVaultIdRouteImport.update({
     id: '/vaults_/$vaultId',
@@ -279,12 +263,6 @@ const AuthenticatedSettingsTeamMemberIdRoute =
     path: '/team/$memberId',
     getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
-const AuthenticatedVaultsVaultIdGrantsRoute =
-  AuthenticatedVaultsVaultIdGrantsRouteImport.update({
-    id: '/vaults_/$vaultId_/grants',
-    path: '/vaults/$vaultId/grants',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedVaultsVaultIdSettingsRoute =
   AuthenticatedVaultsVaultIdSettingsRouteImport.update({
     id: '/vaults_/$vaultId_/settings',
@@ -301,12 +279,6 @@ const AuthenticatedVaultsVaultIdEntriesEntryIdRoute =
   AuthenticatedVaultsVaultIdEntriesEntryIdRouteImport.update({
     id: '/vaults_/$vaultId_/entries_/$entryId',
     path: '/vaults/$vaultId/entries/$entryId',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
-const AuthenticatedVaultsVaultIdGrantsGrantIdRoute =
-  AuthenticatedVaultsVaultIdGrantsGrantIdRouteImport.update({
-    id: '/vaults_/$vaultId_/grants_/$grantId',
-    path: '/vaults/$vaultId/grants/$grantId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 
@@ -328,7 +300,6 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AuthenticatedInboxRoute
   '/security': typeof AuthenticatedSecurityRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
-  '/submissions': typeof AuthenticatedSubmissionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/unlock': typeof AuthenticatedUnlockRoute
   '/vaults': typeof AuthenticatedVaultsRoute
@@ -345,17 +316,14 @@ export interface FileRoutesByFullPath {
   '/settings/privacy': typeof AuthenticatedSettingsPrivacyRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/settings/team': typeof AuthenticatedSettingsTeamRoute
-  '/submissions/$submissionId': typeof AuthenticatedSubmissionsSubmissionIdRoute
   '/vaults/$vaultId': typeof AuthenticatedVaultsVaultIdRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/settings/api-keys/$keyId': typeof AuthenticatedSettingsApiKeysKeyIdRoute
   '/settings/permissions/$roleId': typeof AuthenticatedSettingsPermissionsRoleIdRoute
   '/settings/team/$memberId': typeof AuthenticatedSettingsTeamMemberIdRoute
-  '/vaults/$vaultId/grants': typeof AuthenticatedVaultsVaultIdGrantsRoute
   '/vaults/$vaultId/settings': typeof AuthenticatedVaultsVaultIdSettingsRoute
   '/settings/team/invitations/$invitationId': typeof AuthenticatedSettingsTeamInvitationsInvitationIdRoute
   '/vaults/$vaultId/entries/$entryId': typeof AuthenticatedVaultsVaultIdEntriesEntryIdRoute
-  '/vaults/$vaultId/grants/$grantId': typeof AuthenticatedVaultsVaultIdGrantsGrantIdRoute
 }
 export interface FileRoutesByTo {
   '/dev-toasts': typeof DevToastsRoute
@@ -373,7 +341,6 @@ export interface FileRoutesByTo {
   '/entries': typeof AuthenticatedEntriesRoute
   '/inbox': typeof AuthenticatedInboxRoute
   '/security': typeof AuthenticatedSecurityRoute
-  '/submissions': typeof AuthenticatedSubmissionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/unlock': typeof AuthenticatedUnlockRoute
   '/vaults': typeof AuthenticatedVaultsRoute
@@ -391,17 +358,14 @@ export interface FileRoutesByTo {
   '/settings/privacy': typeof AuthenticatedSettingsPrivacyRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/settings/team': typeof AuthenticatedSettingsTeamRoute
-  '/submissions/$submissionId': typeof AuthenticatedSubmissionsSubmissionIdRoute
   '/vaults/$vaultId': typeof AuthenticatedVaultsVaultIdRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/settings/api-keys/$keyId': typeof AuthenticatedSettingsApiKeysKeyIdRoute
   '/settings/permissions/$roleId': typeof AuthenticatedSettingsPermissionsRoleIdRoute
   '/settings/team/$memberId': typeof AuthenticatedSettingsTeamMemberIdRoute
-  '/vaults/$vaultId/grants': typeof AuthenticatedVaultsVaultIdGrantsRoute
   '/vaults/$vaultId/settings': typeof AuthenticatedVaultsVaultIdSettingsRoute
   '/settings/team/invitations/$invitationId': typeof AuthenticatedSettingsTeamInvitationsInvitationIdRoute
   '/vaults/$vaultId/entries/$entryId': typeof AuthenticatedVaultsVaultIdEntriesEntryIdRoute
-  '/vaults/$vaultId/grants/$grantId': typeof AuthenticatedVaultsVaultIdGrantsGrantIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -422,7 +386,6 @@ export interface FileRoutesById {
   '/_authenticated/inbox': typeof AuthenticatedInboxRoute
   '/_authenticated/security': typeof AuthenticatedSecurityRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
-  '/_authenticated/submissions': typeof AuthenticatedSubmissionsRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/unlock': typeof AuthenticatedUnlockRoute
   '/_authenticated/vaults': typeof AuthenticatedVaultsRoute
@@ -440,17 +403,14 @@ export interface FileRoutesById {
   '/_authenticated/settings/privacy': typeof AuthenticatedSettingsPrivacyRoute
   '/_authenticated/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/_authenticated/settings/team': typeof AuthenticatedSettingsTeamRoute
-  '/_authenticated/submissions_/$submissionId': typeof AuthenticatedSubmissionsSubmissionIdRoute
   '/_authenticated/vaults_/$vaultId': typeof AuthenticatedVaultsVaultIdRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/settings/api-keys_/$keyId': typeof AuthenticatedSettingsApiKeysKeyIdRoute
   '/_authenticated/settings/permissions_/$roleId': typeof AuthenticatedSettingsPermissionsRoleIdRoute
   '/_authenticated/settings/team_/$memberId': typeof AuthenticatedSettingsTeamMemberIdRoute
-  '/_authenticated/vaults_/$vaultId_/grants': typeof AuthenticatedVaultsVaultIdGrantsRoute
   '/_authenticated/vaults_/$vaultId_/settings': typeof AuthenticatedVaultsVaultIdSettingsRoute
   '/_authenticated/settings/team_/invitations_/$invitationId': typeof AuthenticatedSettingsTeamInvitationsInvitationIdRoute
   '/_authenticated/vaults_/$vaultId_/entries_/$entryId': typeof AuthenticatedVaultsVaultIdEntriesEntryIdRoute
-  '/_authenticated/vaults_/$vaultId_/grants_/$grantId': typeof AuthenticatedVaultsVaultIdGrantsGrantIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -472,7 +432,6 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/security'
     | '/settings'
-    | '/submissions'
     | '/team'
     | '/unlock'
     | '/vaults'
@@ -489,17 +448,14 @@ export interface FileRouteTypes {
     | '/settings/privacy'
     | '/settings/security'
     | '/settings/team'
-    | '/submissions/$submissionId'
     | '/vaults/$vaultId'
     | '/settings/'
     | '/settings/api-keys/$keyId'
     | '/settings/permissions/$roleId'
     | '/settings/team/$memberId'
-    | '/vaults/$vaultId/grants'
     | '/vaults/$vaultId/settings'
     | '/settings/team/invitations/$invitationId'
     | '/vaults/$vaultId/entries/$entryId'
-    | '/vaults/$vaultId/grants/$grantId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/dev-toasts'
@@ -517,7 +473,6 @@ export interface FileRouteTypes {
     | '/entries'
     | '/inbox'
     | '/security'
-    | '/submissions'
     | '/team'
     | '/unlock'
     | '/vaults'
@@ -535,17 +490,14 @@ export interface FileRouteTypes {
     | '/settings/privacy'
     | '/settings/security'
     | '/settings/team'
-    | '/submissions/$submissionId'
     | '/vaults/$vaultId'
     | '/settings'
     | '/settings/api-keys/$keyId'
     | '/settings/permissions/$roleId'
     | '/settings/team/$memberId'
-    | '/vaults/$vaultId/grants'
     | '/vaults/$vaultId/settings'
     | '/settings/team/invitations/$invitationId'
     | '/vaults/$vaultId/entries/$entryId'
-    | '/vaults/$vaultId/grants/$grantId'
   id:
     | '__root__'
     | '/_authenticated'
@@ -565,7 +517,6 @@ export interface FileRouteTypes {
     | '/_authenticated/inbox'
     | '/_authenticated/security'
     | '/_authenticated/settings'
-    | '/_authenticated/submissions'
     | '/_authenticated/team'
     | '/_authenticated/unlock'
     | '/_authenticated/vaults'
@@ -583,17 +534,14 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/privacy'
     | '/_authenticated/settings/security'
     | '/_authenticated/settings/team'
-    | '/_authenticated/submissions_/$submissionId'
     | '/_authenticated/vaults_/$vaultId'
     | '/_authenticated/settings/'
     | '/_authenticated/settings/api-keys_/$keyId'
     | '/_authenticated/settings/permissions_/$roleId'
     | '/_authenticated/settings/team_/$memberId'
-    | '/_authenticated/vaults_/$vaultId_/grants'
     | '/_authenticated/vaults_/$vaultId_/settings'
     | '/_authenticated/settings/team_/invitations_/$invitationId'
     | '/_authenticated/vaults_/$vaultId_/entries_/$entryId'
-    | '/_authenticated/vaults_/$vaultId_/grants_/$grantId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -736,13 +684,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/submissions': {
-      id: '/_authenticated/submissions'
-      path: '/submissions'
-      fullPath: '/submissions'
-      preLoaderRoute: typeof AuthenticatedSubmissionsRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/team': {
       id: '/_authenticated/team'
       path: '/team'
@@ -862,13 +803,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsTeamRouteImport
       parentRoute: typeof AuthenticatedSettingsRoute
     }
-    '/_authenticated/submissions_/$submissionId': {
-      id: '/_authenticated/submissions_/$submissionId'
-      path: '/submissions/$submissionId'
-      fullPath: '/submissions/$submissionId'
-      preLoaderRoute: typeof AuthenticatedSubmissionsSubmissionIdRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/vaults_/$vaultId': {
       id: '/_authenticated/vaults_/$vaultId'
       path: '/vaults/$vaultId'
@@ -897,13 +831,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsTeamMemberIdRouteImport
       parentRoute: typeof AuthenticatedSettingsRoute
     }
-    '/_authenticated/vaults_/$vaultId_/grants': {
-      id: '/_authenticated/vaults_/$vaultId_/grants'
-      path: '/vaults/$vaultId/grants'
-      fullPath: '/vaults/$vaultId/grants'
-      preLoaderRoute: typeof AuthenticatedVaultsVaultIdGrantsRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/vaults_/$vaultId_/settings': {
       id: '/_authenticated/vaults_/$vaultId_/settings'
       path: '/vaults/$vaultId/settings'
@@ -923,13 +850,6 @@ declare module '@tanstack/react-router' {
       path: '/vaults/$vaultId/entries/$entryId'
       fullPath: '/vaults/$vaultId/entries/$entryId'
       preLoaderRoute: typeof AuthenticatedVaultsVaultIdEntriesEntryIdRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/vaults_/$vaultId_/grants_/$grantId': {
-      id: '/_authenticated/vaults_/$vaultId_/grants_/$grantId'
-      path: '/vaults/$vaultId/grants/$grantId'
-      fullPath: '/vaults/$vaultId/grants/$grantId'
-      preLoaderRoute: typeof AuthenticatedVaultsVaultIdGrantsGrantIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
   }
@@ -986,7 +906,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedInboxRoute: typeof AuthenticatedInboxRoute
   AuthenticatedSecurityRoute: typeof AuthenticatedSecurityRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
-  AuthenticatedSubmissionsRoute: typeof AuthenticatedSubmissionsRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedUnlockRoute: typeof AuthenticatedUnlockRoute
   AuthenticatedVaultsRoute: typeof AuthenticatedVaultsRoute
@@ -995,12 +914,9 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAgentsAgentIdRoute: typeof AuthenticatedAgentsAgentIdRoute
   AuthenticatedApiKeysKeyIdRoute: typeof AuthenticatedApiKeysKeyIdRoute
   AuthenticatedInvitationsAcceptRoute: typeof AuthenticatedInvitationsAcceptRoute
-  AuthenticatedSubmissionsSubmissionIdRoute: typeof AuthenticatedSubmissionsSubmissionIdRoute
   AuthenticatedVaultsVaultIdRoute: typeof AuthenticatedVaultsVaultIdRoute
-  AuthenticatedVaultsVaultIdGrantsRoute: typeof AuthenticatedVaultsVaultIdGrantsRoute
   AuthenticatedVaultsVaultIdSettingsRoute: typeof AuthenticatedVaultsVaultIdSettingsRoute
   AuthenticatedVaultsVaultIdEntriesEntryIdRoute: typeof AuthenticatedVaultsVaultIdEntriesEntryIdRoute
-  AuthenticatedVaultsVaultIdGrantsGrantIdRoute: typeof AuthenticatedVaultsVaultIdGrantsGrantIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -1013,7 +929,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedInboxRoute: AuthenticatedInboxRoute,
   AuthenticatedSecurityRoute: AuthenticatedSecurityRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
-  AuthenticatedSubmissionsRoute: AuthenticatedSubmissionsRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedUnlockRoute: AuthenticatedUnlockRoute,
   AuthenticatedVaultsRoute: AuthenticatedVaultsRoute,
@@ -1023,16 +938,11 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAgentsAgentIdRoute: AuthenticatedAgentsAgentIdRoute,
   AuthenticatedApiKeysKeyIdRoute: AuthenticatedApiKeysKeyIdRoute,
   AuthenticatedInvitationsAcceptRoute: AuthenticatedInvitationsAcceptRoute,
-  AuthenticatedSubmissionsSubmissionIdRoute:
-    AuthenticatedSubmissionsSubmissionIdRoute,
   AuthenticatedVaultsVaultIdRoute: AuthenticatedVaultsVaultIdRoute,
-  AuthenticatedVaultsVaultIdGrantsRoute: AuthenticatedVaultsVaultIdGrantsRoute,
   AuthenticatedVaultsVaultIdSettingsRoute:
     AuthenticatedVaultsVaultIdSettingsRoute,
   AuthenticatedVaultsVaultIdEntriesEntryIdRoute:
     AuthenticatedVaultsVaultIdEntriesEntryIdRoute,
-  AuthenticatedVaultsVaultIdGrantsGrantIdRoute:
-    AuthenticatedVaultsVaultIdGrantsGrantIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -1,11 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
+import {
+  READ_CARD_CLASSES,
+  ReadCard,
+  ReadRow as Row,
+  ReadSecretRow as SecretRow,
+  ReadValueRow as ValueRow,
+} from '../../../shared/components/read-rows'
 import { CopyButton } from '../../../shared/components/copy-button'
-import { Icon } from '../../../shared/components/icon'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
 
-const READ_CARD_CLASSES = 'rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { readCustomFields } from '../entry-blob'
 import { readSignInMethods } from '../sign-in-method'
@@ -182,79 +187,6 @@ export function EntryReadView({
 
       {footer}
     </div>
-  )
-}
-
-function ReadCard({ children }: { children: ReactNode }) {
-  return <div className={`${READ_CARD_CLASSES} flex flex-col divide-y divide-[var(--cv-divider)]`}>{children}</div>
-}
-
-function Row({ label, meta, hideLabel, actions, stacked, children }: {
-  label: string
-  meta?: string
-  hideLabel?: boolean
-  actions?: ReactNode
-  stacked?: boolean
-  children: ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-1 px-4 py-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          {hideLabel ? null : (
-            <p className="text-meta text-[var(--cv-t3)]">
-              {label}{meta ? <span className="text-[var(--cv-t3)]"> · {meta}</span> : null}
-            </p>
-          )}
-          {stacked ? null : <div className="mt-0.5 min-w-0 text-ui text-[var(--cv-t1)]">{children}</div>}
-        </div>
-        {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
-      </div>
-      {stacked ? <div className="mt-1">{children}</div> : null}
-    </div>
-  )
-}
-
-function ValueRow({ label, value, copyLabel, multiline }: {
-  label: string
-  value: string
-  copyLabel?: string
-  multiline?: boolean
-}) {
-  return (
-    <Row label={label} actions={<CopyButton value={value} label={copyLabel} />}>
-      <span className={multiline ? 'whitespace-pre-wrap break-words' : 'block truncate'} title={multiline ? undefined : value}>
-        {value}
-      </span>
-    </Row>
-  )
-}
-
-function SecretRow({ label, value, copyLabel, monospace, display }: {
-  label: string
-  value: string
-  copyLabel?: string
-  monospace?: boolean
-  display?: (shown: boolean) => string
-}) {
-  const { t } = useTranslation()
-  const [shown, setShown] = useState(false)
-  const text = display ? display(shown) : shown ? value : '•'.repeat(Math.min(Math.max(value.length, 8), 18))
-  return (
-    <Row label={label} actions={<>
-      <button
-        type="button"
-        onClick={() => setShown((current) => !current)}
-        aria-label={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
-        title={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
-        className="inline-flex h-action w-action items-center justify-center rounded text-[var(--cv-t3)] transition-colors hover:text-[var(--cv-t1)]"
-      >
-        <Icon name={shown ? 'visibility_off' : 'visibility'} size={16} />
-      </button>
-      <CopyButton value={value} label={copyLabel} secret />
-    </>}>
-      <span className={`block break-all ${monospace || !shown ? 'font-mono tracking-wide' : ''}`}>{text}</span>
-    </Row>
   )
 }
 
