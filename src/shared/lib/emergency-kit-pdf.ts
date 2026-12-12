@@ -33,6 +33,18 @@ const PAGE_HEIGHT_PT = 842
 const SCALE = 2
 const MARGIN = 48
 const encoder = new TextEncoder()
+// Standard Type 1 font (no embedding); Courier advances every glyph 600/1000 em.
+const OVERLAY_GLYPH_ADVANCE = 0.6
+const OVERLAY_TEXT = /^[\x20-\x7E]+$/
+
+/** Invisible, selectable text placed over rasterised content, in PDF points from the page's top-left. */
+export interface PdfTextOverlay {
+  text: string
+  x: number
+  top: number
+  size: number
+  width: number
+}
 const FONT = '"Inter", ui-sans-serif, system-ui, sans-serif'
 
 // Canvas cannot resolve CSS variables, so the light-theme --cv-* values are mirrored here.
@@ -57,7 +69,7 @@ export async function createEmergencyKitPdf(content: EmergencyKitContent): Promi
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas is unavailable')
   try {
-    drawEmergencyKit(context, content)
+    const overlays = drawEmergencyKit(context, content)
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
     const rgb = new Uint8Array(canvas.width * canvas.height * 3)
     for (let source = 0, target = 0; source < data.length; source += 4, target += 3) {
@@ -66,7 +78,7 @@ export async function createEmergencyKitPdf(content: EmergencyKitContent): Promi
       rgb[target + 2] = data[source + 2]
     }
     try {
-      const pdf = buildSingleImagePdf(rgb, canvas.width, canvas.height)
+      const pdf = buildSingleImagePdf(rgb, canvas.width, canvas.height, overlays)
       return new Blob([pdf], { type: 'application/pdf' })
     } finally {
       rgb.fill(0)
@@ -79,7 +91,7 @@ export async function createEmergencyKitPdf(content: EmergencyKitContent): Promi
   }
 }
 
-function drawEmergencyKit(context: CanvasRenderingContext2D, content: EmergencyKitContent): void {
+function drawEmergencyKit(context: CanvasRenderingContext2D, content: EmergencyKitContent): PdfTextOverlay[] {
   const { labels } = content
   const { ink, muted, accent, rule } = PDF_PALETTE
   context.scale(SCALE, SCALE)
@@ -122,8 +134,15 @@ function drawEmergencyKit(context: CanvasRenderingContext2D, content: EmergencyK
   text(labels.secretKey, `600 10px ${FONT}`, muted, 16, keyWidth)
   const groups = content.secretKey.split('-')
   const half = Math.ceil(groups.length / 2)
-  text(`${groups.slice(0, half).join('-')}-`, '600 15px monospace', ink, 22, keyWidth)
-  text(groups.slice(half).join('-'), '600 15px monospace', ink, 26, keyWidth)
+  const keyFont = '600 15px monospace'
+  const firstLine = `${groups.slice(0, half).join('-')}-`
+  context.font = keyFont
+  // The page is an image, so the Secret Key also gets a hidden text layer that copies as one value.
+  const keyOverlay: PdfTextOverlay = {
+    text: content.secretKey, x: MARGIN, top: y, size: 15, width: context.measureText(firstLine).width,
+  }
+  text(firstLine, keyFont, ink, 22, keyWidth)
+  text(groups.slice(half).join('-'), keyFont, ink, 26, keyWidth)
   text(labels.secretKeyHint, `400 10px ${FONT}`, muted, 14, keyWidth)
   drawQr(context, content.qrPayload, MARGIN + width - qrSize, qrTop, qrSize)
   y = Math.max(y, qrTop + qrSize)
@@ -146,6 +165,7 @@ function drawEmergencyKit(context: CanvasRenderingContext2D, content: EmergencyK
   labels.steps.forEach((step, index) => text(`${index + 1}. ${step}`, `400 11px ${FONT}`, ink, 16))
   y += 14
   text(labels.keepPrivate, `600 11px ${FONT}`, accent, 16)
+  return [keyOverlay]
 }
 
 function drawQr(context: CanvasRenderingContext2D, payload: string, x: number, y: number, size: number): void {
@@ -175,20 +195,26 @@ function wrap(context: CanvasRenderingContext2D, value: string, maxWidth: number
   return lines
 }
 
-/** Minimal PDF 1.4: one A4 page showing one RGB image XObject. */
-export function buildSingleImagePdf(rgb: Uint8Array, widthPx: number, heightPx: number): Uint8Array<ArrayBuffer> {
+/** Minimal PDF 1.4: one A4 page showing one RGB image XObject, plus optional invisible text (render mode 3). */
+export function buildSingleImagePdf(
+  rgb: Uint8Array,
+  widthPx: number,
+  heightPx: number,
+  overlays: readonly PdfTextOverlay[] = [],
+): Uint8Array<ArrayBuffer> {
   if (rgb.length !== widthPx * heightPx * 3) throw new RangeError('Image size does not match its dimensions')
   const image = zlibSync(rgb, { level: 6 })
-  const drawing = encoder.encode(`q ${PAGE_WIDTH_PT} 0 0 ${PAGE_HEIGHT_PT} 0 0 cm /Kit Do Q`)
+  const drawing = encoder.encode([`q ${PAGE_WIDTH_PT} 0 0 ${PAGE_HEIGHT_PT} 0 0 cm /Kit Do Q`, ...overlays.map(overlayOperators)].join('\n'))
   const objects: Uint8Array[][] = [
     [encoder.encode('<< /Type /Catalog /Pages 2 0 R >>')],
     [encoder.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')],
     [encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH_PT} ${PAGE_HEIGHT_PT}] `
-      + '/Resources << /XObject << /Kit 4 0 R >> >> /Contents 5 0 R >>')],
+      + '/Resources << /XObject << /Kit 4 0 R >> /Font << /Overlay 6 0 R >> >> /Contents 5 0 R >>')],
     [encoder.encode(`<< /Type /XObject /Subtype /Image /Width ${widthPx} /Height ${heightPx} `
       + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.length} >>\nstream\n`),
     image, encoder.encode('\nendstream')],
     [encoder.encode(`<< /Length ${drawing.length} >>\nstream\n`), drawing, encoder.encode('\nendstream')],
+    [encoder.encode('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')],
   ]
   const chunks: Uint8Array[] = [encoder.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')]
   let offset = chunks[0].length
@@ -210,6 +236,14 @@ export function buildSingleImagePdf(rgb: Uint8Array, widthPx: number, heightPx: 
   }
   image.fill(0)
   return output
+}
+
+function overlayOperators({ text, x, top, size, width }: PdfTextOverlay): string {
+  if (!OVERLAY_TEXT.test(text)) throw new RangeError('Overlay text must be printable ASCII')
+  const scale = (width / (text.length * OVERLAY_GLYPH_ADVANCE * size)) * 100
+  const baseline = PAGE_HEIGHT_PT - top - size * 0.8
+  const literal = text.replace(/[\\()]/g, (character) => `\\${character}`)
+  return `BT 3 Tr /Overlay ${size} Tf ${scale.toFixed(2)} Tz ${x.toFixed(2)} ${baseline.toFixed(2)} Td (${literal}) Tj ET`
 }
 
 /** Hands the kit to the browser's own download; the object URL is revoked immediately after. */
