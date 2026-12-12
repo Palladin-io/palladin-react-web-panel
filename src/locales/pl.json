@@ -939,6 +939,8 @@
   "common.reload": "Przeładuj",
   "common.back": "Wstecz",
   "common.continue": "Dalej",
+  "common.showPassword": "Pokaż hasło",
+  "common.hidePassword": "Ukryj hasło",
   "common.close": "Zamknij",
   "common.copy": "Kopiuj",
   "common.copied": "Skopiowano",

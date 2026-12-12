@@ -1,4 +1,5 @@
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CopyButton } from './copy-button'
 import { Icon } from './icon'
 import { Tooltip } from './tooltip'
@@ -63,9 +64,21 @@ export function FormInput({
   copyLabel,
   trailingAction,
   trailingActions,
+  type,
   ...props
 }: FormInputProps) {
+  const { t } = useTranslation()
+  const [passwordShown, setPasswordShown] = useState(false)
+  // A revealed password becomes a text field; ph-no-capture keeps it out of analytics and recordings either way.
+  const passwordToggle: FormInputAction[] = type === 'password' ? [{
+    icon: passwordShown ? 'visibility_off' : 'visibility',
+    label: t(passwordShown ? 'common.hidePassword' : 'common.showPassword'),
+    onClick: () => setPasswordShown((shown) => !shown),
+    active: passwordShown,
+    disabled: props.disabled,
+  }] : []
   const visibleActions: FormInputAction[] = [
+    ...passwordToggle,
     ...(trailingActions ?? []).filter((action) => action.show !== false),
     ...(trailingAction && trailingAction.show !== false ? [trailingAction] : []),
   ]
@@ -90,13 +103,14 @@ export function FormInput({
       <div className="relative w-full min-w-0">
         <input
           id={id}
+          type={type === 'password' && passwordShown ? 'text' : type}
           className={`h-control w-full rounded-lg border bg-[var(--cv-input-bg)] pl-3 text-ui
             text-[var(--cv-input-text)] placeholder:text-[var(--cv-input-placeholder)]
             focus:outline-none transition-colors duration-200 ${hasTrailing ? trailingPadding : 'pr-3'} ${
             borderClass ?? (error
               ? 'border-[var(--cv-primary)] focus:border-[var(--cv-primary)]'
               : 'border-[var(--cv-input-border)] focus:border-[var(--cv-t1)]')
-          }${monospace ? ' font-mono' : ''}`}
+          }${monospace ? ' font-mono' : ''}${type === 'password' ? ' ph-no-capture' : ''}`}
           {...props}
         />
         {hasTrailing ? (

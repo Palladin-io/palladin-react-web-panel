@@ -918,6 +918,8 @@
   "common.reload": "Reload",
   "common.back": "Back",
   "common.continue": "Continue",
+  "common.showPassword": "Show password",
+  "common.hidePassword": "Hide password",
   "common.close": "Close",
   "common.copy": "Copy",
   "common.copied": "Copied",
