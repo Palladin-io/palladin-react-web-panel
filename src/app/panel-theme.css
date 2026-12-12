@@ -113,6 +113,7 @@
 }
 .card-brand-footer > * { position: relative; }
 .card-brand-header::before { background-size: 4.5rem; }
+.card-brand-header .share-brand-lockup { gap: .6rem; }
 .dark .card-brand-header::before, .dark .card-brand-footer::before { opacity: .03; }
 .app-brand-header { height: 3.8rem; justify-content: center; }
 .app-brand-header > div { gap: .85rem; }
