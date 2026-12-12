@@ -209,7 +209,8 @@ function collect(
 }
 
 function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
-  if (row.type === String(ENTRY_TYPE_SCRIPT) || row.type?.trim().toLowerCase() === 'script') return { type: ENTRY_TYPE_SCRIPT }
+  // CSV carries neither source Entry ids nor the execution contract, so a Script cannot be restored from it.
+  if (row.type === String(ENTRY_TYPE_SCRIPT) || row.type?.trim().toLowerCase() === 'script') return { type: ENTRY_TYPE_SCRIPT, unsupported: 'script' }
   if (row.type === String(ENTRY_TYPE_CREDIT_CARD) || row.type?.trim().toLowerCase() === 'creditcard') return {
     type: ENTRY_TYPE_CREDIT_CARD, label: row.name, notes: row.note,
     cardholderName: row.cardholdername, cardNumber: row.cardnumber, cvv: row.cvv ?? row.cvc,

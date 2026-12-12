@@ -7,6 +7,8 @@ import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type ScriptRef
  * used as the CSV `folder` column.
  */
 export interface ExportEntry {
+  /** Source Entry id; lets the importer rewrite Script refs onto the new Entries. */
+  id?: string
   name: string
   type: EntryType
   username?: string
@@ -112,7 +114,8 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
 /**
  * Serialise vaults to the native Palladin JSON schema (v1), a complete backup of
  * every decrypted Entry field. The `palladin-json` importer restores everything except
- * Scripts and the Agent access policy, which restarts from new-Entry defaults. The file is plaintext —
+ * the Agent access policy, which restarts from new-Entry defaults; Script refs are
+ * rewritten from the source Entry `id`s onto the newly imported Entries. The file is plaintext —
  * `encrypted:false` is explicit so a future encrypted variant is distinguishable.
  */
 export function toPalladinJson(vaults: ExportVault[]): string {
@@ -124,6 +127,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
       id: vault.id,
       name: vault.name,
       entries: vault.entries.map((entry) => ({
+        id: entry.id,
         name: entry.name,
         type: entry.type,
         username: entry.username,

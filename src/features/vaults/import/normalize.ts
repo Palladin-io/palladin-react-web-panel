@@ -1,6 +1,9 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
-import { parseOtpauthUri } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, isTotpField, type CustomField } from '../types'
+import { parseOtpauthUri, parseScriptExecutionMetadata } from '@palladin/crypto'
+import {
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
+  type CustomField, type ScriptRef,
+} from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
 import type { ParsedEntry, SkippedTally } from './types'
@@ -31,6 +34,13 @@ export interface RawEntry {
   color?: string
   /** Untrusted custom field candidates; only well-shaped items survive normalisation. */
   fields?: unknown
+  sourceId?: string
+  /** Untrusted Script contract candidates (Palladin JSON). */
+  interpreter?: string
+  execution?: unknown
+  refs?: unknown
+  /** A row the source format cannot restore, tallied under this reason. */
+  unsupported?: 'script'
   /** Palladin export lifecycle: deleted and historical rows are skipped, archived rows stay archived. */
   state?: 'active' | 'archived' | 'deleted'
   historical?: boolean
@@ -79,11 +89,12 @@ export function normalizeTotp(
  * Returns null when the entry carries no usable secret material (no password,
  * value, or username) — the caller counts those as skipped.
  */
-function importedCustomFields(raw: unknown): CustomField[] | undefined {
-  if (!Array.isArray(raw)) return undefined
+function importedCustomFields(raw: unknown): Pick<ParsedEntry, 'fields' | 'sourceFieldIds'> {
+  if (!Array.isArray(raw)) return {}
+  const sourceFieldIds = new Map<string, string>()
   const fields = raw.flatMap((item): CustomField[] => {
     if (typeof item !== 'object' || item === null) return []
-    const { label, type, value } = item as Record<string, unknown>
+    const { id, label, type, value } = item as Record<string, unknown>
     if (typeof label !== 'string' || typeof type !== 'string') return []
     if (typeof value !== 'string' && (typeof value !== 'object' || value === null || Array.isArray(value))) return []
     const totp = type === 'totp' && typeof value === 'string' ? parseOtpauthUri(value) : null
@@ -91,18 +102,37 @@ function importedCustomFields(raw: unknown): CustomField[] | undefined {
     const field: CustomField = { id: randomUuid(), label: label.trim(), type, value: (totp ?? value) as CustomField['value'] }
     if (type === 'totp' && !isTotpField(field)) return []
     if (isSignInMethodField(field) && !parseSignInBinding(field.value)) return []
+    if (typeof id === 'string') sourceFieldIds.set(id.replace(/^custom:/, ''), field.id)
     return [field]
   })
-  return fields.length > 0 ? fields : undefined
+  if (fields.length === 0) return {}
+  return sourceFieldIds.size > 0 ? { fields, sourceFieldIds } : { fields }
 }
 
-function importedMetadata(raw: RawEntry): Pick<ParsedEntry, 'agentLabel' | 'description' | 'icon' | 'color' | 'fields'> {
+/** Well-shaped refs still naming source Entry ids; null when any ref is malformed. */
+function importedScriptRefs(raw: unknown): ScriptRef[] | null {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return null
+  const refs: ScriptRef[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) return null
+    const { env, entryId, field } = item as Record<string, unknown>
+    if (typeof env !== 'string' || typeof entryId !== 'string' || typeof field !== 'string') return null
+    refs.push({ env, entryId, field })
+  }
+  return refs
+}
+
+function importedMetadata(
+  raw: RawEntry,
+): Pick<ParsedEntry, 'agentLabel' | 'description' | 'icon' | 'color' | 'fields' | 'sourceFieldIds' | 'sourceId'> {
   const metadata = {
     agentLabel: clean(raw.agentLabel),
     description: clean(raw.description),
     icon: clean(raw.icon),
     color: clean(raw.color),
-    fields: importedCustomFields(raw.fields),
+    sourceId: clean(raw.sourceId),
+    ...importedCustomFields(raw.fields),
   }
   return Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined))
 }
@@ -113,7 +143,6 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
   const label = clean(raw.label) || host || 'Untitled'
 
   const type = raw.type ?? ENTRY_TYPE_CREDENTIAL
-  if (type === ENTRY_TYPE_SCRIPT) return null
   const metadata = importedMetadata(raw)
   const username = clean(raw.username)
   const password = clean(raw.password)
@@ -133,6 +162,16 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
       || !expiryYear || !/^\d{4}$/.test(expiryYear)) return null
     return { label, type, cardholderName, cardNumber, cvv, expiryMonth, expiryYear,
       billingAddress: clean(raw.billingAddress), notes, ...metadata }
+  }
+
+  if (type === ENTRY_TYPE_SCRIPT) {
+    // The source runs verbatim, so it is not trimmed.
+    const script = raw.value
+    const interpreter = SCRIPT_INTERPRETERS.find((candidate) => candidate === raw.interpreter)
+    const execution = raw.execution == null ? undefined : parseScriptExecutionMetadata(raw.execution)
+    const refs = importedScriptRefs(raw.refs)
+    if (!script?.trim() || !interpreter || execution === null || !refs) return null
+    return { label, type, value: script, interpreter, ...(execution ? { execution } : {}), refs, notes, ...metadata }
   }
 
   if (type === ENTRY_TYPE_CREDENTIAL) {
@@ -178,9 +217,8 @@ export function collectRaw(raws: RawEntry[]): {
       tally(skipped, 'deleted')
       continue
     }
-    // Script refs point at Entry ids of the exporting Vault.
-    if (raw.type === ENTRY_TYPE_SCRIPT) {
-      tally(skipped, 'script')
+    if (raw.unsupported) {
+      tally(skipped, raw.unsupported)
       continue
     }
     const entry = normalizeEntry(raw)

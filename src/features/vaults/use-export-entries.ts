@@ -81,6 +81,7 @@ function selectedStates(input: ExportEntriesInput): ReadonlySet<MemberEntryState
 }
 
 function toExportEntry(
+  id: string,
   secret: MemberSecretView,
   folder: string,
   state: MemberEntryState,
@@ -88,6 +89,7 @@ function toExportEntry(
   historical = false,
 ): ExportEntry {
   const common = {
+    id,
     name: secret.memberLabel,
     type: secret.entryType,
     notes: secret.content.notes,
@@ -151,7 +153,7 @@ async function loadHistory(
         organizationId: detail.organizationId, vaultId: detail.vaultId,
         entryId: detail.id, revision: item.revision,
       })
-      rows.push(toExportEntry(fromMemberSecret(secret), folder, state, item.revision, true))
+      rows.push(toExportEntry(detail.id, fromMemberSecret(secret), folder, state, item.revision, true))
     }
     const next = page.nextBeforeRevision ?? undefined
     if (next && (!cursors.add(next) || next === beforeRevision)) throw new ExportProjectionUnavailableError()
@@ -237,6 +239,7 @@ export function useExportEntries() {
                     entryId: detail.id, revision: detail.currentRevision,
                   })
                   const result = [toExportEntry(
+                    detail.id,
                     fromMemberSecret(secret),
                     metadata.name,
                     record.state,

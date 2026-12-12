@@ -111,13 +111,38 @@ describe('palladin-json export → import round-trip', () => {
     expect(draft.content.fields?.[0].value).toMatchObject({ secret: 'JBSWY3DPEHPK3PXP', digits: 6, period: 30 })
   })
 
-  it('reports Script entries as skipped instead of importing them as Credentials', () => {
+  it('parses a Script with its source ids so the import can rewrite its refs', () => {
+    const execution = { contractVersion: 1, description: 'Deploys', parameters: [] }
     const parsed = parseText(toPalladinJson([{
       id: 'source-vault', name: 'Prod',
-      entries: [{ name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi', interpreter: 'bash' }],
+      entries: [
+        { id: 'src-key', name: 'Key', type: ENTRY_TYPE_KEY, value: 'k',
+          customFields: [{ id: 'f1', label: 'Region', type: 'text', value: 'eu' }] },
+        { id: 'src-script', name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi\n', interpreter: 'bash', execution,
+          refs: [{ env: 'TOKEN', vaultId: 'source-vault', entryId: 'src-key', field: 'value' }] },
+      ],
+    }]))
+
+    expect(parsed.skipped.count).toBe(0)
+    expect(parsed.entries[0]).toMatchObject({ sourceId: 'src-key' })
+    expect([...parsed.entries[0].sourceFieldIds!.keys()]).toEqual(['f1'])
+    expect(parsed.entries[1]).toMatchObject({
+      label: 'Deploy', type: ENTRY_TYPE_SCRIPT, sourceId: 'src-script', value: 'echo hi\n', interpreter: 'bash', execution,
+      refs: [{ env: 'TOKEN', entryId: 'src-key', field: 'value' }],
+    })
+  })
+
+  it('skips a Script whose contract cannot be restored', () => {
+    const parsed = parseText(toPalladinJson([{
+      id: 'source-vault', name: 'Prod',
+      entries: [
+        { name: 'Bad interpreter', type: ENTRY_TYPE_SCRIPT, value: 'echo', interpreter: 'ruby' },
+        { name: 'Bad refs', type: ENTRY_TYPE_SCRIPT, value: 'echo', interpreter: 'sh',
+          refs: [{ env: 'X' }] as unknown as ExportVault['entries'][number]['refs'] },
+      ],
     }]))
     expect(parsed.entries).toEqual([])
-    expect(parsed.skipped.count).toBe(1)
+    expect(parsed.skipped).toEqual({ count: 2, reasons: { nonLogin: 2 } })
   })
 })
 
@@ -138,17 +163,24 @@ describe('palladin export lifecycle on import', () => {
     ],
   }]
 
-  it.each([
-    ['JSON', toPalladinJson(lifecycleVault)],
-    ['CSV', toPalladinCsv(lifecycleVault.flatMap((vault) => vault.entries))],
-  ])('%s skips deleted, historical and Script rows and keeps archived Entries archived', (_format, text) => {
-    const parsed = parseText(text)
+  const activeAndArchived = [
+    { label: 'Active', archived: false },
+    { label: 'Archived', archived: true },
+    { label: 'Legacy without state', archived: false },
+  ]
 
-    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false }))).toEqual([
-      { label: 'Active', archived: false },
-      { label: 'Archived', archived: true },
-      { label: 'Legacy without state', archived: false },
-    ])
+  it('JSON skips deleted and historical rows, keeps archived Entries archived and imports Scripts', () => {
+    const parsed = parseText(toPalladinJson(lifecycleVault))
+
+    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false })))
+      .toEqual([...activeAndArchived, { label: 'Deploy', archived: false }])
+    expect(parsed.skipped).toEqual({ count: 4, reasons: { historical: 3, deleted: 1 } })
+  })
+
+  it('CSV also skips Scripts, which it cannot restore', () => {
+    const parsed = parseText(toPalladinCsv(lifecycleVault.flatMap((vault) => vault.entries)))
+
+    expect(parsed.entries.map(({ label, archived }) => ({ label, archived: archived ?? false }))).toEqual(activeAndArchived)
     expect(parsed.skipped).toEqual({ count: 5, reasons: { historical: 3, deleted: 1, script: 1 } })
   })
 })

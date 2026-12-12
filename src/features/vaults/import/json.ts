@@ -189,9 +189,10 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 }
 
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
-// { version:1, vaults:[{ entries:[{ name, type, username, password, value, urlDomain, notes,
-//   totp, card fields, agentLabel, description, icon, color, customFields, state, historical }] }] }
-//   — our own export. Scripts are skipped: their refs point at Entry ids of the exporting Vault.
+// { version:1, vaults:[{ entries:[{ id, name, type, username, password, value, urlDomain, notes,
+//   totp, card fields, agentLabel, description, icon, color, customFields, interpreter, execution,
+//   refs, state, historical }] }] } — our own export. Script refs name source Entry `id`s; the
+//   import rewrites them onto the newly created Entries.
 const palladin: JsonProfile = {
   id: 'palladin-json',
   detect: (data) =>
@@ -211,6 +212,7 @@ const palladin: JsonProfile = {
         const isScript = entry.type === ENTRY_TYPE_SCRIPT || entry.type === 'script'
         out.push({
           type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
+          sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),
           password: str(entry.password),
@@ -226,6 +228,9 @@ const palladin: JsonProfile = {
           icon: str(entry.icon),
           color: str(entry.color),
           fields: entry.customFields,
+          interpreter: str(entry.interpreter),
+          execution: entry.execution,
+          refs: entry.refs,
           state: entry.state === 'archived' || entry.state === 'deleted' ? entry.state : undefined,
           historical: entry.historical === true,
         })

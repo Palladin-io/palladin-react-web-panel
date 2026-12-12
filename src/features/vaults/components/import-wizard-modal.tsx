@@ -26,6 +26,7 @@ import { useMemberSyncStore } from '../sync/member-sync-store'
 import {
   ImportStepError,
   useImportEntries,
+  type ImportFailure,
   type ImportOverwrite,
 } from '../use-import-entries'
 import {
@@ -86,7 +87,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     imported: number
     updated: number
     skipped: number
-    failed: { label: string; reason: string }[]
+    failed: ImportFailure[]
   }>({ imported: 0, updated: 0, skipped: 0, failed: [] })
 
   // Entries after (for manual CSVs) applying the user's column mapping.
@@ -538,7 +539,7 @@ function DoneStep({
     imported: number
     updated: number
     skipped: number
-    failed: { label: string; reason: string }[]
+    failed: ImportFailure[]
   }
 }) {
   const { t } = useTranslation()
@@ -571,7 +572,7 @@ function DoneStep({
                 <li key={i} className="truncate text-meta text-[var(--cv-t3)]">
                   <span className="text-[var(--cv-t1)]">{item.label || '—'}</span>
                   {' — '}
-                  {item.reason}
+                  {item.reasonKey ? t(`vault.import.failure.${item.reasonKey}`) : item.reason}
                 </li>
               ))}
             </ul>
