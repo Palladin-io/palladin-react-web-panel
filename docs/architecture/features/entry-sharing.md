@@ -49,7 +49,7 @@ re-enable another save path that could create a duplicate.
 
 ## Snapshot boundary
 
-`shared/crypto/entry-share-selection.ts` projects the entire supported Entry
+`entry-share-selection` in `@palladin/crypto` projects the entire supported Entry
 from an already authenticated current `MemberSecretV1`. It copies the title,
 Entry type and all supported values. It never serializes the source object, original
 key material, Agent visibility/grant policy, icon assets, history or Script
@@ -102,7 +102,7 @@ Values are not trimmed or Unicode-normalized by the sharing layer.
 
 ## Encryption and independent authority
 
-`shared/crypto/entry-share.ts` uses a fresh random 32-byte key and XChaCha20-Poly1305
+`entry-share` in `@palladin/crypto` uses a fresh random 32-byte key and XChaCha20-Poly1305
 with a fresh 24-byte nonce. An independently generated random 32-byte access bearer
 authorizes the server route; it cannot decrypt the payload. Optional PIN/password
 and OTP remain backend gates, not substitutes for the random encryption key.
@@ -426,7 +426,7 @@ The root router guard retains ownership only along the exact share path or a
 login/register/unlock/verify-email gate with that one clean redirect. Unrelated
 navigation, extra query/fragment material, pagehide, expiry, lock, logout and
 account/organization replacement discard it. The first authenticated principal
-binds an initially anonymous continuation. Password/Google login use a narrowly
+binds an initially anonymous continuation. Password login uses a narrowly
 synchronous cleanup marker: only their initial anonymous auth-shell clearing may
 retain it. The marker never survives an await or suppresses an ordinary logout.
 No key, bearer, session or snapshot enters a query/mutation cache or storage.

@@ -8,27 +8,36 @@ const mocks = vi.hoisted(() => ({
   getAgent: vi.fn(),
   getEntry: vi.fn(),
   getVault: vi.fn(),
-  openVaultKey: vi.fn(async () => new Uint8Array(32)),
+  openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openMemberSecret: vi.fn(async () => ({ schemaVersion: 1, entryType: 'credential' })),
   buildEnvelope: vi.fn(),
   buildScriptPackage: vi.fn(),
+  loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
   listFields: vi.fn(() => ['credential.password', 'credential.username']),
   wipe: vi.fn(),
   privateKey: new Uint8Array(32),
 }))
 
-vi.mock('../auth', () => ({ useAuthStore: { getState: () => ({ privateKey: mocks.privateKey }) } }))
+vi.mock('../auth', () => ({ memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' }), useAuthStore: { getState: () => ({ privateKey: mocks.privateKey }) } }))
 vi.mock('../agents', () => ({ getAgent: mocks.getAgent }))
 vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
 vi.mock('../vaults/sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openMemberSecret }))
-vi.mock('../../shared/crypto/grant-protocol', () => ({ buildCanonicalGrantEnvelope: mocks.buildEnvelope }))
-vi.mock('../../shared/crypto/vault-plaintext', () => ({ listGrantableFieldIds: mocks.listFields }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  buildCanonicalGrantEnvelopeV3: mocks.buildEnvelope,
+  wipe: mocks.wipe,
+  listGrantableFieldIds: mocks.listFields,
+}))
 vi.mock('../vaults/script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
+vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 vi.mock('./api/pending-grants-api', () => ({ approveGrant: mocks.approve }))
 
 import { MissingGrantMaterialError, useApproveGrant } from './use-approve-grant'
@@ -234,6 +243,7 @@ describe('useApproveGrant', () => {
       agentAccessEpoch: 2,
       recipientAgentKeyVersion: 3,
       packageRevision: '1',
+      vaultSigning: expect.objectContaining({ publication: expect.objectContaining({ signatureSuiteId: 'palladin-ed25519-mldsa65-v1' }) }),
     }))
     expect(mocks.approve).toHaveBeenCalledWith(
       '22222222-2222-4222-8222-222222222222',

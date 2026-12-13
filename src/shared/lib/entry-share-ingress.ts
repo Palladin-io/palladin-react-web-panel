@@ -1,7 +1,7 @@
 import {
   clearEntryShareLink, entrySharePath, parseEntryShareFragment,
   type EntryShareLinkSecrets,
-} from '../crypto/entry-share-link'
+} from '@palladin/crypto'
 
 interface PendingEntryShare extends EntryShareLinkSecrets {
   shareId: string

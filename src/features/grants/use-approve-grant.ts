@@ -1,12 +1,10 @@
 import type { GrantFieldSelectionMode } from '../../shared/types/grant-field-selection'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '../auth'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelope } from '../../shared/crypto/grant-protocol'
-import { listGrantableFieldIds } from '../../shared/crypto/vault-plaintext'
+import { buildCanonicalGrantEnvelopeV3, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { wipe } from '../../shared/crypto/sodium'
 import {
   NOTIFICATIONS_CACHE_ROOT_KEY,
   resolvePendingGrantNotification,
@@ -14,6 +12,7 @@ import {
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
+import { loadOwnedVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { GRANT_TYPE_SCRIPT_EXECUTION, isApprovableGrantType, type GrantType } from './api/org-grants-api'
 import { approveGrant, type ApproveGrantBody } from './api/pending-grants-api'
 import type { GrantPolicyBody } from './grant-policy'
@@ -25,6 +24,7 @@ import {
 } from './grant-methods'
 import { GRANTS_QUERY_KEY } from './query-keys'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -98,25 +98,33 @@ export function useApproveGrant() {
       if (detail.currentRevision !== reviewedEntryRevision) {
         throw new StaleGrantReviewError()
       }
-      const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
+      const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
       try {
         if (type === GRANT_TYPE_SCRIPT_EXECUTION) {
           if (methods.length !== 1 || methods[0] !== 'exec'
             || approvedMethods !== 2 || !agent.recipientKeyVersion || !agent.accessEpoch) {
             throw new MissingGrantMaterialError()
           }
-          const scriptPackage = await buildCompleteScriptExecutionPackage({
-            organizationId: vault.organizationId,
-            vaultId,
-            scriptEntryId: entryId,
-            agentId,
-            agentAccessEpoch: agent.accessEpoch,
-            grantId,
-            packageRevision: '1',
-            recipientAgentKeyVersion: agent.recipientKeyVersion,
-            agentPublicKey: agent.publicKey,
-            vaultKey,
-          })
+          const { signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
+          let scriptPackage
+          try {
+            scriptPackage = await buildCompleteScriptExecutionPackage({
+              organizationId: vault.organizationId,
+              vaultId,
+              scriptEntryId: entryId,
+              agentId,
+              agentAccessEpoch: agent.accessEpoch,
+              grantId,
+              packageRevision: '1',
+              recipientAgentKeyVersion: agent.recipientKeyVersion,
+              agentPublicKey: agent.publicKey,
+              agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              vaultSigning: signing,
+            })
+          } finally {
+            wipeVaultSigningKey(signing)
+          }
           if (scriptPackage.scriptRevision !== reviewedEntryRevision) {
             throw new StaleGrantReviewError()
           }
@@ -150,9 +158,10 @@ export function useApproveGrant() {
           || (fieldSelectionMode === 'all' && reviewedFieldIds.length !== currentFieldIds.length)) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelope({
+        const envelope = await buildCanonicalGrantEnvelopeV3({
           secret: memberSecret,
           agentPublicKey: agent.publicKey,
+          agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,
           organizationId: detail.organizationId, vaultId, grantId, agentId, entryId,
           entryRevision: detail.currentRevision, grantEnvelopeRevision: '1', grantKeyVersion: 1,
           memberKeyGeneration: vault.memberKeyGeneration, recipientKeyVersion: agent.recipientKeyVersion,
@@ -173,7 +182,7 @@ export function useApproveGrant() {
         if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
         await approveGrant(vaultId, grantId, body)
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
     onSuccess: (_data, input) => {

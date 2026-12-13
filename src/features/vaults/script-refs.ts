@@ -1,4 +1,4 @@
-import { isAllowedScriptReferenceEnvName } from '../../shared/crypto/script-execution'
+import { isAllowedScriptReferenceEnvName } from '@palladin/crypto'
 import type { ScriptRef } from './types'
 
 export function isScriptReferenceFieldSelectable(

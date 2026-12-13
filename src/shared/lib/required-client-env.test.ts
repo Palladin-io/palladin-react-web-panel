@@ -6,7 +6,6 @@ import {
 
 const completeEnvironment = {
   VITE_API_URL: 'http://localhost:5000',
-  VITE_GOOGLE_CLIENT_ID: 'local-google-client-id',
   VITE_SIGNALR_HUB_URL: 'http://localhost:5000/hubs/notifications',
 }
 
@@ -20,18 +19,18 @@ describe('required client environment', () => {
     expect(
       findMissingRequiredClientEnv({
         ...completeEnvironment,
-        VITE_GOOGLE_CLIENT_ID: '   ',
+        VITE_API_URL: '   ',
         VITE_SIGNALR_HUB_URL: undefined,
       }),
-    ).toEqual(['VITE_GOOGLE_CLIENT_ID', 'VITE_SIGNALR_HUB_URL'])
+    ).toEqual(['VITE_API_URL', 'VITE_SIGNALR_HUB_URL'])
   })
 
   it('provides an actionable local setup error', () => {
     expect(() =>
       assertRequiredClientEnv({
         ...completeEnvironment,
-        VITE_GOOGLE_CLIENT_ID: '',
+        VITE_SIGNALR_HUB_URL: '',
       }),
-    ).toThrowError(/VITE_GOOGLE_CLIENT_ID[\s\S]*\.env\.local[\s\S]*npm run dev/)
+    ).toThrowError(/VITE_SIGNALR_HUB_URL[\s\S]*\.env\.local[\s\S]*npm run dev/)
   })
 })

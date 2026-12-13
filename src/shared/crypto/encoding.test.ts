@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromBase64, fromBase64Url, toBase64, toBase64Url } from './encoding'
+import { fromBase64, fromBase64Url, toBase64, toBase64Url } from '@palladin/crypto'
 
 describe('base64 encoding', () => {
   it('round-trips arbitrary bytes', () => {

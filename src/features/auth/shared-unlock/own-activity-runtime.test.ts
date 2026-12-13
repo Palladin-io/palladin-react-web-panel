@@ -4,6 +4,7 @@ import { sharedUnlockExpiry } from './expiry-runtime'
 import { sharedUnlockPreferences } from './preference-state-runtime'
 import { adoptSharedUnlockSource, getSharedUnlockSourceSnapshot, syncOwnSharedUnlockActivity, acceptSharedUnlockPreference } from './manual-source'
 import fixtures from './fixtures/browser-session-api'
+import { testKey, isFreed } from '../../../test/test-keys'
 vi.mock('../../../shared/lib/env', () => ({ env: { apiUrl: 'https://api.example.test', sharedUnlockExtensionId: '' } }))
 function recordOwnSharedUnlockActivity(at: number) {
   useAuthStore.getState().recordActivity(at)
@@ -17,7 +18,7 @@ it('connects actual Web activity to its own Identity root without replacing keys
   vi.stubGlobal('navigator', { locks: { request: async (_name: string, action: () => Promise<unknown>) => action() } })
   const root = { ...fixtures.operations[0].sourceAuthorization, idleDeadlineMs: now + 1000, absoluteDeadlineMs: now + 10000, offlineDeadlineMs: now + 8000 }
   useAuthStore.setState({ userId: root.accountId, accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array(32).fill(3), new Uint8Array(32).fill(4), root)
+  useAuthStore.getState().unlockVault(testKey(3), testKey(4), root)
   const initial = useAuthStore.getState()
   adoptSharedUnlockSource(root, 'A'.repeat(43), { sharedUnlockEnabled: true, revision: 1 }, () => {
     if (useAuthStore.getState().cryptoSessionGeneration !== initial.cryptoSessionGeneration || useAuthStore.getState().isVaultLocked) throw new Error('own keys changed')
@@ -47,7 +48,7 @@ it.each(['lock', 'disable'] as const)('does not apply a delayed activity reply a
   vi.stubGlobal('navigator', { locks: { request: async (_name: string, action: () => Promise<unknown>) => action() } })
   const root = { ...fixtures.operations[0].sourceAuthorization, unlockedAtMs: now, idleDeadlineMs: now + 1000, absoluteDeadlineMs: now + 10000, offlineDeadlineMs: now + 8000 }
   useAuthStore.setState({ userId: root.accountId, accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array(32).fill(3), new Uint8Array(32).fill(4), root)
+  useAuthStore.getState().unlockVault(testKey(3), testKey(4), root)
   const initial = useAuthStore.getState()
   adoptSharedUnlockSource(root, 'C'.repeat(43), { sharedUnlockEnabled: true, revision: 1 }, () => {
     if (useAuthStore.getState().cryptoSessionGeneration !== initial.cryptoSessionGeneration || useAuthStore.getState().isVaultLocked) throw new Error('own keys changed')
@@ -60,7 +61,7 @@ it.each(['lock', 'disable'] as const)('does not apply a delayed activity reply a
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
   if (change === 'lock') useAuthStore.getState().lockVault()
   else sharedUnlockPreferences.observe({ apiUrl, accountId: root.accountId }, { sharedUnlockEnabled: false, revision: 2 })
-  expect(initial.masterKey?.every(value => value === 0)).toBe(change === 'lock')
+  expect(isFreed(initial.masterKey!)).toBe(change === 'lock')
   release(new Response(JSON.stringify({ ...root, idleDeadlineMs: root.offlineDeadlineMs })))
   await Promise.resolve(); await Promise.resolve()
   expect(useAuthStore.getState().isVaultLocked).toBe(change === 'lock')
@@ -82,7 +83,7 @@ it('keeps idle local while sharing is OFF and cancels queued synchronization whe
   const root = { ...fixtures.operations[0].sourceAuthorization, unlockedAtMs: now,
     idleDeadlineMs: now + 900_000, absoluteDeadlineMs: now + 3_600_000, offlineDeadlineMs: now + 3_600_000 };
   useAuthStore.setState({ userId: root.accountId, accessToken: 'own-access', sessionId: 'own-refresh' });
-  useAuthStore.getState().unlockVault(new Uint8Array(32).fill(3), new Uint8Array(32).fill(4), root);
+  useAuthStore.getState().unlockVault(testKey(3), testKey(4), root);
   adoptSharedUnlockSource(root, 'D'.repeat(43), { sharedUnlockEnabled: false, revision: 1 }, () => {});
   await sharedUnlockExpiry.checkpoint({ apiUrl, accountId: root.accountId }, root.sequence, root.idleDeadlineMs, root.offlineDeadlineMs);
   const fetcher = vi.fn<typeof fetch>(async (_url, init) => new Response(JSON.stringify({

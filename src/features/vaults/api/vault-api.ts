@@ -1,8 +1,6 @@
 import { api } from '../../../shared/api/client'
 import { z } from 'zod'
-import type { buildCanonicalGrantEnvelope } from '../../../shared/crypto/grant-protocol'
-import type { CreateVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
-import type { ScriptExecutionEncryptedPackageV1 } from '../../../shared/crypto/script-execution'
+import type { buildCanonicalGrantEnvelopeV3, ScriptExecutionEncryptedPackageV1, CreateVaultProtocolPayload } from '@palladin/crypto'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
 import {
   agentDiscoveryEnvelopeSchema,
@@ -156,7 +154,7 @@ const canonicalEntryDetailSchema = z.object({
 })
 
 export type CanonicalEntryDetail = z.infer<typeof canonicalEntryDetailSchema>
-export type CanonicalGrantEnvelope = Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>
+export type CanonicalGrantEnvelope = Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>
 export interface EntryUpdateMaterial {
   baseRevision: string
   newEntryKey?: CanonicalEntryEnvelopes['entryKey']
@@ -311,6 +309,17 @@ export async function restoreCanonicalEntry(
 ): Promise<{ state: string | number; currentRevision: string }> {
   const raw = await api.post(`api/vaults/${vaultId}/entries/${entryId}/restore`, { json: material }).json()
   return restoreEntryResponseSchema.parse(raw)
+}
+
+/** Archive never carries Agent Discovery: the backend removes the Entry from discovery. */
+export async function archiveCanonicalEntry(
+  vaultId: string,
+  entryId: string,
+  material: Omit<EntryLifecycleMaterial, 'agentDiscovery'> & {
+    memberIndex: CanonicalEntryEnvelopes['memberIndex']
+  },
+): Promise<void> {
+  await api.post(`api/vaults/${vaultId}/entries/${entryId}/archive`, { json: material })
 }
 
 export async function getRecentlyDeletedEntries(

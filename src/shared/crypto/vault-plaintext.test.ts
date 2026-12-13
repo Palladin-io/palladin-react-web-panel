@@ -13,7 +13,7 @@ import {
   presentationIconReference,
   type GrantPayloadV1,
   type MemberSecretV1,
-} from './vault-plaintext'
+} from '@palladin/crypto'
 
 const secret: MemberSecretV1 = {
   schema: 'palladin.member-secret.v1',

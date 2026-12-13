@@ -1,238 +1,169 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
-import { createElement, type ReactNode } from 'react'
-import { HTTPError } from 'ky'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAuthStore } from '../auth/stores/auth-store'
-import { deriveKey, RECOVERY_KEY_SALT_BYTES } from '../../shared/crypto/argon2'
-import { concatBytes, decodeUuid, encodeBase64Url } from '../../shared/crypto/vault-v2-bytes'
-import { derivePublicKey, encryptWithKey, loadSodium, randomBytes } from '../../shared/crypto/sodium'
-import { generateRecoveryMnemonic, joinMnemonic } from '../../shared/lib/mnemonic'
 import {
-  InvalidRecoveryKeyError,
-  RecoveryProofInvalidError,
-  useRecover,
-  type RecoverResult,
-} from './use-recover'
+  deriveIdentityV2Keys, generateRecipientKeyPairHandle, parseSecretKey, deriveRecoveryKeyHandle, RECOVERY_KEY_SALT_BYTES,
+  openAccountPrivateKeyHandle, sealAccountPrivateKey, randomBytes, decodeBase64Url, encodeBase64Url,
+} from '@palladin/crypto'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { HTTPError } from 'ky'
+import { createElement, type ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearClientSession } from '../auth/session/client-session'
+import { useAuthStore } from '../auth/stores/auth-store'
+import { AccountRecreationRequiredError } from '../../shared/crypto/identity-kdf'
+import { generateRecoveryMnemonic, joinMnemonic } from '../../shared/lib/mnemonic'
+import { InvalidRecoveryKeyError, RecoveryProofInvalidError, useRecover } from './use-recover'
 
-const getAccountMock = vi.fn()
-const recoverAccountMock = vi.fn()
-const issueRecoveryChallengeMock = vi.fn()
+const mocks = vi.hoisted(() => ({
+  account: vi.fn(), recover: vi.fn(), challenge: vi.fn(), proof: vi.fn(), load: vi.fn(), store: vi.fn(), forget: vi.fn(),
+}))
+vi.mock('../../shared/api/account-api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../shared/api/account-api')>(),
+  getAccount: mocks.account, recoverAccount: mocks.recover, issueRecoveryChallenge: mocks.challenge,
+}))
+vi.mock('../../shared/crypto/account-recovery-proof', () => ({ createAccountRecoveryProof: mocks.proof }))
+vi.mock('../../shared/crypto/secret-key', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../shared/crypto/secret-key')>(),
+  loadDeviceSecretKey: mocks.load, storeDeviceSecretKey: mocks.store, forgetDeviceSecretKey: mocks.forget,
+}))
 
-const SESSION_USER_ID = '00112233-4455-4677-8899-aabbccddeeff'
-const OTHER_USER_ID = 'ffeeddcc-bbaa-4988-8766-554433221100'
-
-vi.mock('../../shared/api/account-api', async () => {
-  const actual = await vi.importActual<typeof import('../../shared/api/account-api')>(
-    '../../shared/api/account-api',
-  )
-  return {
-    ...actual,
-    getAccount: () => getAccountMock(),
-    recoverAccount: (payload: unknown) => recoverAccountMock(payload),
-    issueRecoveryChallenge: () => issueRecoveryChallengeMock(),
-  }
-})
+let stored: number[][] = []
+const userId = '00112233-4455-4677-8899-aabbccddeeff'
+const otherUserId = 'ffeeddcc-bbaa-4988-8766-554433221100'
+const phrase = generateRecoveryMnemonic()
+const kdf = {
+  securityVersion: 2, minimumSecurityVersion: 2, profileId: 'identity-argon2id-account-secret-v2',
+  kdfSalt: encodeBase64Url(new Uint8Array(16).fill(1)), credentialRevision: 3, privateKeyWrapRevision: 4,
+}
 
 function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client }, children)
+  return createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { mutations: { retry: false } } }) }, children)
 }
 
-async function buildFakeAccount(mnemonic: string[]) {
-  // Produce a real encrypted-private-key-by-recovery blob so the hook can
-  // decrypt it for real. Using real crypto here keeps the test end-to-end
-  // for everything except the HTTP layer.
-  const recoverySalt = await randomBytes(RECOVERY_KEY_SALT_BYTES)
-  const recoveryKey = await deriveKey(joinMnemonic(mnemonic), recoverySalt)
-  const fakePrivateKey = await randomBytes(32)
-  const blob = await encryptWithKey(fakePrivateKey, recoveryKey)
-  return {
-    recoverySalt: encodeBase64Url(recoverySalt),
-    encryptedPrivateKeyByRecovery: encodeBase64Url(blob),
-    fakePrivateKey,
-  }
-}
-
-async function sealChallenge(privateKey: Uint8Array, userId: string, secret: Uint8Array) {
-  const sodium = await loadSodium()
-  const plaintext = concatBytes(new TextEncoder().encode('PLDNRCV1'), decodeUuid(userId), secret)
-  return {
-    sealedChallenge: encodeBase64Url(sodium.crypto_box_seal(plaintext, await derivePublicKey(privateKey))),
-    expiresAt: '2026-10-29T12:00:00Z',
-  }
-}
-
-async function recoverWith(mnemonic: string[]) {
+function recover(recoveryMnemonic = phrase) {
   const { result } = renderHook(() => useRecover(), { wrapper })
-  let returned: RecoverResult | undefined
-  let captured: unknown
-  await act(async () => {
-    try {
-      returned = await result.current.mutateAsync({
-        recoveryMnemonic: mnemonic,
-        newPassword: 'correct-horse-battery-staple',
-      })
-    } catch (err) {
-      captured = err
-    }
-  })
-  return { returned, captured }
+  return result.current.mutateAsync({ recoveryMnemonic, newPassword: 'new password 1' })
 }
 
-async function mockRecoverableAccount(accountUserId = SESSION_USER_ID) {
-  const mnemonic = generateRecoveryMnemonic()
-  const account = await buildFakeAccount(mnemonic)
-  getAccountMock.mockResolvedValue({
-    userId: accountUserId,
-    recoverySalt: account.recoverySalt,
-    encryptedPrivateKeyByRecovery: account.encryptedPrivateKeyByRecovery,
-    kdf: { credentialRevision: 1, privateKeyWrapRevision: 2 },
-  })
-  return { mnemonic, privateKey: account.fakePrivateKey }
+function httpError(status: number, body: unknown = {}) {
+  return new HTTPError(
+    new Response(JSON.stringify(body), { status }),
+    new Request('https://api.example.test/api/account/recovery'),
+    {} as never,
+  )
 }
 
 describe('useRecover', () => {
-  beforeEach(() => {
-    getAccountMock.mockReset()
-    recoverAccountMock.mockReset()
-    issueRecoveryChallengeMock.mockReset()
-    useAuthStore.setState({ userId: SESSION_USER_ID })
-  })
-
-  it('posts re-wrapped keys with the opened recovery proof and returns a fresh mnemonic', async () => {
-    const { mnemonic, privateKey } = await mockRecoverableAccount()
-    const secret = await randomBytes(32)
-    issueRecoveryChallengeMock.mockResolvedValue(await sealChallenge(privateKey, SESSION_USER_ID, secret))
-    recoverAccountMock.mockResolvedValue(undefined)
-
-    const { returned, captured } = await recoverWith(mnemonic)
-
-    expect(captured).toBeUndefined()
-    expect(returned?.recoveryMnemonic).toHaveLength(24)
-    expect(issueRecoveryChallengeMock).toHaveBeenCalledTimes(1)
-    expect(recoverAccountMock).toHaveBeenCalledTimes(1)
-
-    const payload = recoverAccountMock.mock.calls[0][0]
-    expect(payload).toEqual(
-      expect.objectContaining({
-        securityVersion: 1,
-        kdfProfileId: 'identity-argon2id-password-v1',
-        newKdfSalt: expect.any(String),
-        newAuthCredential: expect.any(String),
-        newEncryptedPrivateKey: expect.any(String),
-        newRecoverySalt: expect.any(String),
-        newEncryptedPrivateKeyByRecovery: expect.any(String),
-        recoveryProof: encodeBase64Url(secret),
-      }),
-    )
-  })
-
-  it('rejects a challenge addressed to another user without sending the recovery', async () => {
-    const { mnemonic, privateKey } = await mockRecoverableAccount()
-    issueRecoveryChallengeMock.mockResolvedValue(
-      await sealChallenge(privateKey, OTHER_USER_ID, await randomBytes(32)),
-    )
-
-    const { captured } = await recoverWith(mnemonic)
-
-    expect(captured).toBeInstanceOf(Error)
-    expect(recoverAccountMock).not.toHaveBeenCalled()
-  })
-
-  it('binds the challenge to the session user, not the account response', async () => {
-    const { mnemonic, privateKey } = await mockRecoverableAccount(OTHER_USER_ID)
-    issueRecoveryChallengeMock.mockResolvedValue(
-      await sealChallenge(privateKey, OTHER_USER_ID, await randomBytes(32)),
-    )
-
-    const { captured } = await recoverWith(mnemonic)
-
-    expect(captured).toBeInstanceOf(Error)
-    expect(recoverAccountMock).not.toHaveBeenCalled()
-  })
-
-  it('rejects a challenge with a wrong length without sending the recovery', async () => {
-    const { mnemonic } = await mockRecoverableAccount()
-    issueRecoveryChallengeMock.mockResolvedValue({
-      sealedChallenge: encodeBase64Url(await randomBytes(103)),
-      expiresAt: '2026-10-29T12:00:00Z',
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    useAuthStore.setState({ userId })
+    const member = await generateRecipientKeyPairHandle()
+    const recoverySalt = await randomBytes(RECOVERY_KEY_SALT_BYTES)
+    const recoveryKey = await deriveRecoveryKeyHandle(joinMnemonic(phrase), recoverySalt)
+    mocks.account.mockResolvedValue({
+      userId, email: 'user@example.com', memberPublicKeySuiteId: member.keySuiteId,
+      recoverySalt: encodeBase64Url(recoverySalt),
+      encryptedPrivateKeyByRecovery: encodeBase64Url(sealAccountPrivateKey(member.privateKey, recoveryKey, 'recovery-key')),
+      kdf,
     })
-
-    const { captured } = await recoverWith(mnemonic)
-
-    expect(captured).toBeInstanceOf(Error)
-    expect(recoverAccountMock).not.toHaveBeenCalled()
+    mocks.challenge.mockResolvedValue({ version: 2, sealedChallenge: 'challenge', expiresAt: '' })
+    mocks.proof.mockResolvedValue('proof')
+    mocks.recover.mockResolvedValue(undefined)
+    mocks.load.mockResolvedValue(new Uint8Array(32).fill(9))
+    stored = []
+    mocks.store.mockImplementation(async (_accountId: string, key: Uint8Array) => { stored.push(Array.from(key)) })
   })
 
-  it('surfaces RecoveryProofInvalidError when the backend rejects the proof', async () => {
-    const { mnemonic, privateKey } = await mockRecoverableAccount()
-    issueRecoveryChallengeMock.mockResolvedValue(
-      await sealChallenge(privateKey, SESSION_USER_ID, await randomBytes(32)),
-    )
-    recoverAccountMock.mockRejectedValue(new HTTPError(
-      new Response(JSON.stringify({ errors: { generalErrors: ['errors.backend.recovery-proof-invalid'] } }), { status: 403 }),
-      new Request('https://api.example.test/api/account/recovery'),
-      {} as never,
-    ))
+  it('issues a new Secret Key and kit, keeps the Member key and stores the key before the commit', async () => {
+    const recovered = await recover()
 
-    const { captured } = await recoverWith(mnemonic)
+    const payload = mocks.recover.mock.calls[0][0]
+    expect(payload).toMatchObject({
+      securityVersion: 2, kdfProfileId: 'identity-argon2id-account-secret-v2',
+      baseCredentialRevision: 3, basePrivateKeyWrapRevision: 4, recoveryProof: 'proof',
+    })
+    expect(mocks.proof).toHaveBeenCalledWith('challenge', userId, expect.objectContaining({ keySuiteId: 'palladin-xwing-v1' }))
+    expect(mocks.store.mock.invocationCallOrder[0]).toBeLessThan(mocks.recover.mock.invocationCallOrder[0])
 
-    expect(captured).toBeInstanceOf(RecoveryProofInvalidError)
+    const secret = parseSecretKey(userId, recovered.kit.secretKey)
+    expect(stored).toEqual([Array.from(secret)])
+    const identity = await deriveIdentityV2Keys('new password 1', secret, userId, decodeBase64Url(payload.newKdfSalt, 16))
+    expect(encodeBase64Url(identity.authCredential)).toBe(payload.newAuthCredential)
+    const account = await mocks.account()
+    const rk = await deriveRecoveryKeyHandle(joinMnemonic(phrase), decodeBase64Url(account.recoverySalt))
+    const original = openAccountPrivateKeyHandle(decodeBase64Url(account.encryptedPrivateKeyByRecovery), rk, 'recovery-key')
+    const rewrapped = openAccountPrivateKeyHandle(decodeBase64Url(payload.newEncryptedPrivateKey), identity.masterKey, 'master-key')
+    expect(rewrapped.matches(original)).toBe(true)
+    for (const key of [identity.masterKey, rk, original, rewrapped]) key.free()
+    expect(recovered.recoveryMnemonic).toHaveLength(24)
   })
 
-  it('throws InvalidRecoveryKeyError when the mnemonic does not unwrap the server blob', async () => {
-    const realMnemonic = generateRecoveryMnemonic()
-    const { recoverySalt, encryptedPrivateKeyByRecovery } = await buildFakeAccount(realMnemonic)
+  it('does not commit when the new Secret Key cannot be stored on this browser', async () => {
+    mocks.store.mockRejectedValueOnce(new Error('IndexedDB unavailable'))
+    await expect(recover()).rejects.toThrow('IndexedDB unavailable')
+    expect(mocks.recover).not.toHaveBeenCalled()
+  })
 
-    getAccountMock.mockResolvedValue({
-      userId: '00112233-4455-4677-8899-aabbccddeeff',
-      recoverySalt,
-      encryptedPrivateKeyByRecovery,
-      kdf: { credentialRevision: 1, privateKeyWrapRevision: 2 },
+  it('restores the previous Secret Key when Identity refuses the proof', async () => {
+    mocks.recover.mockRejectedValueOnce(httpError(403, { errors: { generalErrors: ['errors.backend.recovery-proof-invalid'] } }))
+    await expect(recover()).rejects.toBeInstanceOf(RecoveryProofInvalidError)
+    expect(stored).toHaveLength(2)
+    expect(stored[1]).toEqual(Array(32).fill(9))
+  })
+
+  it('restores the previous Secret Key after a sign-out during a refused commit', async () => {
+    mocks.recover.mockImplementationOnce(async () => {
+      await clearClientSession()
+      throw httpError(409)
     })
+    await expect(recover()).rejects.toBeInstanceOf(HTTPError)
+    expect(stored).toHaveLength(2)
+    expect(stored[1]).toEqual(Array(32).fill(9))
+  })
 
-    const { result } = renderHook(() => useRecover(), { wrapper })
-
-    const wrongMnemonic = generateRecoveryMnemonic()
-
-    let captured: unknown
-    await act(async () => {
-      try {
-        await result.current.mutateAsync({
-          recoveryMnemonic: wrongMnemonic,
-          newPassword: 'whatever',
-        })
-      } catch (err) {
-        captured = err
-      }
+  it('does not store or commit when the session ended before the device write', async () => {
+    mocks.load.mockImplementationOnce(async () => {
+      await clearClientSession()
+      return null
     })
+    await expect(recover()).rejects.toThrow('Recovery session ended')
+    expect(mocks.store).not.toHaveBeenCalled()
+    expect(mocks.recover).not.toHaveBeenCalled()
+  })
 
-    expect(captured).toBeInstanceOf(InvalidRecoveryKeyError)
-    expect(recoverAccountMock).not.toHaveBeenCalled()
+  it('keeps the new Secret Key when the commit outcome is unknown', async () => {
+    mocks.recover.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(recover()).rejects.toThrow('Failed to fetch')
+    expect(mocks.store).toHaveBeenCalledOnce()
+    expect(mocks.forget).not.toHaveBeenCalled()
+  })
+
+  it('refuses a challenge other than v2 before storing anything', async () => {
+    mocks.challenge.mockResolvedValueOnce({ version: 1, sealedChallenge: 'challenge', expiresAt: '' })
+    await expect(recover()).rejects.toBeInstanceOf(RecoveryProofInvalidError)
+    expect(mocks.recover).not.toHaveBeenCalled()
+    expect(mocks.store).not.toHaveBeenCalled()
+  })
+
+  it('binds the proof to the session user, not the account response', async () => {
+    mocks.account.mockResolvedValue({ ...await mocks.account(), userId: otherUserId })
+    await recover()
+    expect(mocks.proof).toHaveBeenCalledWith('challenge', userId, expect.anything())
+  })
+
+  it('throws InvalidRecoveryKeyError when the phrase does not unwrap the server blob', async () => {
+    await expect(recover(generateRecoveryMnemonic())).rejects.toBeInstanceOf(InvalidRecoveryKeyError)
+    expect(mocks.recover).not.toHaveBeenCalled()
+  })
+
+  it('fails closed for a password-only account', async () => {
+    mocks.account.mockResolvedValue({ ...await mocks.account(), kdf: { ...kdf, securityVersion: 1, profileId: 'identity-argon2id-password-v1' } })
+    await expect(recover()).rejects.toBeInstanceOf(AccountRecreationRequiredError)
+    expect(mocks.recover).not.toHaveBeenCalled()
   })
 
   it('surfaces a plain Error when the account lacks recovery material', async () => {
-    getAccountMock.mockResolvedValue({})
-
-    const { result } = renderHook(() => useRecover(), { wrapper })
-
-    let captured: unknown
-    await act(async () => {
-      try {
-        await result.current.mutateAsync({
-          recoveryMnemonic: generateRecoveryMnemonic(),
-          newPassword: 'whatever',
-        })
-      } catch (err) {
-        captured = err
-      }
-    })
-
-    expect(captured).toBeInstanceOf(Error)
-    expect((captured as Error).message).toMatch(/missing recovery material/i)
-    expect(recoverAccountMock).not.toHaveBeenCalled()
+    mocks.account.mockResolvedValue({})
+    await expect(recover()).rejects.toThrow(/missing recovery material/i)
+    expect(mocks.recover).not.toHaveBeenCalled()
   })
 })

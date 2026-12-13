@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import type { MemberIndexV1, MemberVaultMetadataV1 } from '../crypto/vault-plaintext'
-import { memberIndexSearchValues } from '../crypto/vault-plaintext'
+import { type MemberIndexV1, type MemberVaultMetadataV1, memberIndexSearchValues } from '@palladin/crypto'
 
 interface MemberVaultSummary {
   id: string

@@ -29,7 +29,7 @@ import { approverKeyPresentation, useApproverKeyMaintenance } from './use-approv
 function state(overrides: Partial<ApproverKeysResponse> = {}): ApproverKeysResponse {
   return {
     status: 'ready', keyVersion: 1, approverSetRevision: '1',
-    manifest: { manifestRevision: '1' } as ApproverKeysResponse['manifest'],
+    manifest: { schema: 'palladin.organization-approver-manifest.v3', manifestRevision: '1' } as ApproverKeysResponse['manifest'],
     myWraps: [{}, {}] as ApproverKeysResponse['myWraps'],
     approvers: [], approverSetDigest: 'd', rotationRequired: false,
     ...overrides,

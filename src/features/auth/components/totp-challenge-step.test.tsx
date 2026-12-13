@@ -20,13 +20,17 @@ function setup(props: Partial<React.ComponentProps<typeof TotpChallengeStep>> = 
 }
 
 describe('TotpChallengeStep', () => {
-  it('keeps verify disabled until a full 6-digit code is entered', async () => {
+  it('rejects an incomplete code on submit and accepts a full 6-digit code', async () => {
     const user = userEvent.setup()
-    setup()
+    const { onSubmit } = setup()
     const verify = screen.getByRole('button', { name: /^verify$/i })
-    expect(verify).toBeDisabled()
-    await user.type(screen.getByLabelText(/authentication code/i), '123456')
-    expect(verify).toBeEnabled()
+    await user.type(screen.getByLabelText(/authentication code/i), '123')
+    await user.click(verify)
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByText(/invalid code/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/authentication code/i), '456')
+    await user.click(verify)
+    expect(onSubmit).toHaveBeenCalledWith('123456')
   })
 
   it('strips non-digits from the TOTP code', async () => {

@@ -10,11 +10,11 @@ The following direct runtime dependencies are MIT licensed:
 
 `@codemirror/lang-javascript`, `@codemirror/lang-python`,
 `@codemirror/language`, `@codemirror/legacy-modes`, `@codemirror/state`,
-`@codemirror/view`, `@microsoft/signalr`, `@react-oauth/google`,
-`@scure/bip39`, `@tanstack/react-query`, `@tanstack/react-router`,
-`@uiw/react-codemirror`, `fflate`, `hash-wasm`, `i18next`, `ky`, `papaparse`,
-`qrcode`, `react`, `react-dom`, `react-hook-form`, `react-i18next`, `sonner`,
-`tailwindcss`, `tldts`, `zod`, and `zustand`.
+`@codemirror/view`, `@microsoft/signalr`, `@scure/bip39`,
+`@tanstack/react-query`, `@tanstack/react-router`, `@uiw/react-codemirror`,
+`fflate`, `hash-wasm`, `i18next`, `ky`, `papaparse`, `qrcode`, `react`,
+`react-dom`, `react-hook-form`, `react-i18next`, `sonner`, `tailwindcss`,
+`tldts`, `zod`, and `zustand`.
 
 The following direct runtime dependencies are Apache-2.0 licensed:
 

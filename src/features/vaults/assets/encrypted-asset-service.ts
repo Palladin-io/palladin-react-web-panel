@@ -3,11 +3,12 @@ import {
   MAXIMUM_ICON_PLAINTEXT_BYTES,
   encryptPresentationAsset,
   validatePresentationAsset,
-  validatePresentationAssetDimensions,
   type EncryptedAssetMediaType,
   type EncryptedAssetScope,
-} from '../../../shared/crypto/vault-v2-assets'
+} from '@palladin/crypto'
+import { validatePresentationAssetDimensions } from './icon-dimensions'
 import { uploadEncryptedAsset } from './encrypted-asset-api'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 const allowedTypes = new Set<EncryptedAssetMediaType>(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -21,7 +22,7 @@ export class InvalidPresentationAssetError extends Error {
 export async function encryptAndUploadPresentationAsset(input: {
   file: File
   scope: Omit<EncryptedAssetScope, 'assetId'> & { assetId?: string }
-  baseKey: Uint8Array
+  baseKey: SecretKeyHandle
 }): Promise<{ assetId: string; iconReference: string }> {
   await validatePresentationAssetFile(input.file)
   const mediaType = input.file.type as EncryptedAssetMediaType

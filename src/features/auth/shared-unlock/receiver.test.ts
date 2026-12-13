@@ -6,13 +6,8 @@ import { SharedUnlockAuthorizationRetiredError, SharedUnlockExpiryStore } from '
 import type { SharedUnlockInstalled } from "./receiver";
 import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "./browser-operation-message";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createSharedUnlockOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url,
-  generateKeyPair, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes,
-  toBase64Url, sealVaultKey, unsealVaultKey, encryptEntry, decryptEntry, ENTRY_TYPE_KEY,
-  type SharedUnlockEnvelope,
-} from '@palladin/crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, sealAccountPrivateKey, hashSharedUnlockKeyContext, hashSharedUnlockTranscript, randomBytes, toBase64Url, type SharedUnlockEnvelope, generateRecipientKeyPairHandle, SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, verifyWithSuite } from '@palladin/crypto'
 import { useAuthStore } from '../stores/auth-store'
 import { beginManualUnlockAttempt } from '../session/manual-unlock-attempt'
 import { SharedUnlockApi } from './api'
@@ -20,6 +15,7 @@ import { beginSharedUnlockReceiver, type SharedUnlockReceiverRoute } from './rec
 import type { SharedUnlockCommit, SharedUnlockOperation } from './api-types'
 import fixtures from './fixtures/browser-session-api'
 import { notifySharedUnlockCompleted } from './completion-toast'
+import { holdsMasterKey, masterKeyHandle, memberKeyPair } from '../../../test/test-keys'
 
 vi.mock('./completion-toast', () => ({ notifySharedUnlockCompleted: vi.fn() }))
 
@@ -31,7 +27,6 @@ const oldSession = { accessToken: 'old-own-access', sessionId: 'old-own-refresh'
 const newSession = { ...oldSession, accessToken: 'receiver-own-access', sessionId: 'receiver-own-refresh', emailVerified: false,
   waitlistDeveloperBenefitStartedAt: null, waitlistDeveloperBenefitEndsAt: null }
 const cancels: (() => void)[] = []
-beforeAll(async () => { await loadSodium() })
 beforeEach(() => {
   vi.mocked(notifySharedUnlockCompleted).mockClear()
   vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -39,6 +34,14 @@ beforeEach(() => {
   useAuthStore.getState().setTokens(oldSession)
 })
 afterEach(() => { for (const cancel of cancels.splice(0)) cancel(); useAuthStore.getState().logout(); vi.restoreAllMocks() })
+async function verifyReceiverProof(publicKey: string, signature: string, message: Uint8Array) {
+  const publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: SIGNING_KEY_KIND.sharedUnlockProofSigning, keyVersion: 1, publicKey }
+  await verifyWithSuite({
+    pinned: { ...publication, fingerprint: toBase64Url(signingKeyFingerprint(publication)) },
+    publication, envelope: { signatureSuiteId: publication.signatureSuiteId, signature },
+    context: 'PLDNV2SIG:SHARED-UNLOCK-PROOF:', message,
+  })
+}
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }
 
 async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?: SharedUnlockReceiverRoute["publishWithLocalGuards"]; confirmLocalLink?: SharedUnlockReceiverRoute["confirmLocalLink"]; assertFreshAuthorization?: SharedUnlockReceiverRoute["assertFreshAuthorization"]; onInstalled?: SharedUnlockInstalled; pause?: 'consume' | 'commit'; transformConsume?: (op: SharedUnlockOperation) => SharedUnlockOperation;
@@ -78,9 +81,8 @@ async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?:
     const purpose = action as 'consume' | 'commit'
     const proof = { operationId: operation.context.operationId, challenge: operation.challenge,
       transcriptHash: operation.transcriptHash, issuedAtMs: operation.context.issuedAtMs, expiresAtMs: operation.context.expiresAtMs }
-    const sodium = await loadSodium()
-    expect(sodium.crypto_sign_verify_detached(fromBase64Url(JSON.parse(String(init?.body)).signature),
-      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose), fromBase64Url(operation.recipientProofPublicKey))).toBe(true)
+    await verifyReceiverProof(operation.recipientProofPublicKey, JSON.parse(String(init?.body)).signature,
+      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose))
     if (action === options.pause) return pendingResponse.promise
     return new Response(JSON.stringify(action === 'consume' ? (options.transformConsume?.(operation) ?? operation) : (options.transformCommit?.(ownCommit) ?? ownCommit)))
   })
@@ -88,20 +90,20 @@ async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?:
   const receiver = await beginSharedUnlockReceiver(route, api, options.onInstalled)
   cancels.push(receiver.cancel)
   const masterKey = await randomBytes(32)
-  const member = await generateKeyPair()
-  const source = await createSharedUnlockOffer({ role: 'source', assertCurrent: () => {} })
+  const member = await generateRecipientKeyPairHandle()
+  const source = await createSharedUnlockSourceOffer({ recipientPublicKey: receiver.publicKey, assertCurrent: () => {} })
   const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey),
-    encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) }
+    encryptedPrivateKey: toBase64Url(sealAccountPrivateKey(member.privateKey, masterKeyHandle(masterKey), 'master-key')) }
   const context = { ...original, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) }
-  const operation: SharedUnlockOperation = { ...baseline, context, keyContext, sourcePublicKey: source.publicKey,
-    recipientPublicKey: receiver.publicKey, recipientProofPublicKey: receiver.proofPublicKey,
-    transcriptHash: await hashSharedUnlockTranscript(context, source.publicKey, receiver.publicKey) }
+  const operation: SharedUnlockOperation = { ...baseline, context, keyContext, recipientPublicKey: receiver.publicKey,
+    kemCiphertext: source.kemCiphertext, recipientProofPublicKey: receiver.proofPublicKey,
+    transcriptHash: await hashSharedUnlockTranscript(context, receiver.publicKey, source.kemCiphertext) }
   const ownCommit: SharedUnlockCommit = { session: newSession, authorizationId: '88888888-8888-4888-8888-888888888888', authorizationSequence: 5, context }
-  const participant = source.bind(context)
-  cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0); member.privateKey.fill(0) })
+  const participant = source.bind(context, operation.transcriptHash)
+  cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0) })
   const ack = vi.fn()
-  const envelope = vi.fn(async () => { events.push('envelope'); return participant.seal(masterKey, receiver.publicKey) })
-  const input = { operation, verifiedSourcePublicKey: source.publicKey, envelope, acknowledge: ack }
+  const envelope = vi.fn(async () => { events.push('envelope'); return participant.seal(masterKeyHandle(masterKey)) })
+  const input = { operation, kemCiphertext: source.kemCiphertext, envelope, acknowledge: ack }
   return { receiver, route, masterKey, member, input, operation, ownCommit, fetcher, ack, envelope, events,
     invalidate: () => { current = false }, pendingResponse }
 }
@@ -147,8 +149,8 @@ describe('Web own receiver transaction with real crypto', () => {
     expect(notifySharedUnlockCompleted).not.toHaveBeenCalled()
   })
 
-  it('does not announce manual unlock or token refresh without a receiver completion', () => {
-    useAuthStore.getState().unlockVault(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2))
+  it('does not announce manual unlock or token refresh without a receiver completion', async () => {
+    useAuthStore.getState().unlockVault(masterKeyHandle(new Uint8Array(32).fill(1)), (await memberKeyPair()).privateKey)
     useAuthStore.getState().setTokens(newSession)
     expect(notifySharedUnlockCompleted).not.toHaveBeenCalled()
   })
@@ -189,9 +191,9 @@ describe('Web own receiver transaction with real crypto', () => {
       },
     };
     const result = receiveSharedUnlockBrowserTransfer(transport, "A".repeat(43), async () => f.receiver);
-    receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer", publicKey: f.operation.sourcePublicKey } });
+    receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer" } });
     expect((await result).operationId).toBe(f.operation.context.operationId);
-    expect(masterKeyAtAck).toEqual(f.masterKey);
+    expect(holdsMasterKey(masterKeyAtAck, f.masterKey)).toBe(true);
     expect(messages.map(m => m.payload.kind)).toEqual(["receiver-offer", "ack"]);
     expect(messages[1].payload).toEqual({ kind: "ack", operationId: f.operation.context.operationId,
       webGeneration: f.operation.context.webGeneration, extensionGeneration: f.operation.context.extensionGeneration });
@@ -200,10 +202,6 @@ describe('Web own receiver transaction with real crypto', () => {
 
   it('verifies both proofs, consumes before opening keys and commits its own session before a value-free ACK', async () => {
     const f = await setup()
-    const wrappedVaultKey = await sealVaultKey(f.member.privateKey)
-    const vaultKey = await unsealVaultKey(wrappedVaultKey, f.member.privateKey)
-    const sample = await encryptEntry({ type: ENTRY_TYPE_KEY, value: 'synthetic-test-only' }, vaultKey)
-    vaultKey.fill(0)
     const result = await f.receiver.receive(f.input)
     expect(f.events).toEqual(['consume', 'envelope', 'commit'])
     expect(f.ack).toHaveBeenCalledExactlyOnceWith({ operationId: result.operationId,
@@ -214,16 +212,13 @@ describe('Web own receiver transaction with real crypto', () => {
       unlockedAtMs: f.operation.context.unlockedAtMs, idleDeadlineMs: f.operation.context.idleDeadlineMs,
       absoluteDeadlineMs: f.operation.context.absoluteDeadlineMs, offlineDeadlineMs: f.operation.context.absoluteDeadlineMs,
     } })
-    expect(installed.masterKey).toEqual(f.masterKey)
-    expect(installed.privateKey).toEqual(f.member.privateKey)
-    const recoveredVaultKey = await unsealVaultKey(wrappedVaultKey, installed.privateKey!)
-    expect(await decryptEntry(sample, recoveredVaultKey)).toEqual({ type: ENTRY_TYPE_KEY, value: 'synthetic-test-only' })
-    recoveredVaultKey.fill(0)
+    expect(holdsMasterKey(installed.masterKey, f.masterKey)).toBe(true)
+    expect(installed.privateKey!.matches(f.member.privateKey)).toBe(true)
     f.receiver.cancel() // peer loss after successful completion is not a lock/logout.
     expect(useAuthStore.getState()).toBe(installed)
     expect(f.events).not.toContain('logout')
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: 'conflict' })
-    expect(installed.masterKey).toEqual(f.masterKey)
+    expect(holdsMasterKey(installed.masterKey, f.masterKey)).toBe(true)
   })
 
   it('installs a signed-out receiver without copying a source bearer', async () => {
@@ -269,13 +264,23 @@ describe('Web own receiver transaction with real crypto', () => {
     }
   }
 
-  for (const field of ['sourcePublicKey', 'recipientPublicKey', 'recipientProofPublicKey'] as const) {
+  for (const field of ['kemCiphertext', 'recipientPublicKey', 'recipientProofPublicKey'] as const) {
     it(`rejects ${field} not matching the independently authenticated/locally generated participant`, async () => {
       const f = await setup()
       await expect(f.receiver.receive({ ...f.input, operation: { ...f.operation, [field]: toBase64Url(new Uint8Array(32)) } })).rejects.toThrow('participant binding')
       expect(f.fetcher).not.toHaveBeenCalled()
     })
   }
+
+  it('rejects a KEM ciphertext that Identity did not authorize before sending a proof', async () => {
+    const f = await setup()
+    const forged = await createSharedUnlockSourceOffer({ recipientPublicKey: f.receiver.publicKey, assertCurrent: () => {} })
+    try {
+      await expect(f.receiver.receive({ ...f.input, kemCiphertext: forged.kemCiphertext,
+        operation: { ...f.operation, kemCiphertext: forged.kemCiphertext } })).rejects.toThrow('transcript binding')
+    } finally { forged.dispose() }
+    expect(f.fetcher).not.toHaveBeenCalled()
+  })
 
   it('cancels a stalled envelope without waiting for the transport to resolve', async () => {
     const f = await setup()
@@ -332,7 +337,7 @@ describe('Web own receiver transaction with real crypto', () => {
       webGeneration: f.operation.context.webGeneration, extensionGeneration: f.operation.context.extensionGeneration })
     expect(useAuthStore.getState()).toMatchObject({ ...newSession, isVaultLocked: false })
     f.receiver.cancel()
-    expect(useAuthStore.getState().masterKey).toEqual(f.masterKey)
+    expect(holdsMasterKey(useAuthStore.getState().masterKey, f.masterKey)).toBe(true)
     expect(f.events).not.toContain('logout')
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: 'conflict' })
     expect(acknowledge).toHaveBeenCalledOnce()
@@ -448,7 +453,7 @@ it('a restarted receiver uses its own committed JWT and keeps keys unpublished u
   expect((await link.links.read(link.scope))?.disconnectId).toBe(link.marker.disconnectId)
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(useAuthStore.getState().masterKey).toEqual(f.masterKey); expect(useAuthStore.getState().unlockLimits?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
+  expect(holdsMasterKey(useAuthStore.getState().masterKey, f.masterKey)).toBe(true); expect(useAuthStore.getState().unlockLimits?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
   expect((await link.links.read(link.scope))?.disconnectId).toBeNull()
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
@@ -485,7 +490,7 @@ it('a normal receiver without an old JWT or reconnect hint waits for own current
   expect(link.marker.disconnectId).toBeNull(); expect(f.events).toContain('commit')
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(useAuthStore.getState().masterKey).toEqual(f.masterKey)
+  expect(holdsMasterKey(useAuthStore.getState().masterKey, f.masterKey)).toBe(true)
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
 it('a server lock after normal receiver commit prevents key installation even before local invalidation delivery', async () => {
@@ -566,7 +571,7 @@ it('refuses a real receiver created while the Google popup owns manual admission
   } finally { popup.cancel() }
   const fresh = await setup()
   await fresh.receiver.receive(fresh.input)
-  expect(useAuthStore.getState().masterKey).toEqual(fresh.masterKey)
+  expect(holdsMasterKey(useAuthStore.getState().masterKey, fresh.masterKey)).toBe(true)
   expect(fresh.ack).toHaveBeenCalledOnce()
 })
 

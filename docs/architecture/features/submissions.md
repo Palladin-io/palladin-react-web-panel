@@ -34,8 +34,9 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
   as its public-asset icon reference.
 - `ApproverKeyReconciler` (mounted in the authenticated shell) maintains the
   organization approver key set without clicks: bootstrap when absent, wrap the
-  current keys for new approvers, rotate after a removed approver or a changed
-  Member key. Compare-and-swap losers refetch and re-evaluate; each observed
+  current keys for new approvers, rotate after a removed approver, a changed
+  Member key or a frozen v1/v2 key set (every new key set is the hybrid
+  manifest v3, see `key-flows.md`). Compare-and-swap losers refetch and re-evaluate; each observed
   state is attempted at most three times per unlock session. Re-bootstrap of an
   `unavailable` set is always explicit (Settings → Security or the decision
   view) behind a `WarningZone`, because Agents must re-trust the new key.
@@ -50,7 +51,9 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
   organization, the authenticated principal, Identity's current Member key
   version and the fingerprint derived from the in-memory Member private key; the
   opened keys must reproduce the self-signed manifest. A submission is verified
-  with the Agent directory Ed25519 key, the listed Agent ID and the caller's own
+  with the Agent directory signing key (`agentSigningKey`: schema v3 only with that
+  current hybrid key; frozen v1/v2 only with the Ed25519 key and only while the
+  current key is Ed25519, palladin-protocol `agent-structure-signatures/v1`), the listed Agent ID and the caller's own
   approver key version/fingerprint before its DEK is opened. The signed
   `submissionId` must equal the id the client requested.
 - **Agent strings are stored byte-for-byte.** Every payload string must be

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { routeTree } from '../../routeTree.gen'
 import { useAuthStore } from '../auth'
 
-vi.mock('@react-oauth/google', () => ({ useGoogleLogin: () => vi.fn() }))
 vi.mock('../../shared/api/account-api', async (importActual) => ({
   ...(await importActual<typeof import('../../shared/api/account-api')>()),
   getAccount: () => Promise.resolve({

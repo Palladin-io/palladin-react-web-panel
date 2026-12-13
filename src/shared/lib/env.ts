@@ -23,7 +23,6 @@ export const env = {
   sharedUnlockTransport: sharedUnlock.transport,
   apiUrl: requireEnv('VITE_API_URL'),
   publicAssetUrl: optionalEnv('VITE_PUBLIC_ASSET_URL').trim(),
-  googleClientId: requireEnv('VITE_GOOGLE_CLIENT_ID'),
   signalrHubUrl: requireEnv('VITE_SIGNALR_HUB_URL'),
   posthogKey: optionalEnv('VITE_POSTHOG_KEY'),
   posthogHost: optionalEnv('VITE_POSTHOG_HOST'),

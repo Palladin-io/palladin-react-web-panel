@@ -15,4 +15,4 @@ src/features/vaults/sync/__fixtures__/cvt-557-tombstone-reset.json:generic-api-k
 src/features/vaults/sync/__fixtures__/cvt-557-tombstone-reset.json:generic-api-key:55
 src/features/vaults/sync/__fixtures__/cvt-557-valid-snapshot.json:generic-api-key:20
 src/features/vaults/sync/__fixtures__/cvt-557-valid-snapshot.json:generic-api-key:48
-src/features/vaults/sync/__fixtures__/cvt-557-valid-snapshot.json:generic-api-key:250
+src/features/vaults/sync/__fixtures__/cvt-557-valid-snapshot.json:generic-api-key:246

@@ -114,7 +114,6 @@ jobs:
       VITE_API_URL: ${{ vars.STAGING_VITE_API_URL }}
       VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
       VITE_PUBLIC_ASSET_URL: ${{ vars.STAGING_VITE_PUBLIC_ASSET_URL }}
-      VITE_GOOGLE_CLIENT_ID: ${{ vars.STAGING_VITE_GOOGLE_CLIENT_ID }}
       VITE_SIGNALR_HUB_URL: ${{ vars.STAGING_VITE_SIGNALR_HUB_URL }}
       VITE_SHARED_UNLOCK_EXTENSION_ID: ${{ vars.STAGING_VITE_SHARED_UNLOCK_EXTENSION_ID }}
       VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID: ${{ vars.STAGING_VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID }}
@@ -152,7 +151,7 @@ jobs:
       - name: Build the tested web bundle
         run: |
           set -euo pipefail
-          required=(VITE_CONTACT_EMAIL VITE_API_URL VITE_PUBLIC_ASSET_URL VITE_GOOGLE_CLIENT_ID VITE_SIGNALR_HUB_URL VITE_SHARED_UNLOCK_EXTENSION_ID)
+          required=(VITE_CONTACT_EMAIL VITE_API_URL VITE_PUBLIC_ASSET_URL VITE_SIGNALR_HUB_URL VITE_SHARED_UNLOCK_EXTENSION_ID)
           for key in "${required[@]}"; do
             if [[ -z "${!key:-}" ]]; then
               echo "Missing required staging configuration: $key" >&2

@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface AppWordmarkProps {
-  /** Sidebar row or landing-matched auth hero. */
-  size?: 'sm' | 'lg' | 'hero' | 'dialog' | 'sharing'
+  /** Sidebar row, startup lockup, dialog or the auth card header (sharing). */
+  size?: 'sm' | 'lg' | 'dialog' | 'sharing'
   /** Optional line rendered under the wordmark text, beside the logo (sm only). */
   subtitle?: ReactNode
 }
@@ -29,11 +29,11 @@ export function AppWordmark({ size = 'sm', subtitle }: AppWordmarkProps) {
     </span>
   </span>
 
-  if (size === 'lg' || size === 'hero') {
+  if (size === 'lg') {
     return (
-      <div className={size === 'hero' ? 'auth-brand-lockup' : 'flex flex-col items-center gap-[16px]'}>
-        <img src="/logo.png" alt={appName} className={size === 'hero' ? 'auth-brand-logo' : 'h-16 w-auto'} />
-        <h1 className={size === 'hero' ? 'auth-brand-wordmark' : 'text-display font-extrabold tracking-tight'}>
+      <div className="flex flex-col items-center gap-[16px]">
+        <img src="/logo.png" alt={appName} className="h-16 w-auto" />
+        <h1 className="text-display font-extrabold tracking-tight">
           <span className="text-[var(--cv-t1)]">Palladin</span>
           <span className="text-[var(--cv-primary)]">.io</span>
         </h1>

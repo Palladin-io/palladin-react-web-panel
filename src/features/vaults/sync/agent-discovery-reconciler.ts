@@ -1,6 +1,8 @@
-import { openVaultDerivedEnvelope, openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
-import { createAgentDiscoveryMaterial } from '../../../shared/crypto/vault-v2-rotation'
-import { wipe } from '../../../shared/crypto/sodium'
+import {
+  KeyWrapperError, openVaultAgentMessagePrivateKeyHandle, AgentSigningKeyUnavailableError, createAgentDiscoveryMaterial, wipeVaultSigningKey,
+  type VaultSigningKey, type SecretKeyHandle } from '@palladin/crypto'
+import { openVaultDiscoveryKey, openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
+import { loadVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
 import {
   DISCOVERY_STATUS_PENDING,
   getAgentDiscoveryProvisioning,
@@ -8,9 +10,10 @@ import {
   type AgentDiscoveryProvisioningItem,
 } from '../api/agent-discovery-api'
 import { getEncryptedVault, listEncryptedVaults } from './member-sync-api'
+import { memberKeyFor } from '../../auth'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 
 const AGENT_MESSAGE_PRIVATE_PURPOSE = 3
-const MANIFEST_SIGNING_PRIVATE_PURPOSE = 4
 export const AGENT_DISCOVERY_RECONCILE_EVENT = 'palladin:agent-discovery-reconcile'
 
 let activeReconciliation: Promise<void> | null = null
@@ -39,7 +42,7 @@ async function listPendingAgents(
  * each Vault.
  */
 async function reconcileAgentDiscoveryPass(
-  memberPrivateKey: Uint8Array,
+  memberPrivateKey: SecretKeyHandle,
   signal: AbortSignal,
 ): Promise<void> {
   const vaults = await listEncryptedVaults(signal)
@@ -47,47 +50,52 @@ async function reconcileAgentDiscoveryPass(
     const pendingAgents = await listPendingAgents(summary.id, signal)
     if (pendingAgents.length === 0) continue
     signal.throwIfAborted()
-    const vault = await getEncryptedVault(summary.id, signal)
-    let vaultKey: Uint8Array | undefined
-    let vdk: Uint8Array | undefined
-    let agentMessagePrivateKey: Uint8Array | undefined
-    let manifestSigningPrivateKey: Uint8Array | undefined
+    const memberVault = await getEncryptedVault(summary.id, signal)
+    let vaultKey: SecretKeyHandle | undefined
+    let vdk: SecretKeyHandle | undefined
+    let agentMessagePrivateKey: SecretKeyHandle | undefined
+    let manifestSigning: VaultSigningKey | undefined
     try {
-      vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberPrivateKey)
-      vdk = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+      vaultKey = await openMemberVaultKey(memberVault.memberVaultKey, memberKeyFor(memberPrivateKey))
+      const { vault, signing } = await loadVaultSigningKey(summary.id, vaultKey, signal)
+      manifestSigning = signing
+      vdk = await openVaultDiscoveryKey(vault, vaultKey)
       const agentMessageEnvelope = vault.vaultPrivateKeys.find(
         (candidate) => candidate.descriptor.purpose === AGENT_MESSAGE_PRIVATE_PURPOSE,
       )
-      const manifestSigningEnvelope = vault.vaultPrivateKeys.find(
-        (candidate) => candidate.descriptor.purpose === MANIFEST_SIGNING_PRIVATE_PURPOSE,
-      )
-      if (!agentMessageEnvelope || !manifestSigningEnvelope) {
-        throw new Error('Vault Discovery signing material is incomplete')
-      }
-      agentMessagePrivateKey = await openVaultDerivedEnvelope(agentMessageEnvelope, vaultKey)
-      manifestSigningPrivateKey = await openVaultDerivedEnvelope(manifestSigningEnvelope, vaultKey)
-      if (vdk.length !== 32 || agentMessagePrivateKey.length !== 32
-        || (manifestSigningPrivateKey.length !== 32 && manifestSigningPrivateKey.length !== 64)) {
-        throw new Error('Vault Discovery key material has an invalid length')
-      }
+      if (!agentMessageEnvelope) throw new Error('Vault Discovery signing material is incomplete')
+      agentMessagePrivateKey = openVaultAgentMessagePrivateKeyHandle(agentMessageEnvelope, vaultKey, {
+        organizationId: vault.organizationId, vaultId: vault.id, keyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
+      })
 
       for (const agent of pendingAgents) {
         signal.throwIfAborted()
-        const material = await createAgentDiscoveryMaterial(agent, {
-          organizationId: vault.organizationId,
-          vaultId: vault.id,
-        }, {
-          vdkVersion: vault.currentKeyEpoch.vdkVersion,
-          agentMessageKeyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
-          manifestSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-        }, { vdk, agentMessagePrivateKey, manifestSigningPrivateKey })
+        let material
+        try {
+          material = await createAgentDiscoveryMaterial(agent, {
+            organizationId: vault.organizationId,
+            vaultId: vault.id,
+          }, {
+            vdkVersion: vault.currentKeyEpoch.vdkVersion,
+            agentMessageKeyVersion: vault.currentKeyEpoch.agentMessageKeyVersion,
+          }, {
+            vdk,
+            agentMessagePrivateKey,
+            agentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
+            manifestSigning,
+          })
+        } catch (error) {
+          // An Agent still on a read-only key suite, or without a published signing key, is provisioned later.
+          if ((error instanceof KeyWrapperError && error.code === 'key-migration-pending') || error instanceof AgentSigningKeyUnavailableError) continue
+          throw error
+        }
         await provisionAgentDiscovery(vault.id, agent.agentId, material, signal)
       }
     } finally {
-      if (vaultKey) wipe(vaultKey)
-      if (vdk) wipe(vdk)
-      if (agentMessagePrivateKey) wipe(agentMessagePrivateKey)
-      if (manifestSigningPrivateKey) wipe(manifestSigningPrivateKey)
+      releaseKey(vaultKey)
+      releaseKey(vdk)
+      releaseKey(agentMessagePrivateKey)
+      wipeVaultSigningKey(manifestSigning)
     }
   }
 }
@@ -98,7 +106,7 @@ async function reconcileAgentDiscoveryPass(
  * became active during the older snapshot cannot be missed.
  */
 export async function reconcileAgentDiscovery(
-  memberPrivateKey: Uint8Array,
+  memberPrivateKey: SecretKeyHandle,
   signal: AbortSignal,
 ): Promise<void> {
   while (activeReconciliation) {

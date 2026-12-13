@@ -55,7 +55,6 @@ const VAULT: Vault = {
   entryCount: 0,
   activeGrantCount: 0,
   memberCount: 1,
-  wrappedVK: 'AAAAAAAA',
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -146,6 +145,57 @@ describe('ImportWizardModal', () => {
     // Drive the success callback → done step.
     options.onSuccess({ importedCount: 1, updatedCount: 0, failed: [] })
     expect(await screen.findByText(/import complete/i)).toBeInTheDocument()
+  })
+
+  it('previews archived Entries and skipped deleted and historical rows by reason', async () => {
+    const credential = (name: string) => ({ name, type: 'credential', username: 'user', password: 'pass' })
+    const json = JSON.stringify({ version: 1, vaults: [{ entries: [
+      { ...credential('Active'), state: 'active' },
+      { ...credential('Active'), state: 'active', historical: true },
+      { ...credential('Archived'), state: 'archived' },
+      { ...credential('Deleted'), state: 'deleted' },
+    ] }] })
+    const { container } = render(
+      <ImportWizardModal open vault={VAULT} onClose={vi.fn()} />,
+      { wrapper },
+    )
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File([json], 'palladin.json', { type: 'application/json' }))
+
+    expect(await screen.findByText('Archived')).toBeInTheDocument()
+    const counters = screen.getByText('to import').parentElement!
+    expect(counters).toHaveTextContent('2 to import')
+    expect(counters).toHaveTextContent('1 archived')
+    expect(counters).toHaveTextContent('1 skipped (deleted)')
+    expect(counters).toHaveTextContent('1 skipped (older versions)')
+
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    expect(importMutate.mock.calls[0][0].creates.map(({ label, archived }: { label: string; archived?: boolean }) =>
+      [label, archived ?? false])).toEqual([['Active', false], ['Archived', true]])
+  })
+
+  it('imports Palladin JSON Scripts instead of skipping them and explains a refused Script', async () => {
+    const json = JSON.stringify({ version: 1, vaults: [{ entries: [
+      { id: 'src-key', name: 'Deploy key', type: 'key', value: 'k' },
+      { id: 'src-script', name: 'Deploy', type: 'script', value: 'echo', interpreter: 'bash',
+        refs: [{ env: 'TOKEN', entryId: 'src-key', field: 'value' }] },
+    ] }] })
+    const { container } = render(<ImportWizardModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File([json], 'palladin.json', { type: 'application/json' }))
+
+    expect(await screen.findByText('Deploy')).toBeInTheDocument()
+    const counters = screen.getByText('to import').parentElement!
+    expect(counters).toHaveTextContent('2 to import')
+    expect(counters).not.toHaveTextContent(/skipped/)
+
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    const [request, options] = importMutate.mock.calls[0]
+    expect(request.creates.map(({ label }: { label: string }) => label)).toEqual(['Deploy key', 'Deploy'])
+    options.onSuccess({ importedCount: 1, updatedCount: 0, failed: [
+      { label: 'Deploy', reason: 'scriptReferenceMissing', reasonKey: 'scriptReferenceMissing' },
+    ] })
+    expect(await screen.findByText(/script references an entry or field that was not imported/)).toBeInTheDocument()
   })
 
   it('surfaces an error toast when the import mutation fails', async () => {

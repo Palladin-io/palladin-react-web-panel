@@ -58,6 +58,8 @@ export default defineConfig(({ command, isPreview, mode }) => {
         buildEnv.VITE_PUBLIC_ASSET_URL,
       ), connectionOrigins(buildEnv.VITE_API_URL, buildEnv.VITE_SIGNALR_HUB_URL, buildEnv.PALLADIN_ALLOW_INSECURE_HTTP_CONNECTIONS === 'true'), firefoxSharedUnlockCsp(buildEnv.VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID)),
     ],
+    // Pre-bundling would drop the core's `new URL('./…wasm', import.meta.url)` asset reference.
+    optimizeDeps: { exclude: ['@palladin/crypto'] },
     test: {
       globals: true,
       environment: 'jsdom',
@@ -66,7 +68,6 @@ export default defineConfig(({ command, isPreview, mode }) => {
       env: {
         VITE_API_URL: 'http://localhost:5000',
         VITE_PUBLIC_ASSET_URL: 'https://assets.palladin.io',
-        VITE_GOOGLE_CLIENT_ID: 'test-client-id',
         VITE_SIGNALR_HUB_URL: 'http://localhost:5000/hubs/notifications',
       },
     },

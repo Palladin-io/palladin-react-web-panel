@@ -1,44 +1,61 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
-import { FieldFeedback, FormInput } from '../../../shared/components/form-field'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../shared/components/button'
+import { FormInput } from '../../../shared/components/form-field'
 import { parseAuthRedirect } from '../../../shared/lib/auth-redirect'
 
 export interface EmailPasswordFormProps {
   redirectTo?: string
+  /** Restores the values after the form remounts, e.g. while the sign-in retries. */
+  initialEmail?: string
+  initialPassword?: string
   isPending: boolean
   errorMessage: string | null
   onSubmit: (email: string, password: string) => void
   onFieldChange: () => void
+  onUseQr: () => void
+  legal: ReactNode
 }
 
-/**
- * The email + master-password credential form on the login screen. Wrapped by
- * `LoginPage`, which owns the gradient chrome, OAuth buttons, and the step
- * machine. On submit the parent runs the salt → authHash → login handshake.
- */
+/** E-mail + master-password sign-in step. `LoginPage` owns the step machine and the handshake. */
 export function EmailPasswordForm({
   redirectTo,
+  initialEmail = '',
+  initialPassword = '',
   isPending,
   errorMessage,
   onSubmit,
   onFieldChange,
+  onUseQr,
+  legal,
 }: EmailPasswordFormProps) {
   const { t } = useTranslation()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [email, setEmail] = useState(initialEmail)
+  const [password, setPassword] = useState(initialPassword)
   const canSubmit = email.trim().length > 0 && password.length > 0 && !isPending
   const hasError = errorMessage !== null
+  const [attempted, setAttempted] = useState(false)
+  const emailMissing = attempted && email.trim().length === 0
+  const passwordMissing = attempted && password.length === 0
 
   return (
-    <form
-      className="flex flex-col gap-3 text-left"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (canSubmit) onSubmit(email.trim(), password)
-      }}
+    <AuthStepShell
+      title={t('login.title')}
+      issues={[emailMissing && t('auth.issues.emailRequired'), passwordMissing && t('auth.issues.masterPasswordRequired')].filter((issue): issue is string => Boolean(issue))}
+      error={errorMessage}
+      legal={legal}
+      onSubmit={() => { if (canSubmit) onSubmit(email.trim(), password); else if (!isPending) setAttempted(true) }}
+      actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
+        {isPending ? t('login.signingIn') : t('login.signIn')}
+      </Button>}
+      method={{ active: 'password', onChange: onUseQr }}
+      secondary={<Link to="/register" search={{ redirect: parseAuthRedirect(redirectTo) }} className={SUBTLE_BUTTON_SM_CLASS}>
+        {t('login.createAccount')}
+      </Link>}
     >
+      <div>
       <FormInput
         id="login-email"
         label={t('login.emailLabel')}
@@ -51,9 +68,11 @@ export function EmailPasswordForm({
         }}
         placeholder={t('login.emailPlaceholder')}
         disabled={isPending}
-        error={hasError}
+        error={hasError || emailMissing}
+        aria-invalid={hasError || emailMissing}
+        aria-describedby={hasError || emailMissing ? AUTH_STEP_ERROR_ID : undefined}
       />
-
+      </div>
       <div>
         <FormInput
           id="login-password"
@@ -67,28 +86,11 @@ export function EmailPasswordForm({
           }}
           placeholder={t('login.passwordPlaceholder')}
           disabled={isPending}
-          error={hasError}
+          error={hasError || passwordMissing}
+          aria-invalid={hasError || passwordMissing}
+          aria-describedby={hasError || passwordMissing ? AUTH_STEP_ERROR_ID : undefined}
         />
-        <FieldFeedback visible={hasError} color="red">
-          {errorMessage}
-        </FieldFeedback>
       </div>
-
-      <AuthSubmitButton disabled={!canSubmit}>
-        {isPending ? t('login.signingIn') : t('login.signIn')}
-      </AuthSubmitButton>
-
-      {/* Register is the email path's explicit sign-up (OAuth, below in LoginPage,
-          creates its account implicitly). It shares the same quiet surface as
-          the provider actions so secondary auth choices stay visually consistent. */}
-      <Link
-        to="/register"
-        search={{ redirect: parseAuthRedirect(redirectTo) }}
-        className="auth-glass-button flex h-control w-full items-center justify-center rounded-lg
-          border px-3.5 text-heading-sm font-medium"
-      >
-        {t('login.createAccount')}
-      </Link>
-    </form>
+    </AuthStepShell>
   )
 }

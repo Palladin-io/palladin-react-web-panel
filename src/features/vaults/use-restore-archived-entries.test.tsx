@@ -18,18 +18,25 @@ const mocks = vi.hoisted(() => ({
   reconcile: vi.fn(),
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./api/vault-api', () => ({
   getCanonicalEntry: mocks.getEntry,
   restoreCanonicalEntry: mocks.restoreEntry,
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: mocks.decrypt, sealCanonicalEntry: mocks.createMaterial,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 vi.mock('./sync/member-sync-store', () => ({
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map(), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
@@ -53,7 +60,7 @@ function wrapper({ children }: { children: ReactNode }) {
 describe('useRestoreArchivedEntries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
     mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({ id: entryId,
       organizationId: 'org', vaultId: 'vault', state: 'archived', currentRevision: '1',

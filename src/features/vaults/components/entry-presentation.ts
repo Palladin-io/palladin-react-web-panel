@@ -1,3 +1,4 @@
+import { credentialHost } from '@palladin/crypto'
 import { getDomain } from 'tldts'
 import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT, type EntryType } from '../types'
 
@@ -163,9 +164,9 @@ export function extractDomain(rawUrl: string | undefined): string | undefined {
   try {
     // Add a scheme if the user typed a bare domain so URL() accepts it.
     const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-    const hostname = new URL(withScheme).hostname
+    const hostname = URL.canParse(withScheme) ? credentialHost(withScheme) : null
     // A dotless "hostname" (stray scheme, app id) is useless as a urlDomain.
-    return hostname.includes('.') ? hostname : undefined
+    return hostname?.includes('.') ? hostname : undefined
   } catch {
     return undefined
   }

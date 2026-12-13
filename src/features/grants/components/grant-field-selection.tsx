@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FormSelect } from '../../../shared/components/form-select'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
 import { FeedbackSlot } from '../../../shared/components/form-field'
-import type { GrantableField } from '../../../shared/crypto/grant-protocol'
+import type { GrantableField } from '@palladin/crypto'
 import type { GrantFieldSelection } from '../../../shared/types/grant-field-selection'
 
 export function GrantFieldSelectionFields({ fields, value, onChange, disabled = false }: {

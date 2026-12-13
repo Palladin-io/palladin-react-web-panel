@@ -1,7 +1,7 @@
 import type { SharedUnlockContext } from '@palladin/crypto'
+import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { SharedUnlockAuthorizationRetiredError } from './expiry-store'
 import { createSharedUnlockReceiverCrypto } from '../../../shared/crypto/shared-unlock-receiver'
-import { wipe } from '../../../shared/crypto/sodium'
 import type { SharedUnlockKeys } from '../../../shared/crypto/shared-unlock-keys'
 import { env } from '../../../shared/lib/env'
 import { ABSOLUTE_TIMEOUT_MS, sessionDeadline, unlockLimits } from '../lib/session-limits'
@@ -100,7 +100,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     releaseListeners()
     abort.abort()
     cryptoReceiver?.dispose()
-    if (keys) { wipe(keys.masterKey); wipe(keys.privateKey) }
+    if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey) }
     void revoke()
   }
   const timeout = setTimeout(cancel, 30000)
@@ -129,7 +129,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     async receive(input: {
       /** Offered on the verified browser channel; Identity consume supplies key authority. */
       operation: SharedUnlockOperation
-      verifiedSourcePublicKey: string
+      /** Source KEM ciphertext from the handoff on the same verified browser route. */
+      kemCiphertext: string
       envelope(signal: AbortSignal): Promise<unknown>
       /** Synchronous browser send after the final local/route check; no raw session. */
       acknowledge(result: SharedUnlockAcknowledgement): void
@@ -142,7 +143,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent()
         const offered = { ...input.operation, context: { ...input.operation.context } }
         assertBinding(offered.context)
-        const signature = await receiver.consumeProof(offered, input.verifiedSourcePublicKey)
+        const signature = await receiver.consumeProof(offered, input.kemCiphertext)
         assertCurrent()
         const consumed = await wait(api.consume(apiUrl, offered.context.operationId, signature, abort.signal))
         assertBinding(consumed.context)
@@ -152,7 +153,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent()
         keys = await receiver.open(envelope)
         assertCurrent()
-        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, receiver.commitProof(), abort.signal, response => {
+        const commitSignature = await wait(receiver.commitProof())
+        assertCurrent()
+        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, commitSignature, abort.signal, response => {
           issued = response
           if (closed) void revoke().then(() => { if (issued === response) issued = null })
         }, initial.sessionId))
@@ -180,6 +183,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
             installedGeneration = useAuthStore.getState().installSharedUnlock({
               expected: initial, accountId: binding.accountId, session: commit.session, keys: receivedKeys, limits,
             })
+            // The store now owns the key handles.
+            keys = null
             assertCurrent()
             completed = true
           }))
@@ -212,7 +217,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         catch { /* no retry/deferred ACK queue; independently valid session survives peer close */ }
         return result
       } finally {
-        if (keys) { wipe(keys.masterKey); wipe(keys.privateKey); keys = null }
+        if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); keys = null }
         receiver.dispose()
         clearTimeout(timeout)
         unsubscribe()
@@ -228,8 +233,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
                   || (current.cryptoSessionGeneration !== installedGeneration && !current.isVaultLocked)
                   || current.sessionId !== ownIssued.session.sessionId
                   || current.userId !== binding.accountId) return current
-                if (current.masterKey) wipe(current.masterKey)
-                if (current.privateKey) wipe(current.privateKey)
+                releaseKey(current.masterKey)
+                releaseKey(current.privateKey)
                 return { ...initial, accessToken: current.accessToken === null ? null : initial.accessToken,
                   cryptoSessionGeneration: current.cryptoSessionGeneration + 1,
                   masterKey: null, privateKey: null, unlockLimits: null, isVaultLocked: true }

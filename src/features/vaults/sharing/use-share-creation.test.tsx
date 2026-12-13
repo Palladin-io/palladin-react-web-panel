@@ -4,9 +4,7 @@ import { useAuthStore } from '../../auth'
 import { useShareCreation } from './use-share-creation'
 import { initialSharingForm } from './sharing-form'
 import { sharingId, sharingScope, sharingSource, sharingTestAccessToken } from './sharing-test-fixtures'
-import { openEntryShare } from '../../../shared/crypto/entry-share'
-import { clearEntryShareLink, parseEntryShareFragment } from '../../../shared/crypto/entry-share-link'
-import { encodeBase64Url } from '../../../shared/crypto/vault-v2-bytes'
+import { openEntryShare, clearEntryShareLink, parseEntryShareFragment, encodeBase64Url } from '@palladin/crypto'
 
 const mocks = vi.hoisted(() => ({ open: vi.fn(), challenge: vi.fn(), create: vi.fn(), retrySync: vi.fn() }))
 vi.mock('../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.open }))

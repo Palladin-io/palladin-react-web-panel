@@ -1,4 +1,4 @@
-import { browserSessionPost, browserSessionHeaders } from '../../../shared/api/browser-session-transport'
+import { browserSessionExchange, browserSessionPost, browserSessionHeaders } from '../../../shared/api/browser-session-transport'
 import { refreshBrowserSession, logoutBrowserSession } from '../session/browser-session'
 import ky, { HTTPError } from 'ky'
 import { api } from '../../../shared/api/client'
@@ -22,11 +22,7 @@ const loginApi = ky.create({
   },
 })
 
-export function oauthGoogle(token: string): Promise<AuthResponse & { isNewUser: boolean }> {
-  return browserSessionPost('auth/oauth/google', { json: { token } })
-}
-
-/** Retire only an unused OAuth response; never clear or refresh the live client. */
+/** Retire only an unused login response; never clear or refresh the live client. */
 export async function revokeUninstalledLoginSession(accessToken: string): Promise<void> {
   try {
     await loginApi.post('api/browser/auth/discard', { headers: { ...browserSessionHeaders, Authorization: `Bearer ${accessToken}` }, timeout: 2000 })
@@ -51,6 +47,7 @@ export interface RegisterPayload {
   authCredential: string
   kdfSalt: string
   recoverySalt: string
+  publicKeySuiteId: string
   publicKey: string
   encryptedPrivateKey: string
   encryptedPrivateKeyByRecovery: string
@@ -120,14 +117,12 @@ export interface LoginKdfBootstrap {
   memoryKiB: number
   iterations: number
   parallelism: number
+  accountSecretRequired?: boolean
 }
 
-export function fetchLoginKdf(
-  email: string,
-  profileId: string,
-): Promise<LoginKdfBootstrap> {
+export function fetchLoginKdf(email: string): Promise<LoginKdfBootstrap> {
   return mapAuthRateLimit(
-    loginApi.post('api/auth/login/salt', { json: { email, profileId } }).json(),
+    loginApi.post('api/auth/login/salt', { json: { email } }).json(),
   )
 }
 
@@ -202,4 +197,97 @@ export function refreshSession(expectedSessionId?: string): Promise<AuthResponse
 export async function logout(expectedSessionId: string): Promise<void> {
   try { await logoutBrowserSession(expectedSessionId) }
   finally { await clearClientSession() }
+}
+
+/** Anonymous recipient session for `recipient-shows-qr` (identity-kdf v3 device pairing). */
+export interface SecretKeyTransferOffer {
+  transferId: string
+  challenge: string
+  pollToken: string
+  expiresAt: string
+}
+
+export type SecretKeyTransferClaim =
+  | { status: 'pending' }
+  | { status: 'expired' }
+  /** Unknown to the server: the other device cancelled it, or it was already removed. */
+  | { status: 'unavailable' }
+  | { status: 'delivered'; accountId: string; kemCiphertext: string; ciphertext: string }
+
+export function createSecretKeyTransfer(recipientPublicKey: string): Promise<SecretKeyTransferOffer> {
+  return mapAuthRateLimit(
+    loginApi.post('api/auth/secret-key-transfers', { json: { recipientPublicKey } }).json<SecretKeyTransferOffer>(),
+  )
+}
+
+/** 202 while waiting; 200 delivers the envelope once; 404/410 when expired, consumed or cancelled. */
+export async function claimSecretKeyTransfer(transferId: string, pollToken: string): Promise<SecretKeyTransferClaim> {
+  const response = await loginApi.post(`api/auth/secret-key-transfers/${encodeURIComponent(transferId)}/claim`, {
+    json: { pollToken }, throwHttpErrors: false,
+  })
+  if (response.status === 202) return { status: 'pending' }
+  if (response.status === 410) return { status: 'expired' }
+  if (response.status === 404) return { status: 'unavailable' }
+  if (response.status === 429) throw new AuthRateLimitError(retryAfterSeconds(response))
+  if (!response.ok) throw new Error(`Secret Key transfer claim failed with status ${response.status}`)
+  const body = await response.json() as { accountId: string; kemCiphertext: string; ciphertext: string }
+  return { status: 'delivered', accountId: body.accountId, kemCiphertext: body.kemCiphertext, ciphertext: body.ciphertext }
+}
+
+export async function cancelSecretKeyTransferAsRecipient(transferId: string, pollToken: string): Promise<void> {
+  await loginApi.delete(`api/auth/secret-key-transfers/${encodeURIComponent(transferId)}`, {
+    json: { pollToken }, throwHttpErrors: false,
+  })
+}
+
+/** Anonymous browser request for palladin-protocol `qr-sign-in/v1`; all values are canonical base64url. */
+export interface QrSignInOffer {
+  signInId: string
+  challenge: string
+  pollToken: string
+  expiresAt: string
+}
+
+export type QrSignInClaim =
+  | { state: 'pending' }
+  | { state: 'bound'; accountId: string }
+  | { state: 'approved'; accountId: string; kemCiphertext: string; ciphertext: string; session: AuthResponse }
+  /** 404: unknown sign-in or poll token. */
+  | { state: 'unknown' }
+  /** 410: the backend's reason, `errors.backend.sign-in-{rejected|expired|consumed}`. */
+  | { state: 'ended'; reason: 'rejected' | 'expired' | 'consumed' | null }
+
+const QR_SIGN_IN_ENDED = ['rejected', 'expired', 'consumed'] as const
+
+async function qrSignInEndedReason(response: Response): Promise<(typeof QR_SIGN_IN_ENDED)[number] | null> {
+  try {
+    const body = await response.json() as { error?: unknown }
+    return QR_SIGN_IN_ENDED.find(reason => body.error === `errors.backend.sign-in-${reason}`) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function startQrSignIn(recipientPublicKey: string): Promise<QrSignInOffer> {
+  return mapAuthRateLimit(
+    loginApi.post('api/auth/qr-sign-ins', { json: { recipientPublicKey } }).json<QrSignInOffer>(),
+  )
+}
+
+/**
+ * The approved claim issues the same session as password sign-in: an in-memory
+ * access token in the body and the HttpOnly refresh cookie, so it uses the
+ * browser-session boundary (credentials, Origin, CSRF header and lock).
+ */
+export function claimQrSignIn(signInId: string, pollToken: string): Promise<QrSignInClaim> {
+  return browserSessionExchange(`auth/qr-sign-ins/${encodeURIComponent(signInId)}/claim`, {
+    json: { pollToken }, throwHttpErrors: false,
+  }, async (response): Promise<QrSignInClaim> => {
+    if (response.status === 202) return { state: 'pending' }
+    if (response.status === 404) return { state: 'unknown' }
+    if (response.status === 410) return { state: 'ended', reason: await qrSignInEndedReason(response) }
+    if (response.status === 429) throw new AuthRateLimitError(retryAfterSeconds(response))
+    if (!response.ok) throw new Error(`QR sign-in claim failed with status ${response.status}`)
+    return response.json<QrSignInClaim>()
+  })
 }

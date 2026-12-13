@@ -8,8 +8,7 @@ import { EntryDetailPage } from './entry-detail-page'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type Vault } from './types'
 import type { CustomField } from './types'
 import { toMemberSecret } from '../../shared/crypto/entry-draft'
-import { encodeMemberSecret } from '../../shared/crypto/vault-plaintext'
-import { listGrantableFields, projectCanonicalGrantPayloadV2 } from '@palladin/crypto'
+import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2 } from '@palladin/crypto'
 import type { AgentFieldAccess } from '../../shared/crypto/entry-draft'
 import type { CanonicalEntryDetail } from './api/vault-api'
 
@@ -207,7 +206,8 @@ function memberSyncState() {
   }
 }
 
-vi.mock('../../shared/crypto/sodium', () => ({
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
   wipe: vi.fn(),
 }))
 
@@ -248,7 +248,6 @@ const VAULT: Vault = {
   entryCount: 1,
   activeGrantCount: 0,
   memberCount: 1,
-  wrappedVK: 'WRAPPED_VK_BASE64',
 }
 
 const KEY_ENTRY = canonicalEntry('entry-1')

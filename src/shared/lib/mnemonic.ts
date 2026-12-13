@@ -1,14 +1,7 @@
-import { generateMnemonic } from '@scure/bip39'
-import { wordlist } from '@scure/bip39/wordlists/english.js'
+export { generateRecoveryMnemonic, MNEMONIC_WORD_COUNT } from '@palladin/crypto'
+import { MNEMONIC_WORD_COUNT } from '@palladin/crypto'
 
-/** BIP-39 24-word phrase requires 256 bits of entropy. */
-const MNEMONIC_STRENGTH_BITS = 256
-export const MNEMONIC_WORD_COUNT = 24
 export const VERIFICATION_WORD_COUNT = 3
-
-export function generateRecoveryMnemonic(): string[] {
-  return generateMnemonic(wordlist, MNEMONIC_STRENGTH_BITS).split(' ')
-}
 
 export function joinMnemonic(words: string[]): string {
   return words.join(' ')

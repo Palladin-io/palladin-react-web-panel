@@ -55,7 +55,7 @@ import {
   ensureWebsiteIconsWithin,
   normalizePublicHostname,
 } from '../../../shared/api/public-assets-api'
-import { publicAssetIconReference } from '../../../shared/crypto/vault-plaintext'
+import { publicAssetIconReference } from '@palladin/crypto'
 import {
   buildScriptParameterDefinitions,
   validateScriptParameterDrafts,

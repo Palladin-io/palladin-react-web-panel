@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useSessionTimeout } from '../hooks/use-session-timeout'
 import { revalidateBrowserSession } from '../session/browser-session'
 import { browserSessionPost } from '../../../shared/api/browser-session-transport'
+import { testKey, isFreed } from '../../../test/test-keys'
 vi.mock('../../../shared/api/browser-session-transport', () => ({ browserSessionPost: vi.fn() }))
 import { AuthenticatedSessionBoundary } from './authenticated-session-boundary'
 import { useAuthStore } from '../stores/auth-store'
@@ -19,7 +20,7 @@ beforeEach(() => {
   f.navigate.mockReset().mockImplementation(() => new Promise(() => {}))
   f.location = { pathname: '/vaults/one', href: '/vaults/one?tab=entries#secret' }
   useAuthStore.setState({ userId: 'own-account', accessToken: 'own-access', sessionId: 'own-refresh' })
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
 })
 afterEach(() => { act(() => useAuthStore.getState().logout()); localStorage.clear(); vi.useRealTimers() })
 
@@ -56,7 +57,7 @@ it('does not redirect a lock immediately superseded by a new own unlock before e
   render(<AuthenticatedSessionBoundary><div>own content</div></AuthenticatedSessionBoundary>)
   act(() => {
     useAuthStore.getState().lockVault()
-    useAuthStore.getState().unlockVault(new Uint8Array([3]), new Uint8Array([4]))
+    useAuthStore.getState().unlockVault(testKey(3), testKey(4))
   })
   expect(screen.getByText('own content')).toBeInTheDocument(); expect(f.navigate).not.toHaveBeenCalled()
 })
@@ -66,7 +67,7 @@ it.each(['idleDeadlineMs', 'absoluteDeadlineMs', 'offlineDeadlineMs'] as const)(
   'keeps expiry mounted and wipes keys at %s during a stalled cookie revalidation', async ceiling => {
     vi.useFakeTimers()
     const now = Date.now()
-    useAuthStore.getState().unlockVault(new Uint8Array([3]), new Uint8Array([4]), {
+    useAuthStore.getState().unlockVault(testKey(3), testKey(4), {
       unlockedAtMs: now, idleDeadlineMs: now + 60_000,
       absoluteDeadlineMs: now + 60_000, offlineDeadlineMs: now + 60_000,
       [ceiling]: now + 1234,
@@ -88,7 +89,7 @@ it.each(['idleDeadlineMs', 'absoluteDeadlineMs', 'offlineDeadlineMs'] as const)(
     expect(expiredDisplay).not.toBe('none')
     expect(expiredInert).not.toBe(true)
     expect(expired).toMatchObject({ masterKey: null, privateKey: null, accessToken: null, isVaultLocked: true })
-    expect([...masterKey!, ...privateKey!]).toEqual([0, 0])
+    expect(isFreed(masterKey!) && isFreed(privateKey!)).toBe(true)
     expect(screen.queryByText('protected draft')).not.toBeInTheDocument()
     expect(useAuthStore.getState().accessToken).toBeNull()
   },

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { encryptAndUploadPresentationAsset, validatePresentationAssetFile } from './encrypted-asset-service'
 const mocks = vi.hoisted(() => ({ dimensions: vi.fn(), encrypt: vi.fn(), upload: vi.fn() }))
-vi.mock('../../../shared/crypto/vault-v2-assets', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../shared/crypto/vault-v2-assets')>(),
+vi.mock('./icon-dimensions', () => ({ validatePresentationAssetDimensions: mocks.dimensions }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
   MAXIMUM_ICON_PLAINTEXT_BYTES: 2 * 1024 * 1024,
-  validatePresentationAssetDimensions: mocks.dimensions,
   encryptPresentationAsset: mocks.encrypt,
 }))
 vi.mock('./encrypted-asset-api', () => ({ uploadEncryptedAsset: mocks.upload }))

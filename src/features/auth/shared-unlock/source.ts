@@ -74,11 +74,8 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute,
     else abort.signal.addEventListener('abort', cancelled, { once: true })
     promise.then(resolve, rejectWait).finally(() => abort.signal.removeEventListener('abort', cancelled))
   })
-  try { assertCurrent(); crypto = await createSharedUnlockSourceCrypto(assertCurrent, { allowHttpOrigins: [new URL(apiUrl).origin, binding.webOrigin] }); assertCurrent() }
-  catch (error) { cancel(); throw error }
-  const source = crypto
+  try { assertCurrent() } catch (error) { cancel(); throw error }
   return {
-    publicKey: source.publicKey,
     cancel,
     /** The transaction retains own authority until a fresh browser check and synchronous send. */
     async send(input: { readonly recipientPublicKey: string; readonly recipientProofPublicKey: string
@@ -94,6 +91,10 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute,
         assertCurrent()
         const own = initial
         if (!own?.masterKey || !own.privateKey || !own.accessToken || !own.sessionId || !own.userId || !own.unlockLimits || !root) reject()
+        // Assigned on resolution so a racing cancel always disposes the encapsulated secret.
+        const source = await wait(createSharedUnlockSourceCrypto(recipient, assertCurrent, { allowHttpOrigins: [new URL(apiUrl).origin, binding.webOrigin] })
+          .then(value => { crypto = value; if (abort.signal.aborted) value.dispose(); return value }))
+        assertCurrent()
         // Capture effective local limits at creation, never reconstruct a longer inherited ceiling.
         const currentLimits = useAuthStore.getState().unlockLimits!
         const operation: SharedUnlockOperation = sharedUnlockOperationMessage(await wait(api.createOperation({ apiUrl,
@@ -104,7 +105,7 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute,
           offlineDeadlineMs: currentLimits.offlineDeadlineMs, direction: 'web-to-extension', apiOrigin: binding.apiOrigin,
           webOrigin: binding.webOrigin, extensionId: binding.extensionId, documentBinding: binding.documentBinding,
           webGeneration: binding.webGeneration, extensionGeneration: binding.extensionGeneration,
-          sourcePublicKey: source.publicKey, recipientPublicKey: recipient.publicKey, recipientProofPublicKey: recipient.proofPublicKey,
+          recipientPublicKey: source.recipientPublicKey, kemCiphertext: source.kemCiphertext, recipientProofPublicKey: recipient.proofPublicKey,
         }, abort.signal)))
         assertCurrent()
         // Scope comparisons are cryptographic request authority, not duplicated REST domain rules.
@@ -112,7 +113,7 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute,
         if (context.direction !== 'web-to-extension' || context.apiOrigin !== new URL(apiUrl).origin
           || context.authorizationVersion !== root!.authorizationVersion) reject()
         for (const key of Object.keys(binding) as (keyof typeof binding)[]) if (context[key] !== binding[key]) reject()
-        const envelope = await source.seal(operation, recipient, own!.masterKey!, own!.privateKey!)
+        const envelope = await source.seal(operation, own!.masterKey!, own!.privateKey!)
         assertCurrent()
         await wait(verifyRecipient())
         assertCurrent()

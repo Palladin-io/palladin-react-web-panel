@@ -8,22 +8,26 @@ vi.mock('../../../shared/lib/analytics', () => ({
 }))
 
 describe('MasterPasswordStep', () => {
-  it('disables submit until password is strong enough and matches confirmation', async () => {
+  it('continues only with a strong enough password that matches its confirmation', async () => {
+    const onContinue = vi.fn()
     const user = userEvent.setup()
-    render(<MasterPasswordStep onContinue={vi.fn()} />)
+    render(<MasterPasswordStep onContinue={onContinue} />)
 
     const submit = screen.getByRole('button', { name: /set master password/i })
-    expect(submit).toBeDisabled()
-
     await user.type(screen.getByLabelText(/^master password$/i), 'short')
-    expect(submit).toBeDisabled()
+    await user.click(submit)
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(screen.getByText(/too short/i)).toBeInTheDocument()
 
     await user.clear(screen.getByLabelText(/^master password$/i))
     await user.type(screen.getByLabelText(/^master password$/i), 'Abcdef1!ghijk')
-    expect(submit).toBeDisabled() // confirmation missing
+    await user.click(submit)
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument()
 
     await user.type(screen.getByLabelText(/confirm password/i), 'Abcdef1!ghijk')
-    expect(submit).toBeEnabled()
+    await user.click(submit)
+    expect(onContinue).toHaveBeenCalledWith('Abcdef1!ghijk')
   })
 
   it('shows an error when passwords do not match', async () => {

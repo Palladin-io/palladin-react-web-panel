@@ -1,4 +1,4 @@
-import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, SIGN_IN_PROVIDERS, signInMethodValueSchema, type SignInMethodValue } from '@palladin/crypto'
+import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, SIGN_IN_PROVIDERS, parseSignInMethodValue, type SignInMethodValue } from '@palladin/crypto'
 import { getDomain } from 'tldts'
 import { newFieldId } from './entry-blob'
 import type { CustomField } from './types'
@@ -32,8 +32,7 @@ export function isSignInMethodField(field: CustomField): boolean {
 
 /** Strict decoder: exactly `{ provider, account, entry }` per the shared schema, else null. */
 export function parseSignInBinding(value: unknown): SignInBinding | null {
-  const parsed = signInMethodValueSchema.safeParse(value)
-  return parsed.success ? parsed.data : null
+  return parseSignInMethodValue(value)
 }
 
 /** OAuth-only Login entries may contain one or more recognized methods. */

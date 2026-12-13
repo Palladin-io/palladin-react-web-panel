@@ -4,13 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 import { useShareReception } from './use-share-reception'
 import { captureEntryShareIngress, clearPendingEntryShare, readPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
-import { entryShareFragment } from '../../../shared/crypto/entry-share-link'
+import * as sharingCrypto from '@palladin/crypto'
+import { entryShareFragment } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
-import * as sharingCrypto from '../../../shared/crypto/entry-share'
 import { guardReceptionContinuation } from './reception-continuation'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
 
 const api = vi.hoisted(() => ({ open: vi.fn(), otp: vi.fn(), verifyOtp: vi.fn(), secret: vi.fn(), receive: vi.fn(), confirm: vi.fn(), end: vi.fn() }))
+vi.mock('@palladin/crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@palladin/crypto')>()
+  return { ...actual, openEntryShare: vi.fn(actual.openEntryShare) }
+})
 vi.mock('./recipient-api', () => ({ openRecipientSession: api.open, requestRecipientOtp: api.otp,
   verifyRecipientOtp: api.verifyOtp, verifyRecipientSecret: api.secret, receiveEntryShare: api.receive,
   confirmRecipientDisplay: api.confirm, endRecipientShare: api.end }))
@@ -398,7 +402,7 @@ describe('Guest Entry sharing reception', () => {
 
   it('does not erase a newer link when an old asynchronous decrypt fails', async () => {
     let fail!: (error: Error) => void
-    const opening = vi.spyOn(sharingCrypto, 'openEntryShare').mockReturnValue(new Promise((_resolve, reject) => { fail = reject }))
+    const opening = vi.mocked(sharingCrypto.openEntryShare).mockReturnValue(new Promise((_resolve, reject) => { fail = reject }))
     const { result } = renderHook(() => useShareReception(shareId))
     await act(async () => { await result.current.open() })
     let receiving!: Promise<unknown>

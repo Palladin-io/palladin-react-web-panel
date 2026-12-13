@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react'
 import { shortenKey } from '../../../shared/lib/shorten-key'
-import { memberIndexSearchValues, presentationIconReference } from '../../../shared/crypto/vault-plaintext'
+import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
 import type { EntryType } from '../types'
 import { normalizeEntryType } from '../types'
 import {

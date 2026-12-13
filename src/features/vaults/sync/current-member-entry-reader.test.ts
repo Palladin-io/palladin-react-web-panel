@@ -9,13 +9,20 @@ const cryptoMocks = vi.hoisted(() => ({
   wipe: vi.fn(),
 }))
 
+vi.mock('../../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { cryptoMocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: cryptoMocks.openMemberVaultKey,
 }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: cryptoMocks.openMemberSecret,
 }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: cryptoMocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: cryptoMocks.wipe,
+}))
 
 import {
   isCurrentMemberEntryStructuralHeadMismatchError,
@@ -23,6 +30,10 @@ import {
 } from './current-member-entry-reader'
 import { memberSyncItemSchema } from './member-sync-api'
 import { useMemberSyncStore } from './member-sync-store'
+
+vi.mock('../../auth', () => ({
+  memberKeyFor: (privateKey: Uint8Array) => ({ privateKey, keySuiteId: 'palladin-x25519-sealed-box-v1' }),
+}))
 
 const userId = validSnapshotFixture.requestAuthority.authenticatedPrincipalId
 const vaultId = validSnapshotFixture.requestAuthority.routeVaultId

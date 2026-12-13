@@ -1,21 +1,23 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { openEncryptedReason, type EncryptedReasonContract } from '../../shared/crypto/reason-protocol'
-import { wipe } from '../../shared/crypto/sodium'
+import { openEncryptedReason, type EncryptedReasonContract, type SigningKeyPublication } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { useAuthStore } from '../auth'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import {
   grantReasonCoordinateKey,
   type GrantReasonCoordinate,
 } from './grant-reason-coordinate'
 import { GRANT_REASONS_QUERY_KEY } from './query-keys'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface GrantReasonSource extends GrantReasonCoordinate {
   encryptedReason?: EncryptedReasonContract | null
   agentSigningPublicKey?: string | null
   agentSigningKeyVersion?: number | null
   agentSigningKeyFingerprint?: string | null
+  agentSigningKey?: SigningKeyPublication | null
 }
 
 const EMPTY_REASONS: ReadonlyMap<string, string> = new Map()
@@ -34,6 +36,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
       grantReasonCoordinateKey(grant),
       grant.encryptedReason!.descriptor.resourceRevision,
       grant.agentSigningKeyFingerprint,
+      grant.agentSigningKey.publicKey,
     ] as const),
     [eligible],
   )
@@ -54,11 +57,11 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
       const resolved = new Map<string, string>()
 
       await Promise.all([...byVault].map(async ([vaultId, vaultGrants]) => {
-        let vaultKey: Uint8Array | undefined
+        let vaultKey: SecretKeyHandle | undefined
         try {
           const vault = await getEncryptedVault(vaultId)
           if (useAuthStore.getState().privateKey !== sessionKey) return
-          vaultKey = await openMemberVaultKey(vault.memberVaultKey, sessionKey)
+          vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(sessionKey))
           for (const grant of vaultGrants) {
             try {
               const reason = await openEncryptedReason(
@@ -69,6 +72,10 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
                   publicKey: grant.agentSigningPublicKey!,
                   keyVersion: grant.agentSigningKeyVersion!,
                   keyFingerprint: grant.agentSigningKeyFingerprint!,
+                  current: grant.agentSigningKey,
+                  // Read-only display: a frozen reason accepted before the Agent's hybrid rotation
+                  // stays readable with its Ed25519 key. Approval never sets this.
+                  acceptFrozenAfterRotation: true,
                 },
                 {
                   organizationId: vault.organizationId,
@@ -76,6 +83,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
                   entryId: grant.entryId ?? undefined,
                   grantId: grant.id,
                   agentId: grant.agentId!,
+                  vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
                 },
               )
               if (useAuthStore.getState().privateKey !== sessionKey) return
@@ -89,7 +97,7 @@ export function useGrantReasons(grants: readonly GrantReasonSource[]) {
           // A locked/stale Vault leaves its reasons unavailable without
           // suppressing the structural grants list.
         } finally {
-          if (vaultKey) wipe(vaultKey)
+          releaseKey(vaultKey)
         }
       }))
 
@@ -111,12 +119,15 @@ function hasReasonMaterial(grant: GrantReasonSource): grant is GrantReasonSource
   agentSigningPublicKey: string
   agentSigningKeyVersion: number
   agentSigningKeyFingerprint: string
+  agentSigningKey: SigningKeyPublication
 } {
+  // Without the Agent's current key publication the reason has no independent signing authority (mobile parity).
   return Boolean(
     grant.agentId
     && grant.encryptedReason
     && grant.agentSigningPublicKey
     && grant.agentSigningKeyVersion
-    && grant.agentSigningKeyFingerprint,
+    && grant.agentSigningKeyFingerprint
+    && grant.agentSigningKey,
   )
 }

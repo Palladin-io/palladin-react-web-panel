@@ -1,4 +1,4 @@
-import { entrySharePath } from '../crypto/entry-share-link'
+import { entrySharePath } from '@palladin/crypto'
 
 const INTERNAL_URL_BASE = 'https://palladin.invalid'
 const AUTH_GATE_PATHS = new Set(['/login', '/unlock', '/register', '/verify-email'])

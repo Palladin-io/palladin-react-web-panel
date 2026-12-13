@@ -8,7 +8,7 @@ import {
   presentationForType,
 } from './entry-presentation'
 import { trustedPublicAssetUrl } from '../../../shared/api/public-assets-api'
-import { parsePublicAssetIconReference } from '../../../shared/crypto/vault-plaintext'
+import { parsePublicAssetIconReference } from '@palladin/crypto'
 
 export interface EntryIconProps {
   /** Raw icon from the entry — a Material glyph name, or a favicon/blob URL. */

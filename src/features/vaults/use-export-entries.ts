@@ -3,13 +3,14 @@ import { HTTPError } from 'ky'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { wipe } from '../../shared/crypto/sodium'
-import { useAuthStore } from '../auth'
+import { wipe, type SecretKeyHandle } from '@palladin/crypto'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from './api/vault-api'
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type MemberEntryState } from './sync/member-sync-store'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export type ExportFormat = 'csv' | 'json'
 
@@ -47,7 +48,7 @@ function isPurgedOnServer(error: unknown): boolean {
   return error instanceof HTTPError && error.response.status === 404
 }
 
-function throwIfCancelled(signal: AbortSignal | undefined, privateKey: Uint8Array) {
+function throwIfCancelled(signal: AbortSignal | undefined, privateKey: SecretKeyHandle) {
   signal?.throwIfAborted()
   if (useAuthStore.getState().privateKey !== privateKey) throw new DOMException('Vault locked', 'AbortError')
 }
@@ -80,6 +81,7 @@ function selectedStates(input: ExportEntriesInput): ReadonlySet<MemberEntryState
 }
 
 function toExportEntry(
+  id: string,
   secret: MemberSecretView,
   folder: string,
   state: MemberEntryState,
@@ -87,6 +89,7 @@ function toExportEntry(
   historical = false,
 ): ExportEntry {
   const common = {
+    id,
     name: secret.memberLabel,
     type: secret.entryType,
     notes: secret.content.notes,
@@ -130,7 +133,7 @@ function toExportEntry(
 
 async function loadHistory(
   detail: CanonicalEntryDetail,
-  vaultKey: Uint8Array,
+  vaultKey: SecretKeyHandle,
   folder: string,
   state: MemberEntryState,
   signal: AbortSignal | undefined,
@@ -150,7 +153,7 @@ async function loadHistory(
         organizationId: detail.organizationId, vaultId: detail.vaultId,
         entryId: detail.id, revision: item.revision,
       })
-      rows.push(toExportEntry(fromMemberSecret(secret), folder, state, item.revision, true))
+      rows.push(toExportEntry(detail.id, fromMemberSecret(secret), folder, state, item.revision, true))
     }
     const next = page.nextBeforeRevision ?? undefined
     if (next && (!cursors.add(next) || next === beforeRevision)) throw new ExportProjectionUnavailableError()
@@ -221,7 +224,7 @@ export function useExportEntries() {
         for (const { target, metadata, entries } of selected) {
           throwIfCancelled(input.signal, privateKey)
           const encryptedVault = await getEncryptedVault(target.id, input.signal)
-          const vaultKey = await openMemberVaultKey(encryptedVault.memberVaultKey, privateKey)
+          const vaultKey = await openMemberVaultKey(encryptedVault.memberVaultKey, memberKeyFor(privateKey))
           try {
             const rows = await mapWithConcurrency(
               entries,
@@ -236,6 +239,7 @@ export function useExportEntries() {
                     entryId: detail.id, revision: detail.currentRevision,
                   })
                   const result = [toExportEntry(
+                    detail.id,
                     fromMemberSecret(secret),
                     metadata.name,
                     record.state,
@@ -260,7 +264,7 @@ export function useExportEntries() {
             exportVaults.push({ id: target.id, name: metadata.name, entries: flat })
             perVault.push({ id: target.id, count: flat.length })
           } finally {
-            wipe(vaultKey)
+            releaseKey(vaultKey)
           }
         }
 

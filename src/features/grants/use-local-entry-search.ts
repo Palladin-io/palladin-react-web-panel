@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useMemberSyncStore } from '../../shared/stores/member-sync-store'
-import { memberIndexSearchValues, presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
 import { normalizeEntryType } from '../../shared/types/entry-type'
 
 /** Decrypted in-memory Entry presentation used by cross-Vault pickers and

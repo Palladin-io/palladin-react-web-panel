@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   wipe: vi.fn(),
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('./api/vault-api', () => ({
   createEntry: mocks.createEntry,
   updateCanonicalEntry: mocks.updateEntry,
@@ -38,14 +42,17 @@ vi.mock('./assets/encrypted-asset-api', () => ({ deleteEncryptedAsset: mocks.del
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../grants', () => ({ collectActiveFullGrants: mocks.collectGrants }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: mocks.openVaultKey, openVaultDerivedEnvelope: mocks.openDiscoveryKey,
+  openMemberVaultKey: mocks.openVaultKey, openVaultDiscoveryKey: mocks.openDiscoveryKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ sealCanonicalEntry: mocks.createMaterial }))
 vi.mock('../../shared/crypto/entry-draft', async (original) => ({
   ...(await original<typeof import('../../shared/crypto/entry-draft')>()),
   toMemberSecret: (value: unknown) => value,
 }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 
 const vault = {
   id: '11112233-4455-4677-8899-aabbccddeeff',
@@ -81,7 +88,7 @@ describe('useCreateEntry', () => {
     vi.clearAllMocks()
     mocks.getVault.mockResolvedValue(vault)
     mocks.collectGrants.mockResolvedValue([])
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(5) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
   })
 
   it('builds and submits one canonical revision without plaintext fields on the wire', async () => {

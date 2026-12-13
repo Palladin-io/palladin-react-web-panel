@@ -14,8 +14,6 @@ export interface NotificationGrantContext {
   entryLabel: string | null
   agentName: string | null
   vaultName: string | null
-  /** base64 X25519 public key — required to seal a DEK on approve/regrant. */
-  agentPublicKey: string | null
   /** Combined-flags methods string the agent requested, e.g. "get, inject". */
   methods: string | null
 }
@@ -42,7 +40,6 @@ export function notificationGrantContext(
     entryLabel: m.entryLabel ?? null,
     agentName: m.agentName ?? null,
     vaultName: m.vaultName ?? null,
-    agentPublicKey: m.agentPublicKey ?? null,
     methods: m.methods ?? null,
   }
 }

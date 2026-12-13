@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberSyncStatus } from './member-sync-store'
-import { presentationIconReference } from '../../../shared/crypto/vault-plaintext'
+import { presentationIconReference } from '@palladin/crypto'
 
 export interface MemberVaultListItem {
   id: string

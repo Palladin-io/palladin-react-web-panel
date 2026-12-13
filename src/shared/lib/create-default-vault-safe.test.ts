@@ -7,7 +7,10 @@ const challengeMock = vi.hoisted(() => vi.fn(async () => ({ vaultId: 'vault-1' }
 const auth = vi.hoisted(() => ({ userId: 'member-1', accessToken: 'token', privateKey: null as Uint8Array | null,
   isVaultLocked: false, emailVerified: true, cryptoSessionGeneration: 1, permissions: 8 }))
 
-vi.mock('../crypto/create-vault-protocol', () => ({ createVaultProtocolPayload: createPayloadMock }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  createVaultProtocolPayload: createPayloadMock,
+}))
 vi.mock('./jwt', () => ({ parseJwtPayload: (token: string) => ({ org_id: token === 'other' ? 'org-2' : 'org-1' }) }))
 vi.mock('../../features/vaults/api/vault-api', () => ({ issueVaultCreationChallenge: challengeMock }))
 vi.mock('../../features/auth', () => ({
@@ -16,7 +19,7 @@ vi.mock('../../features/auth', () => ({
 
 vi.mock('../api/account-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/account-api')>()
-  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3 })) }
+  return { ...actual, createDefaultVault: createDefaultVaultMock, getAccount: vi.fn(async () => ({ memberKeyVersion: 3, memberPublicKeySuiteId: 'palladin-xwing-v1' })) }
 })
 
 import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from './create-default-vault-safe'
@@ -69,7 +72,7 @@ describe('createDefaultVaultSafe', () => {
 
     expect(createPayloadMock).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: 'org-1', vaultId: 'vault-1', memberId: 'member-1',
-      memberKeyVersion: 3, memberPrivateKey: FAKE_KEY,
+      memberKeyVersion: 3, memberKey: { privateKey: FAKE_KEY, keySuiteId: expect.any(String) },
       metadata: expect.objectContaining({ name: 'Personal', grantMode: 'granular' }),
     }))
     expect(createDefaultVaultMock).toHaveBeenCalledOnce()

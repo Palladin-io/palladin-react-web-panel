@@ -1,4 +1,4 @@
-import { entrySharePath } from '../crypto/entry-share-link'
+import { entrySharePath } from '@palladin/crypto'
 import { captureEntryShareIngress, clearPendingEntryShare } from './entry-share-ingress'
 
 /** Install before importing the router or any navigation/analytics subscribers. */

@@ -1,4 +1,4 @@
-import { getAccount } from '../../../shared/api/account-api'
+import { getAccount, memberKeySuiteOf } from '../../../shared/api/account-api'
 import {
   AGENT_TEST_LOGIN_URL,
   AGENT_TEST_USERNAME,
@@ -6,9 +6,8 @@ import {
   generateAgentTestExecKey,
   generateAgentTestPassword,
 } from '../../../shared/crypto/agent-test'
-import { createVaultProtocolPayload } from '../../../shared/crypto/create-vault-protocol'
+import { createVaultProtocolPayload, totpParamsFromSecret, type SecretKeyHandle } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy } from '../../../shared/crypto/entry-draft'
-import { totpParamsFromSecret } from '../../../shared/crypto/totp'
 import { parseJwtPayload } from '../../../shared/lib/jwt'
 import { useAuthStore } from '../../auth'
 import { createVault, issueVaultCreationChallenge } from '../api/vault-api'
@@ -81,7 +80,7 @@ function findAgentTestsVault(): DecryptedMemberVault | undefined {
     .find((vault) => vault.metadata?.name === AGENT_TESTS_VAULT_NAME)
 }
 
-async function createAgentTestsVault(privateKey: Uint8Array): Promise<string> {
+async function createAgentTestsVault(privateKey: SecretKeyHandle): Promise<string> {
   const challenge = await issueVaultCreationChallenge()
   const { accessToken } = useAuthStore.getState()
   const organizationId = accessToken ? parseJwtPayload(accessToken)['org_id'] : undefined
@@ -93,7 +92,7 @@ async function createAgentTestsVault(privateKey: Uint8Array): Promise<string> {
     vaultId: challenge.vaultId,
     memberId: account.userId,
     memberKeyVersion: account.memberKeyVersion,
-    memberPrivateKey: privateKey,
+    memberKey: { privateKey, keySuiteId: memberKeySuiteOf(account) },
     metadata: {
       schema: 'palladin.member-vault-metadata.v1',
       name: AGENT_TESTS_VAULT_NAME,
@@ -122,12 +121,12 @@ let inFlight: Promise<AgentTestsVaultResult> | null = null
  * without `navigator.locks` keep only the per-tab guarantee). It bypasses the MULTIPLE_VAULTS UI gate
  * and never throws.
  */
-export function ensureAgentTestsVault(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
+export function ensureAgentTestsVault(privateKey: SecretKeyHandle): Promise<AgentTestsVaultResult> {
   inFlight ??= runExclusive(privateKey).finally(() => { inFlight = null })
   return inFlight
 }
 
-async function runExclusive(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
+async function runExclusive(privateKey: SecretKeyHandle): Promise<AgentTestsVaultResult> {
   const { accessToken, userId } = useAuthStore.getState()
   const organizationId = accessToken ? parseJwtPayload(accessToken)['org_id'] : undefined
   if (!userId || typeof organizationId !== 'string') return { status: 'failed' }
@@ -142,7 +141,7 @@ async function runExclusive(privateKey: Uint8Array): Promise<AgentTestsVaultResu
   }
 }
 
-async function runEnsure(privateKey: Uint8Array): Promise<AgentTestsVaultResult> {
+async function runEnsure(privateKey: SecretKeyHandle): Promise<AgentTestsVaultResult> {
   try {
     if (useAuthStore.getState().privateKey !== privateKey) return { status: 'failed' }
     // Deciding from cached or partial sync state could duplicate the Vault or its Entries.

@@ -1,4 +1,4 @@
-import type { EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 import type { readPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
 import type { RecipientSession } from './recipient-api'
 

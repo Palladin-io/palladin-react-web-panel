@@ -9,17 +9,17 @@ const mocks = vi.hoisted(() => ({
   decrypt: vi.fn(),
   dimensions: vi.fn(),
 }))
+vi.mock('./icon-dimensions', () => ({ validatePresentationAssetDimensions: mocks.dimensions }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  decryptPresentationAsset: mocks.decrypt,
+}))
 vi.mock('../../../shared/lib/jwt', () => ({ parseJwtPayload: () => ({ org_id: '00112233-4455-4677-8899-aabbccddeeff' }) }))
 vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./encrypted-asset-api', () => ({ downloadEncryptedAsset: mocks.download }))
 vi.mock('../../../shared/crypto/vault-protocol', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../shared/crypto/vault-protocol')>(),
   openMemberVaultKey: mocks.openKey,
-}))
-vi.mock('../../../shared/crypto/vault-v2-assets', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../shared/crypto/vault-v2-assets')>(),
-  decryptPresentationAsset: mocks.decrypt,
-  validatePresentationAssetDimensions: mocks.dimensions,
 }))
 
 import { useVaultEncryptedAssetUrl } from './use-vault-encrypted-asset-url'
@@ -34,7 +34,7 @@ describe('useVaultEncryptedAssetUrl', () => {
     useAuthStore.setState({
       accessToken: 'token',
       userId: '33332233-4455-4677-8899-aabbccddeeff',
-      privateKey: new Uint8Array(32).fill(3),
+      memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3),
       isVaultLocked: false,
     })
     mocks.getVault.mockResolvedValue({

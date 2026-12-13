@@ -37,6 +37,9 @@ function renderStartupError(missingKeys: readonly string[] = []) {
 }
 
 async function startApplication(applicationRoot: Root): Promise<void> {
+  // Synchronous @palladin/crypto operations throw until the core WebAssembly module is loaded.
+  const { init } = await import('@palladin/crypto')
+  await init()
   const { bootstrapBrowserSession, installBrowserSessionLifecycle } = await import('./features/auth/session/browser-session')
   await bootstrapBrowserSession()
   installBrowserSessionLifecycle()

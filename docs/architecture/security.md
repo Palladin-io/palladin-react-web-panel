@@ -42,9 +42,9 @@ a blocking finding.
 | Directive | Value | Reason |
 |-----------|-------|--------|
 | `default-src` | `'self'` | Deny-by-default baseline. |
-| `script-src` | `'self' 'wasm-unsafe-eval' https://accounts.google.com https://*.gstatic.com` | App bundle + `/init-theme.js` are self; Google Identity script; Firebase compat scripts the SW `importScripts` from gstatic. The narrow `wasm-unsafe-eval` source permits bundled libsodium/hash WASM compilation without enabling general JavaScript `unsafe-eval`; `unsafe-inline` and `unsafe-eval` remain forbidden. |
-| `connect-src` | `'self'` + API hosts + `accounts.google.com` + `eu.i.posthog.com/i/v0/e/` + `*.googleapis.com` + `www.gstatic.com` + `*.s3.eu-west-1.amazonaws.com` + `wss:` | XHR/fetch to the API, the consent-gated PostHog capture endpoint, FCM registration (`*.googleapis.com`), the SRI `fetch()` of the Firebase scripts (`www.gstatic.com`), the presigned `PUT` icon uploads to S3 (`*.s3.eu-west-1.amazonaws.com` — bucket in `eu-west-1`, name injected server-side so wildcarded; tighten to the exact bucket once known), and SignalR WebSocket (`wss:`). |
-| `frame-src` | `https://accounts.google.com` | Google sign-in iframe/popup. |
+| `script-src` | `'self' 'wasm-unsafe-eval' https://*.gstatic.com` | App bundle + `/init-theme.js` are self; Firebase compat scripts the SW `importScripts` from gstatic. The narrow `wasm-unsafe-eval` source permits compiling the bundled `@palladin/crypto` WebAssembly core without enabling general JavaScript `unsafe-eval`; `unsafe-inline` and `unsafe-eval` remain forbidden. |
+| `connect-src` | `'self'` + API hosts + `eu.i.posthog.com/i/v0/e/` + `*.googleapis.com` + `www.gstatic.com` + `*.s3.eu-west-1.amazonaws.com` + `wss:` | XHR/fetch to the API, the consent-gated PostHog capture endpoint, FCM registration (`*.googleapis.com`), the SRI `fetch()` of the Firebase scripts (`www.gstatic.com`), the presigned `PUT` icon uploads to S3 (`*.s3.eu-west-1.amazonaws.com` — bucket in `eu-west-1`, name injected server-side so wildcarded; tighten to the exact bucket once known), and SignalR WebSocket (`wss:`). |
+| `frame-src` | `moz-extension:` only when a Firefox shared-unlock Gecko ID is configured; otherwise empty (matches nothing) | Firefox shared-unlock extension frame. No third-party sign-in frames. |
 | `img-src` | `'self' data: blob: {VITE_PUBLIC_ASSET_URL origin}` | Direct catalog icons from the configured and build-validated delivery origin, inline data URIs, and `blob:` local encrypted-icon previews. Arbitrary HTTPS image origins remain blocked. |
 | `style-src` | `'self' 'unsafe-inline' https://fonts.googleapis.com` | Tailwind + our pervasive inline `style={{}}` attributes need `unsafe-inline`; Google Fonts stylesheet. |
 | `font-src` | `'self' data: https://fonts.gstatic.com` | Self-hosted and data-URI compatibility fonts plus the Inter text font from Google Fonts; icons are bundled SVGs. |
@@ -79,9 +79,13 @@ Fetch spec enforces SHA-384 SRI and rejects a tampered response) and only then
 `importScripts` the already-validated URL. Bumping the Firebase version means
 recomputing both pinned hashes — the command is in the SW file's comment.
 
-libsodium WASM and all other JS are bundled by Vite from local `node_modules`,
+The `@palladin/crypto` WebAssembly module and all JS are bundled by Vite from local `node_modules`,
 so they are covered by the supply-chain review of `package-lock.json` + the CI
 `npm audit --audit-level=high` gate, not by runtime SRI.
+
+## Secret Key device wrapper
+
+The identity v2 Secret Key is the only key material the web panel persists: AES-256-GCM ciphertext under a non-extractable WebCrypto key in IndexedDB `palladin-device` (`@palladin/crypto` browser device wrapper, used only via `shared/crypto/secret-key.ts`). It alone opens nothing without the password; script running in this origin could still use the wrapping key, which is the accepted residual risk of identity-kdf v3. Sign-out keeps it (like a remembered account, re-login here needs only the password), recovery replaces it, and only Settings › Security › "Remove account from this browser" deletes it and signs out. MK, Member private key and VK stay memory-only.
 
 ## Token storage
 
@@ -184,7 +188,7 @@ Trust the local CA in the development browser. Configure ignored `.env.local`
 with `VITE_API_URL=https://localhost:5443` and
 `VITE_SIGNALR_HUB_URL=https://localhost:5443/hubs/notifications`; configure the
 API's exact `Networking:AllowedOrigins` entry as `https://localhost:5443`.
-Keep real OAuth identifiers in ignored environment configuration. See Caddy's
+See Caddy's
 [internal TLS](https://caddyserver.com/docs/caddyfile/directives/tls) and
 [reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
 documentation for local trust and proxy setup.

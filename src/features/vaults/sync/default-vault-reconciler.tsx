@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { createDefaultVaultSafe, DEFAULT_VAULT_CREATED_EVENT } from '../../../shared/lib/create-default-vault-safe'
@@ -9,7 +10,7 @@ const RETRY_DELAYS_MS = [0, 250, 750] as const
 
 interface DefaultVaultReconcilerProps {
   enabled: boolean
-  memberPrivateKey: Uint8Array | null
+  memberPrivateKey: SecretKeyHandle | null
 }
 
 /**

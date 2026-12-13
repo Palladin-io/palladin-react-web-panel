@@ -1,4 +1,4 @@
-import { hibpSha1Hex } from '../crypto/digest'
+import { hibpSha1Hex } from '@palladin/crypto'
 
 /**
  * Have I Been Pwned — Pwned Passwords range check via k-anonymity.

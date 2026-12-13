@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   order: [] as string[],
 }))
 
+vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
+  const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
+  return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
+})
 vi.mock('../../shared/api/public-assets-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../shared/api/public-assets-api')>(),
   ensureWebsiteIconsUntilSettled: mocks.ensureIcons,
@@ -28,7 +32,10 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
   openMemberVaultKey: mocks.openVaultKey,
 }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
-vi.mock('../../shared/crypto/sodium', () => ({ wipe: mocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: mocks.wipe,
+}))
 vi.mock('./use-update-canonical-entry', () => ({
   updateCanonicalEntryNow: mocks.update,
   invalidateCanonicalEntryQueries: mocks.invalidate,
@@ -112,7 +119,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.order.length = 0
   useMemberSyncStore.getState().clear()
-  useAuthStore.setState({ privateKey: new Uint8Array(32).fill(3) })
+  useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
   mocks.getVault.mockResolvedValue({ memberVaultKey: {} })
   mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({
     id: entryId,
@@ -320,7 +327,7 @@ describe('useRepairMissingWebsiteIcons', () => {
   it('aborts before opening a key when the unlock session changes during catalog preparation', async () => {
     publish([record('github', 'github.com')])
     mocks.ensureIcons.mockImplementation(async () => {
-      useAuthStore.setState({ privateKey: new Uint8Array(32).fill(9) })
+      useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
       return new Map()
     })
     const { result } = renderHook(() => useRepairMissingWebsiteIcons(VAULT_ID), { wrapper })

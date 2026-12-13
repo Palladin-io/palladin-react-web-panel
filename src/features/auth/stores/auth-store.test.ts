@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { useAuthStore, getIsAuthenticated } from './auth-store'
+import { useAuthStore, getIsAuthenticated, memberKeyFor } from './auth-store'
+import { memberKeyPair, testKey, isFreed } from '../../../test/test-keys'
 
 describe('auth-store', () => {
   beforeEach(() => {
@@ -7,7 +8,7 @@ describe('auth-store', () => {
   })
 
   it('keeps keys, lock state and inherited limits outside storage restoration', async () => {
-    useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+    useAuthStore.getState().unlockVault(testKey(1), testKey(2))
     const written = JSON.parse(localStorage.getItem('palladin-auth')!).state
     expect(written).not.toHaveProperty('unlockLimits')
     useAuthStore.getState().logout()
@@ -42,7 +43,7 @@ describe('auth-store', () => {
 
   it('does not install expired inherited keys or revive idle with late activity', () => {
     const now = Date.now()
-    expect(() => useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]), {
+    expect(() => useAuthStore.getState().unlockVault(testKey(1), testKey(2), {
       unlockedAtMs: now - 1000, idleDeadlineMs: now - 1,
       absoluteDeadlineMs: now + 1000, offlineDeadlineMs: now + 1000,
     })).toThrow('Unlock session expired')
@@ -108,7 +109,7 @@ describe('auth-store', () => {
     })
     useAuthStore
       .getState()
-      .unlockVault(new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6]))
+      .unlockVault(testKey(1), testKey(4))
 
     useAuthStore.getState().logout()
 
@@ -150,7 +151,7 @@ describe('auth-store', () => {
     // password just because the access token expired mid-session.
     useAuthStore
       .getState()
-      .unlockVault(new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6]))
+      .unlockVault(testKey(1), testKey(4))
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
 
     useAuthStore.getState().setTokens({
@@ -163,36 +164,59 @@ describe('auth-store', () => {
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
   })
 
-  it('unlockVault stores independent copies of the key material', () => {
-    const mk = new Uint8Array([1, 2, 3, 4])
-    const pk = new Uint8Array([9, 8, 7, 6])
+  it('owns the unlocked key handles and frees them on lock, expiry and logout', async () => {
+    for (const end of ['lockVault', 'expireSession', 'logout'] as const) {
+      const mk = testKey(1)
+      const pk = (await memberKeyPair()).privateKey
+      useAuthStore.getState().unlockVault(mk, pk)
 
-    useAuthStore.getState().unlockVault(mk, pk)
+      const state = useAuthStore.getState()
+      expect(state.isVaultLocked).toBe(false)
+      expect(state.masterKey).toBe(mk)
+      expect(state.privateKey).toBe(pk)
 
-    // Zero out the source buffers — the store's copies should be unaffected.
-    mk.fill(0)
-    pk.fill(0)
+      useAuthStore.getState()[end]()
+      expect(() => mk.kind).toThrow()
+      expect(() => pk.kind).toThrow()
+    }
+  })
 
-    const state = useAuthStore.getState()
-    expect(state.isVaultLocked).toBe(false)
-    expect(Array.from(state.masterKey!)).toEqual([1, 2, 3, 4])
-    expect(Array.from(state.privateKey!)).toEqual([9, 8, 7, 6])
+  it('pairs the Member key with the account key version and refuses an unknown version', async () => {
+    const privateKey = (await memberKeyPair()).privateKey
+    useAuthStore.getState().unlockVault(null, privateKey, undefined, 'palladin-xwing-v1', 4)
+    expect(memberKeyFor(privateKey)).toEqual({ privateKey, keySuiteId: 'palladin-xwing-v1', keyVersion: 4 })
+
+    const unversioned = (await memberKeyPair()).privateKey
+    useAuthStore.getState().unlockVault(null, unversioned, undefined, 'palladin-xwing-v1')
+    expect(() => memberKeyFor(unversioned)).toThrow('Member key version is unknown')
+    expect(() => memberKeyFor(privateKey)).toThrow('Vault was locked')
+  })
+
+  it('frees the replaced handles when a new unlock takes over', async () => {
+    const first = [testKey(1), (await memberKeyPair()).privateKey] as const
+    useAuthStore.getState().unlockVault(first[0], first[1])
+    const next = (await memberKeyPair()).privateKey
+    useAuthStore.getState().unlockVault(null, next)
+
+    expect(() => first[0].kind).toThrow()
+    expect(() => first[1].kind).toThrow()
+    expect(useAuthStore.getState().privateKey).toBe(next)
   })
 
   it('changes the crypto cache namespace for every unlock, lock and logout', () => {
     const initialGeneration = useAuthStore.getState().cryptoSessionGeneration
 
     useAuthStore.getState().unlockVault(
-      new Uint8Array([1]),
-      new Uint8Array([2]),
+      testKey(1),
+      testKey(2),
     )
     const firstUnlockGeneration = useAuthStore.getState().cryptoSessionGeneration
     expect(firstUnlockGeneration).toBe(initialGeneration + 1)
 
     useAuthStore.getState().lockVault()
     useAuthStore.getState().unlockVault(
-      new Uint8Array([3]),
-      new Uint8Array([4]),
+      testKey(3),
+      testKey(4),
     )
     expect(useAuthStore.getState().cryptoSessionGeneration).toBe(
       firstUnlockGeneration + 2,
@@ -214,7 +238,7 @@ describe('auth-store', () => {
     })
     useAuthStore
       .getState()
-      .unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+      .unlockVault(testKey(1), testKey(2))
     const masterKey = useAuthStore.getState().masterKey!
     const privateKey = useAuthStore.getState().privateKey!
 
@@ -223,8 +247,8 @@ describe('auth-store', () => {
     const state = useAuthStore.getState()
     expect(state.masterKey).toBeNull()
     expect(state.privateKey).toBeNull()
-    expect(Array.from(masterKey)).toEqual([0])
-    expect(Array.from(privateKey)).toEqual([0])
+    expect(isFreed(masterKey)).toBe(true)
+    expect(isFreed(privateKey)).toBe(true)
     expect(state.isVaultLocked).toBe(true)
     // Session is intact — user is still logged in.
     expect(state.accessToken).toBe('access-123')
@@ -239,7 +263,7 @@ describe('auth-store', () => {
     })
     useAuthStore
       .getState()
-      .unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+      .unlockVault(testKey(1), testKey(2))
     const masterKey = useAuthStore.getState().masterKey!
     const privateKey = useAuthStore.getState().privateKey!
 
@@ -248,8 +272,8 @@ describe('auth-store', () => {
     const state = useAuthStore.getState()
     expect(state.masterKey).toBeNull()
     expect(state.privateKey).toBeNull()
-    expect(Array.from(masterKey)).toEqual([0])
-    expect(Array.from(privateKey)).toEqual([0])
+    expect(isFreed(masterKey)).toBe(true)
+    expect(isFreed(privateKey)).toBe(true)
     expect(state.isVaultLocked).toBe(true)
     // Access token dropped from memory, refresh token retained so the session
     // is still silently restorable.
@@ -261,7 +285,7 @@ describe('auth-store', () => {
   it('markOnboarded leaves the vault lock state untouched', () => {
     useAuthStore
       .getState()
-      .unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+      .unlockVault(testKey(1), testKey(2))
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
 
     useAuthStore.getState().markOnboarded()

@@ -1,6 +1,6 @@
 import ky from 'ky'
 import { env } from '../../../shared/lib/env'
-import type { EntryShareCiphertext, EntryShareScope } from '../../../shared/crypto/entry-share'
+import type { EntryShareCiphertext, EntryShareScope } from '@palladin/crypto'
 
 export interface RecipientSession {
   sessionId: string

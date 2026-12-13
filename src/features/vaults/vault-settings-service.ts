@@ -4,14 +4,14 @@ import {
   openVaultProjection,
   sealMemberVaultMetadata,
 } from '../../shared/crypto/vault-protocol'
-import { presentationIconReference, type MemberVaultMetadataV1 } from '../../shared/crypto/vault-plaintext'
-import { canonicalizeVaultJson, type CanonicalJson } from '../../shared/crypto/vault-v2-signatures'
-import { wipe } from '../../shared/crypto/sodium'
-import { useAuthStore } from '../auth'
+import {
+  presentationIconReference, type MemberVaultMetadataV1, canonicalizeVaultJson, type CanonicalJson, } from '@palladin/crypto'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { api } from '../../shared/api/client'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class VaultSettingsLockedError extends Error {
   constructor() {
@@ -89,7 +89,7 @@ export async function updateEncryptedVaultSettings(input: {
 
   const fresh = await getEncryptedVault(input.vaultId)
   const keyVersion = fresh.currentKeyEpoch.vaultKeyVersion
-  const opened = await openVaultProjection({ ...fresh, organizationId }, auth.privateKey, auth.userId)
+  const opened = await openVaultProjection({ ...fresh, organizationId }, memberKeyFor(auth.privateKey), auth.userId)
   const vaultKey = opened.vaultKey
   let uploadedAssetId: string | null = null
   let metadataCommitted = false
@@ -156,6 +156,6 @@ export async function updateEncryptedVaultSettings(input: {
     if (uploadedAssetId && !metadataCommitted && !writeOutcomeAmbiguous) {
       await deleteEncryptedAsset(input.vaultId, uploadedAssetId).catch(() => undefined)
     }
-    wipe(vaultKey)
+    releaseKey(vaultKey)
   }
 }

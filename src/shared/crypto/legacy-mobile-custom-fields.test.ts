@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromMemberSecret } from './entry-draft'
-import { parseMemberSecret } from './vault-plaintext'
+import { parseMemberSecret } from '@palladin/crypto'
 
 const fieldId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 

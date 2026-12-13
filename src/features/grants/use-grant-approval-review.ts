@@ -1,18 +1,18 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { listGrantableFields } from '../../shared/crypto/grant-protocol'
+import {
+  listGrantableFields, openEncryptedReason, ENVELOPE_PURPOSE, normalizeScriptExecutionMetadata,
+} from '@palladin/crypto'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { openEncryptedReason } from '../../shared/crypto/reason-protocol'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { ENVELOPE_PURPOSE } from '../../shared/crypto/envelope'
-import { wipe } from '../../shared/crypto/sodium'
-import { useAuthStore } from '../auth'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import type { PendingGrant } from './api/pending-grants-api'
 import { isApprovableGrantType } from './api/org-grants-api'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
-import { normalizeScriptExecutionMetadata } from '../../shared/crypto/script-execution'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export type GrantReviewStage =
   | 'fetch'
@@ -63,12 +63,13 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
         || reasonScope.entryId !== grant.entryId || reasonScope.agentId !== grant.agentId
         || reasonScope.grantOrRequestId !== grant.id
         || reason.descriptor.binding.recipientKeyVersion !== vault.currentKeyEpoch.agentMessageKeyVersion
-        || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint) {
+        || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint
+        || !grant.agentSigningKey) {
         throw new GrantReviewUnavailableError('preflight')
       }
-      let vaultKey: Uint8Array
+      let vaultKey: SecretKeyHandle
       try {
-        vaultKey = await openMemberVaultKey(vault.memberVaultKey, sessionKey)
+        vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(sessionKey))
       } catch (error) {
         throw new GrantReviewUnavailableError('vaultKey', { cause: error })
       }
@@ -92,9 +93,11 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
             publicKey: grant.agentSigningPublicKey,
             keyVersion: grant.agentSigningKeyVersion,
             keyFingerprint: grant.agentSigningKeyFingerprint,
+            current: grant.agentSigningKey,
           }, {
             organizationId: detail.organizationId, vaultId: grant.vaultId,
             entryId: grant.entryId, grantId: grant.id, agentId: grant.agentId,
+            vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
           }).catch((error: unknown) => {
             throw new GrantReviewUnavailableError('encryptedReason', { cause: error })
           })
@@ -121,7 +124,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
           scriptContract,
         }
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
   })

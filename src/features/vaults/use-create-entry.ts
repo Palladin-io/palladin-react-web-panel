@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type AgentVisibilityPolicy } from '../../shared/crypto/entry-draft'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import { wipe } from '../../shared/crypto/sodium'
-import { useAuthStore } from '../auth'
-import { GRANT_DELIVERY_POLICY_NAME } from '../../shared/crypto/grant-protocol'
+import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
+import { GRANT_DELIVERY_POLICY_NAME } from '@palladin/crypto'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { createEntry, issueEntryCreationChallenge, updateCanonicalEntry } from './api/vault-api'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
@@ -14,6 +13,8 @@ import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
+import { releaseKey } from '../../shared/crypto/key-lifetime'
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class VaultLockedError extends Error {
   constructor() {
@@ -58,10 +59,10 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
     issueEntryCreationChallenge(input.vaultId),
   ])
 
-  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
-  let discoveryKey: Uint8Array | undefined
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
+  let discoveryKey: SecretKeyHandle | undefined
   try {
-    discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+    discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
     // A blob preview never enters encrypted domain state. An uploaded icon
     // is attached in revision 2 after the Entry exists because entry-scoped
     // asset authorization deliberately rejects unknown Entry IDs.
@@ -71,7 +72,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       vaultId: input.vaultId,
     })
     const material = await sealCanonicalEntry({
-      organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+      organizationId: vault.organizationId,
       vaultId: vault.id,
       entryId: challenge.entryId,
       revision: '1',
@@ -91,7 +92,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       const uploaded = await encryptAndUploadPresentationAsset({
         file: input.iconFile,
         scope: {
-          organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+          organizationId: vault.organizationId,
           vaultId: input.vaultId,
           entryId: challenge.entryId,
           target: 2,
@@ -108,7 +109,7 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       })
       const revision = (BigInt(created.currentRevision) + 1n).toString()
       const withIcon = await sealCanonicalEntry({
-        organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
+        organizationId: vault.organizationId,
         vaultId: vault.id,
         entryId: challenge.entryId,
         revision,
@@ -137,8 +138,8 @@ export async function createEncryptedEntry(input: CreateEntryInput) {
       throw error
     }
   } finally {
-    wipe(vaultKey)
-    if (discoveryKey) wipe(discoveryKey)
+    releaseKey(vaultKey)
+    releaseKey(discoveryKey)
   }
 }
 

@@ -1,18 +1,11 @@
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { fromBase64 } from '../../shared/crypto/encoding'
-import { openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
 import {
-  buildScriptExecutionManifest,
-  sealScriptExecutionPackage,
-  type ScriptExecutionEncryptedPackageV1,
-  type ScriptExecutionPackageReferenceInput,
-} from '../../shared/crypto/script-execution'
-import { wipe } from '../../shared/crypto/sodium'
-import { encodeMemberSecret, type MemberSecretV1 } from '../../shared/crypto/vault-plaintext'
+  fromBase64, buildCanonicalScriptExecutionManifest, sealCanonicalScriptExecutionPackage,
+  type ScriptExecutionEncryptedPackageV1, type ScriptExecutionPackageReferenceInput, wipe, encodeMemberSecret,
+  type MemberSecretV1, isHybridVaultSigningKey, VaultSigningKeyMismatchError, type VaultSigningKey,
+} from '@palladin/crypto'
 import { getCanonicalEntry, type CanonicalEntryDetail } from './api/vault-api'
-import { getEncryptedVault } from './sync/member-sync-api'
-
-const MANIFEST_SIGNING_PRIVATE_PURPOSE = 4
+import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface ScriptPackageEntryOverride {
   detail: CanonicalEntryDetail
@@ -30,8 +23,11 @@ export interface BuildScriptExecutionPackageInput {
   packageRevision: string
   recipientAgentKeyVersion: number
   agentPublicKey: string
-  vaultKey: Uint8Array
+  agentKeySuiteId: string
+  vaultKey: SecretKeyHandle
   overrides?: ReadonlyMap<string, ScriptPackageEntryOverride>
+  /** The Vault's hybrid signing key (`loadVaultSigningKey`, or the signing-key migration's new key). */
+  vaultSigning: VaultSigningKey
 }
 
 /**
@@ -45,23 +41,10 @@ export async function buildCompleteScriptExecutionPackage(
 ): Promise<ScriptExecutionEncryptedPackageV1> {
   const encodedReferences: ScriptExecutionPackageReferenceInput[] = []
   const recipientPublicKey = fromBase64(input.agentPublicKey)
-  let vaultSigningPrivateKey: Uint8Array | undefined
+  const vaultSigning = input.vaultSigning
   try {
-    const vault = await getEncryptedVault(input.vaultId)
-    if (vault.organizationId !== input.organizationId) {
-      throw new Error('Script package Vault organization mismatch')
-    }
-    const signingEnvelope = vault.vaultPrivateKeys.find(
-      (candidate) => candidate.descriptor.purpose === MANIFEST_SIGNING_PRIVATE_PURPOSE,
-    )
-    if (!signingEnvelope
-      || signingEnvelope.descriptor.keyVersion !== vault.currentKeyEpoch.manifestSigningKeyVersion) {
-      throw new Error('Current Vault signing material is unavailable')
-    }
-    vaultSigningPrivateKey = await openVaultDerivedEnvelope(signingEnvelope, input.vaultKey)
-    if (vaultSigningPrivateKey.length !== 32 && vaultSigningPrivateKey.length !== 64) {
-      throw new Error('Current Vault signing key has an invalid length')
-    }
+    // The Vault is migrated before signing, so the package always carries the successor hybrid signature.
+    if (!isHybridVaultSigningKey(vaultSigning.publication)) throw new VaultSigningKeyMismatchError()
     const script = await openEntry(input.scriptEntryId, input)
     if (script.secret.entryType !== 'script') throw new Error('ScriptExecution parent is not a Script')
     const referencedIds = [...new Set(script.secret.content.refs.map((reference) => reference.entryId))]
@@ -76,7 +59,7 @@ export async function buildCompleteScriptExecutionPackage(
         encodedMemberSecret,
       })
     }
-    const manifest = buildScriptExecutionManifest({
+    const manifest = buildCanonicalScriptExecutionManifest({
       organizationId: input.organizationId,
       agentId: input.agentId,
       agentAccessEpoch: input.agentAccessEpoch,
@@ -86,19 +69,19 @@ export async function buildCompleteScriptExecutionPackage(
       memberSecret: script.secret,
       referenceRevisions,
     })
-    return await sealScriptExecutionPackage({
+    return await sealCanonicalScriptExecutionPackage({
       manifest,
       grantId: input.grantId,
       packageRevision: input.packageRevision,
       recipientAgentKeyVersion: input.recipientAgentKeyVersion,
-      recipientAgentPublicKey: recipientPublicKey,
-      vaultSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-      vaultSigningPrivateKey,
+      recipientAgentKey: { keySuiteId: input.agentKeySuiteId, publicKey: recipientPublicKey },
+      vaultSigningKeyVersion: vaultSigning.publication.keyVersion,
+      vaultSigningPrivateKey: vaultSigning.privateKey,
+      vaultSigningPublication: vaultSigning.publication,
       entries: encodedReferences,
     })
   } finally {
     wipe(recipientPublicKey)
-    if (vaultSigningPrivateKey) wipe(vaultSigningPrivateKey)
     for (const reference of encodedReferences) wipe(reference.encodedMemberSecret)
   }
 }

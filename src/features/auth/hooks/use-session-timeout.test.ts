@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testKey, isFreed } from '../../../test/test-keys'
 
 const navigateMock = vi.fn()
 vi.mock('@tanstack/react-router', () => ({
@@ -27,7 +28,7 @@ function startUnlockedSession() {
     userId: 'u',
     isOnboarded: true,
   })
-  useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(2))
 }
 
 function trustedActivity(type: string) {
@@ -94,7 +95,7 @@ describe('useSessionTimeout', () => {
   it('expires inherited limits without starting a fresh local window', () => {
     startUnlockedSession()
     const now = Date.now()
-    useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]), {
+    useAuthStore.getState().unlockVault(testKey(1), testKey(2), {
       unlockedAtMs: now - 60_000, idleDeadlineMs: now + 30_000,
       absoluteDeadlineMs: now + 60_000, offlineDeadlineMs: now + 90_000,
     })
@@ -107,7 +108,7 @@ describe('useSessionTimeout', () => {
   it.each(['idleDeadlineMs', 'absoluteDeadlineMs', 'offlineDeadlineMs'] as const)('wipes keys and access exactly at a sub-poll %s ceiling', ceiling => {
     startUnlockedSession()
     const now = Date.now()
-    useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]), {
+    useAuthStore.getState().unlockVault(testKey(1), testKey(2), {
       unlockedAtMs: now, idleDeadlineMs: now + 60_000,
       absoluteDeadlineMs: now + 60_000, offlineDeadlineMs: now + 60_000,
       [ceiling]: now + 1_234,
@@ -118,7 +119,7 @@ describe('useSessionTimeout', () => {
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
     act(() => { vi.advanceTimersByTime(1) })
     expect(useAuthStore.getState()).toMatchObject({ masterKey: null, privateKey: null, accessToken: null, isVaultLocked: true })
-    expect([...masterKey, ...privateKey].every(byte => byte === 0)).toBe(true)
+    expect((isFreed(masterKey) && isFreed(privateKey))).toBe(true)
     expect(navigateMock).toHaveBeenCalledOnce()
   })
 
@@ -128,7 +129,7 @@ describe('useSessionTimeout', () => {
     act(() => {
       vi.advanceTimersByTime(5_000)
       const now = Date.now()
-      useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]), {
+      useAuthStore.getState().unlockVault(testKey(1), testKey(2), {
         unlockedAtMs: now, idleDeadlineMs: now + 111,
         absoluteDeadlineMs: now + 10_000, offlineDeadlineMs: now + 10_000,
       })
@@ -140,7 +141,7 @@ describe('useSessionTimeout', () => {
   it('reschedules trusted idle renewal but keeps the inherited offline ceiling', () => {
     startUnlockedSession()
     const now = Date.now()
-    useAuthStore.getState().unlockVault(new Uint8Array([1]), new Uint8Array([2]), {
+    useAuthStore.getState().unlockVault(testKey(1), testKey(2), {
       unlockedAtMs: now, idleDeadlineMs: now + 2_000,
       absoluteDeadlineMs: now + 60_000, offlineDeadlineMs: now + 4_321,
     })

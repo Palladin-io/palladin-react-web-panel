@@ -13,7 +13,10 @@ vi.mock('../../vaults/api/vault-api', () => ({ getCanonicalEntry: cryptoMocks.ge
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: cryptoMocks.getVault }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: cryptoMocks.openVaultKey }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: cryptoMocks.openSecret }))
-vi.mock('../../../shared/crypto/sodium', () => ({ wipe: cryptoMocks.wipe }))
+vi.mock('@palladin/crypto', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@palladin/crypto')>(),
+  wipe: cryptoMocks.wipe,
+}))
 
 import { useAuthStore } from '../../auth'
 import { ScriptGrantSummary } from './script-grant-summary'
@@ -21,7 +24,7 @@ import { ScriptGrantSummary } from './script-grant-summary'
 describe('ScriptGrantSummary', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAuthStore.setState({ privateKey: new Uint8Array(32).fill(4) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(4) })
     cryptoMocks.getVault.mockResolvedValue({ memberVaultKey: {} })
     cryptoMocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => {
       if (entryId === 'broken') throw new Error('unavailable')

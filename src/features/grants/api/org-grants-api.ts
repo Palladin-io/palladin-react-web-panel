@@ -1,11 +1,11 @@
-import type { EncryptedReasonContract } from '../../../shared/crypto/reason-protocol'
+import type { EncryptedReasonContract, SigningKeyPublication } from '@palladin/crypto'
 import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 
 import { api } from "../../../shared/api/client";
 import { getPublicAssetsByIds } from "../../../shared/api/public-assets-api";
-import type { buildCanonicalGrantEnvelope } from "../../../shared/crypto/grant-protocol";
-import type { AgentWrappedVaultKeyContract } from "../../../shared/crypto/x25519-wrapper";
-import type { ScriptExecutionEncryptedPackageV1 } from "../../../shared/crypto/script-execution";
+import type { buildCanonicalGrantEnvelopeV3 } from '@palladin/crypto';
+import type { AgentWrappedVaultKeyContract } from '@palladin/crypto';
+import type { ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto';
 import { encryptedReasonEnvelopeSchema } from "../../vaults/sync/entry-envelope-schema";
 
 /**
@@ -89,10 +89,13 @@ export interface OrgGrant {
   agentIconKey?: string | null
   agentIconColor?: string | null
   agentPublicKey?: string | null
+  /** Suite of `agentPublicKey`; absent means the legacy suite. */
+  agentKeySuiteId?: string | null
   recipientAgentKeyVersion?: number | null
   agentSigningPublicKey?: string | null
   agentSigningKeyVersion?: number | null
   agentSigningKeyFingerprint?: string | null
+  agentSigningKey?: SigningKeyPublication | null
   methods?: string | null
   entryId?: string | null
   scriptEntryId?: string | null
@@ -204,7 +207,7 @@ interface CreateGrantPolicyBody {
 
 export interface CreateGranularGrantBody extends CreateGrantPolicyBody {
   fieldSelectionMode?: GrantFieldSelectionMode;
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>;
+  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>;
 }
 
 export interface CreateFullGrantBody extends CreateGrantPolicyBody {

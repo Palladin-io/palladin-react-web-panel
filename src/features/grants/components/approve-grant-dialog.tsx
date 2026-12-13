@@ -20,7 +20,7 @@ import {
   grantMethodsFromMask,
   type GrantMethod,
 } from '../grant-methods'
-import type { GrantableField } from '../../../shared/crypto/grant-protocol'
+import type { GrantableField } from '@palladin/crypto'
 import type { EntryType } from '../../../shared/types/entry-type'
 import { GRANT_TYPE_SCRIPT_EXECUTION } from '../api/org-grants-api'
 import {

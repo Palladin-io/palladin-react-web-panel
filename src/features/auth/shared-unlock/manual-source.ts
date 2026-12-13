@@ -2,7 +2,7 @@ import { OwnSharedUnlockActivityRecorder } from "./own-activity"
 import { sharedUnlockExpiry } from './expiry-runtime'
 import { sharedUnlockPreferences } from './preference-state-runtime'
 import type { AccountResponse } from '../../../shared/api/account-api'
-import { wipe } from '../../../shared/crypto/sodium'
+import { wipe } from '@palladin/crypto'
 import { env } from '../../../shared/lib/env'
 import { sessionDeadline } from '../lib/session-limits'
 import { useAuthStore } from '../stores/auth-store'

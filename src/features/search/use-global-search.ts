@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../auth'
 import { useMemberSyncStore, type MemberIndexRecord } from '../vaults/sync/member-sync-store'
 import { getAdministrativeSearch, type RemoteSearchResult } from './search-api'
-import { memberIndexSearchValues, presentationIconReference } from '../../shared/crypto/vault-plaintext'
+import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
 
 const MIN_QUERY_LENGTH = 2
 const MAXIMUM_QUERY_LENGTH = 128

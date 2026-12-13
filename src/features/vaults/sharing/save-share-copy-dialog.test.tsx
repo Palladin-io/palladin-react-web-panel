@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../shared/lib/i18n'
-import type { EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { SaveShareCopyDialog } from './save-share-copy-dialog'
 

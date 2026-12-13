@@ -30,7 +30,7 @@ Per-feature and shared-component reference for the Palladin web panel. These doc
 
 | Feature | Doc |
 |---------|-----|
-| Auth (OAuth login) | [features/auth.md](features/auth.md) |
+| Auth (login, session) | [features/auth.md](features/auth.md) |
 | Onboarding | [features/onboarding.md](features/onboarding.md) |
 | Unlock | [features/unlock.md](features/unlock.md) |
 | Recovery | [features/recovery.md](features/recovery.md) |

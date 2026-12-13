@@ -1,5 +1,5 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
-import type { EntryShareSnapshot } from '../../../shared/crypto/entry-share'
+import type { EntryShareSnapshot } from '@palladin/crypto'
 
 const CHANNEL = 'palladin.entry-share.extension-save.v1'
 export type ExtensionShareStatus = 'unavailable' | 'locked' | 'ready' | 'pending'

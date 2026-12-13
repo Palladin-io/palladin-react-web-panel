@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clipboard, FileText } from 'lucide-react'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
-import { FieldFeedback } from '../../../shared/components/form-field'
+import { AUTH_STEP_ERROR_ID, AuthIconButton, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { Button } from '../../../shared/components/button'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { MNEMONIC_WORD_COUNT } from '../../../shared/lib/mnemonic'
-import { RecoveryShell } from './recovery-shell'
 
 export interface EnterRecoveryKeyStepProps {
   initialWords: string[]
@@ -51,8 +50,7 @@ export function EnterRecoveryKeyStep({
   const displayedError = localError ?? errorMessage
   const hasError = displayedError !== null
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleSubmit = () => {
     if (!wordCountValid) {
       setLocalError(t('recovery.errorWordCount'))
       return
@@ -91,65 +89,49 @@ export function EnterRecoveryKeyStep({
   }
 
   return (
-    <RecoveryShell
+    <AuthStepShell
+      error={displayedError}
       title={t('recovery.enterKeyTitle')}
-      subtitle={t('recovery.enterKeySubtitle')}
+      onSubmit={handleSubmit}
+      actions={<Button type="submit" variant="accent" size="sm">
+        {t('recovery.next')}
+      </Button>}
+      secondary={<>
+        <AuthIconButton label={t('recovery.importFromFile')} icon={<FileText size={16} />} onClick={() => fileInputRef.current?.click()} />
+        <Button variant="subtle" size="sm" onClick={handlePaste}>
+          <Clipboard size={14} />
+          {t('recovery.pasteFromClipboard')}
+        </Button>
+      </>}
     >
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="-mb-3">
-          <FormTextarea
-            id="recovery-key-input"
-            label={t('recovery.enterKeyLabel')}
-            autoFocus
-            rows={4}
-            spellCheck={false}
-            autoComplete="off"
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
-              if (localError) setLocalError(null)
-            }}
-            placeholder={t('recovery.enterKeyPlaceholder')}
-            hasError={hasError}
-            monospace
-          />
-          <FieldFeedback visible={hasError} color="red">
-            {displayedError}
-          </FieldFeedback>
-        </div>
+      <div>
+        <FormTextarea
+          id="recovery-key-input"
+          label={t('recovery.enterKeyLabel')}
+          autoFocus
+          rows={4}
+          spellCheck={false}
+          autoComplete="off"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            if (localError) setLocalError(null)
+          }}
+          placeholder={t('recovery.enterKeyPlaceholder')}
+          hasError={hasError}
+          aria-invalid={hasError}
+          aria-describedby={hasError ? AUTH_STEP_ERROR_ID : undefined}
+          monospace
+        />
+      </div>
 
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handlePaste}
-            className="auth-glass-button flex flex-1 items-center justify-center gap-1.5 rounded-lg
-              border px-3 py-2 text-meta font-semibold"
-          >
-            <Clipboard size={14} />
-            {t('recovery.pasteFromClipboard')}
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="auth-glass-button flex flex-1 items-center justify-center gap-1.5 rounded-lg
-              border px-3 py-2 text-meta font-semibold"
-          >
-            <FileText size={14} />
-            {t('recovery.importFromFile')}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            className="hidden"
-            onChange={handleFilePick}
-          />
-        </div>
-
-        <AuthSubmitButton className="mt-2" disabled={!wordCountValid}>
-          {t('recovery.next')}
-        </AuthSubmitButton>
-      </form>
-    </RecoveryShell>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".txt,text/plain"
+        className="hidden"
+        onChange={handleFilePick}
+        />
+    </AuthStepShell>
   )
 }

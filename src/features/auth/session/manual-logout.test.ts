@@ -1,8 +1,15 @@
+import 'fake-indexeddb/auto'
+import { createElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from '../../../shared/lib/env'
 import { useAuthStore } from '../stores/auth-store'
 import { sharedUnlockLinks } from '../shared-unlock/link-runtime'
 import { clearClientSession, logoutAndReload } from './client-session'
+import { testKey, isFreed } from '../../../test/test-keys'
+import { forgetDeviceSecretKey, loadDeviceSecretKey, storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
+import { useRemoveAccountFromBrowser } from '../hooks/use-secret-key'
 
 vi.mock('../../../shared/lib/env', async importOriginal => ({
   ...await importOriginal<typeof import('../../../shared/lib/env')>(),
@@ -28,13 +35,14 @@ beforeEach(async () => {
   replace = vi.fn()
   Object.defineProperty(window, 'location', { configurable: true, value: { origin: originalLocation.origin, replace } })
   useAuthStore.getState().setTokens({ accessToken: 'own-access', sessionId: 'own-refresh', userId: accountId, isOnboarded: true })
-  useAuthStore.getState().unlockVault(new Uint8Array([1, 2]), new Uint8Array([3, 4]))
+  useAuthStore.getState().unlockVault(testKey(1), testKey(3))
   await sharedUnlockLinks.adopt(scope, linkId)
 })
 afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   await sharedUnlockLinks.repair(scope)
+  await forgetDeviceSecretKey(accountId)
   useAuthStore.getState().logout()
   Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
   Object.defineProperty(navigator, 'locks', { configurable: true, value: originalLocks })
@@ -44,7 +52,7 @@ describe('actual manual Web logout with a saved link', () => {
   it('persists a pending shared logout before reload while wiping keys immediately', async () => {
     const keys = useAuthStore.getState().masterKey!
     const logout = logoutAndReload()
-    expect([...keys]).toEqual([0, 0])
+    expect(isFreed(keys)).toBe(true)
     expect(useAuthStore.getState().userId).toBeNull()
     await logout
     expect((await sharedUnlockLinks.read(scope))!.pending).toMatchObject([{ action: 'logout' }])
@@ -114,4 +122,28 @@ it('revokes the browser cookie session even without an extension link', async ()
   expect(request).toBeDefined()
   expect(request!.credentials).toBe('include')
   expect(sent).toEqual({ expectedSessionId: 'own-refresh' })
+})
+
+describe('Secret Key on sign-out', () => {
+  const secretKey = new Uint8Array(32).fill(7)
+
+  it('keeps this browser\'s Secret Key, so signing in here again needs only the password', async () => {
+    await storeDeviceSecretKey(accountId, secretKey)
+    await logoutAndReload()
+    expect(useAuthStore.getState().userId).toBeNull()
+    expect(replace).toHaveBeenCalledWith('/login')
+    expect(await loadDeviceSecretKey(accountId)).toEqual(secretKey)
+  })
+
+  it('removing the account from this browser deletes the Secret Key and signs out', async () => {
+    await storeDeviceSecretKey(accountId, secretKey)
+    const client = new QueryClient()
+    const { result } = renderHook(() => useRemoveAccountFromBrowser(), {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children),
+    })
+    await act(() => result.current.mutateAsync(accountId))
+    expect(await loadDeviceSecretKey(accountId)).toBeNull()
+    expect(useAuthStore.getState()).toMatchObject({ userId: null, masterKey: null })
+    expect(replace).toHaveBeenCalledWith('/login')
+  })
 })

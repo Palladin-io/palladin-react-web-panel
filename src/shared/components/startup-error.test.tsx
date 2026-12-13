@@ -9,12 +9,12 @@ describe('StartupError', () => {
   })
 
   it('shows the missing variable instead of a blank page in development', () => {
-    render(<StartupError missingKeys={['VITE_GOOGLE_CLIENT_ID']} />)
+    render(<StartupError missingKeys={['VITE_SIGNALR_HUB_URL']} />)
 
     expect(
       screen.getByRole('heading', { name: 'Application configuration missing' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('VITE_GOOGLE_CLIENT_ID')).toBeInTheDocument()
+    expect(screen.getByText('VITE_SIGNALR_HUB_URL')).toBeInTheDocument()
     expect(screen.getByText(/\.env\.local/)).toBeInTheDocument()
   })
 

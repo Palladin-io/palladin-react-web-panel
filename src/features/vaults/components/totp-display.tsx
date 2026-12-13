@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CopyButton } from '../../../shared/components/copy-button'
 import { useTotp } from '../../../shared/hooks/use-totp'
-import { parseOtpauthUri } from '../../../shared/crypto/totp'
+import { parseOtpauthUri } from '@palladin/crypto'
 import type { TotpParams } from '../types'
 
 export interface TotpDisplayProps {

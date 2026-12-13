@@ -1,13 +1,13 @@
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import type { GrantFieldSelection } from '../../shared/types/grant-field-selection'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '../auth'
+import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelope, listGrantableFields } from '../../shared/crypto/grant-protocol'
-import { grantPayloadPolicyFieldId } from '../../shared/crypto/vault-plaintext'
-import { openMemberVaultKey, openVaultDerivedEnvelope } from '../../shared/crypto/vault-protocol'
-import { wipe } from '../../shared/crypto/sodium'
-import { buildAgentWrappedVaultKey } from '../../shared/crypto/x25519-wrapper'
+import {
+  buildCanonicalGrantEnvelopeV3, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
+  buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
+import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
+import { loadOwnedVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { useMemberSyncStore } from '../../shared/stores/member-sync-store'
@@ -35,13 +35,14 @@ import { MissingGrantMaterialError, VaultLockedError } from './use-approve-grant
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
 import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
-
-const MANIFEST_SIGNING_PRIVATE_PURPOSE = 4
+import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export interface CreateGrantInput {
   vaultId: string
   agentId: string
   agentPublicKey: string | null | undefined
+  /** Suite of the Agent's published encryption key; absent means the legacy suite. */
+  agentKeySuiteId?: string | null
   recipientAgentKeyVersion: number | null | undefined
   agentAccessEpoch: number | null | undefined
   type: GrantType
@@ -52,7 +53,7 @@ export interface CreateGrantInput {
   methods: GrantMethod[]
 }
 
-function assertCurrentUnlockSession(privateKey: Uint8Array): void {
+function assertCurrentUnlockSession(privateKey: SecretKeyHandle): void {
   if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
 }
 
@@ -64,6 +65,7 @@ export function useCreateGrant() {
       vaultId,
       agentId,
       agentPublicKey,
+      agentKeySuiteId,
       recipientAgentKeyVersion,
       agentAccessEpoch,
       type,
@@ -86,33 +88,28 @@ export function useCreateGrant() {
       }
 
       const vault = await getEncryptedVault(vaultId)
-      const vaultKey = await openMemberVaultKey(vault.memberVaultKey, privateKey)
+      const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
       try {
         if (type === GRANT_TYPE_FULL) {
           assertCurrentUnlockSession(privateKey)
-          const signingEnvelope = vault.vaultPrivateKeys.find(
-            (candidate) => candidate.descriptor.purpose === MANIFEST_SIGNING_PRIVATE_PURPOSE
-              && candidate.descriptor.keyVersion === vault.currentKeyEpoch.manifestSigningKeyVersion,
-          )
-          if (!signingEnvelope) throw new MissingGrantMaterialError()
-          const vaultSigningPrivateKey = await openVaultDerivedEnvelope(signingEnvelope, vaultKey)
+          const { vault: signingVault, signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
           let agentWrappedVaultKey
           try {
             agentWrappedVaultKey = await buildAgentWrappedVaultKey({
               vaultKey,
-              organizationId: vault.organizationId,
+              organizationId: signingVault.organizationId,
               vaultId,
               grantId,
               agentId,
               agentAccessEpoch,
-              vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
+              vaultKeyVersion: signingVault.currentKeyEpoch.vaultKeyVersion,
               recipientAgentKeyVersion,
               agentPublicKey,
-              vaultSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
-              vaultSigningPrivateKey,
+              agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultSigning: signing,
             })
           } finally {
-            wipe(vaultSigningPrivateKey)
+            wipeVaultSigningKey(signing)
           }
           const body: CreateFullGrantBody = {
             grantId,
@@ -131,18 +128,26 @@ export function useCreateGrant() {
             || !entryId || !reviewedScriptRevision) {
             throw new MissingGrantMaterialError()
           }
-          const scriptPackage = await buildCompleteScriptExecutionPackage({
-            organizationId: vault.organizationId,
-            vaultId,
-            scriptEntryId: entryId,
-            agentId,
-            agentAccessEpoch,
-            grantId,
-            packageRevision: '1',
-            recipientAgentKeyVersion,
-            agentPublicKey,
-            vaultKey,
-          })
+          const { signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
+          let scriptPackage
+          try {
+            scriptPackage = await buildCompleteScriptExecutionPackage({
+              organizationId: vault.organizationId,
+              vaultId,
+              scriptEntryId: entryId,
+              agentId,
+              agentAccessEpoch,
+              grantId,
+              packageRevision: '1',
+              recipientAgentKeyVersion,
+              agentPublicKey,
+              agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
+              vaultKey,
+              vaultSigning: signing,
+            })
+          } finally {
+            wipeVaultSigningKey(signing)
+          }
           if (scriptPackage.scriptRevision !== reviewedScriptRevision) {
             throw new MissingGrantMaterialError()
           }
@@ -180,9 +185,10 @@ export function useCreateGrant() {
         if (approvedMethods === 0 || approvedFieldIds.length === 0) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelope({
+        const envelope = await buildCanonicalGrantEnvelopeV3({
           secret: memberSecret,
           agentPublicKey,
+          agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
           organizationId: detail.organizationId, vaultId, grantId, agentId, entryId: granularEntryId,
           entryRevision: detail.currentRevision, grantEnvelopeRevision: '1', grantKeyVersion: 1,
           memberKeyGeneration: vault.memberKeyGeneration, recipientKeyVersion: recipientAgentKeyVersion,
@@ -201,7 +207,7 @@ export function useCreateGrant() {
         assertCurrentUnlockSession(privateKey)
         await createGranularGrant(vaultId, granularEntryId, body)
       } finally {
-        wipe(vaultKey)
+        releaseKey(vaultKey)
       }
     },
     onSuccess: () => {

@@ -1,9 +1,9 @@
 import { randomUuid } from './random-uuid'
 import { z } from 'zod'
-import { parseEntryShareSnapshot, type EntryShareSnapshot } from './entry-share'
+import {
+  parseEntryShareSnapshot, type EntryShareSnapshot, parseOtpauthUri, encodeMemberSecret, type MemberSecretV1,
+} from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
-import { encodeMemberSecret, type MemberSecretV1 } from './vault-plaintext'
-import { parseOtpauthUri } from './totp'
 import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 
 const requiredFields = {

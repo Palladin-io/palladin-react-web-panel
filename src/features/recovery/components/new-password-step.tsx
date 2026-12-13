@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { AuthSubmitButton } from '../../../shared/components/auth-submit-button'
-import { FieldFeedback, FormInput } from '../../../shared/components/form-field'
-import { PasswordStrengthBar } from '../../../shared/components/password-strength-bar'
+import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { Button } from '../../../shared/components/button'
+import { FormInput } from '../../../shared/components/form-field'
+import { PasswordStrengthZone } from '../../../shared/components/password-strength-zone'
 import {
   evaluatePasswordStrength,
   isPasswordAcceptable,
 } from '../../../shared/lib/password-strength'
-import { RecoveryShell } from './recovery-shell'
 
 export interface NewPasswordStepProps {
   isSubmitting: boolean
@@ -32,6 +32,7 @@ export function NewPasswordStep({
   const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [attempted, setAttempted] = useState(false)
 
   useEffect(() => {
     analytics.capture('recovery', 'new-password-page-viewed')
@@ -40,61 +41,52 @@ export function NewPasswordStep({
   const { score } = evaluatePasswordStrength(password)
   const passwordsMatch = password.length > 0 && password === confirm
   const canSubmit = !isSubmitting && isPasswordAcceptable(score) && passwordsMatch
-  const hasError = errorMessage !== null
+
+  const mismatch = (confirm.length > 0 || attempted) && !passwordsMatch
+
+  const issues = mismatch ? [t('onboarding.passwordsDoNotMatch')] : []
 
   return (
-    <RecoveryShell
+    <AuthStepShell
+      error={errorMessage}
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} issues={issues} /> : null}
+      issues={password || attempted ? [] : issues}
       title={t('recovery.newPasswordTitle')}
-      subtitle={t('recovery.newPasswordSubtitle')}
+      onSubmit={() => { if (canSubmit) onSubmit(password); else if (!isSubmitting) setAttempted(true) }}
       onBack={isSubmitting ? undefined : onBack}
-    >
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (canSubmit) onSubmit(password)
-        }}
-      >
-        <div>
-          <FormInput
-            id="recovery-new-password"
-            label={t('recovery.newPasswordLabel')}
-            type="password"
-            autoFocus
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t('recovery.newPasswordPlaceholder')}
-            disabled={isSubmitting}
-          />
-          <PasswordStrengthBar score={score} />
-        </div>
-
-        <div className="-mb-3">
-          <FormInput
-            id="recovery-confirm-password"
-            label={t('recovery.confirmPasswordLabel')}
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder={t('recovery.confirmPasswordPlaceholder')}
-            disabled={isSubmitting}
-            error={confirm.length > 0 && !passwordsMatch}
-          />
-          <FieldFeedback visible={confirm.length > 0 && !passwordsMatch} color="red">
-            {t('onboarding.passwordsDoNotMatch')}
-          </FieldFeedback>
-        </div>
-
-        <FieldFeedback visible={hasError} color="red">
-          {errorMessage}
-        </FieldFeedback>
-
-        <AuthSubmitButton className="mt-1" disabled={!canSubmit}>
+      actions={<Button type="submit" variant="accent" size="sm" disabled={isSubmitting}>
           {isSubmitting ? t('recovery.recovering') : t('recovery.recover')}
-        </AuthSubmitButton>
-      </form>
-    </RecoveryShell>
+        </Button>}
+    >
+      <div>
+        <FormInput
+          id="recovery-new-password"
+          label={t('recovery.newPasswordLabel')}
+          type="password"
+          autoFocus
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={t('recovery.newPasswordPlaceholder')}
+          disabled={isSubmitting}
+        />
+      </div>
+
+      <div>
+        <FormInput
+          id="recovery-confirm-password"
+          label={t('recovery.confirmPasswordLabel')}
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder={t('recovery.confirmPasswordPlaceholder')}
+          disabled={isSubmitting}
+          error={mismatch}
+          aria-invalid={mismatch}
+          aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
+        />
+      </div>
+    </AuthStepShell>
   )
 }

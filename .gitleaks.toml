@@ -18,7 +18,7 @@ regexes = ['''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''']
 description = "Deterministic test credentials and public protocol vectors"
 targetRules = ["generic-api-key"]
 paths = [
-  '''^src/features/auth/shared-unlock/fixtures/session-api-v1\.json$''',
+  '''^src/features/auth/shared-unlock/fixtures/session-api-v2\.json$''',
   '''^src/features/auth/register/components/register-credentials-step\.test\.tsx$''',
   '''^src/features/auth/security/components/change-master-password-section\.test\.tsx$''',
   '''^src/features/auth/security/components/totp-enrollment-dialog\.test\.tsx$''',
@@ -26,13 +26,9 @@ paths = [
   '''^src/features/vaults/components/entry-read-view\.test\.tsx$''',
   '''^src/shared/crypto/fixtures/agent-submission-v1/contract\.json$''',
   '''^src/shared/crypto/fixtures/agent-submission-v1/fixture\.json$''',
-  '''^src/shared/crypto/fixtures/agent-submission-v2/fixture\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/negative/corruption\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/vectors/envelopes\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/vectors/key-derivation\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/vectors/pairing\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/vectors/rotation\.json$''',
-  '''^src/shared/crypto/fixtures/vault-v2/vectors/signatures\.json$''',
+  '''^src/shared/crypto/fixtures/agent-structure-signatures-v1/fixture\.json$''',
+  '''^src/shared/crypto/fixtures/client-signing-keys-v1/contract\.json$''',
+  '''^src/shared/crypto/fixtures/client-signing-keys-v1/fixture\.json$''',
   '''^src/shared/crypto/identity-kdf\.test\.ts$''',
   '''^src/shared/crypto/vectors/envelope-xchacha-hkdf\.json$''',
   '''^src/shared/crypto/vectors/password-only-v1\.json$''',

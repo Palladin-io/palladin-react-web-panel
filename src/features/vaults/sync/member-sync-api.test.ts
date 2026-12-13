@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 
-const apiMock = vi.hoisted(() => ({ post: vi.fn() }))
+const apiMock = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))
 
 import {
   parseEncryptedVaultDetail,
+  listEncryptedVaults,
   getMemberDeltaPage,
   getMemberSnapshotPage,
   MemberSyncAccessDeniedError,
@@ -71,14 +72,13 @@ function encryptedVaultDetail() {
           protocolVersion: 2,
           wrapperSuiteId: 'palladin-x25519-sealed-box-v1',
           purpose: 'memberVaultKey',
-          scope: scope({ memberId }),
+          scope: { organizationId, vaultId, memberId },
           resourceRevision: '1',
           wrappedKeyVersion: 7,
           memberKeyGeneration: 1,
-          recipientKeyKind: 'memberX25519',
+          recipientKeyKind: 'memberEncryption',
           recipientKeyVersion: 1,
           recipientFingerprint: 'fingerprint',
-          parentDescriptorHash: null,
         },
         encodedSealedKeyPackage: 'wrapped-key',
       },
@@ -88,10 +88,11 @@ function encryptedVaultDetail() {
       envelope('vaultAgentMessagePrivateKey', 2),
       envelope('vaultManifestSigningPrivateKey', 2),
     ],
+    vaultAgentMessageKeySuiteId: 'palladin-x25519-sealed-box-v1',
     vaultAgentMessagePublicKey: {
       protocolVersion: 2,
-      schemeId: 'palladin-x25519-v1',
-      keyKind: 'agentMessageX25519',
+      schemeId: 'palladin-x25519-sealed-box-v1',
+      keyKind: 'agentMessage',
       keyVersion: 2,
       encodedPublicKey: 'public-key',
       fingerprint: 'fingerprint',
@@ -99,7 +100,7 @@ function encryptedVaultDetail() {
     vaultManifestSigningPublicKey: {
       protocolVersion: 2,
       schemeId: 'palladin-ed25519-v1',
-      keyKind: 'manifestSigningEd25519',
+      keyKind: 'manifestSigning',
       keyVersion: 2,
       encodedPublicKey: 'public-key',
       fingerprint: 'fingerprint',
@@ -121,6 +122,14 @@ describe('Member sync transport boundary', () => {
   it('does not let display counters reject valid encrypted Vault material', () => {
     const detail = { ...encryptedVaultDetail(), memberCount: -1, entryCount: -1, activeGrantCount: -1 }
     expect(parseEncryptedVaultDetail(detail)).toMatchObject({ memberCount: -1, entryCount: -1, activeGrantCount: -1 })
+  })
+
+  it('accepts both signature suites for the manifest signing key and no signature suite for the message key', () => {
+    const detail = encryptedVaultDetail()
+    const hybrid = { ...detail, vaultManifestSigningPublicKey: { ...detail.vaultManifestSigningPublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' } }
+    expect(parseEncryptedVaultDetail(hybrid).vaultManifestSigningPublicKey.schemeId).toBe('palladin-ed25519-mldsa65-v1')
+    const swapped = { ...detail, vaultAgentMessagePublicKey: { ...detail.vaultAgentMessagePublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' } }
+    expect(() => parseEncryptedVaultDetail(swapped)).toThrow()
   })
 
   it('uses only the frozen policy-2 route and negotiation headers', async () => {
@@ -254,6 +263,21 @@ describe('Member sync transport boundary', () => {
     const result = parseEncryptedVaultDetail(encryptedVaultDetail())
 
     expect(result.metadataRevision).toBe('12')
+  })
+
+  it('reads the outer metadata revision of every listed Vault and rejects a summary without it', async () => {
+    const detail = encryptedVaultDetail() as Record<string, unknown>
+    const summary = Object.fromEntries(Object.entries(detail).filter(([key]) => ![
+      'organizationId', 'vaultAgentMessagePublicKey', 'vaultAgentMessageKeySuiteId', 'vaultManifestSigningPublicKey',
+    ].includes(key)))
+    const page = (vaults: unknown[]) => new Response(JSON.stringify({ vaults, total: vaults.length }), {
+      status: 200, headers: { 'content-type': 'application/json' } })
+    apiMock.get.mockResolvedValueOnce(page([summary]))
+    expect((await listEncryptedVaults())[0].metadataRevision).toBe('12')
+
+    const withoutRevision = Object.fromEntries(Object.entries(summary).filter(([key]) => key !== 'metadataRevision'))
+    apiMock.get.mockResolvedValueOnce(page([withoutRevision]))
+    await expect(listEncryptedVaults()).rejects.toThrow()
   })
 
   it('rejects a detail whose outer metadata revision does not match its envelope', () => {
