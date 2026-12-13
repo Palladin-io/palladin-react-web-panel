@@ -2371,6 +2371,7 @@
   "secretKey.settings.remove": "Usuń konto z tej przeglądarki",
   "secretKey.settings.removeHint": "Usuwa zapisany tu Secret Key i wylogowuje.",
   "secretKey.settings.removeAction": "Usuń",
+  "secretKey.settings.removeError": "Nie udało się usunąć konta z tej przeglądarki. Spróbuj ponownie.",
   "secretKey.settings.removeTitle": "Usunąć konto z tej przeglądarki?",
   "secretKey.settings.removeBody": "Aby znów zalogować się tutaj, zatwierdź tę przeglądarkę telefonem albo wpisz Secret Key z Emergency Kit.",
   "secretKey.addPhone.title": "Dodaj telefon",

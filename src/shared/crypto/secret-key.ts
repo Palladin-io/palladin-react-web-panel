@@ -30,7 +30,12 @@ export function storeDeviceSecretKey(accountId: string, secretKey: Uint8Array): 
   return storeAccountSecretOnDevice(accountId, secretKey)
 }
 
-/** Best effort: a missing IndexedDB must not block removing the account from this browser. */
+/** Explicit removal: a failed delete must surface instead of reporting success. */
+export function deleteDeviceSecretKey(accountId: string): Promise<void> {
+  return deleteAccountSecretFromDevice(accountId)
+}
+
+/** Best effort cleanup after a failed recovery; storage errors are not actionable there. */
 export async function forgetDeviceSecretKey(accountId: string): Promise<void> {
   try {
     await deleteAccountSecretFromDevice(accountId)

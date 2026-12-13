@@ -3,7 +3,7 @@ import { getAccount } from '../../../shared/api/account-api'
 import { deriveAccountIdentity, SecretKeyRequiredError, type IdentityKdfOutputs } from '../../../shared/crypto/identity-kdf'
 import {
   emergencyKitMaterial,
-  forgetDeviceSecretKey,
+  deleteDeviceSecretKey,
   loadDeviceSecretKey,
   type EmergencyKitMaterial,
 } from '../../../shared/crypto/secret-key'
@@ -65,7 +65,7 @@ export function useRevealEmergencyKit() {
 export function useRemoveAccountFromBrowser() {
   return useMutation({
     mutationFn: async (accountId: string) => {
-      await forgetDeviceSecretKey(accountId)
+      await deleteDeviceSecretKey(accountId)
       await logoutAndReload('/login', clearPushTokenOnLogout)
     },
   })

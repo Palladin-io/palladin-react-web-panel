@@ -2308,6 +2308,7 @@
   "secretKey.settings.remove": "Remove account from this browser",
   "secretKey.settings.removeHint": "Deletes the Secret Key saved here and signs you out.",
   "secretKey.settings.removeAction": "Remove",
+  "secretKey.settings.removeError": "Couldn't remove the account from this browser. Try again.",
   "secretKey.settings.removeTitle": "Remove account from this browser?",
   "secretKey.settings.removeBody": "To sign in here again, approve this browser with your phone or enter the Secret Key from your Emergency Kit.",
   "secretKey.addPhone.title": "Add a phone",

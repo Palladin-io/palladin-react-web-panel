@@ -78,6 +78,9 @@ export function SecretKeySection() {
           }
         >
           <p className="text-ui text-[var(--cv-t2)]">{t('secretKey.settings.removeBody')}</p>
+          {remove.isError && (
+            <p role="alert" className="mt-3 text-meta text-[var(--cv-primary)]">{t('secretKey.settings.removeError')}</p>
+          )}
         </ModalShell>
       )}
     </section>

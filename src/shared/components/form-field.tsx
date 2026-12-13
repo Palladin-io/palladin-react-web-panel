@@ -104,6 +104,7 @@ export function FormInput({
         <input
           id={id}
           type={type === 'password' && passwordShown ? 'text' : type}
+          {...(type === 'password' ? { spellCheck: false, autoCorrect: 'off', autoCapitalize: 'off' } : {})}
           className={`h-control w-full rounded-lg border bg-[var(--cv-input-bg)] pl-3 text-ui
             text-[var(--cv-input-text)] placeholder:text-[var(--cv-input-placeholder)]
             focus:outline-none transition-colors duration-200 ${hasTrailing ? trailingPadding : 'pr-3'} ${
