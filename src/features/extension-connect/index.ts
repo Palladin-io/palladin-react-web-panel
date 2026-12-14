@@ -1,1 +1,1 @@
-export { ExtensionConnectCard } from './extension-connect-card'
+export { ExtensionConnectedToast } from './extension-connected-toast'

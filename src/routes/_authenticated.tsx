@@ -42,6 +42,7 @@ import {
 } from '../features/notifications'
 import { MemberSyncProvider, RotationProvider } from '../features/vaults'
 import { ApproverKeyReconciler } from '../features/submissions'
+import { ExtensionConnectedToast } from '../features/extension-connect'
 
 export const Route = createFileRoute('/_authenticated')({
   staticData: { consentSession: true },
@@ -182,6 +183,7 @@ function AuthenticatedContent() {
         >
           <SignalRProvider>
             <ApproverKeyReconciler />
+            <ExtensionConnectedToast />
             <div
               className="app-shell flex h-dvh overflow-hidden"
               data-palladin-ignore="true"

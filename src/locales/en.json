@@ -2362,11 +2362,5 @@
   "emergencyKit.savedConfirm": "I have saved my Emergency Kit",
   "auth.issues.confirmRecoverySaved": "Confirm that your recovery key is saved",
   "auth.issues.confirmKitSaved": "Confirm that your Emergency Kit is saved",
-  "extensionConnect.title": "New browser extension",
-  "extensionConnect.connected": "Extension connected",
-  "extensionConnect.noResponse": "The extension did not respond",
-  "extensionConnect.notNow": "Not now",
-  "extensionConnect.connect": "Connect extension",
-  "extensionConnect.connecting": "Connecting…",
-  "extensionConnect.retry": "Try again"
+  "extensionConnect.connected": "Extension connected"
 }

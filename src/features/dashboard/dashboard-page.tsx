@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -35,7 +35,7 @@ function readFlag(key: string): boolean {
   return localStorage.getItem(key) === 'true'
 }
 
-export function DashboardPage({ onRegisterAgent, banner }: { onRegisterAgent?: () => void; banner?: ReactNode }) {
+export function DashboardPage({ onRegisterAgent }: { onRegisterAgent?: () => void }) {
   const { t } = useTranslation()
 
   const account = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: getAccount })
@@ -145,7 +145,6 @@ export function DashboardPage({ onRegisterAgent, banner }: { onRegisterAgent?: (
   return (
     <div className="min-h-full px-4 py-4 text-[var(--cv-t1)]">
       <h1 className="sr-only">{t('nav.home')}</h1>
-      {banner}
 
       <DashboardStatsRow
         vaults={vaultCount}
