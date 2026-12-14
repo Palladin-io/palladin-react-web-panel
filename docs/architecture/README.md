@@ -43,6 +43,7 @@ Per-feature and shared-component reference for the Palladin web panel. These doc
 | Agent submissions | [features/submissions.md](features/submissions.md) |
 | Settings | [features/settings.md](features/settings.md) |
 | Permissions | [features/permissions.md](features/permissions.md) |
+| Extension connect | [features/extension-connect.md](features/extension-connect.md) |
 
 ### Other feature areas
 
