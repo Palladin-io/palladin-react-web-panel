@@ -2424,5 +2424,12 @@
   "recoveryPhrase.savedConfirm": "Zapisano klucz odzyskiwania",
   "emergencyKit.savedConfirm": "Zapisano Emergency Kit",
   "auth.issues.confirmRecoverySaved": "Potwierdź, że klucz odzyskiwania jest zapisany",
-  "auth.issues.confirmKitSaved": "Potwierdź, że Emergency Kit jest zapisany"
+  "auth.issues.confirmKitSaved": "Potwierdź, że Emergency Kit jest zapisany",
+  "extensionConnect.title": "Nowa wtyczka",
+  "extensionConnect.connected": "Wtyczka połączona",
+  "extensionConnect.noResponse": "Wtyczka nie odpowiada",
+  "extensionConnect.notNow": "Nie teraz",
+  "extensionConnect.connect": "Połącz wtyczkę",
+  "extensionConnect.connecting": "Łączenie…",
+  "extensionConnect.retry": "Spróbuj ponownie"
 }
