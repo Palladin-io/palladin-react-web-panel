@@ -37,7 +37,6 @@ export function ConfirmMasterPasswordDialog({ title, onConfirmed, onClose }: Con
       ariaLabel={title}
       title={title}
       width={440}
-      trapFocus
       footer={
         <DialogFooter>
           <Button variant="subtle" size="sm" className="flex-1" onClick={onClose} disabled={confirm.isPending}>
@@ -55,6 +54,7 @@ export function ConfirmMasterPasswordDialog({ title, onConfirmed, onClose }: Con
           id="confirm-master-password-input"
           label={t('unlock.passwordLabel')}
           autoComplete="current-password"
+          autoFocus
           value={password}
           onChange={(next) => { setPassword(next); setError(null) }}
           shown={shown}

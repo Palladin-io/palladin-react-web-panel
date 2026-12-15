@@ -105,7 +105,7 @@ export function ApproveGrantDialog({
       title={t('grants.approve.title')}
       width={440}
       footer={
-        <DialogFooter>
+        <DialogFooter warning={isPasskey ? <PasskeyGrantWarning /> : null}>
           <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
@@ -172,7 +172,6 @@ export function ApproveGrantDialog({
           <p className="whitespace-pre-wrap break-words text-ui text-[var(--cv-t2)]">{review.reason}</p>
         </div>
 
-        {isPasskey ? <PasskeyGrantWarning /> : null}
       </div>
     </ModalShell>
   )

@@ -213,7 +213,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
       title={t('grants.create.title')}
       width={460}
       footer={
-        <DialogFooter>
+        <DialogFooter warning={isPasskey ? <PasskeyGrantWarning /> : null}>
           <Button variant="subtle" size="sm" onClick={onClose} disabled={createGrant.isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
@@ -312,7 +312,6 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         /> : null}
 
-        {isPasskey ? <PasskeyGrantWarning /> : null}
       </div>
     </ModalShell>
   )

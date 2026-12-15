@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 
 interface DialogFooterProps {
   children: ReactNode
+  /** A DangerZone that must stay visible beside the buttons however long the body is. */
+  warning?: ReactNode
 }
 
 /**
@@ -15,6 +17,7 @@ interface DialogFooterProps {
  * against the ModalShell footer slot (a second divider + an empty band). See
  * `dialogs.md`.
  */
-export function DialogFooter({ children }: DialogFooterProps) {
-  return <div className="flex items-center gap-2">{children}</div>
+export function DialogFooter({ children, warning }: DialogFooterProps) {
+  const buttons = <div className="flex items-center gap-2">{children}</div>
+  return warning ? <div className="flex flex-col gap-3">{warning}{buttons}</div> : buttons
 }

@@ -77,7 +77,8 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
   }
   return <ModalShell title={t('sharing.create')} ariaLabel={t('sharing.create')} width={560} trapFocus
     onClose={creation.busy ? undefined : onClose}
-    footer={<DialogFooter>
+    footer={<DialogFooter warning={isPasskey
+      ? <DangerZone title={t('sharing.passkeyWarningTitle')} description={t('sharing.passkeyWarning')}>{null}</DangerZone> : null}>
       <Button size="sm" variant="subtle" className="flex-1" onClick={onClose} disabled={creation.busy}>{t('sharing.cancel')}</Button>
       <Button size="sm" variant="accent" className="flex-[2]" type="submit" form="create-entry-share"
         disabled={creation.busy || (!valid && !creation.retryPending)}>
@@ -91,7 +92,7 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
           <div className="min-w-0 flex-1 break-words text-heading-sm font-semibold text-[var(--cv-t1)]">{source.memberLabel}</div>
         </div>
         <div className="flex min-w-0 max-w-[40%] items-center gap-1.5 text-meta text-[var(--cv-t3)]">
-          <Icon name={vault?.icon ?? DEFAULT_VAULT_ICON} size={14} className="shrink-0" />
+          <Icon name={(vault?.icon ?? DEFAULT_VAULT_ICON).replace(/^builtin:/, '')} size={14} className="shrink-0" />
           <Tooltip content={vault?.name ?? shortenKey(scope.vaultId)} className="min-w-0 truncate">{vault?.name ?? shortenKey(scope.vaultId)}</Tooltip>
         </div>
       </div>
@@ -158,7 +159,6 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
           onChange={(value) => change('notifyOnFirstReceipt', value)} />
       </div>
       {creation.retryPending ? <p role="status" className="text-meta text-[var(--cv-t2)]">{t('sharing.retryNotice')}</p> : null}
-      {isPasskey ? <DangerZone title={t('sharing.passkeyWarningTitle')} description={t('sharing.passkeyWarning')}>{null}</DangerZone> : null}
     </form>
   </ModalShell>
 }
