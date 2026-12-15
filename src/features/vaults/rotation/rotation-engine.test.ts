@@ -227,4 +227,13 @@ describe('rotateVault', () => {
     await expect(run(world)).rejects.toThrow('Rotation claim does not match the requested Vault')
     expect(api.prepareRotationBatch).not.toHaveBeenCalled()
   })
+
+  it('refuses to open a Member wrapper that does not bind the claimed base generation', async () => {
+    const claim = await api.claimRotation()
+    api.claimRotation.mockClear()
+    api.claimRotation.mockResolvedValue({ ...claim, rotation: { ...rotation, baseMemberKeyGeneration: 2, targetMemberKeyGeneration: 3 } })
+
+    await expect(run(world)).rejects.toThrow('Member Vault key does not match the rotation base')
+    expect(api.prepareRotationBatch).not.toHaveBeenCalled()
+  })
 })

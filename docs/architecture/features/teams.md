@@ -35,4 +35,4 @@ Shows the people in the active organization with their e-mail address, role coun
 
 ## Follow-up surfaces
 
-Removing an organization member remains a separate task. Organization-wide staged removal can also be initiated from a Vault's Members tab, so its minimal API mutation and cache prefix live in `shared/api/organization-members-api.ts`. A successful request invalidates the organization-member prefix, but the person remains effective and may remain listed until every affected Vault rotation commits.
+The General tab of a member's detail offers "Remove member" to managers (never for the owner); after the request it offers the key rotation the removal requires. Organization-wide staged removal can also be initiated from a Vault's Members tab, so its minimal API mutation and cache prefix live in `shared/api/organization-members-api.ts`. A successful request invalidates the organization-member prefix, but the person remains effective and may remain listed until every affected Vault rotation commits.
