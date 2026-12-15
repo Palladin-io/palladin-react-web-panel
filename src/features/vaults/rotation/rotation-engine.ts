@@ -104,10 +104,8 @@ class RotationLease {
   }
 }
 
-type BatchKey = keyof RotationBatch
-const LIST_KEYS = ['memberVaultKeys', 'entryKeys', 'entryMemberHeads', 'entryDiscoveries', 'agentDiscoveries',
-  'agentWrappedVaultKeys'] as const satisfies readonly BatchKey[]
-type ListKey = (typeof LIST_KEYS)[number]
+type ListKey = 'memberVaultKeys' | 'entryKeys' | 'entryMemberHeads' | 'entryDiscoveries' | 'agentDiscoveries'
+  | 'agentWrappedVaultKeys'
 
 /** Buffers prepared items and uploads bounded batches under a renewed fence. */
 class BatchUploader {

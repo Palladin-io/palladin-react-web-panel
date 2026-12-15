@@ -43,6 +43,8 @@ import {
   type ApproveAgentInput,
 } from "../agents";
 import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
+import { RotationCardFooter } from "../vaults/rotation/rotation-actions";
+import { useRotationNotifications } from "../vaults/rotation/use-key-rotation";
 import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
@@ -269,9 +271,11 @@ export function NotificationCenterPage({
     [items],
   );
   const grantHistoryMetadata = useGrantHistoryMetadata(grantHistoryCoordinates);
+  const rotationItems = useRotationNotifications();
   const resolvedItems = useMemo(
-    () =>
-      items.map((item) => {
+    () => [
+      ...rotationItems,
+      ...items.map((item) => {
         const grantId = item.metadata?.grantId;
         const metadata = grantId && isGrantHistoryType(item.type)
           ? grantHistoryMetadata.get(
@@ -306,7 +310,8 @@ export function NotificationCenterPage({
             }
           : item;
       }),
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates],
+    ],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, rotationItems],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -826,6 +831,8 @@ function ActionFooter({
   const { t } = useTranslation();
   const ctx = notificationGrantContext(item);
   const submissionId = item.metadata?.submissionId;
+
+  if (item.type === "key_rotation_required") return <RotationCardFooter />;
 
   if (item.type === "submission_pending" && submissionId && canReviewSubmissions) {
     return (

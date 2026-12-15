@@ -2,6 +2,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../../shared/components/error-state'
 import { VaultDetailHeader } from './components/vault-detail-header'
+import { KeyHistoryView } from './rotation/key-history-view'
+import { useRotationStore } from './rotation/rotation-store'
 import {
   VaultDetailTabs,
   type VaultDetailTab,
@@ -25,6 +27,7 @@ export function VaultSettingsPage({ vaultId }: VaultSettingsPageProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const vault = useVault(vaultId)
+  const keyHistoryOpen = useRotationStore((state) => state.historyVaultId === vaultId)
 
   const goToDetail = () => {
     navigate({ to: '/vaults/$vaultId', params: { vaultId } })
@@ -44,7 +47,7 @@ export function VaultSettingsPage({ vaultId }: VaultSettingsPageProps) {
           <div className="h-32 animate-pulse rounded-2xl bg-[var(--cv-card-bg)]" />
         ) : vault.isError || !vault.data ? (
           <ErrorState message={t('vault.errorLoad')} onRetry={vault.refetch} />
-        ) : (
+        ) : keyHistoryOpen ? <KeyHistoryView vault={vault.data} /> : (
           <>
             <VaultDetailHeader
               title={vault.data.name}

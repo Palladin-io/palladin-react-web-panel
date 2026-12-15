@@ -1,0 +1,126 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  rotateVault: vi.fn(),
+  startRotation: vi.fn(),
+  pending: vi.fn(),
+  vaults: vi.fn(),
+}))
+vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
+vi.mock('./rotation-api', () => ({ startRotation: mocks.startRotation, listRotationHistory: vi.fn() }))
+vi.mock('../use-pending-rotations', () => ({
+  pendingRotationsQueryKey: ['vault-key-rotations', 'pending'],
+  usePendingRotations: () => ({ data: mocks.pending() }),
+}))
+vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'], useVaults: () => ({ data: { vaults: mocks.vaults() } }) }))
+vi.mock('../sync/member-sync-api', () => ({ authenticatedOrganizationId: () => 'org-1' }))
+vi.mock('../components/vault-icon-circle', () => ({ VaultIconCircle: () => null }))
+vi.mock('../../../shared/hooks/use-organization-member-directory', () => ({
+  useOrganizationMemberDirectory: () => ({ nameById: { 'member-9': 'Anna Kowalska' } }),
+}))
+vi.mock('../../auth', () => {
+  const state = { permissions: 8, privateKey: { kind: 'member-private-key' }, userId: 'member-1', accessToken: null }
+  return {
+    useAuthStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), { getState: () => state }),
+    memberKeyFor: () => ({ keySuiteId: 'palladin-xwing-v1', keyVersion: 1, privateKey: state.privateKey }),
+    unlockSessionSignal: () => ({ signal: new AbortController().signal, release: vi.fn() }),
+  }
+})
+
+import { RotationHost } from './rotation-dialog'
+import { openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
+
+const vault = (id: string, name: string) => ({ id, name, icon: null, color: null })
+const rotation = (id: string, vaultId: string) => ({
+  id, vaultId, triggeredAt: '2026-12-15T10:00:00Z',
+  reasons: [
+    { principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', occurredAt: '2026-12-15T10:00:00Z' },
+    { principalType: 'OrganizationMember', principalId: 'member-9', principalName: null, occurredAt: '2026-12-15T10:00:00Z' },
+  ],
+})
+
+function renderHost() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return render(<RotationHost />, { wrapper })
+}
+
+describe('RotationHost', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, completed: null })
+    mocks.vaults.mockReturnValue([vault('vault-a', 'Team'), vault('vault-b', 'Production')])
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a'), rotation('rotation-b', 'vault-b')])
+  })
+
+  it('lists the removed principals and the Vaults to rotate without starting anything', () => {
+    act(() => openRotation())
+    renderHost()
+
+    expect(screen.getByRole('dialog', { name: 'Rotate keys' })).toBeInTheDocument()
+    expect(screen.getByText('Build bot, Anna Kowalska')).toBeInTheDocument()
+    expect(screen.getAllByText('To rotate')).toHaveLength(2)
+    expect(screen.getByText('0 of 2 rotated')).toBeInTheDocument()
+    expect(mocks.rotateVault).not.toHaveBeenCalled()
+  })
+
+  it('rotates each Vault in turn only after the user confirms', async () => {
+    mocks.rotateVault.mockImplementation(async ({ onStep }: { onStep: (step: string) => void }) => {
+      onStep('verify')
+      onStep('check')
+    })
+    act(() => openRotation())
+    renderHost()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 2 vaults' }))
+
+    await waitFor(() => expect(screen.getByText('All vaults use new keys.')).toBeInTheDocument())
+    expect(mocks.rotateVault.mock.calls.map(([input]) => [input.vaultId, input.rotationId]))
+      .toEqual([['vault-a', 'rotation-a'], ['vault-b', 'rotation-b']])
+    expect(mocks.startRotation).not.toHaveBeenCalled()
+    expect(screen.getAllByText('Rotated')).toHaveLength(2)
+    expect(useRotationStore.getState().completed?.removed).toEqual(['Build bot', 'Anna Kowalska'])
+  })
+
+  it('stops at a failed Vault, keeps its key and offers a retry', async () => {
+    mocks.rotateVault.mockRejectedValueOnce(new Error('offline'))
+    act(() => openRotation())
+    renderHost()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 2 vaults' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The current key still works'))
+    expect(mocks.rotateVault).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Not rotated')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  })
+
+  it('starts a manual rotation for the chosen Vault when none is pending', async () => {
+    mocks.pending.mockReturnValue([])
+    mocks.startRotation.mockResolvedValue({ id: 'rotation-manual' })
+    mocks.rotateVault.mockResolvedValue(undefined)
+    act(() => openManualRotation(['vault-b'], false))
+    renderHost()
+
+    expect(screen.queryByText('Revoked')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    await waitFor(() => expect(mocks.rotateVault).toHaveBeenCalledWith(expect.objectContaining({
+      vaultId: 'vault-b', rotationId: 'rotation-manual',
+    })))
+    expect(mocks.startRotation).toHaveBeenCalledWith('vault-b', expect.any(AbortSignal))
+  })
+
+  it('offers rotation after access was removed and opens it on request', () => {
+    act(() => showAccessRemoved('deactivated', 'Build bot'))
+    renderHost()
+
+    expect(screen.getByRole('dialog', { name: 'Agent deactivated' })).toHaveTextContent('Build bot no longer has access.')
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate now' }))
+
+    expect(screen.getByRole('dialog', { name: 'Rotate keys' })).toBeInTheDocument()
+  })
+})

@@ -9,10 +9,14 @@ const memberHooks = vi.hoisted(() => ({
 const pendingRotations = vi.hoisted(() => vi.fn())
 const rotationStore = vi.hoisted(() => vi.fn())
 const toastMocks = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
+const promptRotation = vi.hoisted(() => vi.fn())
 
 vi.mock('../use-vault-members', () => memberHooks)
 vi.mock('../use-pending-rotations', () => ({ usePendingRotations: pendingRotations }))
-vi.mock('../rotation/rotation-store', () => ({ useRotationStore: rotationStore }))
+vi.mock('../rotation/rotation-store', () => ({
+  useRotationStore: (selector: (state: { steps: Record<string, string> }) => unknown) => selector({ steps: rotationStore() }),
+}))
+vi.mock('../rotation/use-key-rotation', () => ({ useAccessRemovedPrompt: () => promptRotation }))
 vi.mock('sonner', () => ({ toast: toastMocks }))
 vi.mock('../../auth', () => ({
   useAuthStore: (selector: (state: { permissions: number }) => unknown) =>
@@ -53,7 +57,8 @@ describe('VaultMembersTab', () => {
       isPending: false,
     })
     pendingRotations.mockReturnValue({ data: [] })
-    rotationStore.mockReturnValue({ phase: 'idle', rotationId: null })
+    promptRotation.mockReset()
+    rotationStore.mockReturnValue({})
   })
 
   it('keeps a waiting member visible and states that access is still effective', () => {
@@ -99,25 +104,25 @@ describe('VaultMembersTab', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled()
   })
 
-  it('submits staged removal, closes the dialog, and reports only the request', () => {
+  it('submits the removal, closes the dialog, and offers the rotation it requires', () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByText(/Access is removed only after every affected Vault rotation commits/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Request removal' }))
+    expect(screen.getByText('Remove Alice Admin from the organization? Access will end immediately.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
 
     expect(mutate).toHaveBeenCalledWith(activeMember.memberId, expect.any(Object))
     const callbacks = mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(toastMocks.info).toHaveBeenCalledWith(expect.stringMatching(/removal was requested/i))
+    expect(promptRotation).toHaveBeenCalledWith('member', 'Alice Admin')
   })
 
   it('keeps the dialog open and reports a failed removal request', () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Request removal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
 
     const callbacks = mutate.mock.calls[0][1] as { onError: () => void }
     act(() => callbacks.onError())
@@ -132,7 +137,7 @@ describe('VaultMembersTab', () => {
       deprovisioningStatus: 'WaitingForRotation',
       rotationId,
     }))
-    rotationStore.mockReturnValue({ phase: 'error', rotationId })
+    rotationStore.mockReturnValue({ 'vault-1': 'failed' })
 
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
 
