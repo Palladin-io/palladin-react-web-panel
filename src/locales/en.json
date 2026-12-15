@@ -1494,7 +1494,7 @@
   "grants.methods.injectLabel": "Inject",
   "grants.methods.injectDesc": "Fills a login form in the agent's browser — never enters the agent's context.",
   "grants.methods.placeholder": "Select how the agent may use it",
-  "grants.passkey.injectLabel": "Inject - sign in in the browser",
+  "grants.passkey.injectLabel": "Inject - sign in on the website",
   "grants.passkey.warningTitle": "Sign-in without prompts",
   "grants.passkey.warning": "The agent can sign in without further prompts while access is valid.",
   "grants.methods.warningZoneTitle": "Warning Zone",
