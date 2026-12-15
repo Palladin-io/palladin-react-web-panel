@@ -232,6 +232,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
+          ...(meta(item, 'passkeyAccount') ? [metaRow(item, 'entries.type.passkey', 'passkeyAccount')] : []),
           metaRow(item, 'notifications.card.rowMethods', 'methods'),
           metaRow(item, 'notifications.card.rowReason', 'reason'),
         ],

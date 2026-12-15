@@ -247,7 +247,7 @@ describe('ApproveGrantDialog — passkey', () => {
     render(<ApproveGrantDialog grant={{ ...grant, encryptedReason: { descriptor: { binding: { requestedMethods: 7 } } } } as PendingGrant}
       review={{ ...review, entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
       isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
-    expect(screen.getByText('Inject')).toBeInTheDocument()
+    expect(screen.getByText('Inject - sign in in the browser')).toBeInTheDocument()
     expect(screen.queryByText(/^Get|^Exec/)).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /how the agent/i })).not.toBeInTheDocument()
     expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()

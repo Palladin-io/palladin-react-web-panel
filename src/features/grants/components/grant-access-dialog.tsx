@@ -43,7 +43,7 @@ import { GrantMethodsSelect } from './grant-methods-select'
 import {
   ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType,
 } from '../../../shared/types/entry-type'
-import { PasskeyGrantMethod, PasskeyGrantWarning } from './passkey-grant'
+import { PasskeyGrantSummary, PasskeyGrantWarning } from './passkey-grant'
 import { ScriptGrantSummary } from './script-grant-summary'
 
 /**
@@ -279,7 +279,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
             onStatusChange={setReviewedScriptRevision} />
         ) : null}
 
-        {isPasskey ? <PasskeyGrantMethod /> : null}
+        {isPasskey ? <PasskeyGrantSummary vaultId={entryVaultId} entryId={entryId} /> : null}
 
         {/* Shared policy segment */}
         <GrantPolicyFields

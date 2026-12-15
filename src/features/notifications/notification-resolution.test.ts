@@ -37,6 +37,15 @@ describe('notification local resolution', () => {
     }))
   })
 
+  it('names the account of a requested passkey, because one service can hold several', () => {
+    const vault = { vaultId, entries: new Map([[entryId, { entryId, corrupt: false,
+      payload: { memberLabel: 'GitHub', entryType: 'passkey', username: 'alice-dev' } }]]) } as unknown as DecryptedMemberVault
+    const resolved = resolveNotificationItem(item, { vaults: new Map([[vaultId, vault]]), agents: new Map() })
+    expect(notificationCardPresentation(resolved).rows).toContainEqual(expect.objectContaining({
+      labelKey: 'entries.type.passkey', value: expect.objectContaining({ text: 'alice-dev' }),
+    }))
+  })
+
   it('takes the agent icon colour from the current Agent, dropping a stale metadata colour', () => {
     const stale = { ...item, metadata: { ...item.metadata, agentIconColor: '#A78BFA' } }
     const withColor = { agentId, name: 'Deploy Bot', iconKey: 'cloud', iconColor: '#60A5FA' } as Agent

@@ -1542,7 +1542,7 @@
   "grants.methods.injectLabel": "Inject",
   "grants.methods.injectDesc": "Wypełnia formularz logowania w przeglądarce agenta — nie trafia do kontekstu agenta.",
   "grants.methods.placeholder": "Wybierz, jak agent może użyć",
-  "grants.passkey.warningTitle": "Logowanie bez pytań",
+  "grants.passkey.injectLabel": "Inject - zaloguj w przeglądarce",
   "grants.passkey.warning": "Agent będzie mógł logować się bez kolejnych pytań, dopóki dostęp jest ważny.",
   "grants.methods.warningZoneTitle": "Strefa ostrzeżenia",
   "audit.event.apikeyCreated": "Utworzono klucz API",

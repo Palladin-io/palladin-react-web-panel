@@ -2,6 +2,7 @@ import type { Agent } from '../agents'
 import type { DecryptedMemberVault } from '../vaults/sync/member-sync-store'
 import type { NotificationItem } from './notifications-api'
 import type { NotificationPayload } from './notification-types'
+import { ENTRY_TYPE_PASSKEY, normalizeEntryType } from '../../shared/types/entry-type'
 
 /** Structural submission row from the authorized submissions list. */
 export interface SubmissionResolutionSource {
@@ -44,6 +45,8 @@ function resolvedMetadata(
 
   if (vault?.metadata?.name) next.vaultName = vault.metadata.name
   if (entry && !entry.corrupt && entry.payload?.memberLabel) next.entryLabel = entry.payload.memberLabel
+  if (entry && !entry.corrupt && entry.payload?.username
+    && normalizeEntryType(entry.payload.entryType) === ENTRY_TYPE_PASSKEY) next.passkeyAccount = entry.payload.username
   if (agent?.name) next.agentName = agent.name
   else if (submission?.agentName) next.agentName = submission.agentName
   if (agent?.type) next.agentType = agent.type

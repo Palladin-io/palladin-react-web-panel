@@ -16,7 +16,7 @@ import {
 } from '../grant-policy'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { PasskeyGrantMethod, PasskeyGrantWarning } from './passkey-grant'
+import { PasskeyGrantSummary, PasskeyGrantWarning } from './passkey-grant'
 import {
   PASSKEY_GRANT_METHODS,
   grantMethodsFromMask,
@@ -127,7 +127,7 @@ export function ApproveGrantDialog({
           <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>.
         </p>
 
-        {isPasskey ? <PasskeyGrantMethod /> : null}
+        {isPasskey && grant.entryId ? <PasskeyGrantSummary vaultId={grant.vaultId} entryId={grant.entryId} /> : null}
 
         <GrantPolicyFields
           idPrefix="approve"
