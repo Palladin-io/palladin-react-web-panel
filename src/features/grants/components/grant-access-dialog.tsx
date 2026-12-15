@@ -279,6 +279,8 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
             onStatusChange={setReviewedScriptRevision} />
         ) : null}
 
+        {isPasskey ? <PasskeyGrantMethod /> : null}
+
         {/* Shared policy segment */}
         <GrantPolicyFields
           idPrefix="create-grant"
@@ -301,7 +303,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         />
 
-        {isPasskey ? <PasskeyGrantMethod /> : currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
+        {!isPasskey && currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
           idPrefix="create-grant"
           value={effectiveMethods}
           disabled={createGrant.isPending}

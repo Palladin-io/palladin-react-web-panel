@@ -335,7 +335,9 @@ function DetailBody({
   if (entry.type === ENTRY_TYPE_UNSUPPORTED) return (
     <>
       {hideHeader ? null : <VaultDetailHeader title={entry.label} subtitle={t('entries.type.unsupported')} onBack={onBack} />}
-      <UnsupportedEntry vault={vault} entry={entry} onDeleted={onDeleted} />
+      <div className={hideHeader ? undefined : 'mt-3'}>
+        <UnsupportedEntry vault={vault} entry={entry} onDeleted={onDeleted} />
+      </div>
     </>
   )
 

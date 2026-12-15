@@ -127,6 +127,8 @@ export function ApproveGrantDialog({
           <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>.
         </p>
 
+        {isPasskey ? <PasskeyGrantMethod /> : null}
+
         <GrantPolicyFields
           idPrefix="approve"
           kind={kind}
@@ -155,7 +157,7 @@ export function ApproveGrantDialog({
         {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION && !isPasskey ? <GrantFieldSelectionFields
           fields={review.fields} value={fieldSelection} onChange={setFieldSelection} disabled={isPending} /> : null}
 
-        {isPasskey ? <PasskeyGrantMethod /> : <GrantMethodsSelect
+        {isPasskey ? null : <GrantMethodsSelect
           idPrefix="approve"
           value={methods}
           requested={requestedMethods}
