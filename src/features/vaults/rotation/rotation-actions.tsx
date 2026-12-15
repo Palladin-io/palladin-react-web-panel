@@ -46,13 +46,13 @@ export function VaultKeyZone({ vaultId }: { vaultId: string }) {
 /** Settings → Security: rotate every Vault the user can rotate. */
 export function AllKeysZone() {
   const { t } = useTranslation()
-  const { canRotate, pendingByVault, vaults } = useKeyRotationOverview()
+  const { canRotate, pendingByVault, memberVaultIds } = useKeyRotationOverview()
   if (!canRotate) return null
   const needed = pendingByVault.size > 0
   return (
     <DangerZone title={t('rotation.all.action')}
-      description={needed ? t('rotation.recommended') : t('rotation.all.scope', { count: vaults.length, total: vaults.length })}>
-      <Button variant="accent" size="sm" onClick={() => openManualRotation(vaults.map((vault) => vault.id), needed)}>
+      description={needed ? t('rotation.recommended') : t('rotation.all.scope', { count: memberVaultIds.length, total: memberVaultIds.length })}>
+      <Button variant="accent" size="sm" onClick={() => openManualRotation(memberVaultIds, needed)}>
         {t('rotation.all.action')}
       </Button>
     </DangerZone>

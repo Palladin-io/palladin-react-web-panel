@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   rotateVault: vi.fn(),
   startRotation: vi.fn(),
   pending: vi.fn(),
-  vaults: vi.fn(),
 }))
 vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
 vi.mock('./rotation-api', () => ({ startRotation: mocks.startRotation, listRotationHistory: vi.fn() }))
@@ -15,7 +14,7 @@ vi.mock('../use-pending-rotations', () => ({
   pendingRotationsQueryKey: ['vault-key-rotations', 'pending'],
   usePendingRotations: () => ({ data: mocks.pending() }),
 }))
-vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'], useVaults: () => ({ data: { vaults: mocks.vaults() } }) }))
+vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'] }))
 vi.mock('../sync/member-sync-api', () => ({ authenticatedOrganizationId: () => 'org-1' }))
 vi.mock('../components/vault-icon-circle', () => ({ VaultIconCircle: () => null }))
 vi.mock('../../../shared/hooks/use-organization-member-directory', () => ({
@@ -32,8 +31,10 @@ vi.mock('../../auth', () => {
 
 import { RotationHost } from './rotation-dialog'
 import { openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
+import { useMemberSyncStore } from '../sync/member-sync-store'
 
-const vault = (id: string, name: string) => ({ id, name, icon: null, color: null })
+// Vault names exist only as decrypted Member metadata; the REST Vault list carries no plaintext.
+const vault = (id: string, name: string) => [id, { vaultId: id, metadata: { name, icon: null, color: null } }] as const
 const rotation = (id: string, vaultId: string) => ({
   id, vaultId, triggeredAt: '2026-12-15T10:00:00Z',
   reasons: [
@@ -52,7 +53,7 @@ describe('RotationHost', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, completed: null })
-    mocks.vaults.mockReturnValue([vault('vault-a', 'Team'), vault('vault-b', 'Production')])
+    useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team'), vault('vault-b', 'Production')]) as never })
     mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a'), rotation('rotation-b', 'vault-b')])
   })
 
@@ -62,6 +63,8 @@ describe('RotationHost', () => {
 
     expect(screen.getByRole('dialog', { name: 'Rotate keys' })).toBeInTheDocument()
     expect(screen.getByText('Build bot, Anna Kowalska')).toBeInTheDocument()
+    expect(screen.getByText('Team')).toBeInTheDocument()
+    expect(screen.getByText('Production')).toBeInTheDocument()
     expect(screen.getAllByText('To rotate')).toHaveLength(2)
     expect(screen.getByText('0 of 2 rotated')).toBeInTheDocument()
     expect(mocks.rotateVault).not.toHaveBeenCalled()

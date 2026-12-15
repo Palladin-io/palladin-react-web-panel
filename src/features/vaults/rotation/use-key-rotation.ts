@@ -9,7 +9,9 @@ import { memberKeyFor, unlockSessionSignal, useAuthStore } from '../../auth'
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../components/vault-presentation'
 import { authenticatedOrganizationId } from '../sync/member-sync-api'
 import { pendingRotationsQueryKey, usePendingRotations } from '../use-pending-rotations'
-import { VAULTS_QUERY_KEY, useVaults } from '../use-vaults'
+import { VAULTS_QUERY_KEY } from '../use-vaults'
+import { useMemberSyncStore } from '../sync/member-sync-store'
+import { presentationIconReference } from '@palladin/crypto'
 import { listRotationHistory, startRotation, type VaultRotation } from './rotation-api'
 import { rotateVault } from './rotation-engine'
 import {
@@ -64,7 +66,7 @@ export function useRemovedPrincipalNames(rotations: readonly VaultRotation[]): s
 export function useKeyRotationOverview() {
   const canRotate = useCanRotateKeys()
   const pending = usePendingRotations(canRotate)
-  const vaults = useVaults({ enabled: canRotate })
+  const memberVaults = useMemberSyncStore((state) => state.vaults)
   const manualVaultIds = useRotationStore((state) => state.manualVaultIds)
   const steps = useRotationStore((state) => state.steps)
   const running = useRotationStore((state) => state.running)
@@ -72,15 +74,17 @@ export function useKeyRotationOverview() {
   const pendingByVault = useMemo(() => new Map(rotations.map((rotation) => [rotation.vaultId, rotation])), [rotations])
 
   const rows = useMemo<RotationVaultRow[]>(() => {
-    const byId = new Map((vaults.data?.vaults ?? []).map((vault) => [vault.id, vault]))
     const ids = manualVaultIds ?? [...new Set([...rotations.map((rotation) => rotation.vaultId), ...Object.keys(steps)])]
     return ids.flatMap((id) => {
-      const vault = byId.get(id)
-      if (!vault) return []
+      const metadata = memberVaults.get(id)?.metadata
+      if (!metadata) return []
       const step = steps[id] ?? (manualVaultIds || pendingByVault.has(id) ? 'pending' : 'done')
-      return [{ id, name: vault.name, icon: vault.icon ?? DEFAULT_VAULT_ICON, color: vault.color ?? DEFAULT_VAULT_COLOR, step }]
+      return [{
+        id, name: metadata.name, step,
+        icon: presentationIconReference(metadata.icon) ?? DEFAULT_VAULT_ICON, color: metadata.color ?? DEFAULT_VAULT_COLOR,
+      }]
     })
-  }, [manualVaultIds, pendingByVault, rotations, steps, vaults.data])
+  }, [manualVaultIds, memberVaults, pendingByVault, rotations, steps])
 
   return {
     canRotate,
@@ -90,7 +94,7 @@ export function useKeyRotationOverview() {
     ready: rows.filter((row) => row.step === 'pending' || row.step === 'failed'),
     running,
     manual: manualVaultIds !== null,
-    vaults: vaults.data?.vaults ?? [],
+    memberVaultIds: [...memberVaults.keys()],
   }
 }
 
