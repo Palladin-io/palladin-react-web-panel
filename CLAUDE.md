@@ -75,6 +75,7 @@ Web references: `docs/architecture/component-catalog.md`,
 | Agent submissions | `docs/architecture/features/submissions.md` |
 | Settings | `docs/architecture/features/settings.md` |
 | Teams | `docs/architecture/features/teams.md` |
+| Extension connect | `docs/architecture/features/extension-connect.md` |
 
 `billing/` is not yet implemented and remains a placeholder directory.
 

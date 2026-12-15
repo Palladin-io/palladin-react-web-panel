@@ -2456,5 +2456,6 @@
   "recoveryPhrase.savedConfirm": "Zapisano klucz odzyskiwania",
   "emergencyKit.savedConfirm": "Zapisano Emergency Kit",
   "auth.issues.confirmRecoverySaved": "Potwierdź, że klucz odzyskiwania jest zapisany",
-  "auth.issues.confirmKitSaved": "Potwierdź, że Emergency Kit jest zapisany"
+  "auth.issues.confirmKitSaved": "Potwierdź, że Emergency Kit jest zapisany",
+  "extensionConnect.connected": "Wtyczka połączona"
 }
