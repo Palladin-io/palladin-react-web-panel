@@ -1,10 +1,10 @@
-import { isTotpField, type CustomField, type EntryPlaintext, type ScriptRef } from '../../features/vaults/types'
+import { isTotpField, type CustomField, type EntryPlaintext, type PasskeyCredential, type ScriptRef } from '../../features/vaults/types'
 import {
   SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, defaultCredentialAgentFieldAccess, signInAllowedAccess,
   signInV2AllowedAccess, parseOtpauthUri, formatOtpauthUri, encodeMemberSecret, parsePublicAssetIconReference,
   publicAssetIconReference, type AgentFieldAccess, type MemberSecretV1,
 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type EntryType } from '../types/entry-type'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type EntryType } from '../types/entry-type'
 import { urlCredentialHost } from '../lib/credential-host'
 
 export interface AgentVisibilityPolicy {
@@ -24,6 +24,16 @@ export interface MemberSecretView {
 
 export type { AgentFieldAccess }
 
+/** Design revision only: `@palladin/crypto` does not define the passkey MemberSecret yet. */
+export type PasskeyMemberSecret = Omit<MemberSecretV1, 'entryType' | 'content'> & {
+  entryType: 'passkey'
+  content: PasskeyCredential & { notes: string | null; customFields: [] }
+}
+
+export function isPasskeyMemberSecret(secret: MemberSecretV1 | PasskeyMemberSecret): secret is PasskeyMemberSecret {
+  return secret.entryType === 'passkey'
+}
+
 const DISCOVERY_OR_NEVER = ['never', 'discovery'] as const
 const VALUE_OR_NEVER = ['never', 'onGrantValue'] as const
 const RUNTIME_OR_NEVER = ['never', 'onGrantRuntime'] as const
@@ -32,7 +42,7 @@ export function allowedAgentFieldAccess(
   type: EntryType, fieldId: string, customType?: CustomField['type'], customValue?: unknown,
 ): readonly AgentFieldAccess[] {
   if (fieldId === ENTRY_FIELD.agentLabel || fieldId === ENTRY_FIELD.description) return DISCOVERY_OR_NEVER
-  if (type === ENTRY_TYPE_CREDIT_CARD) return ['never']
+  if (type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY) return ['never']
   if (fieldId === ENTRY_FIELD.notes) return type === 2 ? RUNTIME_OR_NEVER : VALUE_OR_NEVER
   if (fieldId === ENTRY_FIELD.totp || customType === 'totp') return ['never', 'onGrantDerived']
   if (fieldId.startsWith('custom:')) {
@@ -93,7 +103,7 @@ export function defaultAgentVisibilityPolicy(type: EntryType, fields: CustomFiel
   }
   const policy: AgentVisibilityPolicy = { discoverable: true, fields: {
     agentLabel: 'discovery', description: type === 2 ? 'discovery' : 'never',
-    notes: type === 2 || type === ENTRY_TYPE_CREDIT_CARD ? 'never' : 'onGrantValue',
+    notes: type === 2 || type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY ? 'never' : 'onGrantValue',
   } }
   if (type === ENTRY_TYPE_KEY) Object.assign(policy.fields, {
     value: 'onGrantValue', url: 'onGrantValue',
@@ -102,7 +112,7 @@ export function defaultAgentVisibilityPolicy(type: EntryType, fields: CustomFiel
     cardholderName: 'never', cardNumber: 'never', expiryMonth: 'never',
     expiryYear: 'never', billingAddress: 'never',
   })
-  else Object.assign(policy.fields, { interpreter: 'discovery', script: 'onGrantRuntime', refs: 'onGrantRuntime' })
+  else if (type === 2) Object.assign(policy.fields, { interpreter: 'discovery', script: 'onGrantRuntime', refs: 'onGrantRuntime' })
   for (const field of fields) policy.fields[`custom:${field.id}`] = field.type === 'totp'
     ? type === ENTRY_TYPE_CREDIT_CARD ? 'never' : 'onGrantDerived'
     : type === ENTRY_TYPE_CREDIT_CARD ? 'never' : type === 2 ? 'onGrantRuntime' : 'onGrantValue'
@@ -171,7 +181,7 @@ function fieldPolicy(
     if (payload.type === ENTRY_TYPE_CREDIT_CARD && payload.cvv) mapped['creditCard.cvv'] = 'never'
     for (const id of ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth',
       'creditCard.expiryYear', 'creditCard.billingAddress']) mapped[id] ??= 'never'
-  } else {
+  } else if (type === 2) {
     for (const id of ['script.source', 'script.interpreter', 'script.refs']) mapped[id] ??= 'never'
   }
   return mapped
@@ -190,7 +200,7 @@ function canonicalTotp(uri: string | undefined) {
 
 const LEGACY_FIELD_ID = Object.fromEntries(Object.entries(FIELD_ID).map(([legacy, canonical]) => [canonical, legacy]))
 
-function legacyPolicy(secret: MemberSecretV1): AgentVisibilityPolicy {
+function legacyPolicy(secret: MemberSecretV1 | PasskeyMemberSecret): AgentVisibilityPolicy {
   return {
     discoverable: secret.discoverable,
     fields: Object.fromEntries(Object.entries(secret.agentFieldAccess)
@@ -240,7 +250,7 @@ export function withNewSignInMethodPolicy(
   return { ...policy, fields }
 }
 
-export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
+export function fromMemberSecret(secret: MemberSecretV1 | PasskeyMemberSecret): MemberSecretView {
   const common = {
     memberLabel: secret.memberLabel, agentLabel: secret.agentLabel ?? '',
     ...(secret.description ? { description: secret.description } : {}),
@@ -253,6 +263,16 @@ export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
           : undefined } : {}),
     ...(secret.color ? { color: secret.color } : {}),
     agentVisibilityPolicy: legacyPolicy(secret),
+  }
+  if (isPasskeyMemberSecret(secret)) {
+    const { credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt, notes } = secret.content
+    return {
+      ...common, entryType: ENTRY_TYPE_PASSKEY,
+      content: {
+        type: ENTRY_TYPE_PASSKEY, credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt,
+        notes: notes ?? undefined,
+      },
+    }
   }
   const fields = legacyCustomFields(secret)
   if (secret.entryType === 'key') return {
@@ -340,6 +360,16 @@ export function toMemberSecret(input: {
       billingAddress: input.payload.billingAddress?.normalize('NFC') ?? null,
       notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
     },
+  }
+  if (input.payload.type === ENTRY_TYPE_PASSKEY) {
+    const { credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt, notes } = input.payload
+    const secret: PasskeyMemberSecret = {
+      ...common, entryType: 'passkey', content: {
+        credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt,
+        notes: notes?.normalize('NFC') ?? null, customFields: [],
+      },
+    }
+    return secret as unknown as MemberSecretV1
   }
   return {
     ...common, entryType: 'script', content: {

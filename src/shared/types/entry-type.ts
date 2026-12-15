@@ -3,12 +3,17 @@ export const ENTRY_TYPE_KEY = 0 as const
 export const ENTRY_TYPE_CREDENTIAL = 1 as const
 export const ENTRY_TYPE_SCRIPT = 2 as const
 export const ENTRY_TYPE_CREDIT_CARD = 3 as const
+export const ENTRY_TYPE_PASSKEY = 4 as const
+/** Written by a newer client. Never a wire value: such an Entry is listed, but not opened. */
+export const ENTRY_TYPE_UNSUPPORTED = -1 as const
 
 export type EntryType =
   | typeof ENTRY_TYPE_KEY
   | typeof ENTRY_TYPE_CREDENTIAL
   | typeof ENTRY_TYPE_SCRIPT
   | typeof ENTRY_TYPE_CREDIT_CARD
+  | typeof ENTRY_TYPE_PASSKEY
+  | typeof ENTRY_TYPE_UNSUPPORTED
 
 /** Accept both the API's enum strings and numeric values used by older clients/tests. */
 export function normalizeEntryType(raw: unknown): EntryType {
@@ -18,5 +23,8 @@ export function normalizeEntryType(raw: unknown): EntryType {
   if (value === 'creditcard' || value === 'credit_card' || value === ENTRY_TYPE_CREDIT_CARD) {
     return ENTRY_TYPE_CREDIT_CARD
   }
-  return ENTRY_TYPE_CREDENTIAL
+  if (value === 'passkey' || value === ENTRY_TYPE_PASSKEY) return ENTRY_TYPE_PASSKEY
+  // A missing type belongs to a projection that could not be read and renders as before.
+  if (value === 'credential' || value === ENTRY_TYPE_CREDENTIAL || value == null) return ENTRY_TYPE_CREDENTIAL
+  return ENTRY_TYPE_UNSUPPORTED
 }

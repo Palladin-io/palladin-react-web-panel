@@ -15,7 +15,8 @@ import { FormSection } from '../../../shared/components/form-section'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { shortenKey } from '../../../shared/lib/shorten-key'
-import { fromMemberSecret } from '../../../shared/crypto/entry-draft'
+import { DangerZone } from '../../../shared/components/danger-zone'
+import { fromMemberSecret, isPasskeyMemberSecret } from '../../../shared/crypto/entry-draft'
 import { copyToClipboard } from '../../../shared/lib/clipboard'
 import { EntryIcon } from '../components/entry-icon'
 import { DEFAULT_VAULT_ICON } from '../components/vault-presentation'
@@ -50,7 +51,8 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
   const { t } = useTranslation()
   const { data: vault } = useVault(scope.vaultId)
   const presentation = useMemo(() => fromMemberSecret(source), [source])
-  const { unsupported } = useMemo(() => entryShareFields(source), [source])
+  const isPasskey = isPasskeyMemberSecret(source)
+  const unsupported = useMemo(() => isPasskeyMemberSecret(source) ? [] : entryShareFields(source).unsupported, [source])
   const [form, setForm] = useState<SharingForm>(initialSharingForm)
   const [errors, setErrors] = useState<Partial<Record<keyof SharingForm, boolean>>>({})
   const [shown, setShown] = useState(false)
@@ -93,7 +95,7 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
           <Tooltip content={vault?.name ?? shortenKey(scope.vaultId)} className="min-w-0 truncate">{vault?.name ?? shortenKey(scope.vaultId)}</Tooltip>
         </div>
       </div>
-      <p className="text-meta text-[var(--cv-t2)]">{t('sharing.snapshotNotice')}</p>
+      {isPasskey ? null : <p className="text-meta text-[var(--cv-t2)]">{t('sharing.snapshotNotice')}</p>}
       {unsupported.length > 0 ? <p className="text-meta text-[var(--cv-t3)]">
         {t('sharing.unsupportedFields', { fields: unsupported.map((field) => field.label).join(', ') })}
       </p> : null}
@@ -156,6 +158,7 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
           onChange={(value) => change('notifyOnFirstReceipt', value)} />
       </div>
       {creation.retryPending ? <p role="status" className="text-meta text-[var(--cv-t2)]">{t('sharing.retryNotice')}</p> : null}
+      {isPasskey ? <DangerZone title={t('sharing.passkeyWarningTitle')} description={t('sharing.passkeyWarning')}>{null}</DangerZone> : null}
     </form>
   </ModalShell>
 }

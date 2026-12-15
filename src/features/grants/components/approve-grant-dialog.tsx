@@ -16,12 +16,14 @@ import {
 } from '../grant-policy'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
+import { PasskeyGrantMethod, PasskeyGrantWarning } from './passkey-grant'
 import {
+  PASSKEY_GRANT_METHODS,
   grantMethodsFromMask,
   type GrantMethod,
 } from '../grant-methods'
 import type { GrantableField } from '@palladin/crypto'
-import type { EntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_PASSKEY, type EntryType } from '../../../shared/types/entry-type'
 import { GRANT_TYPE_SCRIPT_EXECUTION } from '../api/org-grants-api'
 import {
   ScriptGrantContractSummary,
@@ -71,7 +73,8 @@ export function ApproveGrantDialog({
 
   // What the agent asked for — used as the default selection and highlighted in the field.
   const requestedMethods = grantMethodsFromMask(grant.encryptedReason?.descriptor.binding.requestedMethods ?? 0)
-  const [methods, setMethods] = useState<GrantMethod[]>(requestedMethods)
+  const isPasskey = review.entryType === ENTRY_TYPE_PASSKEY
+  const [methods, setMethods] = useState<GrantMethod[]>(isPasskey ? PASSKEY_GRANT_METHODS : requestedMethods)
   const [methodsError, setMethodsError] = useState<string | null>(null)
 
   const entryLabel = review.entryLabel
@@ -149,10 +152,10 @@ export function ApproveGrantDialog({
           <ScriptGrantContractSummary {...review.scriptContract} />
         ) : null}
 
-        {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantFieldSelectionFields
+        {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION && !isPasskey ? <GrantFieldSelectionFields
           fields={review.fields} value={fieldSelection} onChange={setFieldSelection} disabled={isPending} /> : null}
 
-        <GrantMethodsSelect
+        {isPasskey ? <PasskeyGrantMethod /> : <GrantMethodsSelect
           idPrefix="approve"
           value={methods}
           requested={requestedMethods}
@@ -163,12 +166,13 @@ export function ApproveGrantDialog({
             setMethods(m)
             setMethodsError(null)
           }}
-        />
+        />}
         <div className="rounded-lg border border-[var(--cv-border)] bg-[var(--cv-card-bg)] p-3">
           <p className="mb-1 text-meta font-semibold text-[var(--cv-t3)]">{t('grants.pending.rowReason')}</p>
           <p className="whitespace-pre-wrap break-words text-ui text-[var(--cv-t2)]">{review.reason}</p>
         </div>
 
+        {isPasskey ? <PasskeyGrantWarning /> : null}
       </div>
     </ModalShell>
   )

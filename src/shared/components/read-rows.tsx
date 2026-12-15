@@ -51,30 +51,49 @@ export function ReadValueRow({ label, value, copyLabel, multiline }: {
   )
 }
 
-export function ReadSecretRow({ label, value, copyLabel, monospace, display }: {
+/** Reveal owned by the parent, for a value that needs confirmation before it is shown or copied. */
+export interface GuardedReveal {
+  shown: boolean
+  onToggle: () => void
+  onCopyHidden: () => void
+}
+
+export function ReadSecretRow({ label, value, copyLabel, monospace, display, guard }: {
   label: string
   value: string
   copyLabel?: string
   monospace?: boolean
   display?: (shown: boolean) => string
+  guard?: GuardedReveal
 }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(false)
+  const [ownShown, setOwnShown] = useState(false)
+  const shown = guard ? guard.shown : ownShown
+  const toggleLabel = shown ? t('vault.entry.hide') : t('vault.entry.reveal')
   const text = display ? display(shown) : shown ? value : '•'.repeat(Math.min(Math.max(value.length, 8), 18))
   return (
     <ReadRow label={label} actions={<>
-      <button
-        type="button"
-        onClick={() => setShown((current) => !current)}
-        aria-label={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
-        title={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
-        className="inline-flex h-action w-action items-center justify-center rounded text-[var(--cv-t3)] transition-colors hover:text-[var(--cv-t1)]"
-      >
-        <Icon name={shown ? 'visibility_off' : 'visibility'} size={16} />
-      </button>
-      <CopyButton value={value} label={copyLabel} secret />
+      <RowIconButton icon={shown ? 'visibility_off' : 'visibility'} label={toggleLabel}
+        onClick={guard ? guard.onToggle : () => setOwnShown((current) => !current)} />
+      {guard && !guard.shown
+        ? <RowIconButton icon="content_copy" label={copyLabel ?? t('common.copy')} onClick={guard.onCopyHidden} />
+        : <CopyButton value={value} label={copyLabel} secret />}
     </>}>
       <span className={`block break-all ${monospace || !shown ? 'font-mono tracking-wide' : ''}`}>{text}</span>
     </ReadRow>
+  )
+}
+
+function RowIconButton({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-flex h-action w-action items-center justify-center rounded text-[var(--cv-t3)] transition-colors hover:text-[var(--cv-t1)]"
+    >
+      <Icon name={icon} size={16} />
+    </button>
   )
 }

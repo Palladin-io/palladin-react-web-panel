@@ -1,5 +1,5 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
-import type { CustomField, EntryType, ScriptInterpreter, ScriptRef } from '../types'
+import type { CustomField, EntryType, PasskeyCredential, ScriptInterpreter, ScriptRef } from '../types'
 
 /**
  * Stable identifiers for every source format the wizard understands. The
@@ -66,12 +66,15 @@ export interface ParsedEntry {
   interpreter?: ScriptInterpreter
   execution?: ScriptExecutionMetadataV1
   refs?: ScriptRef[]
+  passkey?: PasskeyCredential
 }
 
 /** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, and CSV `script`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>
+  /** Passkeys that cannot be imported, named one by one so none disappears silently. */
+  passkeys?: { label: string; reason: string }[]
 }
 
 /**

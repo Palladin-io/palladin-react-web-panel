@@ -18,6 +18,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   isTotpField,
   type CustomField,
@@ -25,7 +26,8 @@ import {
   type TotpParams,
 } from '../types'
 import { EntryIcon } from './entry-icon'
-import { extractDomain, openExternalUrl } from './entry-presentation'
+import { ENTRY_TYPE_LABEL_KEYS, extractDomain, openExternalUrl } from './entry-presentation'
+import { PasskeyDetails } from './passkey-details'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
 import { useTotp } from '../../../shared/hooks/use-totp'
@@ -44,11 +46,27 @@ export interface EntryReadViewProps {
   footer?: ReactNode
 }
 
-const TYPE_LABEL_KEYS: Record<EntryType, string> = {
-  [ENTRY_TYPE_KEY]: 'entries.type.key',
-  [ENTRY_TYPE_CREDENTIAL]: 'entries.type.credential',
-  [ENTRY_TYPE_SCRIPT]: 'entries.type.script',
-  [ENTRY_TYPE_CREDIT_CARD]: 'entries.type.creditCard',
+export interface EntryIdentityCardProps {
+  label: string
+  vaultName: string
+  entryType: EntryType
+  icon: string | undefined
+  color?: string
+  children?: ReactNode
+}
+
+export function EntryIdentityCard({ label, vaultName, entryType, icon, color, children }: EntryIdentityCardProps) {
+  const { t } = useTranslation()
+  return (
+    <div className={`${READ_CARD_CLASSES} flex items-center gap-3 p-4`}>
+      <EntryIcon icon={icon} type={entryType} color={color} size={40} />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]" title={label}>{label}</h2>
+        <p className="truncate text-meta text-[var(--cv-t3)]">{vaultName} · {t(ENTRY_TYPE_LABEL_KEYS[entryType])}</p>
+      </div>
+      {children}
+    </div>
+  )
 }
 
 /**
@@ -61,7 +79,7 @@ export function EntryReadView({
 }: EntryReadViewProps) {
   const { t } = useTranslation()
   const content = secret.content
-  const url = 'url' in content ? content.url ?? '' : ''
+  const url = content.type === ENTRY_TYPE_PASSKEY ? content.rpId : 'url' in content ? content.url ?? '' : ''
   const customFields = readCustomFields(content)
   const signIn = content.type === ENTRY_TYPE_CREDENTIAL ? readSignInMethods(customFields) : []
   // Same precedence as the editor: a parseable native TOTP wins and keeps every custom field;
@@ -83,16 +101,7 @@ export function EntryReadView({
 
   return (
     <div className="ph-no-capture flex flex-col gap-3.5">
-      <div className={`${READ_CARD_CLASSES} flex items-center gap-3 p-4`}>
-        <EntryIcon icon={icon} type={entryType} color={color} size={40} />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]" title={secret.memberLabel}>
-            {secret.memberLabel}
-          </h2>
-          <p className="truncate text-meta text-[var(--cv-t3)]">
-            {vaultName} · {t(TYPE_LABEL_KEYS[entryType])}
-          </p>
-        </div>
+      <EntryIdentityCard label={secret.memberLabel} vaultName={vaultName} entryType={entryType} icon={icon} color={color}>
         {extractDomain(url) ? (
           <Button variant="subtle" size="sm" icon="open_in_new" onClick={() => openExternalUrl(url)}>
             {t('vault.entry.detail.openWebsite')}
@@ -102,9 +111,9 @@ export function EntryReadView({
           {t('vault.entry.detail.edit')}
         </Button>
         {shareAction}
-      </div>
+      </EntryIdentityCard>
 
-      <ReadCard>
+      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails passkey={content} /> : <ReadCard>
         {description ? <ValueRow label={t('vault.entries.descriptionLabel')} value={description} multiline /> : null}
         {content.type === ENTRY_TYPE_CREDENTIAL ? (
           <>
@@ -166,7 +175,7 @@ export function EntryReadView({
             <ScriptEditor value={content.script} onChange={() => {}} interpreter={content.interpreter} disabled />
           </Row>
         ) : null}
-      </ReadCard>
+      </ReadCard>}
 
       {content.type === ENTRY_TYPE_SCRIPT ? (
         <ScriptContract vaultId={vaultId} refs={content.refs ?? []}

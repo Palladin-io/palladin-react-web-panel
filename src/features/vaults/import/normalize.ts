@@ -1,8 +1,8 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { parseOtpauthUri, parseScriptExecutionMetadata } from '@palladin/crypto'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
-  type CustomField, type ScriptRef,
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
+  type CustomField, type PasskeyCredential, type ScriptRef,
 } from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
@@ -40,7 +40,8 @@ export interface RawEntry {
   execution?: unknown
   refs?: unknown
   /** A row the source format cannot restore, tallied under this reason. */
-  unsupported?: 'script'
+  unsupported?: 'script' | 'passkeyAlgorithm' | 'passkeyInvalid'
+  passkey?: PasskeyCredential
   /** Palladin export lifecycle: deleted and historical rows are skipped, archived rows stay archived. */
   state?: 'active' | 'archived' | 'deleted'
   historical?: boolean
@@ -149,6 +150,10 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
   const value = clean(raw.value)
   const notes = clean(raw.notes)
   const totp = normalizeTotp(raw.totp, label, host)
+  if (type === ENTRY_TYPE_PASSKEY) {
+    if (!raw.passkey) return null
+    return { label, type, username: raw.passkey.username, url: raw.passkey.rpId, notes, passkey: raw.passkey, ...metadata }
+  }
   if (type === ENTRY_TYPE_CREDIT_CARD) {
     const cardholderName = clean(raw.cardholderName)
     const cardNumber = clean(raw.cardNumber)?.replace(/[ -]/g, '')
@@ -219,6 +224,9 @@ export function collectRaw(raws: RawEntry[]): {
     }
     if (raw.unsupported) {
       tally(skipped, raw.unsupported)
+      if (raw.type === ENTRY_TYPE_PASSKEY) {
+        (skipped.passkeys ??= []).push({ label: clean(raw.label) ?? 'Untitled', reason: raw.unsupported })
+      }
       continue
     }
     const entry = normalizeEntry(raw)

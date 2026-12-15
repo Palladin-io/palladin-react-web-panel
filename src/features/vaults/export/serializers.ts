@@ -1,5 +1,5 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type ScriptRef } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type PasskeyCredential, type ScriptRef } from '../types'
 
 /**
  * A decrypted entry ready for export. `value` holds a KEY entry's single secret;
@@ -32,6 +32,7 @@ export interface ExportEntry {
   interpreter?: string
   execution?: ScriptExecutionMetadataV1
   refs?: ScriptRef[]
+  passkey?: PasskeyCredential
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
@@ -149,6 +150,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         interpreter: entry.interpreter,
         execution: entry.execution,
         refs: entry.refs,
+        passkey: entry.passkey,
         customFields: entry.customFields,
         agentFieldAccess: entry.agentFieldAccess,
         state: entry.state,

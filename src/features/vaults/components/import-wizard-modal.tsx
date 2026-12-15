@@ -19,7 +19,7 @@ import {
   type ParseResult,
   type SkippedTally,
 } from '../import'
-import type { Vault } from '../types'
+import { ENTRY_TYPE_PASSKEY, normalizeEntryType, type Vault } from '../types'
 import { useAuthStore } from '../../auth'
 import { useAllEntries } from '../use-entries'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -44,6 +44,13 @@ const SKIPPED_REASON_LABEL: Record<string, string> = {
   deleted: 'vault.import.countSkippedDeleted',
   historical: 'vault.import.countSkippedHistorical',
   script: 'vault.import.countSkippedScript',
+  passkeyAlgorithm: 'vault.import.countSkippedPasskey',
+  passkeyInvalid: 'vault.import.countSkippedPasskey',
+}
+
+const SKIPPED_PASSKEY_REASON: Record<string, string> = {
+  passkeyAlgorithm: 'vault.import.passkeyAlgorithm',
+  passkeyInvalid: 'vault.import.passkeyInvalid',
 }
 type Step = 'upload' | 'preview' | 'importing' | 'done'
 
@@ -109,14 +116,14 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     // projection. Plaintext labels must not be required from the backend.
     for (const item of decryptedVault?.entries.values() ?? []) {
       const label = item.payload?.memberLabel?.trim()
-      if (label) map.set(label.toLowerCase(), item.entryId)
+      if (label) map.set(conflictKey(label, normalizeEntryType(item.payload?.entryType)), item.entryId)
     }
     for (const item of entriesQuery.data ?? []) {
       // The canonical zero-knowledge list intentionally does not expose a
       // plaintext label. Older/local responses may still contain one, so only
       // use it for conflict matching when it is actually present.
       const label = typeof item.label === 'string' ? item.label.trim() : ''
-      if (label) map.set(label.toLowerCase(), item.id)
+      if (label) map.set(conflictKey(label, item.type), item.id)
     }
     return map
   }, [decryptedVault, entriesQuery.data])
@@ -127,7 +134,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
   )
 
   const conflictCount = useMemo(
-    () => entries.filter((e) => existingLabels.has(e.label.trim().toLowerCase())).length,
+    () => entries.filter((e) => existingLabels.has(conflictKey(e.label, e.type))).length,
     [entries, existingLabels],
   )
 
@@ -160,7 +167,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     const overwrites: ImportOverwrite[] = []
     const used = new Set(existingByLabel.keys())
     for (const entry of entries) {
-      const key = entry.label.trim().toLowerCase()
+      const key = conflictKey(entry.label, entry.type)
       const existingId = existingByLabel.get(key)
       if (!existingId) {
         creates.push(entry)
@@ -171,7 +178,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
         overwrites.push({ entryId: existingId, entry })
         continue
       }
-      const renamed = uniqueLabel(entry.label, used)
+      const renamed = uniqueLabel(entry.label, entry.type, used)
       creates.push({ ...entry, label: renamed })
     }
     return { creates, overwrites }
@@ -478,14 +485,17 @@ function PreviewStep({
         ))}
       </div>
 
-      {entries.length > 0 ? (
+      {entries.length > 0 || skipped.passkeys ? (
         <ul className="flex max-h-[15rem] flex-col gap-1 overflow-y-auto">
           {entries.slice(0, 200).map((entry, i) => (
             <EntryPreviewRow
               key={i}
               entry={entry}
-              conflict={existingLabels.has(entry.label.trim().toLowerCase())}
+              conflict={existingLabels.has(conflictKey(entry.label, entry.type))}
             />
+          ))}
+          {skipped.passkeys?.map((item, i) => (
+            <SkippedPasskeyRow key={`skipped-${i}`} label={item.label} reason={t(SKIPPED_PASSKEY_REASON[item.reason])} />
           ))}
         </ul>
       ) : (
@@ -607,9 +617,26 @@ function EntryPreviewRow({ entry, conflict }: { entry: ParsedEntry; conflict: bo
         {entry.password || entry.value ? (
           <Icon name="password" size={13} className="text-[var(--cv-t3)]" />
         ) : null}
+        {entry.type === ENTRY_TYPE_PASSKEY ? <Badge>{t('entries.type.passkey')}</Badge> : null}
         {entry.totp ? <Badge>{t('vault.import.badgeTotp')}</Badge> : null}
         {entry.notes ? <Icon name="sticky_note_2" size={13} className="text-[var(--cv-t3)]" /> : null}
         {conflict ? <Badge amber>{t('vault.import.badgeConflict')}</Badge> : null}
+      </div>
+    </li>
+  )
+}
+
+function SkippedPasskeyRow({ label, reason }: { label: string; reason: string }) {
+  const { t } = useTranslation()
+  return (
+    <li className="flex items-center gap-2 rounded-lg bg-[var(--cv-card-bg)] px-2.5 py-1.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-ui font-medium text-[var(--cv-t3)]">{label}</p>
+        <p className="truncate text-micro text-[var(--cv-t3)]">{reason}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Badge>{t('entries.type.passkey')}</Badge>
+        <Badge amber>{t('vault.import.badgeSkipped')}</Badge>
       </div>
     </li>
   )
@@ -656,14 +683,20 @@ function ConflictStrategyPicker({
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/** A passkey and a login of the same name belong to one service; neither replaces the other. */
+function conflictKey(label: string, type: ParsedEntry['type']): string {
+  const normalized = label.trim().toLowerCase()
+  return type === ENTRY_TYPE_PASSKEY ? `passkey:${normalized}` : normalized
+}
+
 /** Append " (2)", " (3)"… until the label is unique within `used`; records it. */
-function uniqueLabel(base: string, used: Set<string>): string {
+function uniqueLabel(base: string, type: ParsedEntry['type'], used: Set<string>): string {
   let counter = 2
   let candidate = `${base} (${counter})`
-  while (used.has(candidate.trim().toLowerCase())) {
+  while (used.has(conflictKey(candidate, type))) {
     counter += 1
     candidate = `${base} (${counter})`
   }
-  used.add(candidate.trim().toLowerCase())
+  used.add(conflictKey(candidate, type))
   return candidate
 }

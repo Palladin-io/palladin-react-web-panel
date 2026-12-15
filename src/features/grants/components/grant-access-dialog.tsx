@@ -36,11 +36,14 @@ import {
 } from '../grant-policy'
 import { useCreateGrant } from '../use-create-grant'
 import { useOrgGrants } from '../use-org-grants'
-import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, type GrantMethod } from '../grant-methods'
+import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, PASSKEY_GRANT_METHODS, type GrantMethod } from '../grant-methods'
 import { EntityCombobox, type ComboboxOption } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
+import {
+  ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType,
+} from '../../../shared/types/entry-type'
+import { PasskeyGrantMethod, PasskeyGrantWarning } from './passkey-grant'
 import { ScriptGrantSummary } from './script-grant-summary'
 
 /**
@@ -83,8 +86,9 @@ function targetReadiness(
 
 function entryGrantType(vaultId: string, entryId: string): GrantType | null {
   const entry = useMemberSyncStore.getState().vaults.get(vaultId)?.entries.get(entryId)
-  if (!entry?.payload || entry.payload.entryType === 'creditCard') return null
-  return entry.payload.entryType === 'script' ? GRANT_TYPE_SCRIPT_EXECUTION : GRANT_TYPE_GRANULAR
+  const type = normalizeEntryType(entry?.payload?.entryType)
+  if (!entry?.payload || type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_UNSUPPORTED) return null
+  return type === ENTRY_TYPE_SCRIPT ? GRANT_TYPE_SCRIPT_EXECUTION : GRANT_TYPE_GRANULAR
 }
 
 /**
@@ -130,9 +134,13 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
       ? mode.vaultId
       : null
   const fullVault = fullVaultId ? syncedVaults.get(fullVaultId) : undefined
+  const entryId = currentSubject ? currentSubject.entryId : mode.kind === 'agent-for-entry' ? mode.entryId : undefined
+  const entryVaultId = currentSubject?.vaultId ?? (mode.kind === 'agent-for-entry' ? mode.vaultId : undefined)
+  const isPasskey = entryId !== undefined && entryVaultId !== undefined
+    && normalizeEntryType(syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.entryType) === ENTRY_TYPE_PASSKEY
   const effectiveMethods: GrantMethod[] = currentSubject?.type === GRANT_TYPE_SCRIPT_EXECUTION
     ? [GRANT_METHOD_EXEC]
-    : methods
+    : isPasskey ? PASSKEY_GRANT_METHODS : methods
 
   function resetPolicyError() {
     setPolicyError(null)
@@ -260,7 +268,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           </WarningZone>
         )}
 
-        {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId ? (
+        {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId && !isPasskey ? (
           <EntryGrantFieldSelection key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
             value={fieldSelection} onChange={(value) => setFieldChoice({ target: fieldTarget, value })}
             disabled={createGrant.isPending} />
@@ -293,7 +301,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         />
 
-        {currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
+        {isPasskey ? <PasskeyGrantMethod /> : currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
           idPrefix="create-grant"
           value={effectiveMethods}
           disabled={createGrant.isPending}
@@ -304,6 +312,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         /> : null}
 
+        {isPasskey ? <PasskeyGrantWarning /> : null}
       </div>
     </ModalShell>
   )
@@ -580,6 +589,7 @@ function CrossVaultEntryPicker({
       .filter(
         (e) =>
           e.type !== ENTRY_TYPE_CREDIT_CARD &&
+          e.type !== ENTRY_TYPE_UNSUPPORTED &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT
             ? coverage.fullExecCoveredVaultIds.has(e.vaultId)

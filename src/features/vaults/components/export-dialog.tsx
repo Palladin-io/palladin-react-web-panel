@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { ModalShell } from '../../../shared/components/modal-shell'
+import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { analytics } from '../../../shared/lib/analytics'
 import { downloadBytesFile } from '../../../shared/lib/download-file'
 import { exportAudit } from '../api/vault-api'
+import { useMemberSyncStore } from '../sync/member-sync-store'
+import { ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
 import { useExportEntries, type ExportFormat } from '../use-export-entries'
 
 export interface ExportDialogProps {
@@ -39,6 +42,17 @@ function ExportDialogBody({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const isBusy = exportMutation.isPending
+  const syncedVaults = useMemberSyncStore((state) => state.vaults)
+  const { passkeys, unsupported } = useMemo(() => {
+    const types = vaults.flatMap(({ id }) => [...syncedVaults.get(id)?.entries.values() ?? []])
+      .filter((entry) => entry.state === 'active'
+        || (entry.state === 'archived' && includeArchived) || (entry.state === 'deleted' && includeDeleted))
+      .map((entry) => normalizeEntryType(entry.payload?.entryType))
+    return {
+      passkeys: types.filter((type) => type === ENTRY_TYPE_PASSKEY).length,
+      unsupported: types.filter((type) => type === ENTRY_TYPE_UNSUPPORTED).length,
+    }
+  }, [includeArchived, includeDeleted, syncedVaults, vaults])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -141,6 +155,17 @@ function ExportDialogBody({
           <ScopeOption checked={includeDeleted} onChange={setIncludeDeleted} label={t('vault.export.includeDeleted')} />
           <ScopeOption checked={includeHistory} onChange={setIncludeHistory} label={t('vault.export.includeHistory')} />
         </fieldset>
+
+        {passkeys + unsupported > 0 ? (
+          <ReadCard>
+            {passkeys > 0 ? (
+              <ReadRow label={t(format === 'csv' ? 'vault.export.passkeysSkipped' : 'vault.export.passkeysIncluded')}>
+                {passkeys}
+              </ReadRow>
+            ) : null}
+            {unsupported > 0 ? <ReadRow label={t('vault.export.unsupportedSkipped')}>{unsupported}</ReadRow> : null}
+          </ReadCard>
+        ) : null}
 
         <WarningZone title={t('vault.export.warningTitle')}>
           {t('vault.export.warningBody')}

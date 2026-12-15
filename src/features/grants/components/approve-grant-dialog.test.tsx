@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
 import type { PendingGrant } from '../api/pending-grants-api'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
 
 const grant: PendingGrant = {
   id: 'g1',
@@ -238,5 +238,20 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password', 'totp'], 'all')
+  })
+})
+
+describe('ApproveGrantDialog — passkey', () => {
+  it('grants Inject only, whatever was requested, and warns about unattended sign-in', async () => {
+    const onConfirm = vi.fn()
+    render(<ApproveGrantDialog grant={{ ...grant, encryptedReason: { descriptor: { binding: { requestedMethods: 7 } } } } as PendingGrant}
+      review={{ ...review, entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
+      isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
+    expect(screen.getByText('Inject')).toBeInTheDocument()
+    expect(screen.queryByText(/^Get|^Exec/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /how the agent/i })).not.toBeInTheDocument()
+    expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^approve access$/i }))
+    expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject'], [], 'all'])
   })
 })
