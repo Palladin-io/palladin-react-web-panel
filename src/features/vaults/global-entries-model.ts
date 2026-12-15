@@ -25,7 +25,7 @@ export function globalEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>,
       || a.vaultId.localeCompare(b.vaultId) || a.id.localeCompare(b.id))
 }
 
-const initial = { query: '', types: new Set<EntryType>(), scrollTop: 0, renderLimit: 100 }
+const initial = { query: '', types: new Set() as ReadonlySet<EntryType>, scrollTop: 0, renderLimit: 100 }
 export const useGlobalEntriesUi = create<typeof initial>(() => initial)
 useAuthStore.subscribe((state, previous) => {
   if (state.cryptoSessionGeneration !== previous.cryptoSessionGeneration || state.userId !== previous.userId || state.isVaultLocked) useGlobalEntriesUi.setState(initial)

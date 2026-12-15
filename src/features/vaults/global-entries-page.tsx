@@ -5,7 +5,6 @@ import { ScrollArea } from '../../shared/components/scroll-area'
 import { EmptyState } from '../../shared/components/empty-state'
 import { ErrorState } from '../../shared/components/error-state'
 import { SkeletonBlock } from '../../shared/components/skeleton-block'
-import { TypeFilterDropdown } from '../../shared/components/type-filter-dropdown'
 import { LoadMoreSentinel } from '../../shared/components/load-more-sentinel'
 import { ResponsiveMasterDetail } from '../../shared/components/responsive-master-detail'
 import { useMemberSyncStore } from './sync/member-sync-store'
@@ -13,19 +12,8 @@ import { globalEntries, useGlobalEntriesUi } from './global-entries-model'
 import { EntryNavigationRow } from './components/entry-navigation-row'
 import { EntryListHeader } from './components/entry-list-header'
 import { GlobalCreateEntry } from './components/global-create-entry'
-import { ENTRY_TYPE_LABEL_KEYS } from './components/entry-presentation'
-import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
-  type EntryType,
-} from './types'
-
-const TYPE_FILTERS: { type: EntryType; labelKey: string }[] = [
-  { type: ENTRY_TYPE_CREDENTIAL, labelKey: 'entries.typeFilter.credential' },
-  { type: ENTRY_TYPE_PASSKEY, labelKey: 'entries.typeFilter.passkey' },
-  { type: ENTRY_TYPE_KEY, labelKey: 'entries.typeFilter.key' },
-  { type: ENTRY_TYPE_SCRIPT, labelKey: 'entries.typeFilter.script' },
-  { type: ENTRY_TYPE_CREDIT_CARD, labelKey: 'entries.typeFilter.creditCard' },
-]
+import { entrySubtitle } from './components/entry-presentation'
+import { EntryTypeFilter } from './components/entry-type-filter'
 
 export function GlobalEntriesPage() {
   const { t } = useTranslation()
@@ -61,13 +49,7 @@ export function GlobalEntriesPanel({ selectedEntryId, selectedVaultId }: { selec
     <EntryListHeader title={t('entries.title')} count={totalEntries} headingLevel="h1" onAdd={() => setCreateOpen(true)} />
     <div className="mb-3 flex shrink-0 items-center gap-2">
       <SearchBar value={ui.query} onChange={(value) => update({ query: value })} placeholder={t('vault.detail.entriesSearchPlaceholder')} className="min-w-0 flex-1" />
-      <TypeFilterDropdown
-        options={TYPE_FILTERS.map(({ type, labelKey }) => ({ value: String(type), label: t(labelKey) }))}
-        selected={new Set([...ui.types].map(String))}
-        onChange={(next) => update({ types: new Set(TYPE_FILTERS.map(({ type }) => type).filter((type) => next.has(String(type)))) })}
-        placeholder={t('entries.typeFilter.label')}
-        triggerClassName="h-control"
-      />
+      <EntryTypeFilter selected={ui.types} onChange={(types) => update({ types })} />
     </div>
     {partial && <div className="mb-3 shrink-0"><ErrorState message={t('vault.entries.partialSyncError')} onRetry={retry} /></div>}
     <ScrollArea scrollRef={scrollRef} onScroll={(event) => useGlobalEntriesUi.setState({ scrollTop: event.currentTarget.scrollTop })}>
@@ -76,7 +58,7 @@ export function GlobalEntriesPanel({ selectedEntryId, selectedVaultId }: { selec
         : <div className="flex flex-col gap-2">{items.slice(0, ui.renderLimit).map((entry) => <EntryNavigationRow
           key={`${entry.vaultId}:${entry.id}`} vaultId={entry.vaultId} entryId={entry.id}
           label={entry.label} type={entry.type} icon={entry.icon}
-          subtitle={`${entry.vaultName} · ${entry.corrupt ? t('entries.unavailable') : t(ENTRY_TYPE_LABEL_KEYS[entry.type])}`}
+          subtitle={entry.corrupt ? `${entry.vaultName} · ${t('entries.unavailable')}` : entrySubtitle(entry, entry.vaultName, t)}
           isSelected={selectedEntryId === entry.id && selectedVaultId === entry.vaultId}
           fromEntries disabled={entry.corrupt}
         />)}<LoadMoreSentinel hasNextPage={ui.renderLimit < items.length} isFetchingNextPage={false} isFetchNextPageError={false} onLoadMore={() => useGlobalEntriesUi.setState({ renderLimit: ui.renderLimit + 100 })} /></div>}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
 import type { PendingGrant } from '../api/pending-grants-api'
+import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
 
 const grant: PendingGrant = {
@@ -57,7 +58,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     // Subtitle emphasises the agent + vault names and shows the entry by name.
     expect(screen.getByText('Deploy Bot')).toBeInTheDocument()
     expect(screen.getByText('Gmail')).toBeInTheDocument()
-    expect(screen.getByText('this vault')).toBeInTheDocument()
+    expect(screen.getByText(/in this vault\.$/)).toBeInTheDocument()
     const select = screen.getByLabelText(/Access type/i)
     expect(select).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /Time Limited/i })).toBeInTheDocument()
@@ -253,5 +254,15 @@ describe('ApproveGrantDialog — passkey', () => {
     expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject'], [], 'all'])
+  })
+})
+
+describe('ApproveGrantDialog — vault name', () => {
+  it('names the Vault from the unlocked projection', () => {
+    useMemberSyncStore.setState({ vaults: new Map([['v1', { metadata: { name: 'Development' }, entries: new Map() }]]) as never })
+    render(<ApproveGrantDialog grant={grant} review={review} isPending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText('Development')).toBeInTheDocument()
+    expect(screen.queryByText(/this vault/)).not.toBeInTheDocument()
+    useMemberSyncStore.setState({ vaults: new Map() })
   })
 })

@@ -142,6 +142,20 @@ export function presentationForType(type: EntryType): EntryPresentation {
 }
 
 /**
+ * Second line of a list row. One service can hold several passkeys, so a passkey always
+ * starts with its type and account; `place` is the Vault or domain and is truncated first.
+ */
+export function entrySubtitle(
+  entry: { type: EntryType; username?: string | null },
+  place: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  const type = t(ENTRY_TYPE_LABEL_KEYS[entry.type])
+  const parts = entry.type === ENTRY_TYPE_PASSKEY ? [type, entry.username, place] : [place, type]
+  return parts.filter(Boolean).join(' · ')
+}
+
+/**
  * Extract the bare hostname from a URL string for storage in
  * `urlDomain`. Returns undefined for empty input or unparseable URLs —
  * the field is optional on the wire so we never want to block a save

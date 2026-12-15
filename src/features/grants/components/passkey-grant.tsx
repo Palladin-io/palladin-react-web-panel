@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { DangerZone } from '../../../shared/components/danger-zone'
 import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
-import { WarningZone } from '../../../shared/components/warning-zone'
 import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 
 /** One service can hold several passkeys, so the account is named beside the only method a passkey allows. */
@@ -19,5 +19,7 @@ export function PasskeyGrantSummary({ vaultId, entryId }: { vaultId: string; ent
 
 export function PasskeyGrantWarning() {
   const { t } = useTranslation()
-  return <WarningZone title={t('grants.methods.warningZoneTitle')}>{t('grants.passkey.warning')}</WarningZone>
+  return (
+    <DangerZone title={t('grants.passkey.warningTitle')} description={t('grants.passkey.warning')}>{null}</DangerZone>
+  )
 }

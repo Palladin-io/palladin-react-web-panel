@@ -14,6 +14,7 @@ import {
   type GrantPolicyBody,
   type GrantPolicyKind,
 } from '../grant-policy'
+import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
 import { PasskeyGrantSummary, PasskeyGrantWarning } from './passkey-grant'
@@ -79,7 +80,7 @@ export function ApproveGrantDialog({
 
   const entryLabel = review.entryLabel
   const agentName = grant.agentName ?? t('grants.approve.fallbackAgent')
-  const vaultName = t('grants.approve.fallbackVault')
+  const vaultName = useMemberSyncStore((state) => state.vaults.get(grant.vaultId)?.metadata?.name)
 
   function handleConfirm() {
     const input = { kind, expiresAt, queryLimit }
@@ -123,8 +124,10 @@ export function ApproveGrantDialog({
           <span className="font-semibold text-[var(--cv-t1)]">{agentName}</span>{' '}
           {t('grants.approve.subtitleAccessTo')}{' '}
           <span className="font-semibold text-[var(--cv-t1)]">{entryLabel}</span>{' '}
-          {t('grants.approve.subtitleIn')}{' '}
-          <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>.
+          {vaultName ? <>
+            {t('grants.approve.subtitleIn')}{' '}
+            <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>
+          </> : t('grants.approve.inThisVault')}.
         </p>
 
         {isPasskey && grant.entryId ? <PasskeyGrantSummary vaultId={grant.vaultId} entryId={grant.entryId} /> : null}

@@ -24,6 +24,7 @@ import {
   openCurrentMemberEntrySecret,
 } from '../sync/current-member-entry-reader'
 import { EntryIcon } from './entry-icon'
+import { entrySubtitle } from './entry-presentation'
 import { CustomFieldsView } from './custom-fields-view'
 import { OtpauthTotp } from './totp-display'
 import { EntryShareAction } from '../sharing/entry-share-action'
@@ -126,7 +127,9 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
   const unsupported = entry.type === ENTRY_TYPE_UNSUPPORTED
   // A passkey's private key opens only behind the master password on the detail page.
   const revealable = !unsupported && entry.type !== ENTRY_TYPE_PASSKEY
-  const meta = unsupported ? t('entries.type.unsupported') : [entry.username, entry.urlDomain].filter(Boolean).join(' · ') || formatLastAccessed(entry, t)
+  const meta = unsupported ? t('entries.type.unsupported')
+    : entry.type === ENTRY_TYPE_PASSKEY ? entrySubtitle(entry, entry.urlDomain, t)
+    : [entry.username, entry.urlDomain].filter(Boolean).join(' · ') || formatLastAccessed(entry, t)
   const isLoadingDetail = revealOpen && decrypting
 
   return (
