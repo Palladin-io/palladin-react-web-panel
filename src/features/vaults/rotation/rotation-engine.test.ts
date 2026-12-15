@@ -1,0 +1,230 @@
+import {
+  createVaultProtocolPayload, defaultCredentialAgentFieldAccess, generateRecipientKeyPairHandle, openEntryKey,
+  openCurrentMemberSecret, openMemberVaultKeyHandle, openVaultDerivedKey, sealCurrentCanonicalEntry, toBase64,
+  toBase64Url, verifyAgentWrappedVaultKey, vaultSigningPublication, type MemberSecretV1, type SecretKeyHandle,
+} from '@palladin/crypto'
+import { generateAgentKeyPair } from '@palladin/crypto-testing'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import fixture from '../../../shared/crypto/fixtures/client-signing-keys-v1/fixture.json'
+import type { RotationBatch } from './rotation-api'
+
+const api = vi.hoisted(() => ({
+  claimRotation: vi.fn(), commitRotation: vi.fn(), prepareRotationBatch: vi.fn(),
+  getRotationPublicKeys: vi.fn(), getRotationMembers: vi.fn(), getRotationFullGrants: vi.fn(),
+  getRotationEntryKeys: vi.fn(), getRotationEntryHeads: vi.fn(), getRotationDiscoveries: vi.fn(),
+  getAgentDiscoveryProvisioning: vi.fn(), getEncryptedVault: vi.fn(), getMemberSnapshotPage: vi.fn(),
+}))
+vi.mock('./rotation-api', async (actual) => ({ ...await actual<typeof import('./rotation-api')>(), ...api }))
+vi.mock('../api/agent-discovery-api', () => ({ getAgentDiscoveryProvisioning: api.getAgentDiscoveryProvisioning }))
+vi.mock('../sync/member-sync-api', () => ({
+  getEncryptedVault: api.getEncryptedVault, getMemberSnapshotPage: api.getMemberSnapshotPage,
+}))
+
+import { RotationHttpError } from './rotation-api'
+import { rotateVault, type RotationStep } from './rotation-engine'
+
+const organizationId = '11111111-1111-4111-8111-111111111111'
+const vaultId = '22222222-2222-4222-8222-222222222222'
+const rotationId = '33333333-3333-4333-8333-333333333333'
+const claimantId = '44444444-4444-4444-8444-444444444444'
+const remainingId = '55555555-5555-4555-8555-555555555555'
+const entryId = '66666666-6666-4666-8666-666666666666'
+const agentId = '77777777-7777-4777-8777-777777777777'
+const grantId = '88888888-8888-4888-8888-888888888888'
+const epoch = (version: number) => ({
+  vaultKeyVersion: version, vdkVersion: version, agentMessageKeyVersion: version, manifestSigningKeyVersion: version,
+})
+const rotation = {
+  id: rotationId, vaultId, status: 'PendingClient', cause: 'ManualSecurityRotation',
+  scope: ['VaultKey', 'Vdk', 'AgentMessage', 'ManifestSigning'],
+  baseMemberKeyGeneration: 1, targetMemberKeyGeneration: 2, baseKeyEpoch: epoch(1), targetKeyEpoch: epoch(2),
+  leaseOwnerId: null, leaseExpiresAt: null, triggeredBy: claimantId, triggeredAt: '2026-12-15T10:00:00Z',
+  committedBy: null, committedAt: null, lastFailureCode: null, reasons: [],
+}
+const secret = (password: string): MemberSecretV1 => ({
+  schema: 'palladin.member-secret.v1', memberLabel: 'Login', agentLabel: 'Login', discoverable: true,
+  description: null, icon: null, color: null, agentFieldAccess: defaultCredentialAgentFieldAccess(),
+  entryType: 'credential', content: { username: 'alice', password, url: null, urlDomain: null, totp: null, notes: null, customFields: [] },
+} as MemberSecretV1)
+
+interface Fixture {
+  claimant: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
+  remaining: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
+  oldDek: SecretKeyHandle
+  batches: RotationBatch[]
+  free(): void
+}
+
+async function backend(): Promise<Fixture> {
+  const claimantPair = await generateRecipientKeyPairHandle()
+  const remainingPair = await generateRecipientKeyPairHandle()
+  const claimant = { keySuiteId: claimantPair.keySuiteId, keyVersion: 1, privateKey: claimantPair.privateKey }
+  const remaining = { keySuiteId: remainingPair.keySuiteId, keyVersion: 1, privateKey: remainingPair.privateKey }
+  const created = await createVaultProtocolPayload({
+    organizationId, vaultId, memberId: claimantId, memberKeyVersion: 1, memberKey: claimant,
+    metadata: { schema: 'palladin.member-vault-metadata.v1', name: 'Team', description: null, icon: null, color: null, grantMode: 'full' },
+  })
+  const vaultKey = await openMemberVaultKeyHandle(created.creatorVaultKey, claimant)
+  const vdk = openVaultDerivedKey(created.discoveryKey, vaultKey, { organizationId, vaultId, keyVersion: 1 }, 'vault-discovery-key')
+  const coordinates = { organizationId, vaultId, entryId, vaultKeyVersion: 1, vdkVersion: 1, memberKeyGeneration: 1 }
+  const history = await sealCurrentCanonicalEntry({ ...coordinates, revision: '1' }, secret('old'), vaultKey, vdk, 1)
+  const head = await sealCurrentCanonicalEntry({
+    ...coordinates, revision: '2', entryKeyRevision: '1', entryKeyVersion: 2, memberIndexRevision: '2', agentDiscoveryRevision: '2',
+  }, secret('new'), vaultKey, vdk, 2)
+  const oldDek = openEntryKey(history.entryKey, vaultKey, { organizationId, vaultId, entryId })
+  vdk.free()
+  vaultKey.free()
+  const agent = generateAgentKeyPair()
+  const batches: RotationBatch[] = []
+  const page = <T>(items: T[]) => ({ items, nextAfterId: null, nextAfterVersion: null })
+
+  let claims = 0
+  api.claimRotation.mockImplementation(async () => {
+    claims += 1
+    return {
+      organizationId, rotation, fencingToken: `9999999${claims}-9999-4999-8999-999999999999`,
+      currentMemberVaultKey: created.creatorVaultKey, currentDiscoveryKey: created.discoveryKey,
+      currentVaultPrivateKeys: created.vaultPrivateKeys, pendingDiscoveryKey: null, preparedMaterialReset: true,
+    }
+  })
+  api.getRotationPublicKeys.mockResolvedValue({
+    vaultAgentMessageKeySuiteId: created.vaultAgentMessagePublicKey.schemeId,
+    vaultManifestSigningPublicKey: created.vaultManifestSigningPublicKey,
+  })
+  // The removed Member is absent from the authoritative remaining-Member source.
+  api.getRotationMembers.mockResolvedValue(page([
+    { memberId: claimantId, recipientKeyVersion: 1, keySuiteId: claimantPair.keySuiteId, publicKey: toBase64Url(claimantPair.publicKey) },
+    { memberId: remainingId, recipientKeyVersion: 1, keySuiteId: remainingPair.keySuiteId, publicKey: toBase64Url(remainingPair.publicKey) },
+  ]))
+  api.getRotationFullGrants.mockResolvedValue(page([{
+    grantId, agentId, agentAccessEpoch: 1, recipientKeyVersion: 1, keySuiteId: agent.keySuiteId, publicKey: toBase64Url(agent.publicKey),
+  }]))
+  api.getRotationEntryKeys.mockResolvedValue(page([history.entryKey, head.entryKey]))
+  api.getRotationEntryHeads.mockResolvedValue(page([{
+    entryId, currentRevision: '2', currentKeyVersion: 2, memberIndex: head.memberIndex, memberSecret: head.memberSecret,
+  }]))
+  api.getRotationDiscoveries.mockResolvedValue(page([{ sourceRevision: '2', envelope: head.agentDiscovery }]))
+  api.getAgentDiscoveryProvisioning.mockResolvedValue({ items: [{
+    agentId, agentName: 'Build bot', encryptionPublicKey: toBase64(agent.publicKey), encryptionKeySuiteId: agent.keySuiteId,
+    recipientKeyVersion: 1, status: 'current', manifestRevision: '3', agentSigningKey: fixture.agentKeySets.hybridCurrent.current,
+  }], nextAfterId: null })
+  api.prepareRotationBatch.mockImplementation(async (_fence: unknown, batch: RotationBatch) => { batches.push(batch) })
+  let committed = false
+  api.commitRotation.mockImplementation(async () => { committed = true; return true })
+  const prepared = <K extends keyof RotationBatch>(key: K) => batches.flatMap((batch) => {
+    const value = batch[key]
+    return value === undefined ? [] : Array.isArray(value) ? value : [value]
+  })
+  api.getEncryptedVault.mockImplementation(async () => {
+    if (!committed) {
+      return {
+        id: vaultId, organizationId, memberKeyGeneration: 1, currentKeyEpoch: epoch(1), metadataRevision: '1',
+        memberVaultMetadata: created.memberVaultMetadata, memberVaultKey: created.creatorVaultKey,
+      }
+    }
+    const metadata = prepared('memberVaultMetadata').at(-1) as typeof created.memberVaultMetadata
+    const wrappers = prepared('memberVaultKeys') as (typeof created.creatorVaultKey)[]
+    return {
+      id: vaultId, organizationId, memberKeyGeneration: 2, currentKeyEpoch: epoch(2),
+      metadataRevision: metadata.descriptor.resourceRevision, memberVaultMetadata: metadata,
+      memberVaultKey: wrappers.filter((wrapper) => wrapper.wrappedVaultKey.descriptor.scope.memberId === claimantId).at(-1)!,
+    }
+  })
+  api.getMemberSnapshotPage.mockImplementation(async () => {
+    const heads = prepared('entryMemberHeads') as { memberIndex: typeof head.memberIndex }[]
+    const keys = prepared('entryKeys') as (typeof head.entryKey)[]
+    return { items: [{
+      kind: 'head', entryId, memberIndexRevision: '2', memberIndex: heads.at(-1)!.memberIndex,
+      entryKey: keys.filter((key) => key.descriptor.keyVersion === 2).at(-1)!,
+    }] }
+  })
+
+  return {
+    claimant, remaining, oldDek, batches,
+    free: () => { claimantPair.privateKey.free(); remainingPair.privateKey.free(); oldDek.free() },
+  }
+}
+
+function run(world: Fixture, onStep: (step: RotationStep) => void = () => undefined) {
+  return rotateVault({
+    organizationId, memberId: claimantId, memberKey: world.claimant, vaultId, rotationId,
+    signal: new AbortController().signal, onStep,
+  })
+}
+
+function preparedList<K extends keyof RotationBatch>(world: Fixture, key: K): NonNullable<RotationBatch[K]> {
+  return world.batches.flatMap((batch) => (batch[key] as unknown[] | undefined) ?? []) as NonNullable<RotationBatch[K]>
+}
+
+describe('rotateVault', () => {
+  let world: Fixture
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    world = await backend()
+  })
+  afterEach(() => world.free())
+
+  it('rotates every key family so the remaining Member opens the new Vault key and the removed principals get nothing', async () => {
+    const steps: RotationStep[] = []
+    await run(world, (step) => steps.push(step))
+
+    expect(steps).toEqual(['prepare', 'verify', 'commit', 'check'])
+    const wrappers = preparedList(world, 'memberVaultKeys') as { wrappedVaultKey: { descriptor: { scope: { memberId: string } } } }[]
+    expect(wrappers.map((wrapper) => wrapper.wrappedVaultKey.descriptor.scope.memberId).sort()).toEqual([claimantId, remainingId])
+    const own = await openMemberVaultKeyHandle(wrappers.find((w) => w.wrappedVaultKey.descriptor.scope.memberId === claimantId) as never, world.claimant)
+    const other = await openMemberVaultKeyHandle(wrappers.find((w) => w.wrappedVaultKey.descriptor.scope.memberId === remainingId) as never, world.remaining)
+    expect(other.matches(own)).toBe(true)
+
+    const entryKeys = preparedList(world, 'entryKeys') as Parameters<typeof openEntryKey>[0][]
+    const historical = entryKeys.find((key) => key.descriptor.keyVersion === 1)!
+    const dek = openEntryKey(historical, other, { organizationId, vaultId, entryId })
+    expect(dek.matches(world.oldDek)).toBe(true)
+    const head = (preparedList(world, 'entryMemberHeads') as { memberSecret: never }[])[0]
+    const current = entryKeys.find((key) => key.descriptor.keyVersion === 2)!
+    await expect(openCurrentMemberSecret(current, head.memberSecret, other, { organizationId, vaultId, entryId, revision: '2' }))
+      .resolves.toMatchObject({ content: { password: 'new' } })
+    expect(preparedList(world, 'entryDiscoveries')).toHaveLength(1)
+
+    const agents = preparedList(world, 'agentDiscoveries') as { envelope: { vdkVersion: number } }[]
+    expect(agents.map((agent) => agent.envelope.vdkVersion)).toEqual([2])
+    const signingAnchor = world.batches.find((batch) => batch.vaultManifestSigningPublicKey)!
+    expect(signingAnchor.vaultManifestSigningKeyContinuitySignature).toEqual(expect.any(String))
+    const [fullGrant] = preparedList(world, 'agentWrappedVaultKeys') as Parameters<typeof verifyAgentWrappedVaultKey>[1][]
+    await expect(verifyAgentWrappedVaultKey(
+      vaultSigningPublication(signingAnchor.vaultManifestSigningPublicKey as never), fullGrant)).resolves.toBeUndefined()
+    dek.free(); own.free(); other.free()
+  })
+
+  it('re-claims and prepares again after a structural 409 reconciliation', async () => {
+    api.commitRotation.mockResolvedValueOnce(false)
+
+    await run(world)
+
+    expect(api.claimRotation).toHaveBeenCalledTimes(2)
+    expect(api.commitRotation).toHaveBeenCalledTimes(2)
+  })
+
+  it('restarts from a fresh claim when the lease fence is lost during preparation', async () => {
+    api.prepareRotationBatch.mockRejectedValueOnce(new RotationHttpError(409))
+
+    await run(world)
+
+    expect(api.claimRotation).toHaveBeenCalledTimes(2)
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails after bounded reconciliation attempts without committing', async () => {
+    api.commitRotation.mockResolvedValue(false)
+
+    await expect(run(world)).rejects.toThrow()
+    expect(api.claimRotation).toHaveBeenCalledTimes(3)
+  })
+
+  it('refuses a claim for another organization before opening any key', async () => {
+    api.claimRotation.mockResolvedValueOnce({ ...await api.claimRotation(), organizationId: '99999999-9999-4999-8999-999999999999' })
+    api.claimRotation.mockClear()
+
+    await expect(run(world)).rejects.toThrow('Rotation claim does not match the requested Vault')
+    expect(api.prepareRotationBatch).not.toHaveBeenCalled()
+  })
+})

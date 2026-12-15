@@ -1,0 +1,382 @@
+import { AgentSigningKeyUnavailableError, KeyWrapperError, type MemberKeyAuthority } from '@palladin/crypto'
+import {
+  checkCommittedRotation, createRotatedAgentDiscovery, createRotationKeyring, openCurrentRotationKeys,
+  reencryptEntryHead, rewrapEntryKey, rotationSelfCheck, sealRotatedFullGrant, sealRotatedKeyMaterial,
+  sealRotatedMemberVaultKey, sealRotatedVaultMetadata, RotationBindingError,
+  type RotationKeyring, type RotationPlan,
+} from '../../../shared/crypto/vault-rotation'
+import { getAgentDiscoveryProvisioning } from '../api/agent-discovery-api'
+import { getEncryptedVault, getMemberSnapshotPage } from '../sync/member-sync-api'
+import {
+  claimRotation, commitRotation, getRotationDiscoveries, getRotationEntryHeads, getRotationEntryKeys,
+  getRotationFullGrants, getRotationMembers, getRotationPublicKeys, prepareRotationBatch, RotationHttpError,
+  type RotationBatch, type RotationClaim, type RotationEntryKey, type RotationMemberSource, type VaultRotation,
+} from './rotation-api'
+
+export type RotationStep = 'prepare' | 'verify' | 'commit' | 'check'
+
+export interface RotateVaultInput {
+  organizationId: string
+  memberId: string
+  memberKey: MemberKeyAuthority
+  vaultId: string
+  rotationId: string
+  signal: AbortSignal
+  onStep: (step: RotationStep) => void
+}
+
+const LEASE_RENEW_AFTER_MS = 60_000
+const MAXIMUM_ATTEMPTS = 3
+const MAXIMUM_BATCH_ITEMS = 100
+// Complete Member heads carry MemberSecret ciphertext; the backend pages them by ten.
+const ENTRY_HEAD_BATCH_WEIGHT = 10
+
+/** The rotation changed under this client (fence, plan, seed or coverage); a fresh claim restarts it. */
+class RotationRestart extends Error {
+  constructor() {
+    super('Vault rotation must restart from a fresh claim')
+    this.name = 'RotationRestart'
+  }
+}
+
+function planOf(rotation: VaultRotation, input: RotateVaultInput): RotationPlan {
+  const scope = new Set(rotation.scope)
+  return {
+    scope: { organizationId: input.organizationId, vaultId: input.vaultId },
+    memberId: input.memberId,
+    rotatesVaultKey: scope.has('VaultKey'),
+    rotatesVdk: scope.has('Vdk'),
+    rotatesAgentMessage: scope.has('AgentMessage'),
+    rotatesManifestSigning: scope.has('ManifestSigning'),
+    baseMemberKeyGeneration: rotation.baseMemberKeyGeneration,
+    targetMemberKeyGeneration: rotation.targetMemberKeyGeneration,
+    baseEpoch: rotation.baseKeyEpoch,
+    targetEpoch: rotation.targetKeyEpoch,
+  }
+}
+
+function samePlan(left: RotationPlan, right: RotationPlan): boolean {
+  return JSON.stringify(left) === JSON.stringify(right)
+}
+
+/** The claim must belong to the authenticated organization and the Vault and rotation the user chose. */
+function assertClaim(claim: RotationClaim, input: RotateVaultInput): void {
+  if (claim.organizationId !== input.organizationId || claim.rotation.vaultId !== input.vaultId
+    || claim.rotation.id !== input.rotationId) {
+    throw new RotationBindingError('Rotation claim does not match the requested Vault')
+  }
+}
+
+class RotationLease {
+  private claimedAt = Date.now()
+  private claim: RotationClaim
+  private readonly input: RotateVaultInput
+  private readonly plan: RotationPlan
+  private readonly keyring: RotationKeyring
+  seedUploaded = false
+  constructor(claim: RotationClaim, input: RotateVaultInput, plan: RotationPlan, keyring: RotationKeyring) {
+    this.claim = claim
+    this.input = input
+    this.plan = plan
+    this.keyring = keyring
+  }
+
+  get fence() {
+    return {
+      vaultId: this.input.vaultId, rotationId: this.input.rotationId,
+      fencingToken: this.claim.fencingToken, signal: this.input.signal,
+    }
+  }
+
+  /** Re-claims before the 120 s lease ends; a changed plan or a seed this client did not upload restarts. */
+  async renewIfDue(): Promise<void> {
+    this.input.signal.throwIfAborted()
+    if (Date.now() - this.claimedAt < LEASE_RENEW_AFTER_MS) return
+    const renewed = await claimRotation(this.input.vaultId, this.input.rotationId, this.input.signal)
+    assertClaim(renewed, this.input)
+    if (!samePlan(planOf(renewed.rotation, this.input), this.plan)) throw new RotationRestart()
+    if (this.seedUploaded && (renewed.preparedMaterialReset
+      || !rotationSelfCheck.ownsSeed(this.keyring, this.plan, renewed.pendingDiscoveryKey))) {
+      throw new RotationRestart()
+    }
+    this.claim = renewed
+    this.claimedAt = Date.now()
+  }
+}
+
+type BatchKey = keyof RotationBatch
+const LIST_KEYS = ['memberVaultKeys', 'entryKeys', 'entryMemberHeads', 'entryDiscoveries', 'agentDiscoveries',
+  'agentWrappedVaultKeys'] as const satisfies readonly BatchKey[]
+type ListKey = (typeof LIST_KEYS)[number]
+
+/** Buffers prepared items and uploads bounded batches under a renewed fence. */
+class BatchUploader {
+  private pending: Partial<Record<ListKey, unknown[]>> = {}
+  private count = 0
+  private readonly lease: RotationLease
+  constructor(lease: RotationLease) {
+    this.lease = lease
+  }
+
+  async add<K extends ListKey>(key: K, item: NonNullable<RotationBatch[K]>[number]): Promise<void> {
+    const list: unknown[] = this.pending[key] ?? []
+    list.push(item)
+    this.pending[key] = list
+    this.count += key === 'entryMemberHeads' ? ENTRY_HEAD_BATCH_WEIGHT : 1
+    if (this.count >= MAXIMUM_BATCH_ITEMS - ENTRY_HEAD_BATCH_WEIGHT) await this.flush()
+  }
+
+  async flush(): Promise<void> {
+    if (this.count === 0) return
+    const batch = this.pending as RotationBatch
+    this.pending = {}
+    this.count = 0
+    await upload(this.lease, batch)
+  }
+}
+
+async function upload(lease: RotationLease, batch: RotationBatch): Promise<void> {
+  await lease.renewIfDue()
+  try {
+    await prepareRotationBatch(lease.fence, batch)
+  } catch (error) {
+    if (error instanceof RotationHttpError && error.status === 409) throw new RotationRestart()
+    throw error
+  }
+}
+
+async function collectPages<T, C>(
+  read: (cursor: C | null) => Promise<{ items: T[]; next: C | null }>,
+): Promise<T[]> {
+  const items: T[] = []
+  let cursor: C | null = null
+  do {
+    const page = await read(cursor)
+    items.push(...page.items)
+    cursor = page.next
+  } while (cursor !== null)
+  return items
+}
+
+const entryKeyId = (entryId: string, keyVersion: number) => `${entryId}:${keyVersion}`
+const scopedEntryId = (key: RotationEntryKey) => key.descriptor.scope.entryId ?? ''
+
+async function prepareRotation(
+  lease: RotationLease,
+  plan: RotationPlan,
+  keyring: RotationKeyring,
+  claim: RotationClaim,
+  input: RotateVaultInput,
+): Promise<() => Promise<void>> {
+  const fence = () => lease.fence
+  const members = await collectPages<RotationMemberSource, string>(async (after) => {
+    await lease.renewIfDue()
+    const page = await getRotationMembers(fence(), after)
+    return { items: page.items, next: page.nextAfterId }
+  })
+  const self = members.find((member) => member.memberId === input.memberId)
+  if (plan.rotatesVaultKey && !self) throw new RotationBindingError('Claimant is not a remaining Vault Member')
+
+  const material = sealRotatedKeyMaterial(keyring, plan, {
+    discoveryKey: claim.currentDiscoveryKey, vaultPrivateKeys: claim.currentVaultPrivateKeys,
+  })
+  rotationSelfCheck.keyMaterial(keyring, plan, material)
+  const ownWrapper = plan.rotatesVaultKey ? await sealRotatedMemberVaultKey(keyring, plan, self!) : null
+  if (ownWrapper) await rotationSelfCheck.ownMemberVaultKey(keyring, ownWrapper, input.memberKey)
+  await upload(lease, {
+    ...(ownWrapper ? { memberVaultKeys: [ownWrapper] } : {}),
+    ...(material.discoveryKey ? { discoveryKey: material.discoveryKey } : {}),
+    vaultPrivateKeys: material.vaultPrivateKeys,
+    ...(keyring.agentMessagePublicKey ? { vaultAgentMessagePublicKey: keyring.agentMessagePublicKey } : {}),
+    ...(keyring.manifestSigningPublicKey ? {
+      vaultManifestSigningPublicKey: keyring.manifestSigningPublicKey,
+      vaultManifestSigningKeyContinuitySignature: keyring.manifestSigningContinuitySignature!,
+    } : {}),
+  })
+  lease.seedUploaded = true
+
+  const batches = new BatchUploader(lease)
+  let ownMetadata: Awaited<ReturnType<typeof sealRotatedVaultMetadata>> | null = null
+  if (plan.rotatesVaultKey) {
+    for (const member of members) {
+      if (member.memberId !== input.memberId) await batches.add('memberVaultKeys', await sealRotatedMemberVaultKey(keyring, plan, member))
+    }
+    await batches.flush()
+    ownMetadata = await sealRotatedVaultMetadata(keyring, plan, await getEncryptedVault(input.vaultId, input.signal))
+    await rotationSelfCheck.vaultMetadata(keyring, plan, ownMetadata, ownWrapper!)
+    await upload(lease, { memberVaultMetadata: ownMetadata })
+  }
+
+  if (plan.rotatesVaultKey || plan.rotatesVdk) await prepareEntries(lease, plan, keyring, batches)
+
+  if (plan.rotatesVdk || plan.rotatesAgentMessage || plan.rotatesManifestSigning) {
+    let after: string | undefined
+    do {
+      await lease.renewIfDue()
+      const page = await getAgentDiscoveryProvisioning(input.vaultId, after, input.signal)
+      for (const agent of page.items) {
+        try {
+          const prepared = await createRotatedAgentDiscovery(keyring, plan, agent)
+          await batches.add('agentDiscoveries', { agentId: agent.agentId, envelope: prepared.envelope, manifest: prepared.manifest })
+        } catch (error) {
+          // An Agent without an active-suite or signing key cannot receive Discovery; commit coverage decides.
+          if (!(error instanceof KeyWrapperError && error.code === 'key-migration-pending')
+            && !(error instanceof AgentSigningKeyUnavailableError)) throw error
+        }
+      }
+      after = page.nextAfterId ?? undefined
+    } while (after)
+  }
+
+  if (plan.rotatesVaultKey || plan.rotatesManifestSigning) {
+    let after: string | null = null
+    do {
+      await lease.renewIfDue()
+      const page = await getRotationFullGrants(fence(), after)
+      for (const grant of page.items) {
+        const wrapper = await sealRotatedFullGrant(keyring, plan, grant)
+        await rotationSelfCheck.fullGrant(keyring, wrapper)
+        await batches.add('agentWrappedVaultKeys', wrapper)
+      }
+      after = page.nextAfterId
+    } while (after)
+  }
+  await batches.flush()
+
+  return async () => {
+    rotationSelfCheck.keyMaterial(keyring, plan, material)
+    if (ownWrapper) await rotationSelfCheck.ownMemberVaultKey(keyring, ownWrapper, input.memberKey)
+    if (ownMetadata) await rotationSelfCheck.vaultMetadata(keyring, plan, ownMetadata, ownWrapper!)
+  }
+}
+
+/**
+ * Entry heads are re-encrypted at their unchanged revision; Discovery
+ * projections ride along with their head. Every other retained Entry key is
+ * re-wrapped under the target Vault key.
+ */
+async function prepareEntries(
+  lease: RotationLease,
+  plan: RotationPlan,
+  keyring: RotationKeyring,
+  batches: BatchUploader,
+): Promise<void> {
+  const fence = () => lease.fence
+  const discoveryRevisions = new Map<string, string>()
+  if (plan.rotatesVdk) {
+    let after: string | null = null
+    do {
+      await lease.renewIfDue()
+      const page = await getRotationDiscoveries(fence(), after)
+      for (const item of page.items) discoveryRevisions.set(item.envelope.descriptor.scope.entryId ?? '', item.sourceRevision)
+      after = page.nextAfterId
+    } while (after)
+  }
+  const entryKeys = new Map<string, RotationEntryKey>()
+  let afterId: string | null = null
+  let afterVersion: number | null = null
+  do {
+    await lease.renewIfDue()
+    const page = await getRotationEntryKeys(fence(), afterId, afterVersion)
+    for (const key of page.items) entryKeys.set(entryKeyId(scopedEntryId(key), key.descriptor.keyVersion), key)
+    afterId = page.nextAfterId
+    afterVersion = page.nextAfterVersion
+  } while (afterId)
+
+  let after: string | null = null
+  do {
+    await lease.renewIfDue()
+    const page = await getRotationEntryHeads(fence(), after)
+    for (const head of page.items) {
+      const discoveryRevision = discoveryRevisions.get(head.entryId) ?? null
+      if (!plan.rotatesVaultKey && discoveryRevision === null) continue
+      const currentKey = entryKeys.get(entryKeyId(head.entryId, head.currentKeyVersion))
+      if (!currentKey) throw new RotationRestart()
+      const sealed = await reencryptEntryHead(keyring, plan, head, currentKey, discoveryRevision)
+      if (plan.rotatesVaultKey) {
+        await rotationSelfCheck.entryHead(keyring, plan, head, sealed)
+        entryKeys.delete(entryKeyId(head.entryId, head.currentKeyVersion))
+        await batches.add('entryKeys', sealed.entryKey)
+        await batches.add('entryMemberHeads', {
+          sourceRevision: head.currentRevision, memberIndex: sealed.memberIndex, memberSecret: sealed.memberSecret,
+        })
+      }
+      if (discoveryRevision !== null) {
+        if (!sealed.agentDiscovery) throw new RotationRestart()
+        await batches.add('entryDiscoveries', { sourceRevision: discoveryRevision, envelope: sealed.agentDiscovery })
+      }
+    }
+    after = page.nextAfterId
+  } while (after)
+
+  if (!plan.rotatesVaultKey) return
+  for (const source of entryKeys.values()) {
+    const rewrapped = rewrapEntryKey(keyring, plan, source)
+    rotationSelfCheck.entryKey(keyring, plan, rewrapped)
+    await batches.add('entryKeys', rewrapped)
+  }
+}
+
+async function checkCommitted(keyring: RotationKeyring, plan: RotationPlan, input: RotateVaultInput): Promise<void> {
+  const vault = await getEncryptedVault(input.vaultId, input.signal)
+  const page = await getMemberSnapshotPage(input.vaultId, null, input.signal)
+  const head = page.items.find((item) => item.kind === 'head')
+  await checkCommittedRotation(keyring, plan, vault, input.memberKey, head?.kind === 'head' ? {
+    entryId: head.entryId, memberIndexRevision: head.memberIndexRevision, entryKey: head.entryKey, memberIndex: head.memberIndex,
+  } : null)
+}
+
+async function attempt(input: RotateVaultInput): Promise<void> {
+  const claim = await claimRotation(input.vaultId, input.rotationId, input.signal)
+  assertClaim(claim, input)
+  const plan = planOf(claim.rotation, input)
+  const publicKeys = await getRotationPublicKeys({
+    vaultId: input.vaultId, rotationId: input.rotationId, fencingToken: claim.fencingToken, signal: input.signal,
+  })
+  const current = await openCurrentRotationKeys(plan, {
+    memberVaultKey: claim.currentMemberVaultKey,
+    discoveryKey: claim.currentDiscoveryKey,
+    vaultPrivateKeys: claim.currentVaultPrivateKeys,
+    manifestSigningPublicKey: publicKeys.vaultManifestSigningPublicKey,
+    agentMessageKeySuiteId: publicKeys.vaultAgentMessageKeySuiteId,
+  }, input.memberKey)
+  let keyring: RotationKeyring
+  try {
+    keyring = await createRotationKeyring(plan, current, input.memberKey)
+  } catch (error) {
+    for (const handle of new Set([current.vaultKey, current.vdk, current.agentMessagePrivateKey, current.signing.privateKey])) handle.free()
+    throw error
+  }
+  try {
+    const lease = new RotationLease(claim, input, plan, keyring)
+    input.onStep('prepare')
+    const verify = await prepareRotation(lease, plan, keyring, claim, input)
+    input.onStep('verify')
+    await verify()
+    input.onStep('commit')
+    await lease.renewIfDue()
+    if (!await commitRotation(lease.fence)) throw new RotationRestart()
+    input.onStep('check')
+    await checkCommitted(keyring, plan, input)
+  } finally {
+    keyring.free()
+  }
+}
+
+/**
+ * Runs one Vault's staged rotation to commit. A fence loss or structural
+ * reconciliation restarts from a fresh claim with freshly generated target keys,
+ * which replace every prepared item; after three attempts the Vault fails and
+ * keeps its current keys.
+ */
+export async function rotateVault(input: RotateVaultInput): Promise<void> {
+  for (let attemptNumber = 1; ; attemptNumber += 1) {
+    try {
+      await attempt(input)
+      return
+    } catch (error) {
+      const restart = error instanceof RotationRestart || (error instanceof RotationHttpError && error.status === 409)
+      if (!restart || attemptNumber >= MAXIMUM_ATTEMPTS) throw error
+    }
+  }
+}
