@@ -17,7 +17,6 @@ export interface SecretInputProps {
   readOnly?: boolean
   monospace?: boolean
   autoComplete?: string
-  autoFocus?: boolean
   /** Show a red border to signal a validation error. */
   error?: boolean
   /** Override border + focus-border classes for a semantic read-only state. */
@@ -46,7 +45,7 @@ const PADDING_FOR_ACTION_COUNT: Record<number, string> = {
 
 export function SecretInput({
   id, label, labelClassName, value, onChange, shown, onToggleShown,
-  placeholder, disabled, readOnly, monospace, autoComplete = 'off', autoFocus, error, onBlur,
+  placeholder, disabled, readOnly, monospace, autoComplete = 'off', error, onBlur,
   borderClass, copyable, copyLabel, copyFeedback, clearCopiedSecret = true, trailingAction, onGenerate, appearance = 'input',
 }: SecretInputProps) {
   const { t } = useTranslation()
@@ -69,7 +68,6 @@ export function SecretInput({
             add ignore hints for third-party managers (1Password/LastPass/Bitwarden). */}
         <input
           id={id}
-          autoFocus={autoFocus}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}

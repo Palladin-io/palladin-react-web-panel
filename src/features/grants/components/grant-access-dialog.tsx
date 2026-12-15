@@ -43,7 +43,7 @@ import { GrantMethodsSelect } from './grant-methods-select'
 import {
   ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType,
 } from '../../../shared/types/entry-type'
-import { PasskeyGrantSummary, PasskeyGrantWarning } from './passkey-grant'
+import { PasskeyAccount, PasskeyGrantWarning } from './passkey-grant'
 import { ScriptGrantSummary } from './script-grant-summary'
 
 /**
@@ -140,7 +140,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
     && normalizeEntryType(syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.entryType) === ENTRY_TYPE_PASSKEY
   const effectiveMethods: GrantMethod[] = currentSubject?.type === GRANT_TYPE_SCRIPT_EXECUTION
     ? [GRANT_METHOD_EXEC]
-    : isPasskey ? PASSKEY_GRANT_METHODS : methods
+    : isPasskey ? methods.filter((method) => PASSKEY_GRANT_METHODS.includes(method)) : methods
 
   function resetPolicyError() {
     setPolicyError(null)
@@ -240,7 +240,13 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
                 b: <strong className="font-semibold text-[var(--cv-t1)]" />,
               }}
             />
-          ) : fullVaultId ? t('grants.create.fullVaultSubtitleFallback') : t('grants.create.subtitle')}
+          ) : fullVaultId ? t('grants.create.fullVaultSubtitleFallback') : isPasskey ? <>
+            {t('grants.passkey.createSubtitle')}{' '}
+            <strong className="font-semibold text-[var(--cv-t1)]">
+              {syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.memberLabel}
+            </strong>{' '}
+            <PasskeyAccount vaultId={entryVaultId} entryId={entryId} />.
+          </> : t('grants.create.subtitle')}
         </p>
 
         {/* Swappable subject segment. Feedback collapses when there is no error. */}
@@ -279,8 +285,6 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
             onStatusChange={setReviewedScriptRevision} />
         ) : null}
 
-        {isPasskey ? <PasskeyGrantSummary vaultId={entryVaultId} entryId={entryId} /> : null}
-
         {/* Shared policy segment */}
         <GrantPolicyFields
           idPrefix="create-grant"
@@ -303,8 +307,9 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         />
 
-        {!isPasskey && currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
+        {currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
           idPrefix="create-grant"
+          passkey={isPasskey}
           value={effectiveMethods}
           disabled={createGrant.isPending}
           error={methodsError}

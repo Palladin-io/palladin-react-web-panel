@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
@@ -248,9 +248,10 @@ describe('ApproveGrantDialog — passkey', () => {
     render(<ApproveGrantDialog grant={{ ...grant, encryptedReason: { descriptor: { binding: { requestedMethods: 7 } } } } as PendingGrant}
       review={{ ...review, entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
       isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
-    expect(screen.getByText('Inject - sign in on the website')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /how the agent/i })).toHaveTextContent('Inject - sign in on the website')
     expect(screen.queryByText(/^Get|^Exec/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: /how the agent/i })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: /how the agent/i }))
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1)
     expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject'], [], 'all'])

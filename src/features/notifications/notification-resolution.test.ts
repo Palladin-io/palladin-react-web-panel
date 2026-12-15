@@ -42,7 +42,7 @@ describe('notification local resolution', () => {
       payload: { memberLabel: 'GitHub', entryType: 'passkey', username: 'alice-dev' } }]]) } as unknown as DecryptedMemberVault
     const resolved = resolveNotificationItem(item, { vaults: new Map([[vaultId, vault]]), agents: new Map() })
     expect(notificationCardPresentation(resolved).rows).toContainEqual(expect.objectContaining({
-      labelKey: 'entries.type.passkey', value: expect.objectContaining({ text: 'alice-dev' }),
+      labelKey: 'notifications.card.rowEntry', value: expect.objectContaining({ entry: 'GitHub', passkeyAccount: 'alice-dev' }),
     }))
   })
 

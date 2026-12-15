@@ -125,7 +125,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
   }, [cryptoSessionGeneration])
 
   const unsupported = entry.type === ENTRY_TYPE_UNSUPPORTED
-  // A passkey's private key opens only behind the master password on the detail page.
+  // A passkey's private key is shown only on the detail page, where its warning fits beside it.
   const revealable = !unsupported && entry.type !== ENTRY_TYPE_PASSKEY
   const meta = unsupported ? t('entries.type.unsupported')
     : entry.type === ENTRY_TYPE_PASSKEY ? entrySubtitle(entry, entry.urlDomain, t)
