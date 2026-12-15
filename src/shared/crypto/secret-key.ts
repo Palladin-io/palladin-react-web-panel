@@ -22,12 +22,20 @@ export { DeviceWrapperError, SecretKeyError }
  */
 export const generateSecretKey = generateAccountSecret
 
-export function loadDeviceSecretKey(accountId: string): Promise<Uint8Array | null> {
-  return loadAccountSecretFromDevice(accountId)
+// Best-effort storage under disk pressure is evicted silently, taking the wrapped Secret Key with it.
+function requestPersistentStorage(): void {
+  void navigator.storage?.persist?.().catch(() => undefined)
 }
 
-export function storeDeviceSecretKey(accountId: string, secretKey: Uint8Array): Promise<void> {
-  return storeAccountSecretOnDevice(accountId, secretKey)
+export async function loadDeviceSecretKey(accountId: string): Promise<Uint8Array | null> {
+  const secretKey = await loadAccountSecretFromDevice(accountId)
+  if (secretKey) requestPersistentStorage()
+  return secretKey
+}
+
+export async function storeDeviceSecretKey(accountId: string, secretKey: Uint8Array): Promise<void> {
+  await storeAccountSecretOnDevice(accountId, secretKey)
+  requestPersistentStorage()
 }
 
 /** Explicit removal: a failed delete must surface instead of reporting success. */
