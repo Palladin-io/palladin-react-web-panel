@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mcpToolRef, openMcpCatalog, openMcpToolPolicy } from '@palladin/crypto'
+import { mcpToolRef, openMcpCatalog, openMcpToolPolicy, reduceMcpCatalog, sealMcpCatalogProposal, type McpCatalogTool } from '@palladin/crypto'
 import { fromMemberSecret } from './entry-draft'
 import { isFreed } from '../../test/test-keys'
 import { MCP_SCOPE, MCP_SECRET_VALUES, mcpMemberSecret, mcpNegativeVectors, mcpVector } from '../../test/mcp-fixture'
@@ -137,7 +137,7 @@ describe('publishing a waiting proposal', () => {
     const keys = material()
     const { catalog } = openMcpServerObjects(keys, sealed())
     const proposal = mcpVector('proposal')
-    const result = sealMcpProposalAsCatalog(keys, catalog!, '4', { baseCatalogRevision: '4', proposal: proposal.envelope })
+    const result = sealMcpProposalAsCatalog(keys, catalog!, { baseCatalogRevision: '4', proposal: proposal.envelope })
     const published = openMcpCatalog(keys.keys.catalogKey, { ...MCP_SCOPE, catalogRevision: '5' }, result.catalog)
     expect(published).toEqual((proposal as unknown as { document: unknown }).document)
     expect(result.catalogRef).toBe(published.catalogRef)
@@ -149,10 +149,29 @@ describe('publishing a waiting proposal', () => {
     expect(JSON.stringify(result)).not.toContain('query-run')
   })
 
+  it('reports an equal definition as changed only when its producer marked it', () => {
+    const keys = material()
+    const catalog = openMcpServerObjects(keys, sealed()).catalog!
+    const changesFor = (patch: (tool: McpCatalogTool) => McpCatalogTool) => sealMcpProposalAsCatalog(keys, catalog, {
+      baseCatalogRevision: '4',
+      proposal: sealMcpCatalogProposal(keys.keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '4' }, { ...catalog, tools: catalog.tools.map(patch) }),
+    }).changes
+    const at = '2026-12-16T13:00:00Z'
+    expect(changesFor((tool) => tool.name === 'query-run' ? { ...tool, change: { kind: 'changed', at } } : tool))
+      .toEqual({ added: [], changed: [mcpAuditToolRef(keys, 'query-run')], removed: [] })
+    // The catalog limits can also cut an unchanged tool: its schema is gone, but the digest stays.
+    const { name, title, description, inputSchema, outputSchema, annotations, ...rest } = catalog.tools.find((tool) => tool.name === 'query-run')!
+    const listed = { name, title, description, inputSchema, outputSchema, annotations }
+    const size = JSON.stringify([{ ...listed, reduced: null }]).length
+    const [cut] = reduceMcpCatalog({ tools: [listed], skippedToolCount: 0 }, size - 1)
+    expect([inputSchema, cut.inputSchema]).toEqual([expect.any(Object), null])
+    expect(changesFor((tool) => tool.name === 'query-run' ? { ...rest, ...cut } : tool)).toEqual({ added: [], changed: [], removed: [] })
+  })
+
   it('refuses a proposal made for another catalog revision', () => {
     const keys = material()
     const { catalog } = openMcpServerObjects(keys, sealed())
-    expect(() => sealMcpProposalAsCatalog(keys, catalog!, '4', { baseCatalogRevision: '3', proposal: mcpVector('proposal').envelope })).toThrow()
+    expect(() => sealMcpProposalAsCatalog(keys, catalog!, { baseCatalogRevision: '3', proposal: mcpVector('proposal').envelope })).toThrow()
   })
 })
 

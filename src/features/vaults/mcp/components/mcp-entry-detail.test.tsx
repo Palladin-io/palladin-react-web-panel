@@ -196,6 +196,18 @@ describe('MCP server details', () => {
     expect(publication).toMatchObject({ expectedCatalogRevision: '4', changes: { added: [ref('warehouse-run')], changed: [], removed: [ref('query-run')] } })
   })
 
+  it('only saves the setting when the proposal was made for an older catalog', async () => {
+    const user = userEvent.setup()
+    const current = catalogOf(TOOLS)
+    serve({ proposal: { baseCatalogRevision: '3',
+      proposal: sealMcpCatalogProposal(keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '3' }, catalogOf(TOOLS.slice(1))) } },
+    { autoApproveToolChanges: false, approvedCatalogRef: current.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(current.tools) }, current)
+    renderDetail()
+    await user.click(await screen.findByRole('switch', { name: 'Auto-approve tool changes' }))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Auto-approve tool changes' })).toBeChecked())
+    expect(mocks.publishMcpCatalog).not.toHaveBeenCalled()
+  })
+
   it('shows an error for a policy that does not open, and for a token state revision that moved back', async () => {
     serve({ policyRevision: '2' })
     const first = renderDetail()

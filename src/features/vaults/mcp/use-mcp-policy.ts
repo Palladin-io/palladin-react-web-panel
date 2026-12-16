@@ -20,8 +20,9 @@ export async function setAgentsCanReconnect({ head, shown }: McpServerDetail, en
 export async function setAutoApproveToolChanges({ head, shown }: McpServerDetail, enabled: boolean): Promise<void> {
   await withMcpServerMaterial(head, async (material, assertSession) => {
     const policy = withAutoApproveToolChanges(shown.policy, enabled, shown.catalog)
-    const publication = enabled && shown.proposal && shown.catalog
-      ? sealMcpProposalAsCatalog(material, shown.catalog, shown.catalogRevision, shown.proposal)
+    // Sealed first, because saving the policy deletes the proposal. One made for an older catalog is left to the Agent runtime.
+    const publication = enabled && shown.catalog && shown.proposal?.baseCatalogRevision === shown.catalogRevision
+      ? sealMcpProposalAsCatalog(material, shown.catalog, shown.proposal)
       : null
     await updateMcpPolicy(head.vaultId, head.entryId, {
       expectedPolicyRevision: shown.policyRevision,

@@ -117,16 +117,15 @@ export function mcpAuditToolRef({ scope, keys }: McpServerMaterial, tool: string
 }
 
 /**
- * Publishes a waiting proposal. Its producer already marked the new and changed tools and listed the
- * removed ones, so the document is sealed unchanged for the purpose of a catalog.
+ * Publishes a proposal made for the current catalog. Its producer compared full definitions, so its
+ * `change` marks and removed tools are final and the document is sealed unchanged as the next catalog.
  */
 export function sealMcpProposalAsCatalog(
-  material: McpServerMaterial, displayed: McpCatalogV1, catalogRevision: string,
-  proposal: { baseCatalogRevision: string; proposal: McpObjectEnvelope },
+  material: McpServerMaterial, stored: McpCatalogV1, proposal: { baseCatalogRevision: string; proposal: McpObjectEnvelope },
 ): { catalogRef: string; catalog: McpObjectEnvelope; changes: McpCatalogChanges } {
   const { scope, keys } = material
   const next = openMcpCatalogProposal(keys.catalogKey, { ...scope, baseCatalogRevision: proposal.baseCatalogRevision }, proposal.proposal)
-  const before = new Map(displayed.tools.map((tool) => [tool.name, tool]))
+  const before = new Map(stored.tools.map((tool) => [tool.name, tool]))
   const changes: McpCatalogChanges = { added: [], changed: [], removed: [] }
   for (const tool of next.tools) {
     const known = before.get(tool.name)
@@ -137,12 +136,13 @@ export function sealMcpProposalAsCatalog(
   for (const name of before.keys()) changes.removed.push(mcpAuditToolRef(material, name))
   return {
     catalogRef: next.catalogRef, changes,
-    catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: nextRevision(catalogRevision) }, next),
+    catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: nextRevision(proposal.baseCatalogRevision) }, next),
   }
 }
 
+/** With an equal digest a new mark reports a false shortened text. A different reduction alone is no change. */
 function isMarkedAsChanged(known: McpCatalogTool, tool: McpCatalogTool): boolean {
-  return known.toolDigest !== tool.toolDigest || (tool.change !== null && tool.change.at !== known.change?.at)
+  return known.toolDigest !== tool.toolDigest || known.change?.kind !== tool.change?.kind || known.change?.at !== tool.change?.at
 }
 
 /** The member's classification, else the server's hints, as every Palladin client decides it. */
