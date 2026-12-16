@@ -23,7 +23,7 @@ import {
   submissionCanCreateEntry,
   type AgentSubmissionPayload,
 } from '../../../shared/crypto/agent-submission'
-import { asMcpSubmission } from '../../../shared/crypto/mcp-create'
+import { asMcpSubmission, type McpSubmissionPayload } from '../../../shared/crypto/mcp-create'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { AGENT_STATUS_ACTIVE, AgentAvatar, getAgent } from '../../agents'
 import { useAuthStore } from '../../auth'
@@ -49,7 +49,7 @@ import {
   type OpenedSubmission,
 } from '../use-submissions'
 import { ApproverKeyNotice } from './approver-key-notice'
-import { McpSubmissionReview } from './mcp-submission-review'
+import { McpSubmissionReview, type McpSubmissionReviewProps } from './mcp-submission-review'
 import { VaultSelect } from './vault-select'
 import { useWritableVaultChoice } from './use-writable-vault-choice'
 import { urlCredentialHost } from '../../../shared/lib/credential-host'
@@ -57,6 +57,11 @@ import { urlCredentialHost } from '../../../shared/lib/credential-host'
 export interface SubmissionReviewDialogProps {
   item: SubmissionListItem
   onClose: () => void
+}
+
+function withoutTokens({ label, content }: McpSubmissionPayload): McpSubmissionReviewProps['payload'] {
+  const { server, auth, extraHeaders, apiKey, catalog } = content
+  return { label, content: { server, auth, extraHeaders, apiKey, catalog } }
 }
 
 /** Review of one pending submission; deciding it removes it from the pending list. */
@@ -67,7 +72,7 @@ export function SubmissionReviewDialog({ item, onClose }: SubmissionReviewDialog
 
   if (keyPresentation === 'ready' && review.isSuccess) {
     const mcpPayload = asMcpSubmission(review.data.payload)
-    if (mcpPayload) return <McpSubmissionReview key={item.submissionId} item={item} payload={mcpPayload} suggestedVaultId={review.data.submission.target.suggestedVaultId} onClose={onClose} />
+    if (mcpPayload) return <McpSubmissionReview key={item.submissionId} item={item} payload={withoutTokens(mcpPayload)} suggestedVaultId={review.data.submission.target.suggestedVaultId} onClose={onClose} />
     return <SubmissionReviewForm key={item.submissionId} item={item} opened={review.data} onClose={onClose} />
   }
   const code = review.error instanceof AgentSubmissionCryptoError ? review.error.code : null

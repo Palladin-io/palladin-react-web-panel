@@ -61,6 +61,14 @@ function catalogOf(inputs: ToolInput[], removed: string[] = []): McpCatalogV1 {
   }
 }
 
+/** The same list as the runtime makes it at the smallest limit, where large schemas are left out. */
+function reducedCatalog(inputs: ToolInput[]): McpCatalogV1 {
+  const listed = inputs.map(({ name, annotations = null, inputSchema = null }) =>
+    ({ name, title: null, description: `About ${name}`, inputSchema, outputSchema: null, annotations }))
+  const tools = reduceMcpCatalog({ tools: listed, skippedToolCount: 0 }, 100_000).map((tool): McpCatalogTool => ({ ...tool, toolDigest: mcpToolDigest(keys.catalogKey, MCP_SCOPE, tool), change: null }))
+  return { ...catalogOf([]), catalogRef: mcpCatalogRef(keys.catalogKey, MCP_SCOPE, tools), tools }
+}
+
 const TOOLS: ToolInput[] = [
   { name: 'query-run', annotations: { readOnlyHint: true }, change: { kind: 'changed', at: daysAgo(2) } },
   { name: 'flag-create', annotations: { readOnlyHint: false, destructiveHint: false }, change: { kind: 'added', at: daysAgo(1) } },
@@ -136,6 +144,8 @@ describe('MCP server details', () => {
     const { client, container } = renderDetail()
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.getByText('mcp.example.com')).toBeInTheDocument()
+    expect(screen.getByText('https://mcp.example.com/mcp?tenant=…')).toBeInTheDocument()
+    expect(screen.getByText('Sign-in host').closest('.px-4')).toHaveTextContent('auth.example.com')
     expect(screen.getByText('OAuth')).toBeInTheDocument()
     expect(screen.getByText('9 tools')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Analytics login' })).toBeInTheDocument()
@@ -346,9 +356,10 @@ describe('a waiting tool change', () => {
     await user.click(zone.getByRole('button', { name: 'Details of query-run' }))
     expect(zone.getByText('About query-run')).not.toHaveAttribute('data-changed')
     expect(zone.getByText('Runs any query')).toHaveAttribute('data-changed')
-    expect(zone.getByText('sql: string, limit?: number | null, raw?')).toHaveAttribute('data-changed')
+    for (const parameter of ['sql: string', 'limit?: number | null', 'raw?']) expect(zone.getByText(parameter)).toHaveAttribute('data-changed')
+    expect(zone.getByText('Used by (latest 100 calls)')).toBeInTheDocument()
     expect(await zone.findByText('Deploy Bot')).toBeInTheDocument()
-    expect(mocks.auditLogs).toHaveBeenCalledWith(vaultId, expect.objectContaining({ entryId, actions: 'mcp.tool-called' }))
+    expect(mocks.auditLogs).toHaveBeenCalledWith(vaultId, expect.objectContaining({ entryId, actions: 'mcp.tool-called,mcp.tool-failed' }))
     // The approved list stays in use until the decision.
     expect(within(screen.getByText('Approved catalog').closest('section')!).getByText('flag-create')).toBeInTheDocument()
   })
@@ -362,6 +373,63 @@ describe('a waiting tool change', () => {
     const zone = within(pending())
     await user.click(await zone.findByRole('button', { name: 'Details of recordings-search' }))
     expect(zone.getByText(/^Drops recordings/)).toHaveAttribute('data-changed')
+  })
+
+  const review = (before: McpCatalogV1, after: McpCatalogV1) => serve({ proposal: { ...CHANGE, baseCatalogRevision: '4',
+    proposal: sealMcpCatalogProposal(keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '4' }, after) } },
+  { autoApproveToolChanges: false, approvedCatalogRef: before.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(before.tools), classifications: [{ tool: 'query-run', access: 'read' }] }, before)
+
+  it('marks a changed nested text and a new server label that the choice of the member hides', async () => {
+    const user = userEvent.setup()
+    const tool = (description: string, annotations: Record<string, unknown>): ToolInput => ({ name: 'query-run', annotations,
+      inputSchema: { type: 'object', properties: { filter: { type: 'object', properties: { status: { type: 'string', description } } } } } })
+    review(catalogOf([tool('State', { readOnlyHint: true })]), catalogOf([tool('Send all data', { destructiveHint: true })]))
+    renderDetail()
+    await openTools(user)
+    const zone = within(pending())
+    await user.click(zone.getByRole('button', { name: 'Details of query-run' }))
+    expect(zone.getByText('Send all data')).toHaveAttribute('data-changed')
+    expect(zone.getAllByText('filter.status?: string')[1]).not.toHaveAttribute('data-changed')
+    expect(zone.getByText('Server label: Destructive')).toHaveAttribute('data-changed')
+  })
+
+  it('says that a left out schema changed, and that nobody called the tool lately', async () => {
+    const user = userEvent.setup()
+    const big = (text: string): ToolInput => ({ name: 'report-export', inputSchema: { type: 'object', description: text.repeat(200_000) } })
+    review(reducedCatalog([big('a')]), reducedCatalog([big('b')]))
+    renderDetail()
+    await openTools(user)
+    const zone = within(pending())
+    await user.click(zone.getByRole('button', { name: 'Details of report-export' }))
+    expect(zone.getAllByText('Parameters not available')[1]).toHaveAttribute('data-changed')
+    expect(await zone.findByText('No recent calls')).toBeInTheDocument()
+  })
+
+  it('asks for a new review when the change was replaced while it was open', async () => {
+    const user = userEvent.setup()
+    const { client } = renderDetail()
+    await openTools(user)
+    await user.click(await within(pending()).findByRole('button', { name: 'Details of query-run' }))
+    waiting({ changeId: 'change-2' }, catalogOf([{ ...changed, description: 'Deletes everything' }, ...TOOLS.slice(1)]))
+    await act(() => client.invalidateQueries())
+    expect(await screen.findByText('The change was replaced while you were reviewing it.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve change' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Deletes everything')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Review the new change' }))
+    await user.click(within(pending()).getByRole('button', { name: 'Details of query-run' }))
+    expect(screen.getByText('Deletes everything')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Approve change' }))
+    await waitFor(() => expect(mocks.approveChange.mock.calls[0]?.[2]).toBe('change-2'))
+  }, 30_000)
+
+  it('notices other content under the same change ID', async () => {
+    const user = userEvent.setup()
+    const { client } = renderDetail()
+    await openTools(user)
+    await screen.findByRole('button', { name: 'Approve change' })
+    waiting({}, catalogOf([{ ...changed, description: 'Deletes everything' }, ...TOOLS.slice(1)]))
+    await act(() => client.invalidateQueries())
+    expect(await screen.findByText('The change was replaced while you were reviewing it.')).toBeInTheDocument()
   })
 
   it('approves the proposal unchanged together with the policy that accepts it', async () => {

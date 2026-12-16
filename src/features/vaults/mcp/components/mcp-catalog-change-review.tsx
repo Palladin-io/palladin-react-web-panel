@@ -9,33 +9,42 @@ import { shortenKey } from '../../../../shared/lib/shorten-key'
 import { useAgents } from '../../../agents'
 import { SectionHeader } from '../../components/section-header'
 import { MCP_CHANGE_COLOR } from '../mcp-access-presentation'
-import type { McpCatalogChangeView, McpChangedTool, McpServerDetail, McpToolVersion } from '../use-mcp-server'
-import { useMcpToolCallers } from '../use-mcp-tool-callers'
+import type { McpToolParameter } from '../mcp-tool-schema'
+import type { McpCatalogChangeView, McpServerDetail, McpToolVersion } from '../use-mcp-server'
+import { RECENT_MCP_CALLS, useMcpToolCallers } from '../use-mcp-tool-callers'
 
 export interface McpCatalogChangeReviewProps {
   server: McpServerDetail
   change: McpCatalogChangeView
   onReload: () => void
+  /** Set when another change replaced the one the member was reading. */
+  replacement?: { onShow: () => void }
   /** Present where the decision belongs to the list; a dialog has its own buttons. */
   decision?: { busy: boolean; onDecide: (decision: 'approve' | 'reject') => void }
 }
 
-export function McpCatalogChangeReview({ server, change, onReload, decision }: McpCatalogChangeReviewProps) {
+export function McpCatalogChangeReview({ server, change, onReload, replacement, decision }: McpCatalogChangeReviewProps) {
   const { t } = useTranslation()
   const { tools } = change
   const callers = useMcpToolCallers(server, tools ? [...tools.changed.map(({ before }) => before.name), ...tools.removed.map(({ name }) => name)] : [])
+  if (replacement) return (
+    <section className="flex flex-col gap-2">
+      <SectionHeader>{t('mcp.catalog.pendingTitle')}</SectionHeader>
+      <ErrorState message={t('mcp.catalog.replaced')} retryLabel={t('mcp.catalog.reviewReplacement')} onRetry={replacement.onShow} />
+    </section>
+  )
   return (
     <section className="flex flex-col gap-2">
       <SectionHeader>{t('mcp.catalog.pendingTitle')}</SectionHeader>
       {tools ? null : <ErrorState message={t('vault.entry.detail.loadError')} onRetry={onReload} />}
       <ReadCard>
-        {tools?.added.map((tool) => <ChangeRow key={`added:${tool.name}`} kind="added" name={tool.name} shortened={tool.shortened} after={<ToolVersion tool={tool} />} />)}
+        {tools?.added.map((tool) => <ChangeRow key={`added:${tool.name}`} kind="added" name={tool.name} shortened={isShortened(tool)} after={<ToolVersion tool={tool} added />} />)}
         {tools?.changed.map((changed) => (
-          <ChangeRow key={`changed:${changed.after.name}`} kind="changed" name={changed.after.name} shortened={changed.after.shortened}
-            before={<ToolVersion tool={changed.before} usedBy={callers?.[changed.before.name]} />} after={<ToolVersion tool={changed.after} change={changed} />} />
+          <ChangeRow key={`changed:${changed.after.name}`} kind="changed" name={changed.after.name} shortened={isShortened(changed.after)}
+            before={<ToolVersion tool={changed.before} next={changed.after} usedBy={callers?.[changed.before.name]} />} after={<ToolVersion tool={changed.after} previous={changed.before} />} />
         ))}
         {tools?.removed.map((tool) => (
-          <ChangeRow key={`removed:${tool.name}`} kind="removed" name={tool.name} shortened={tool.shortened} before={<ToolVersion tool={tool} usedBy={callers?.[tool.name]} />} />
+          <ChangeRow key={`removed:${tool.name}`} kind="removed" name={tool.name} shortened={isShortened(tool)} before={<ToolVersion tool={tool} usedBy={callers?.[tool.name]} />} />
         ))}
         {tools && tools.skippedToolCount > 0 ? (
           <ReadRow label={t('mcp.catalog.pendingTitle')} hideLabel>
@@ -93,29 +102,80 @@ function ShortenedNotice() {
   return <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span>
 }
 
-/** One side of a change; values that differ from the approved version use the change colour. */
-function ToolVersion({ tool, change, usedBy }: { tool: McpToolVersion; change?: McpChangedTool; usedBy?: string[] }) {
+function isShortened(tool: McpToolVersion): boolean {
+  return tool.reduced.description !== undefined
+}
+
+/** One side of a change; what differs from the other side uses the change colour. */
+function ToolVersion({ tool, previous, next, added = false, usedBy }: { tool: McpToolVersion; previous?: McpToolVersion; next?: McpToolVersion; added?: boolean; usedBy?: string[] }) {
   const { t } = useTranslation()
   const agents = useAgents()
-  const before = change?.before
-  const rows: { key: string; label: string; value: string; changed?: boolean; mono?: boolean; notice?: boolean }[] = [
-    ...(tool.title || before?.title ? [{ key: 'title', label: t('mcp.catalog.toolTitle'), value: tool.title ?? '', changed: before && before.title !== tool.title }] : []),
-    { key: 'description', label: t('mcp.catalog.description'), value: tool.description, changed: before && before.description !== tool.description, notice: tool.shortened },
-    { key: 'parameters', label: t('mcp.catalog.parameters'), value: tool.parameters.join(', '), mono: true, changed: change?.differs.parameters },
-    ...(change?.differs.output ? [{ key: 'output', label: t('mcp.catalog.output'), value: tool.output.join(', '), mono: true, changed: true }] : []),
-    { key: 'access', label: t('mcp.catalog.classification'), value: t(`mcp.access.${tool.access}`), changed: change?.differs.access },
-    ...(usedBy ? [{ key: 'usedBy', label: t('mcp.catalog.usedBy'),
-      value: usedBy.map((id) => agents.data?.find((agent) => agent.agentId === id)?.name ?? shortenKey(id)).join(', ') }] : []),
-  ]
+  const other = previous ?? next
+  const changed = (key: 'title' | 'description' | 'access' | 'serverAccess' | 'hints') => previous !== undefined && previous[key] !== tool[key]
+  // A cut text can read the same while its full version changed.
+  const reducedChanged = (key: keyof McpToolVersion['reduced']) => previous !== undefined && previous.reduced[key] !== tool.reduced[key]
+  const outputDiffers = other !== undefined && (other.reduced.outputSchema !== tool.reduced.outputSchema || JSON.stringify(other.output) !== JSON.stringify(tool.output))
+  const hasOutput = tool.output.length > 0 || tool.reduced.outputSchema !== undefined
+  const hintsDiffer = other !== undefined && other.hints !== tool.hints
   return (
     <ReadCard>
-      {rows.map((row) => (
-        <ReadRow key={row.key} label={row.label}>
-          <span data-changed={row.changed || undefined}
-            className={`block break-words ${row.mono ? 'font-mono' : ''} ${row.changed ? 'font-medium text-[var(--cv-change)]' : ''}`}>{row.value || '—'}</span>
-          {row.notice ? <ShortenedNotice /> : null}
+      {tool.title || other?.title ? (
+        <ReadRow label={t('mcp.catalog.toolTitle')}>
+          <Value changed={changed('title') || reducedChanged('title')}>{tool.title || '—'}</Value>
+          {tool.reduced.title !== undefined ? <ShortenedNotice /> : null}
         </ReadRow>
-      ))}
+      ) : null}
+      <ReadRow label={t('mcp.catalog.description')}>
+        <Value changed={changed('description') || reducedChanged('description')}>{tool.description || '—'}</Value>
+        {isShortened(tool) ? <ShortenedNotice /> : null}
+      </ReadRow>
+      <ReadRow label={t('mcp.catalog.parameters')}><Parameters part="inputSchema" tool={tool} previous={previous} next={next} /></ReadRow>
+      {outputDiffers || (added && hasOutput) ? (
+        <ReadRow label={t('mcp.catalog.output')}><Parameters part="outputSchema" tool={tool} previous={previous} next={next} /></ReadRow>
+      ) : null}
+      <ReadRow label={t('mcp.catalog.classification')}>
+        <Value changed={changed('access')}>{t(`mcp.access.${tool.access}`)}</Value>
+        {tool.classified ? <Value changed={changed('serverAccess')}>{t('mcp.access.serverLabel', { access: t(`mcp.access.${tool.serverAccess}`) })}</Value> : null}
+        {hintsDiffer ? <Value mono changed={changed('hints')}>{tool.hints || '—'}</Value> : null}
+      </ReadRow>
+      {usedBy ? (
+        <ReadRow label={t('mcp.catalog.usedByRecently', { count: RECENT_MCP_CALLS })}>
+          <Value>{usedBy.map((id) => agents.data?.find((agent) => agent.agentId === id)?.name ?? shortenKey(id)).join(', ') || t('mcp.catalog.noRecentCalls')}</Value>
+        </ReadRow>
+      ) : null}
     </ReadCard>
+  )
+}
+
+function Parameters({ part, tool, previous, next }: { part: 'inputSchema' | 'outputSchema'; tool: McpToolVersion; previous?: McpToolVersion; next?: McpToolVersion }) {
+  const { t } = useTranslation()
+  const fields = (version: McpToolVersion) => part === 'inputSchema' ? version.input : version.output
+  const omitted = tool.reduced[part]
+  if (omitted !== undefined) {
+    return <Value changed={previous !== undefined && previous.reduced[part] !== omitted}>{t('mcp.catalog.parametersUnavailable')}</Value>
+  }
+  const other = previous ?? next
+  const comparable = other !== undefined && other.reduced[part] === undefined
+  if (fields(tool).length === 0) return <Value changed={previous !== undefined && comparable && fields(previous).length > 0}>—</Value>
+  return fields(tool).map((field) => {
+    const match = other ? fields(other).find(({ name }) => name === field.name) : undefined
+    const missing = comparable && !match
+    return (
+      <div key={field.name}>
+        {field.name ? <Value mono changed={missing || (previous !== undefined && match !== undefined && signatureOf(match) !== signatureOf(field))}>{signatureOf(field)}</Value> : null}
+        {field.detail ? <Value changed={missing || (previous !== undefined && match !== undefined && match.detail !== field.detail)}>{field.detail}</Value> : null}
+      </div>
+    )
+  })
+}
+
+function signatureOf({ name, optional, type }: McpToolParameter): string {
+  return `${name}${optional ? '?' : ''}${type ? `: ${type}` : ''}`
+}
+
+function Value({ changed = false, mono = false, children }: { changed?: boolean; mono?: boolean; children: ReactNode }) {
+  return (
+    <span data-changed={changed || undefined}
+      className={`block break-words ${mono ? 'font-mono' : ''} ${changed ? 'font-medium text-[var(--cv-change)]' : ''}`}>{children}</span>
   )
 }

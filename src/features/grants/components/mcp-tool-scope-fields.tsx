@@ -4,6 +4,7 @@ import { FeedbackSlot } from '../../../shared/components/form-field'
 import { Icon } from '../../../shared/components/icon'
 import { IconSelect } from '../../../shared/components/icon-select'
 import { McpToolBrowser } from '../../vaults/mcp/components/mcp-tool-browser'
+import { McpUnmarkedNotice } from '../../vaults/mcp/components/mcp-unmarked-notice'
 import { mcpScopeCovers, type McpScope, type McpScopeKind } from '../../../shared/crypto/mcp-grant'
 import type { McpToolView } from '../../vaults/mcp/use-mcp-server'
 import { MCP_SCOPE_KINDS, MCP_SCOPE_LABEL_KEYS } from '../mcp-scope-presentation'
@@ -41,5 +42,6 @@ export function McpToolScopeFields({ tools, value, onChange, allowedKinds = MCP_
         selection={{ selected: value.tools, onChange: (next) => onChange({ kind: 'selected', tools: next }), disabled }} />
       <FeedbackSlot visible={value.tools.length === 0} color="red">{t('mcp.scope.toolsRequired')}</FeedbackSlot>
     </> : <p className="text-meta text-[var(--cv-t3)]">{t('mcp.scope.toolCount', { count: included, total: tools.length })}</p>}
+    <McpUnmarkedNotice scopeKind={value.kind} tools={tools} />
   </fieldset>
 }

@@ -169,12 +169,13 @@ function RowValue({ value }: { value: DetailRowValue }) {
     return <span>{Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString(i18n.language)}</span>
   }
   if (value.kind === 'site') return <SiteValue host={value.host} />
+  if (value.kind === 'host') return <span className="block break-all">{value.host}</span>
   if (value.kind === 'mcpServer') {
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         {value.entry ? <McpServerIcon {...value.entry} size={MCP_ROW_ICON_SIZE} bare /> : <McpHostIcon host={value.host} size={MCP_ROW_ICON_SIZE} bare />}
         <span className="min-w-0 truncate">
-          <span className="font-semibold text-[var(--cv-t1)]">{value.name}</span>
+          <span className="font-semibold text-[var(--cv-t1)]"><bdi>{value.name}</bdi></span>
           {value.vault ? <span> · {value.vault}</span> : null}
         </span>
       </span>

@@ -14,6 +14,7 @@ import { ENTRY_TYPE_MCP } from '../../types'
 import { useMcpHandover } from '../use-mcp-handover'
 import { useMcpServerSettings } from '../use-mcp-policy'
 import type { McpServerDetail } from '../use-mcp-server'
+import { McpAddressRow } from './mcp-review-rows'
 import { McpHandoverNotice } from './mcp-handover-notice'
 
 const SETTINGS = [
@@ -58,7 +59,9 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
       {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} onRetry={reconnect} /> : null}
       <ReadCard>
         {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}>{server.description}</ReadRow> : null}
-        <ReadValueRow label={t('mcp.detail.server')} value={entry.host} />
+        <ReadValueRow label={t('mcp.detail.host')} value={entry.host} multiline />
+        <McpAddressRow label={t('mcp.detail.url')} value={server.address} />
+        {server.signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={server.signInHost} /> : null}
         <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${server.authKind}`)}</ReadRow>
         {server.apiKeyEntryId ? (
           <ReadRow label={t('mcp.detail.apiKey')}><LinkedEntry vaultId={vaultId} entryId={server.apiKeyEntryId} /></ReadRow>

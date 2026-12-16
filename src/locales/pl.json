@@ -2604,7 +2604,6 @@
   "mcp.catalog.description": "Opis",
   "mcp.catalog.parameters": "Parametry",
   "mcp.catalog.classification": "Klasyfikacja",
-  "mcp.catalog.usedBy": "Używają",
   "mcp.catalog.details": "Szczegóły {{tool}}",
   "mcp.catalog.outdated": "Zmiana została zastąpiona albo już rozpatrzona.",
   "mcp.catalog.toolTitle": "Tytuł",
@@ -2655,5 +2654,15 @@
   "vault.import.failure.mcpKeyMissing": "nie zaimportowano wpisu z kluczem API tego serwera MCP",
   "vault.import.failure.mcpOverwrite": "serwer MCP nie może nadpisać istniejącego wpisu",
   "mcp.review.serverChanged": "Serwer zmienił się w międzyczasie. Sprawdź go i potwierdź ponownie.",
-  "mcp.access.renewFailed": "Nie udało się odnowić dostępu dla: {{agents}}"
+  "mcp.access.renewFailed": "Nie udało się odnowić dostępu dla: {{agents}}",
+  "mcp.create.extraHeaders": "Dodatkowe nagłówki",
+  "mcp.create.keyHeader": "Nagłówek klucza API",
+  "mcp.review.signInHost": "Host logowania",
+  "mcp.catalog.parametersUnavailable": "Parametry niedostępne",
+  "mcp.scope.unmarked": "Obejmuje nieoznaczone narzędzia: {{count}}",
+  "mcp.detail.host": "Host",
+  "mcp.catalog.usedByRecently": "Używają (ostatnie wywołania: {{count}})",
+  "mcp.catalog.noRecentCalls": "Brak ostatnich wywołań",
+  "mcp.catalog.replaced": "Zmiana została zastąpiona w trakcie przeglądu.",
+  "mcp.catalog.reviewReplacement": "Przejrzyj nową zmianę"
 }

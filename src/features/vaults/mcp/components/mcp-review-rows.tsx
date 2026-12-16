@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { presentationIconReference } from '@palladin/crypto'
 import { ReadRow } from '../../../../shared/components/read-rows'
+import { Tooltip } from '../../../../shared/components/tooltip'
 import { useWebsiteIcon } from '../../../../shared/hooks/use-website-icon'
 import { ENTRY_TYPE_MCP } from '../../../../shared/types/entry-type'
 import { AgentAvatar, useAgents } from '../../../agents'
@@ -39,13 +40,20 @@ export function McpAgentRow({ agentId, label }: { agentId: string | null; label:
   )
 }
 
-export function McpServerRow({ name, host, entry }: { name: string; host: string; entry?: { vaultId: string; entryId: string } }) {
+/** The name can come from an Agent, so the host has its own row, outside the text the Agent controls. */
+export function McpServerRows({ name, host, entry }: { name: string; host: string; entry?: { vaultId: string; entryId: string } }) {
   const { t } = useTranslation()
-  return (
+  return <>
     <ReadRow label={t('mcp.detail.server')} actionsAlign="center" actions={(
       <span className={ROW_ICON_CLASSES}>{entry ? <McpServerIcon {...entry} size={40} /> : <McpHostIcon host={host} size={40} />}</span>
     )}>
-      <span className="block truncate"><span className="font-medium">{name}</span><span className="text-[var(--cv-t3)]"> · {host}</span></span>
+      <Tooltip content={name} className="block truncate font-medium"><bdi>{name}</bdi></Tooltip>
     </ReadRow>
-  )
+    <McpAddressRow label={t('mcp.detail.host')} value={host} />
+  </>
+}
+
+/** A long value wraps instead of being cut: its end may be the part that matters. */
+export function McpAddressRow({ label, value }: { label: string; value: string }) {
+  return <ReadRow label={label}><span className="block break-all">{value}</span></ReadRow>
 }

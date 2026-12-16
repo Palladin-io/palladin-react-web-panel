@@ -31,7 +31,8 @@ export function McpToolsTab({ server, onReload }: { server: McpServerDetail; onR
   if (!change) return browser
   return (
     <div className="flex flex-col gap-3.5">
-      <McpCatalogChangeReview server={server} change={change} onReload={onReload} decision={canManageAccess ? decision : undefined} />
+      <McpCatalogChangeReview server={server} change={change} onReload={onReload}
+        replacement={canManageAccess ? decision.replacement : undefined} decision={canManageAccess ? decision : undefined} />
       <section className="flex flex-col gap-2">
         <SectionHeader>{t('mcp.catalog.approvedTitle')}</SectionHeader>
         {browser}

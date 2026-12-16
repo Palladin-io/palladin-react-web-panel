@@ -2536,7 +2536,6 @@
   "mcp.catalog.description": "Description",
   "mcp.catalog.parameters": "Parameters",
   "mcp.catalog.classification": "Classification",
-  "mcp.catalog.usedBy": "Used by",
   "mcp.catalog.details": "Details of {{tool}}",
   "mcp.catalog.outdated": "The change was replaced or already decided.",
   "mcp.catalog.toolTitle": "Title",
@@ -2587,5 +2586,16 @@
   "vault.import.failure.mcpKeyMissing": "the API key entry of this MCP server was not imported",
   "vault.import.failure.mcpOverwrite": "an MCP server cannot overwrite an existing entry",
   "mcp.review.serverChanged": "The server changed in the meantime. Check it and confirm again.",
-  "mcp.access.renewFailed": "Access could not be renewed for: {{agents}}"
+  "mcp.access.renewFailed": "Access could not be renewed for: {{agents}}",
+  "mcp.create.extraHeaders": "Extra headers",
+  "mcp.create.keyHeader": "API key header",
+  "mcp.review.signInHost": "Sign-in host",
+  "mcp.catalog.parametersUnavailable": "Parameters not available",
+  "mcp.scope.unmarked_one": "Includes {{count}} unmarked tool",
+  "mcp.scope.unmarked_other": "Includes {{count}} unmarked tools",
+  "mcp.detail.host": "Host",
+  "mcp.catalog.usedByRecently": "Used by (latest {{count}} calls)",
+  "mcp.catalog.noRecentCalls": "No recent calls",
+  "mcp.catalog.replaced": "The change was replaced while you were reviewing it.",
+  "mcp.catalog.reviewReplacement": "Review the new change"
 }

@@ -21,7 +21,9 @@ import { useAuthStore } from '../../auth'
 import { GrantDurationSelect, grantDurationToPolicy, type GrantDurationChoice } from '../../grants'
 import { MCP_SCOPE_LABEL_KEYS } from '../../grants/mcp-scope-presentation'
 import { SectionHeader } from '../../vaults/components/section-header'
-import { McpAgentRow, McpServerRow } from '../../vaults/mcp/components/mcp-review-rows'
+import { maskedMcpAddress, otherSignInHost } from '../../vaults/mcp/mcp-address'
+import { McpUnmarkedNotice } from '../../vaults/mcp/components/mcp-unmarked-notice'
+import { McpAddressRow, McpAgentRow, McpServerRows } from '../../vaults/mcp/components/mcp-review-rows'
 import { McpToolBrowser } from '../../vaults/mcp/components/mcp-tool-browser'
 import type { McpToolView } from '../../vaults/mcp/use-mcp-server'
 import type { SubmissionListItem } from '../api/submissions-api'
@@ -35,7 +37,8 @@ const QUICK_SCOPE_ICONS: Record<(typeof QUICK_SCOPES)[number], string> = { readO
 
 export interface McpSubmissionReviewProps {
   item: SubmissionListItem
-  payload: McpSubmissionPayload
+  /** The tokens stay in the review query: nothing here shows them. */
+  payload: Pick<McpSubmissionPayload, 'label'> & { content: Omit<McpSubmissionPayload['content'], 'tokenState'> }
   suggestedVaultId?: string
   onClose: () => void
 }
@@ -55,7 +58,8 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
   // Access needs the Agent's current key, so an Agent that cannot receive one gets only the server.
   const canGrant = agent.data?.status === AGENT_STATUS_ACTIVE && Boolean(agent.data.publicKey)
   const grantToAgent = grantChosen && canGrant
-  const { server, auth, apiKey, catalog } = payload.content
+  const { server, auth, apiKey, catalog, extraHeaders } = payload.content
+  const signInHost = otherSignInHost(auth, server.host)
   const iconReference = useWebsiteIcon(server.host) ?? undefined
   const busy = approve.isPending || deny.isPending
   const tools: McpToolView[] = catalog.tools.map((tool) => {
@@ -72,8 +76,7 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
   }
 
   const handleApprove = () => approve.mutate({
-    submissionId: item.submissionId, agentId: item.agentId, vaultId, payload, iconReference,
-    keyLabel: t('mcp.review.keyName', { name: payload.label }),
+    item, vaultId, iconReference,
     grant: grantToAgent ? { scope: { kind: scope }, policy: grantDurationToPolicy(duration) } : null,
   }, {
     onSuccess: (result) => {
@@ -108,8 +111,12 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
       <div className="flex flex-col gap-4">
         <ReadCard>
           <McpAgentRow agentId={item.agentId} label={t('mcp.review.agent')} />
-          <McpServerRow name={payload.label} host={server.host} />
+          <McpServerRows name={payload.label} host={server.host} />
+          <McpAddressRow label={t('mcp.detail.url')} value={maskedMcpAddress(server.url)} />
           <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${auth.kind}`)}</ReadRow>
+          {signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={signInHost} /> : null}
+          {auth.kind === 'header' ? <McpAddressRow label={t('mcp.create.keyHeader')} value={auth.headerName} /> : null}
+          {extraHeaders.length > 0 ? <McpAddressRow label={t('mcp.create.extraHeaders')} value={extraHeaders.map(({ name }) => name).join(', ')} /> : null}
           {apiKey ? <ReadSecretRow label={t('mcp.detail.apiKey')} value={apiKey.value} monospace /> : null}
           <ReadRow label={t('mcp.review.access')} actionsAlign="center" actions={(
             <ToggleSwitch checked={grantToAgent} label={t('mcp.review.grantToAgent', { agent: item.agentName })} onChange={setGrantChosen} disabled={busy || !canGrant} />
@@ -118,13 +125,16 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
           </ReadRow>
         </ReadCard>
         <VaultSelect id="mcp-submission-vault" value={vaultId} onChange={setVaultId} disabled={busy} />
-        <div className="grid grid-cols-2 gap-3">
-          <IconSelect id="mcp-submission-scope" label={t('mcp.review.scope')} value={scope} disabled={busy || !grantToAgent}
-            options={QUICK_SCOPES.map((kind) => ({
-              value: kind, label: t(MCP_SCOPE_LABEL_KEYS[kind]), icon: <Icon name={QUICK_SCOPE_ICONS[kind]} size={16} className="text-[var(--cv-icon-muted)]" />,
-            }))}
-            onChange={(next) => setScope(next as (typeof QUICK_SCOPES)[number])} />
-          <GrantDurationSelect label={t('mcp.review.duration')} value={duration} onChange={setDuration} disabled={busy || !grantToAgent} />
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-3">
+            <IconSelect id="mcp-submission-scope" label={t('mcp.review.scope')} value={scope} disabled={busy || !grantToAgent}
+              options={QUICK_SCOPES.map((kind) => ({
+                value: kind, label: t(MCP_SCOPE_LABEL_KEYS[kind]), icon: <Icon name={QUICK_SCOPE_ICONS[kind]} size={16} className="text-[var(--cv-icon-muted)]" />,
+              }))}
+              onChange={(next) => setScope(next as (typeof QUICK_SCOPES)[number])} />
+            <GrantDurationSelect label={t('mcp.review.duration')} value={duration} onChange={setDuration} disabled={busy || !grantToAgent} />
+          </div>
+          {grantToAgent ? <McpUnmarkedNotice scopeKind={scope} tools={tools} /> : null}
         </div>
         {!canManageVaults ? <p className="text-meta text-[var(--cv-t3)]" role="status">{t('submissions.decision.vaultManageRequired')}</p> : null}
         <section className="flex flex-col gap-2">

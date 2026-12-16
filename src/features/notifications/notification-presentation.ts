@@ -29,6 +29,8 @@ export type DetailRowValue =
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'site'; host: string }
+  /** Wraps, because a cut host can hide where it really points. */
+  | { kind: 'host'; host: string }
   | { kind: 'mcpServer'; name: string; vault: string | null; host: string; entry: { vaultId: string; entryId: string } | null }
 
 /** One labelled detail row inside a card. */
@@ -96,6 +98,11 @@ function textRow(labelKey: string, text: string | undefined): DetailRow {
 /** Convenience: a text row sourced directly from a metadata key (with `—`). */
 function metaRow(item: NotificationItem, labelKey: string, key: string): DetailRow {
   return textRow(labelKey, meta(item, key))
+}
+
+function mcpHostRow(item: NotificationItem): DetailRow {
+  const host = meta(item, 'mcpHost')
+  return host ? { labelKey: 'notifications.card.rowMcpHost', value: { kind: 'host', host } } : textRow('notifications.card.rowMcpHost', undefined)
 }
 
 function idRow(item: NotificationItem, labelKey: string, key: string): DetailRow {
@@ -376,7 +383,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           mcpServerRow(item),
-          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
         ],
       }
@@ -393,7 +400,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           mcpServerRow(item),
-          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          mcpHostRow(item),
           i18nRow('notifications.card.rowMcpStatus', isRequired ? 'mcp.status.reconnectRequired' : 'mcp.status.connected'),
         ],
       }
@@ -408,7 +415,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           mcpServerRow(item),
-          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpChanges', 'mcpChanges'),
         ],
       }
@@ -422,7 +429,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           mcpServerRow(item),
-          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpTools', 'mcpTools'),
         ],
       }

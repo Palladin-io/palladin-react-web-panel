@@ -72,7 +72,7 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - The stricter of the server's and the sealed `autoApproveToolChanges` applies. In approval mode the catalog
   opens only with the approval values of the sealed policy; otherwise no tool is shown.
 - The token state is opened only to learn whether a refresh token exists. `useMcpServer` results hold no key,
-  token, header value or full URL, use `gcTime: 0` and disappear on lock.
+  token, header value or query value of the address (`maskedMcpAddress`), use `gcTime: 0` and disappear on lock.
 - Every policy write (`mcp/use-mcp-policy.ts`) replaces the revision on the screen. Switching automatic
   approval off approves exactly the shown catalog; switching it on re-seals a waiting proposal as the catalog.
   Requests and audit name a tool only by `toolRef`.
@@ -80,12 +80,18 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - A waiting tool change is shown by `McpCatalogChangeReview` in the Tools tab and in the Inbox dialog, with one decision
   hook. `openMcpCatalogDiff` decides what differs for the member and never relies only on the Agent's marks. Approval seals
   the proposal unchanged as the next catalog with a policy that accepts exactly it; an outdated decision reloads the server
-  instead of saving. "Used by" comes from the latest tool calls in the audit log.
+  instead of saving. "Used by" comes from the latest tool calls in the audit log. `useDecideMcpCatalog` remembers the change
+  that was opened, with its content; another one hides the buttons until the member opens it. `schemaParameters` lists every
+  field and keyword of a schema, so no part of a definition changes unseen.
 - List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
 
 - A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them
   again with the same scope: in the same request when a Key changes (one failure saves nothing), and after a restore.
   Grants marked `needsRefresh` are repaired by the next member with `VaultManage` and `GrantManage` who opens the server.
+  Each grant is repaired on its own; the Agents tab names the Agents it could not help.
+- `currentEntryRevision` of the member index decides which server and Key revision may be sealed. An answer with another
+  revision, or an index lower than one this page has seen, stops every grant, repair, Key update, edit and MCP or Key
+  restore (`McpEntryChangedError`). New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 

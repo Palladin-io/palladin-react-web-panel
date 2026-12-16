@@ -14,7 +14,7 @@ import { useDecideMcpCatalog } from '../use-decide-mcp-catalog'
 import { useMcpEntryHead } from '../use-mcp-entry-head'
 import { useMcpServer, type McpCatalogChangeView, type McpServerDetail } from '../use-mcp-server'
 import { McpCatalogChangeReview } from './mcp-catalog-change-review'
-import { McpAgentRow, McpServerRow } from './mcp-review-rows'
+import { McpAgentRow, McpServerRows } from './mcp-review-rows'
 
 interface McpCatalogReviewDialogProps { vaultId: string; entryId: string; onClose: () => void }
 
@@ -43,22 +43,22 @@ function ChangeReview({ server, change, onReload, onClose }: { server: McpServer
   const canDecide = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
   const vault = useMemberSyncStore((state) => state.vaults.get(server.head.vaultId))
   const entry = vault?.entries.get(server.head.entryId)?.payload
-  const { busy, onDecide } = useDecideMcpCatalog(server, onClose)
+  const { busy, onDecide, replacement } = useDecideMcpCatalog(server, onClose)
   return (
-    <ReviewFrame onClose={busy ? undefined : onClose} footer={canDecide ? <>
+    <ReviewFrame onClose={busy ? undefined : onClose} footer={canDecide && !replacement ? <>
       <Button variant="danger" size="sm" className="flex-1" disabled={busy} onClick={() => onDecide('reject')}>{t('mcp.catalog.reject')}</Button>
       <Button variant="positive" size="sm" className="flex-[2]" disabled={busy || !change.tools} onClick={() => onDecide('approve')}>{t('mcp.catalog.approve')}</Button>
     </> : undefined}>
       <div className="flex flex-col gap-4">
         <ReadCard>
           {change.detectedByAgentId ? <McpAgentRow agentId={change.detectedByAgentId} label={t('mcp.review.detectedBy')} /> : null}
-          <McpServerRow name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={server.head} />
+          <McpServerRows name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={server.head} />
           <ReadRow label={t('mcp.review.detected')}>
             <time dateTime={change.detectedAt} title={formatGrantDate(change.detectedAt)}>{formatRelativeTime(change.detectedAt, t)}</time>
           </ReadRow>
           <ReadRow label={t('vault.vault')}>{vault?.metadata?.name ?? ''}</ReadRow>
         </ReadCard>
-        <McpCatalogChangeReview server={server} change={change} onReload={onReload} />
+        <McpCatalogChangeReview server={server} change={change} onReload={onReload} replacement={canDecide ? replacement : undefined} />
       </div>
     </ReviewFrame>
   )

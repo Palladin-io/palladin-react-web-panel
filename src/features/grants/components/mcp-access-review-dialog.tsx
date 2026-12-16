@@ -8,7 +8,7 @@ import { ModalShell } from '../../../shared/components/modal-shell'
 import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { mcpScopeCovers, type McpScope } from '../../../shared/crypto/mcp-grant'
-import { McpAgentRow, McpServerRow } from '../../vaults/mcp/components/mcp-review-rows'
+import { McpAgentRow, McpServerRows } from '../../vaults/mcp/components/mcp-review-rows'
 import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
 import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import type { McpEntryHead } from '../../vaults/mcp/mcp-material'
@@ -120,7 +120,7 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
       <div className="flex flex-col gap-4">
         <ReadCard>
           <McpAgentRow agentId={grant.agentId} label={t('mcp.review.agent')} />
-          <McpServerRow name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={grant} />
+          <McpServerRows name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={grant} />
           <ReadRow label={t('notifications.card.rowReason')}><span className="whitespace-pre-wrap break-words">{reason}</span></ReadRow>
           <ReadRow label={t('mcp.review.requestedScope')}>{mcpScopeLabel(requested, t)}</ReadRow>
           {missing.length > 0 ? (
