@@ -31,7 +31,8 @@ export interface RotateVaultInput {
   onStep: (step: RotationStep) => void
 }
 
-const LEASE_RENEW_AFTER_MS = 60_000
+// The backend checks the 120 s lease when an upload ends, so a 60 s request must not start late in it.
+const LEASE_RENEW_AFTER_MS = 30_000
 const MAXIMUM_ATTEMPTS = 3
 const MAXIMUM_BATCH_ITEMS = 100
 // Complete Member heads carry MemberSecret ciphertext; the backend pages them by ten.
@@ -351,15 +352,24 @@ async function checkCommitted(
   } : null)
 }
 
-/** `commitError` is set when the commit's outcome is unknown: a Vault still on its old keys was then not rotated. */
+// The server may still be committing when the client gives up: 1,000 Entries took 4 s.
+const UNKNOWN_COMMIT_RECHECK_DELAYS_MS = [2_000, 4_000, 8_000]
+
+/**
+ * `commitError` is set when the commit's outcome is unknown. Only a Vault that
+ * stays on its old keys through every re-read counts as not rotated.
+ */
 function committedCheck(plan: RotationPlan, ownWrapper: MemberVaultKeyEnvelopeContract, commitError: unknown): RotationCheck {
   const check: RotationCheck = async (memberKey, signal) => {
-    try {
-      await checkCommitted(plan, ownWrapper, memberKey, signal)
-    } catch (error) {
-      if (commitError !== null && error instanceof RotationBindingError) throw commitError
-      throw new RotationUncheckedError(check, error)
+    for (const delay of commitError === null ? [null] : [...UNKNOWN_COMMIT_RECHECK_DELAYS_MS, null]) {
+      try {
+        return await checkCommitted(plan, ownWrapper, memberKey, signal)
+      } catch (error) {
+        if (commitError === null || !(error instanceof RotationBindingError)) throw new RotationUncheckedError(check, error)
+      }
+      if (delay !== null) await new Promise((resolve) => setTimeout(resolve, delay))
     }
+    throw commitError
   }
   return check
 }

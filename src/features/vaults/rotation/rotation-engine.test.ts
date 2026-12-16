@@ -156,7 +156,7 @@ async function backend(): Promise<Fixture> {
   api.getRotationAssets.mockImplementation(async () => page(store.assets()))
   api.downloadAssetCiphertext.mockImplementation(async ({ downloadUrl }: { downloadUrl: string }) => store.download(downloadUrl))
   api.putRotationAsset.mockImplementation(async (_fence: unknown, id: string, ciphertext: string, sha: string) => store.putAsset(id, ciphertext, sha))
-  api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never) => store.readBack(after))
+  api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never, size: number) => store.readBack(after, size))
   let committed = false
   api.commitRotation.mockImplementation(async (_fence: unknown, digest: string) => {
     committed = digest === store.digest()
@@ -214,7 +214,11 @@ describe('rotateVault', () => {
     vi.clearAllMocks()
     world = await backend()
   })
-  afterEach(() => world.free())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.spyOn(Date, 'now').mockRestore()
+    world.free()
+  })
 
   it('rotates every key family so the remaining Member opens the new Vault key and the removed principals get nothing', async () => {
     const steps: RotationStep[] = []
@@ -303,10 +307,61 @@ describe('rotateVault', () => {
     expect(api.commitRotation).toHaveBeenCalledTimes(1)
   })
 
+  /** Runs the waits between re-reads without their real duration. */
+  const settle = async <T,>(work: Promise<T>): Promise<T> => {
+    let settled = false
+    const done = work.finally(() => { settled = true })
+    done.catch(() => undefined)
+    while (!settled) await vi.advanceTimersByTimeAsync(500)
+    return done
+  }
+
+  it('waits for a commit the server finishes after the client gave up', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const commit = api.commitRotation.getMockImplementation()!
+    api.commitRotation.mockImplementationOnce(async (...args: unknown[]) => {
+      setTimeout(() => { void commit(...args) }, 5_000)
+      throw new TypeError('timed out')
+    })
+
+    await settle(run(world))
+
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+    expect(api.claimRotation).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a commit that never reached the server as not rotated', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
     api.commitRotation.mockRejectedValueOnce(new TypeError('offline'))
 
-    await expect(run(world)).rejects.toThrow('offline')
+    await expect(settle(run(world))).rejects.toThrow('offline')
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('renews the lease between slow icons and reads each one through its own fresh link', async () => {
+    let now = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    let claimedAt = now
+    const claim = api.claimRotation.getMockImplementation()!
+    api.claimRotation.mockImplementation(async () => {
+      const first = await claim()
+      claimedAt = now
+      const pendingDiscoveryKey = world.batches.find((batch) => batch.discoveryKey)?.discoveryKey
+      return pendingDiscoveryKey ? { ...first, preparedMaterialReset: false, pendingDiscoveryKey } : first
+    })
+    const ages: number[] = []
+    const put = api.putRotationAsset.getMockImplementation()!
+    api.putRotationAsset.mockImplementation(async (...args: unknown[]) => { now += 59_000; ages.push(now - claimedAt); return put(...args) })
+    const download = api.downloadAssetCiphertext.getMockImplementation()!
+    api.downloadAssetCiphertext.mockImplementation(async (...args: unknown[]) => { now += 59_000; return download(...args) })
+
+    await run(world)
+
+    expect(ages).toHaveLength(4)
+    expect(Math.max(...ages)).toBeLessThan(100_000)
+    expect(api.commitRotation).toHaveBeenCalledExactlyOnceWith(expect.anything(), world.store.digest())
+    const sizes = api.getRotationPreparedItems.mock.calls.map((call) => call[2] as number)
+    expect(sizes.filter((size) => size === 1)).toHaveLength(5)
   })
 
   it('never accepts another Vault key in the repeated check', async () => {
@@ -412,7 +467,7 @@ describe('rotateVault', () => {
     ['an uploaded item is missing', (store: Store) => store.drop(9)],
     ['a stored icon was altered', (store: Store) => store.corrupt(10)],
   ])('prepares again instead of committing when %s', async (_name, damage) => {
-    api.getRotationPreparedItems.mockImplementationOnce(async () => { damage(world.store); return world.store.readBack(null) })
+    api.getRotationPreparedItems.mockImplementationOnce(async () => { damage(world.store); return world.store.readBack(null, 100) })
 
     await run(world)
 
@@ -421,7 +476,7 @@ describe('rotateVault', () => {
   })
 
   it('keeps the current keys when the stored set never matches', async () => {
-    api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never) => { world.store.corrupt(1); return world.store.readBack(after) })
+    api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never, size: number) => { world.store.corrupt(1); return world.store.readBack(after, size) })
 
     await expect(run(world)).rejects.toThrow('Prepared rotation set does not match the uploaded material')
     expect(api.claimRotation).toHaveBeenCalledTimes(3)

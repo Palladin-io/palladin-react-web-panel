@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-const apiMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const apiMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))
-import { commitRotation, getRotationMembers, listPendingRotations } from './rotation-api'
+import {
+  commitRotation, getRotationMembers, getRotationPreparedItems, listPendingRotations, prepareRotationBatch, putRotationAsset,
+} from './rotation-api'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const fence = { vaultId: id, rotationId: id, fencingToken: id, signal: new AbortController().signal }
@@ -26,6 +28,23 @@ describe('rotation transport', () => {
     apiMock.get.mockResolvedValueOnce(response({ items: [{ memberId: id, recipientKeyVersion: -1, keySuiteId: 'palladin-xwing-v1',
       publicKey: 'public-key' }], nextAfterId: null }))
     await expect(getRotationMembers(fence)).rejects.toThrow()
+  })
+
+  it('gives only the heavy calls more time than the client default', async () => {
+    apiMock.get.mockImplementation(async () => response({ items: [], nextAfterId: null, next: null }))
+    apiMock.put.mockImplementation(async () => response({}))
+    apiMock.post.mockImplementation(async () => response({}))
+    await listPendingRotations()
+    expect(apiMock.get.mock.lastCall?.[1]).not.toHaveProperty('timeout')
+
+    await getRotationMembers(fence)
+    await getRotationPreparedItems(fence, null, 100).catch(() => undefined)
+    await prepareRotationBatch(fence, {})
+    await putRotationAsset(fence, id, '', '')
+    await commitRotation(fence, 'digest')
+    for (const call of [...apiMock.get.mock.calls.slice(-2), ...apiMock.put.mock.calls.slice(-2), ...apiMock.post.mock.calls.slice(-1)]) {
+      expect(call[1]).toMatchObject({ timeout: 60_000 })
+    }
   })
 
   it('reports a structural commit conflict as a reconciliation, not a failure', async () => {

@@ -176,10 +176,14 @@ export async function readBackPreparedSet(input: ReadBackInput): Promise<string>
   }
 
   let after: RotationPreparedItemCursor | null = null
-  do {
+  let pageSize = 100
+  let more = true
+  while (more) {
     await input.renewIfDue()
-    const page = await getRotationPreparedItems(input.fence(), after)
-    for (const item of page.items) {
+    const page = await getRotationPreparedItems(input.fence(), after, pageSize)
+    // Icons come last. Their download links live for a minute, so each one gets its own page and lease renewal.
+    const firstAsset = pageSize === 1 ? -1 : page.items.findIndex((item) => item.kindCode === KIND.asset)
+    for (const item of firstAsset < 0 ? page.items : page.items.slice(0, firstAsset)) {
       const payload = decodeBase64Url(item.payload, 2 * 1024 * 1024)
       records.push(preparedItemRecord({ ...item, payload }))
       const expected = sent.digest(itemKey(item.kindCode, item.subjectId, item.subjectVersion))
@@ -190,8 +194,15 @@ export async function readBackPreparedSet(input: ReadBackInput): Promise<string>
       await open(item, parsed.data)
       matched += 1
     }
-    after = page.next
-  } while (after)
+    if (firstAsset < 0) {
+      after = page.next
+      more = after !== null
+    } else {
+      pageSize = 1
+      const last = page.items[firstAsset - 1]
+      if (last) after = { kindCode: last.kindCode, subjectId: last.subjectId, subjectVersion: last.subjectVersion }
+    }
+  }
   if (matched !== sent.size || (plan.rotatesVaultKey && !ownWrapper)) throw new PreparedSetMismatchError()
   return preparedSetDigest(records)
 }

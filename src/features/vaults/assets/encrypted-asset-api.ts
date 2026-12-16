@@ -2,8 +2,15 @@ import { HTTPError } from 'ky'
 import { z } from 'zod'
 import { sha256Base64Url } from '../../../shared/crypto/digest'
 import { api } from '../../../shared/api/client'
+import { combineAbortSignals } from '../../../shared/lib/combine-abort-signals'
 import { encodeBase64Url, type EncryptedAssetMediaType, type EncryptedAssetTarget } from '@palladin/crypto'
 import { SupersededAssetKeyError } from './superseded-asset-key'
+
+/**
+ * For requests that carry a whole icon or a large batch: a 2 MiB icon needs
+ * 11 s at 2 Mbit/s and 45 s at 0.5 Mbit/s, so the client's 10 s default would fail on every retry.
+ */
+export const LARGE_TRANSFER_TIMEOUT_MS = 60_000
 
 const canonicalUuid = z.string().uuid().refine((value) => value === value.toLowerCase())
 export const encryptedAssetMetadataSchema = z.object({
@@ -45,6 +52,7 @@ export async function uploadEncryptedAsset(input: EncryptedAssetUpload): Promise
         ciphertext: encodeBase64Url(input.ciphertext),
         ciphertextSha256,
       },
+      timeout: LARGE_TRANSFER_TIMEOUT_MS,
     })
   } catch (error) {
     if (await targetsSupersededKey(error)) throw new SupersededAssetKeyError()
@@ -85,7 +93,8 @@ export async function downloadAssetCiphertext(
 ): Promise<Uint8Array> {
   const url = new URL(source.downloadUrl)
   if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('Encrypted asset download URL must use HTTPS')
-  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+  const timeout = AbortSignal.timeout(LARGE_TRANSFER_TIMEOUT_MS)
+  const response = await fetch(url, { signal: signal ? combineAbortSignals([signal, timeout]) : timeout, credentials: 'omit', referrerPolicy: 'no-referrer' })
   const ciphertext = await readBoundedCiphertext(response, source.ciphertextLength)
   if (sha256Base64Url(ciphertext) !== source.ciphertextSha256) throw new Error('Encrypted asset digest mismatch')
   return ciphertext

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../../shared/api/client'
-import { encryptedAssetMetadataSchema } from '../assets/encrypted-asset-api'
+import { encryptedAssetMetadataSchema, LARGE_TRANSFER_TIMEOUT_MS } from '../assets/encrypted-asset-api'
 import { readBoundedJson } from '../sync/member-sync-api'
 import {
   agentDiscoveryEnvelopeSchema,
@@ -193,7 +193,7 @@ function source<T>(path: string, schema: z.ZodType<T>, pageSize = 100) {
         fencingToken: fence.fencingToken, pageSize,
         ...(afterId ? { afterId } : {}), ...(afterVersion !== null ? { afterVersion } : {}),
       },
-      signal: fence.signal, throwHttpErrors: false,
+      signal: fence.signal, throwHttpErrors: false, timeout: LARGE_TRANSFER_TIMEOUT_MS,
     })
     return parse(response, schema)
   }
@@ -205,15 +205,16 @@ export const getRotationFullGrants = source('full-grants', fullGrantSourceSchema
 export const getRotationEntryKeys = source('entry-keys', entryKeySourceSchema)
 export const getRotationEntryHeads = source('entry-member-heads', entryHeadSourceSchema, 10)
 export const getRotationDiscoveries = source('discoveries', discoverySourceSchema)
-export const getRotationAssets = source('assets', assetSourceSchema)
+// One at a time: a download link lives for a minute, and each icon is uploaded before the next is read.
+export const getRotationAssets = source('assets', assetSourceSchema, 1)
 
-export async function getRotationPreparedItems(fence: RotationFence, after: RotationPreparedItemCursor | null) {
+export async function getRotationPreparedItems(fence: RotationFence, after: RotationPreparedItemCursor | null, pageSize: number) {
   const response = await api.get(`${base(fence.vaultId, fence.rotationId)}/prepared-items`, {
     searchParams: {
-      fencingToken: fence.fencingToken, pageSize: 100,
+      fencingToken: fence.fencingToken, pageSize,
       ...(after ? { afterKindCode: after.kindCode, afterSubjectId: after.subjectId, afterSubjectVersion: after.subjectVersion } : {}),
     },
-    signal: fence.signal, throwHttpErrors: false,
+    signal: fence.signal, throwHttpErrors: false, timeout: LARGE_TRANSFER_TIMEOUT_MS,
   })
   return parse(response, preparedItemPageSchema)
 }
@@ -222,7 +223,7 @@ export async function putRotationAsset(fence: RotationFence, assetId: string, ci
   const { vaultId, rotationId, fencingToken } = fence
   const response = await api.put(`${base(vaultId, rotationId)}/assets/${assetId}`, {
     json: { vaultId, rotationId, assetId, fencingToken, ciphertext, ciphertextSha256 },
-    signal: fence.signal, throwHttpErrors: false,
+    signal: fence.signal, throwHttpErrors: false, timeout: LARGE_TRANSFER_TIMEOUT_MS,
   })
   if (!response.ok) throw new RotationHttpError(response.status)
   await response.body?.cancel().catch(() => undefined)
@@ -246,7 +247,7 @@ export interface RotationBatch {
 export async function prepareRotationBatch(fence: RotationFence, batch: RotationBatch): Promise<void> {
   const response = await api.put(`${base(fence.vaultId, fence.rotationId)}/batch`, {
     json: { vaultId: fence.vaultId, rotationId: fence.rotationId, fencingToken: fence.fencingToken, ...batch },
-    signal: fence.signal, throwHttpErrors: false,
+    signal: fence.signal, throwHttpErrors: false, timeout: LARGE_TRANSFER_TIMEOUT_MS,
   })
   if (!response.ok) throw new RotationHttpError(response.status)
   await response.body?.cancel().catch(() => undefined)
@@ -256,7 +257,7 @@ export async function prepareRotationBatch(fence: RotationFence, batch: Rotation
 export async function commitRotation(fence: RotationFence, preparedSetDigest: string): Promise<boolean> {
   const response = await api.post(`${base(fence.vaultId, fence.rotationId)}/commit`, {
     json: { vaultId: fence.vaultId, rotationId: fence.rotationId, fencingToken: fence.fencingToken, preparedSetDigest },
-    signal: fence.signal, throwHttpErrors: false,
+    signal: fence.signal, throwHttpErrors: false, timeout: LARGE_TRANSFER_TIMEOUT_MS,
   })
   await response.body?.cancel().catch(() => undefined)
   if (response.status === 409) return false

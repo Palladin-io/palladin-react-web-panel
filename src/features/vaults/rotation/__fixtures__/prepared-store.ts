@@ -84,16 +84,17 @@ export function createRotationStore(vaultId: string) {
       return kind === 'current' ? assets.get(assetId)!.ciphertext : items.get(`10:${assetId}:0`)!.asset!
     },
     pendingAsset: (assetId: string) => items.get(`10:${assetId}:0`)!.asset!,
-    readBack(after: RotationPreparedItemCursor | null) {
+    readBack(after: RotationPreparedItemCursor | null, limit: number) {
       const all = ordered()
       const from = after ? all.findIndex((item) => item.kindCode === after.kindCode && item.subjectId === after.subjectId
         && item.subjectVersion === after.subjectVersion) + 1 : 0
-      const window = all.slice(from, from + this.pageSize)
+      const size = Math.min(this.pageSize, limit)
+      const window = all.slice(from, from + size)
       return {
         items: window.map(({ asset, payload, ...item }) => ({
           ...item, payload: payload.toString('base64url'), assetDownloadUrl: asset ? `https://assets.test/pending/${item.subjectId}` : null,
         })),
-        next: window.length === this.pageSize ? window.at(-1)! : null,
+        next: window.length === size ? window.at(-1)! : null,
       }
     },
     digest() {

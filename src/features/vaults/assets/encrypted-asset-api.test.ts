@@ -38,6 +38,7 @@ describe('encrypted presentation asset transport', () => {
         ciphertext: 'AQIDBA',
         ciphertextSha256: expectedDigest,
       },
+      timeout: 60_000,
     })
   })
 
