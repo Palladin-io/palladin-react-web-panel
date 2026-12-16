@@ -50,7 +50,7 @@ function RotationDialog() {
   const ownDone = !running && ready.length === 0
   const unloaded = rows.length === 0 && !known
   const completion = !ownDone || !known ? null
-    : !others ? 'rotation.allDone' : others.waitingCount > 0 ? 'rotation.partialDone' : null
+    : !others ? (rows.length > 0 ? 'rotation.allDone' : null) : others.waitingCount > 0 ? 'rotation.partialDone' : null
   return (
     <ModalShell ariaLabel={t('rotation.title')} title={t('rotation.title')} width={560} trapFocus onClose={closeRotation}
       footer={(
@@ -78,7 +78,7 @@ function RotationDialog() {
             </span>
           </div>
           {unloaded && !pendingFailed ? <SkeletonBlock height="3.5rem" rounded="xl" /> : null}
-          {unloaded ? null : <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+          {rows.length === 0 ? null : <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
             {rows.map((row) => <VaultStatusRow key={row.id} vault={row} />)}
           </ul>}
         </section>

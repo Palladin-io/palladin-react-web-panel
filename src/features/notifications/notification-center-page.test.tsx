@@ -391,13 +391,13 @@ describe("NotificationCenterPage", () => {
   it("says that nobody can rotate the remaining Vaults instead of reporting progress", () => {
     rotationCards.items = [{
       id: "key-rotation-required", type: "key_rotation_required", category: "actionRequired", titleKey: "key_rotation",
-      metadata: { removed: "Build bot", ready: "0", vaults: "", orphaned: "true" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "pending",
+      metadata: { removed: "Build bot", ready: "0", vaults: "", orphaned: "true" }, occurredAt: "", readAt: "1970-01-01T00:00:00.000Z", actionState: "pending",
     }];
     try {
       renderPage();
       const card = screen.getByRole("article", { name: "Key rotation recommended" });
       expect(card).toHaveTextContent("No remaining member has access.");
-      expect(card).not.toHaveTextContent(/Rotation in progress|Waiting for/);
+      expect(card).not.toHaveTextContent(/Rotation in progress|Waiting for|ago|Invalid/);
     } finally {
       rotationCards.items = [];
     }

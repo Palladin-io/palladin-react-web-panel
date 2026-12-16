@@ -293,6 +293,16 @@ describe('RotationHost', () => {
     expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
   })
 
+  it('does not claim completion when the caller has no affected Vault to rotate', async () => {
+    mocks.pending.mockReturnValue([])
+    act(() => openRotation())
+    renderHost()
+
+    await waitFor(() => expect(mocks.others).toHaveBeenCalled())
+    expect(await screen.findByText('0 of 0 rotated')).toBeInTheDocument()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
   it('leaves a manual rotation free of other Members\' work', async () => {
     mocks.pending.mockReturnValue([])
     mocks.recent.mockReturnValue([{ ...rotation('rotation-old', 'vault-a'), committedAt: '2026-12-15T11:00:00Z' }])
@@ -338,6 +348,18 @@ describe('useRotationNotifications', () => {
     await waitFor(() => expect(mocks.recent).toHaveBeenCalled())
     await act(async () => { await Promise.resolve() })
     expect(result.current).toEqual([])
+  })
+
+  it('keeps waiting for other Members after the own rotation left the recent list', async () => {
+    mocks.recent.mockReturnValue([])
+    mocks.others.mockReturnValue([{
+      principalType: 'OrganizationMember', principalId: 'member-9', principalName: null, pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,
+    }])
+    const { result } = cards()
+
+    await waitFor(() => expect(result.current).toMatchObject([{
+      type: 'key_rotation_required', occurredAt: '', readAt: expect.stringMatching(/.+/), metadata: { ready: '0', waitingFor: 'Piotr Nowak', removed: 'Anna Kowalska' },
+    }]))
   })
 
   it('marks the card when only Vaults without a remaining Member are left', async () => {

@@ -97,7 +97,11 @@ function useOtherVaultRotations(enabled: boolean) {
   })
   const items = query.data
   const rotatorIds = useMemo(() => [...new Set((items ?? []).flatMap((item) => item.rotatorMemberIds))], [items])
-  const directory = useOrganizationMemberDirectory(organizationId, rotatorIds, enabled)
+  const unfinished = useMemo(() => (items ?? [])
+    .filter((item) => item.pendingVaultCount + item.vaultsWithoutRotatorCount > 0), [items])
+  const directoryIds = useMemo(() => [...rotatorIds, ...unfinished
+    .filter((item) => item.principalType !== 'Agent').map((item) => item.principalId)], [rotatorIds, unfinished])
+  const directory = useOrganizationMemberDirectory(organizationId, directoryIds, enabled)
   const members = useQuery({
     queryKey: [...ORGANIZATION_MEMBERS_QUERY_KEY, organizationId ?? 'session'],
     queryFn: getOrganizationMembers,
@@ -118,9 +122,10 @@ function useOtherVaultRotations(enabled: boolean) {
         && rotatorIds.every((id) => permissions.has(id) && (permissions.get(id)! & PERMISSION_VAULT_MANAGE) === 0),
     }
   }, [directory.nameById, items, members, rotatorIds])
-  const principalIds = useMemo(() => new Set((items ?? [])
-    .filter((item) => item.pendingVaultCount + item.vaultsWithoutRotatorCount > 0).map((item) => item.principalId)), [items])
-  return { summary, principalIds, known: isKnown(query) }
+  const principalIds = useMemo(() => new Set(unfinished.map((item) => item.principalId)), [unfinished])
+  const removedNames = useMemo(() => unfinished.map((item) => item.principalName?.trim() || directory.nameById[item.principalId])
+    .filter((name) => name !== undefined), [directory.nameById, unfinished])
+  return { summary, removedNames, principalIds, known: isKnown(query) }
 }
 
 export function useKeyRotationOverview() {
@@ -134,10 +139,8 @@ export function useKeyRotationOverview() {
   const runRemoved = useRotationStore((state) => state.runRemoved)
   const rotations = useMemo(() => pending.data ?? [], [pending.data])
   const { recent, known: recentKnown } = useRecentRemovalRotations(canRotate)
-  // The run itself counts: its rotation leaves the pending list before the recent list shows it.
-  const removalRun = runRemoved !== null && manualVaultIds === null
-  const hasRemoval = removalRun || recent.length > 0 || rotations.some((rotation) => rotation.reasons.length > 0)
-  const { summary: otherVaults, principalIds, known: othersKnown } = useOtherVaultRotations(canRotate && hasRemoval)
+  // Asked even without an own rotation: this list has no time window, the recent one does.
+  const { summary: otherVaults, removedNames: removedElsewhere, principalIds, known: othersKnown } = useOtherVaultRotations(canRotate)
   // Own Vaults already rotated for a removal that other Members still have to finish elsewhere.
   const ownFinished = useMemo(() => recent.filter((rotation) =>
     rotation.reasons.some((reason) => principalIds.has(reason.principalId))), [principalIds, recent])
@@ -167,9 +170,9 @@ export function useKeyRotationOverview() {
     canRotate,
     rotations,
     recent,
-    removedNames: [...new Set([...(runRemoved ?? []), ...removedNames])],
+    removedNames: [...new Set([...(runRemoved ?? []), ...removedNames, ...removedElsewhere])],
     others: manual ? null : otherVaults,
-    known: isKnown(pending) && recentKnown && (!hasRemoval || othersKnown),
+    known: isKnown(pending) && recentKnown && othersKnown,
     pendingFailed: pending.data === undefined && pending.isError,
     retryPending: pending.refetch,
     pendingByVault,
@@ -245,12 +248,16 @@ export function useAccessRemovedPrompt() {
   }, [canRotate, queryClient])
 }
 
+/** An unread card would be reported as seen to the backend, which does not know its id. */
+const ALWAYS_READ = new Date(0).toISOString()
+
 export interface RotationNotification {
   id: string
   type: 'key_rotation_required' | 'key_rotation_completed'
   category: string
   titleKey: string
   metadata: Record<string, string>
+  /** Empty when only other Vaults are left: their list carries no date. */
   occurredAt: string
   readAt: string
   actionState: string
@@ -268,7 +275,7 @@ export function useRotationNotifications(): RotationNotification[] {
   return useMemo(() => {
     if (!canRotate) return []
     if (rotations.length > 0 || others) {
-      const occurredAt = [...rotations, ...recent].map((rotation) => rotation.triggeredAt).sort()[0] ?? new Date(0).toISOString()
+      const occurredAt = [...rotations, ...recent].map((rotation) => rotation.triggeredAt).sort()[0] ?? ''
       return [{
         id: 'key-rotation-required', type: 'key_rotation_required', category: 'actionRequired', titleKey: 'key_rotation',
         metadata: {
@@ -278,7 +285,7 @@ export function useRotationNotifications(): RotationNotification[] {
           ...(others?.rotators.length ? { waitingFor: others.rotators.join(', ') } : {}),
           ...(others?.waitingCount === 0 && rows.every((row) => row.step === 'done') ? { orphaned: 'true' } : {}),
         },
-        occurredAt, readAt: occurredAt, actionState: 'pending',
+        occurredAt, readAt: ALWAYS_READ, actionState: 'pending',
       }]
     }
     if (recent.length === 0 || !known) return []
@@ -287,7 +294,7 @@ export function useRotationNotifications(): RotationNotification[] {
     return [{
       id: 'key-rotation-completed', type: 'key_rotation_completed', category: 'update', titleKey: 'key_rotation',
       metadata: { ...(recentNames.length ? { removed: recentNames.join(', ') } : {}), vaults: vaults.join(', ') },
-      occurredAt, readAt: occurredAt, actionState: 'resolved',
+      occurredAt, readAt: ALWAYS_READ, actionState: 'resolved',
     }]
   }, [canRotate, known, memberVaults, others, ready.length, recent, recentNames, removedNames, rotations, rows])
 }
