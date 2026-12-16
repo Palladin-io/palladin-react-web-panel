@@ -138,14 +138,14 @@ export function useKeyRotationOverview() {
     const ids = manualVaultIds ?? [...new Set([
       ...rotations.map((rotation) => rotation.vaultId), ...ownFinished.map((rotation) => rotation.vaultId), ...Object.keys(steps),
     ])]
-    return ids.flatMap((id) => {
+    return ids.map((id) => {
+      // A Vault whose name is not decrypted yet must stay listed, or the rotation would look complete without it.
       const metadata = memberVaults.get(id)?.metadata
-      if (!metadata) return []
       const step = steps[id] ?? (manualVaultIds || pendingByVault.has(id) ? 'pending' : 'done')
-      return [{
-        id, name: metadata.name, step,
-        icon: presentationIconReference(metadata.icon) ?? DEFAULT_VAULT_ICON, color: metadata.color ?? DEFAULT_VAULT_COLOR,
-      }]
+      return {
+        id, name: metadata?.name ?? shortenKey(id), step,
+        icon: presentationIconReference(metadata?.icon ?? null) ?? DEFAULT_VAULT_ICON, color: metadata?.color ?? DEFAULT_VAULT_COLOR,
+      }
     })
   }, [manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, steps])
 

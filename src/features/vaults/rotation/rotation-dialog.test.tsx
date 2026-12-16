@@ -84,6 +84,17 @@ describe('RotationHost', () => {
     expect(mocks.rotateVault).not.toHaveBeenCalled()
   })
 
+  it('keeps a Vault whose name is not decrypted yet instead of reporting completion', () => {
+    useMemberSyncStore.setState({ vaults: new Map() })
+    mocks.pending.mockReturnValue([rotation('rotation-a', '01a27eef-44cf-70cd-860b-9d255297a7ba')])
+    act(() => openRotation())
+    renderHost()
+
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.getByText('01a27eef…97a7ba')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rotate 1 vault' })).toBeEnabled()
+  })
+
   it('rotates each Vault in turn only after the user confirms', async () => {
     mocks.rotateVault.mockImplementation(async ({ onStep }: { onStep: (step: string) => void }) => {
       onStep('verify')
