@@ -6,6 +6,8 @@ import { ErrorState } from '../../../../shared/components/error-state'
 import { SkeletonBlock } from '../../../../shared/components/skeleton-block'
 import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
 import { ENTRY_TYPE_MCP } from '../../../../shared/types/entry-type'
+import { shortenKey } from '../../../../shared/lib/shorten-key'
+import { useAgents } from '../../../agents'
 import { MCP_SERVER_EVENT_TYPES } from '../../../audit'
 import { useAuthStore } from '../../../auth'
 import { agentsCoveringMcpServer, McpGrantAccessDialog, OrgGrantsPanel, useOrgGrants } from '../../../grants'
@@ -37,7 +39,8 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   // Above the server query: a newer revision reloads the server but must not discard what was typed.
   const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
-  useRepairMcpGrants(head)
+  const repair = useRepairMcpGrants(head)
+  const agents = useAgents()
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
   const grants = useOrgGrants({ entryId: head.entryId }, canManageGrants)
   // Whole-Vault access can allow tool calls too, and only the Vault list has it.
@@ -70,6 +73,13 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
       {editing && tab === 'details' ? (
         <div className="mb-3.5">
           <McpEntryEditForm head={head} entry={entry} description={detail.data ? detail.data.description ?? '' : editing.description} onDone={() => setEditing(null)} />
+        </div>
+      ) : null}
+      {tab === 'agents' && repair.failedAgentIds.length > 0 ? (
+        <div className="mb-3.5">
+          <ErrorState onRetry={repair.retry} message={t('mcp.access.renewFailed', {
+            agents: repair.failedAgentIds.map((id) => agents.data?.find((agent) => agent.agentId === id)?.name ?? shortenKey(id)).join(', '),
+          })} />
         </div>
       ) : null}
       {tab === 'agents' ? <OrgGrantsPanel entryId={head.entryId} mcpServerVaultId={head.vaultId} />

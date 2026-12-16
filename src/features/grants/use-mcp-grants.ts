@@ -4,7 +4,7 @@ import { sealMcpGrantPackage, type McpPackageRecipient, type McpScope } from '..
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { getAgent } from '../agents'
 import { changeMcpGrantScope, createMcpGrant } from '../vaults/mcp/mcp-api'
-import { nextPackageRevision, openMcpPackageEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
+import { nextPackageRevision, openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
 import type { GrantPolicyBody } from './grant-policy'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 
@@ -30,14 +30,15 @@ export interface CreateMcpGrantInput {
   vaultId: string
   entryId: string
   agentId: string
+  reviewedRevision: string | null
   scope: McpScope
   policy: GrantPolicyBody
 }
 
-export async function createMcpAccessGrant({ vaultId, entryId, agentId, scope, policy }: CreateMcpGrantInput): Promise<void> {
+export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewedRevision, scope, policy }: CreateMcpGrantInput): Promise<void> {
   const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
-    const entries = await openMcpPackageEntries(session, entryId)
+    const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)
     const grantId = randomUuid()
     const material = sealMcpGrantPackage({ ...session, ...entries, grantId, packageRevision: '1', agent, toolScope: scope })
     session.assertSession()
@@ -53,14 +54,15 @@ export interface ChangeMcpGrantScopeInput {
   entryId: string
   grantId: string
   agentId: string
+  reviewedRevision: string | null
   shown: ShownMcpScope
   scope: McpScope
 }
 
-export async function changeMcpAccessScope({ vaultId, entryId, grantId, agentId, shown, scope }: ChangeMcpGrantScopeInput): Promise<void> {
+export async function changeMcpAccessScope({ vaultId, entryId, grantId, agentId, reviewedRevision, shown, scope }: ChangeMcpGrantScopeInput): Promise<void> {
   const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
-    const entries = await openMcpPackageEntries(session, entryId)
+    const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)
     const material = sealMcpGrantPackage({
       ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(shown.packageRevision),
     })
@@ -81,6 +83,8 @@ export function sameMcpScope(left: McpScope, right: McpScope): boolean {
 function useMcpGrantMutation<T>(mutationFn: (input: T) => Promise<void>) {
   const queryClient = useQueryClient()
   return useMutation({
+    // The input can name tools, which must not stay in the mutation cache.
+    gcTime: 0,
     mutationFn,
     onSettled: () => { for (const queryKey of GRANT_MUTATION_INVALIDATION_KEYS) void queryClient.invalidateQueries({ queryKey }) },
   })

@@ -18,7 +18,7 @@ import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
 import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMaterial } from './api/vault-api'
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
-import { McpGrantPermissionError, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
+import { McpEntryChangedError, McpGrantPermissionError, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -254,7 +254,7 @@ export async function prepareCanonicalEntryUpdate(
     }
     const mcpGrantPackages = await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId, vaultKey }, privateKey,
       { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }).catch((error: unknown) => {
-        throw error instanceof McpGrantPermissionError ? error : new ActiveGrantRefreshRequiredError()
+        throw error instanceof McpGrantPermissionError || error instanceof McpEntryChangedError ? error : new ActiveGrantRefreshRequiredError()
       })
     // Ciphertext prepared by an invalidated unlock session must never be
     // submitted, even when the user has already unlocked again.

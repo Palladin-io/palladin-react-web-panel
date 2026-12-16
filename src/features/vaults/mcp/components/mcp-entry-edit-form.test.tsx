@@ -33,6 +33,10 @@ const head = (currentRevision: string) => ({ vaultId, entryId, currentRevision, 
 const savedSecret = () => mocks.prepare.mock.calls.at(-1)![1].nextCanonicalMemberSecret as Extract<MemberSecretV1, { entryType: 'mcp' }>
 let kind: 'oauth' | 'header'
 
+const setIndex = (currentRevision: string) => useMemberSyncStore.setState({ vaults: new Map([[vaultId, { entries: new Map([[entryId, {
+  entryId, state: 'active', corrupt: false, currentRevision, currentKeyVersion: 1, payload: { entryType: 'mcp', memberLabel: 'Analytics' },
+}]]) }]]) as never })
+
 function renderForm() {
   const onDone = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -52,6 +56,7 @@ beforeEach(() => {
   kind = 'header'
   useAuthStore.setState({ userId: 'user-1', privateKey: testKey(1), memberKeyVersion: 1, permissions: 0x7fffffff })
   useMemberSyncStore.setState({ retry: mocks.retry })
+  setIndex('3')
   mocks.openSecret.mockImplementation(async () => mcpMemberSecret(kind))
   mocks.getEntry.mockResolvedValue({ organizationId, currentRevision: '3', entryKey: {}, memberSecret: {} })
   mocks.prepare.mockResolvedValue({ material: { baseRevision: '3' } })
@@ -121,6 +126,7 @@ describe('editing an MCP server', () => {
     await user.clear(name)
     await user.type(name, 'Reports')
     mocks.getEntry.mockResolvedValue({ organizationId, currentRevision: '4', entryKey: {}, memberSecret: {} })
+    setIndex('4')
     sync('4', 'New text')
     await waitFor(() => expect(save()).toBeEnabled())
     await user.click(save())
@@ -131,6 +137,15 @@ describe('editing an MCP server', () => {
     await user.click(save())
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(savedSecret()).toMatchObject({ memberLabel: 'Reports', description: 'New text' })
+  })
+
+  it('does not build on an older copy than the one in the member index', async () => {
+    setIndex('4')
+    const { user } = renderForm()
+    await user.type(await screen.findByRole('textbox', { name: /label/i }), ' 2')
+    await user.click(save())
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+    expect(mocks.prepare).not.toHaveBeenCalled()
   })
 
   it('treats the refusal of the server the same way', async () => {

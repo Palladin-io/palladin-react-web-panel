@@ -2653,5 +2653,7 @@
   "mcp.edit.accessPermission": "Agenci używają tego serwera. Może go zmienić tylko osoba zarządzająca dostępem.",
   "vault.import.failure.mcpInvalid": "konfiguracja serwera MCP jest nieprawidłowa",
   "vault.import.failure.mcpKeyMissing": "nie zaimportowano wpisu z kluczem API tego serwera MCP",
-  "vault.import.failure.mcpOverwrite": "serwer MCP nie może nadpisać istniejącego wpisu"
+  "vault.import.failure.mcpOverwrite": "serwer MCP nie może nadpisać istniejącego wpisu",
+  "mcp.review.serverChanged": "Serwer zmienił się w międzyczasie. Sprawdź go i potwierdź ponownie.",
+  "mcp.access.renewFailed": "Nie udało się odnowić dostępu dla: {{agents}}"
 }

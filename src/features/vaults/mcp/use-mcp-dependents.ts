@@ -23,12 +23,19 @@ async function serversUsingKey(vaultId: string, entryId: string): Promise<McpDep
 /** Only the encrypted server names its sign-in Credential, so the servers of the Vault are opened on this device. */
 async function serversSigningInWith(vaultId: string, entryId: string): Promise<McpDependents> {
   const { vaults } = useMemberSyncStore.getState()
-  const result: McpDependents = { serverNames: [], complete: true }
-  for (const record of vaults.get(vaultId)?.entries.values() ?? []) {
-    const head = record.state === 'active' ? mcpEntryHead(vaults, vaultId, record.entryId) : null
+  const vault = vaults.get(vaultId)
+  const result: McpDependents = { serverNames: [], complete: vault?.status === 'ready' }
+  for (const record of vault?.entries.values() ?? []) {
+    // An archived server can be restored, and then it needs its sign-in again.
+    if (record.state === 'deleted') continue
+    if (record.corrupt || !record.payload) {
+      result.complete = false
+      continue
+    }
+    const head = mcpEntryHead(vaults, vaultId, record.entryId)
     if (!head) continue
     try {
-      if (await withMcpServerMaterial(head, (material) => material.signInEntryId) === entryId) result.serverNames.push(record.payload?.memberLabel ?? '')
+      if (await withMcpServerMaterial(head, (material) => material.signInEntryId) === entryId) result.serverNames.push(record.payload.memberLabel)
     } catch {
       result.complete = false
     }

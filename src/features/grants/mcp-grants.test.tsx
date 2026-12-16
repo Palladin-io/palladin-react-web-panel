@@ -86,6 +86,22 @@ const grantRow = (patch: object = {}) => ({
   mcpScopeKind: 'selected', packageRevision: '4', memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '4'), ...patch,
 })
 
+function setIndex(revision: string) {
+  const record = (id: string, entryType: string, currentRevision: string) => [id, {
+    entryId: id, state: 'active', currentRevision, currentKeyVersion: 1, corrupt: false, payload: { entryType, memberLabel: 'Analytics', urlDomain: 'mcp.example.com' },
+  }] as const
+  useMemberSyncStore.setState({ vaults: new Map([[vaultId, { metadata: { name: 'Team' }, entries: new Map([
+    record(entryId, 'mcp', revision), record(MCP_KEY_ENTRY_ID, 'key', '7'),
+  ]) }]]) as never })
+}
+
+/** Another member saved the server while a dialog was open. */
+function changeServer() {
+  act(() => setIndex('4'))
+  mocks.getCanonicalEntry.mockImplementation(async (_vault: string, id: string) => ({ organizationId, vaultId, id, currentRevision: '4', entryKey: {}, memberSecret: {} }))
+}
+const SERVER_CHANGED = 'The server changed in the meantime. Check it and confirm again.'
+
 function show(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return { client, ...render(<QueryClientProvider client={client}>{node}</QueryClientProvider>) }
@@ -111,9 +127,7 @@ beforeEach(async () => {
   mocks.useOrgGrants.mockReturnValue({ data: { items: [], nextCursor: null }, isPending: false, isError: false })
   useAuthStore.setState({ userId: 'member-1', memberKeyVersion: 1, privateKey: testKey(1), accessToken: `x.${btoa(JSON.stringify({ org_id: organizationId }))}.x`,
     permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
-  useMemberSyncStore.setState({ vaults: new Map([[vaultId, { metadata: { name: 'Team' }, entries: new Map([[entryId, {
-    entryId, state: 'active', currentRevision: '3', currentKeyVersion: 1, corrupt: false, payload: { entryType: 'mcp', memberLabel: 'Analytics' },
-  }]]) }]]) as never })
+  setIndex('3')
 })
 afterEach(() => {
   useAuthStore.getState().logout()
@@ -142,6 +156,18 @@ describe('granting access to an MCP server', () => {
     expect(openScope(body.memberScope, body.grantId, '1')).toMatchObject({ kind: 'selected', tools: ['flag-create', 'query-run'] })
     const sent = JSON.stringify(body)
     for (const value of [...MCP_SECRET_VALUES, 'flag-create', 'mcp.example.com']) expect(sent).not.toContain(value)
+  }, 30_000)
+
+  it('asks again when the server changed after the dialog was opened', async () => {
+    const user = userEvent.setup()
+    show(dialog)
+    changeServer()
+    await confirm(user)
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(SERVER_CHANGED))
+    expect(mocks.createMcpGrant).not.toHaveBeenCalled()
+    await confirm(user)
+    await waitFor(() => expect(mocks.createMcpGrant).toHaveBeenCalled())
+    expect(mocks.createMcpGrant.mock.calls[0][2].package.mcpRevision).toBe('4')
   }, 30_000)
 
   it('packs the current API key with its server', async () => {
@@ -213,6 +239,25 @@ describe('reviewing an MCP access request', () => {
     expectPackage(body.package, GRANT_ID, { packageRevision: '1', scopeKind: 'readOnly' })
     expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now())
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Access approved')
+  }, 30_000)
+
+  it('approves only the server that was reviewed', async () => {
+    const user = userEvent.setup()
+    await open({ kind: 'all' })
+    changeServer()
+    await user.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(SERVER_CHANGED))
+    expect(mocks.approveMcpGrant).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  }, 30_000)
+
+  it('refuses an older server than the one in the member index', async () => {
+    const user = userEvent.setup()
+    mocks.getCanonicalEntry.mockImplementation(async (_vault: string, id: string) => ({ organizationId, vaultId, id, currentRevision: '2', entryKey: {}, memberSecret: {} }))
+    await open({ kind: 'all' })
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(SERVER_CHANGED))
+    expect(mocks.approveMcpGrant).not.toHaveBeenCalled()
   }, 30_000)
 
   it('offers only requested tools and never grants a name the server does not offer', async () => {

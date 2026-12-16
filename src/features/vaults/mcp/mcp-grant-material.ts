@@ -12,7 +12,7 @@ import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../api/vault-api'
 import { loadOwnedVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
 import { getEncryptedVault } from '../sync/member-sync-api'
-import { useMemberSyncStore } from '../sync/member-sync-store'
+import { currentEntryRevision, useMemberSyncStore } from '../sync/member-sync-store'
 import { changeMcpGrantScope, getMcpDependents, type McpDependentGrant } from './mcp-api'
 
 interface McpPackageContext {
@@ -49,26 +49,51 @@ export async function withMcpGrantSession<T>(vaultId: string, run: (session: Mcp
   }
 }
 
+/** An Entry is not at the revision this device verified or the member reviewed, so nothing may be sealed from it. */
+export class McpEntryChangedError extends Error {
+  constructor() {
+    super('The Entry changed, or an old copy of it was received')
+    this.name = 'McpEntryChangedError'
+  }
+}
+
+/** The member index is the authority for the current revision; the answer that carries an Entry is not. */
+function assertCurrentRevision(vaultId: string, entryId: string, revision: string): void {
+  if (currentEntryRevision(vaultId, entryId) === revision) return
+  useMemberSyncStore.getState().retry()
+  throw new McpEntryChangedError()
+}
+
 async function openPackageEntry({ organizationId, vaultId, vaultKey }: McpPackageContext, entryId: string): Promise<McpPackageEntry> {
   const detail = await getCanonicalEntry(vaultId, entryId)
   if (detail.organizationId !== organizationId || detail.vaultId !== vaultId || detail.id !== entryId) {
     throw new Error('Entry does not match the request')
   }
+  assertCurrentRevision(vaultId, entryId, detail.currentRevision)
   const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
     organizationId, vaultId, entryId, revision: detail.currentRevision,
   })
   return { entryId, revision: detail.currentRevision, secret }
 }
 
+interface McpPackageEntries { server: McpPackageEntry; keyEntry?: McpPackageEntry }
+
 /** The current server and, with an API key, its Key Entry. `changed` replaces an Entry that the same request updates. */
-export async function openMcpPackageEntries(
-  context: McpPackageContext, entryId: string, changed?: McpPackageEntry,
-): Promise<{ server: McpPackageEntry; keyEntry?: McpPackageEntry }> {
+async function openMcpPackageEntries(context: McpPackageContext, entryId: string, changed?: McpPackageEntry): Promise<McpPackageEntries> {
   const open = async (id: string) => changed?.entryId === id ? changed : openPackageEntry(context, id)
   const server = await open(entryId)
   if (server.secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
   const { auth } = server.secret.content
   return { server, ...(auth.kind === 'header' ? { keyEntry: await open(auth.keyEntryId) } : {}) }
+}
+
+/** The entries for access a member decided about; another server than the reviewed one is refused. */
+export async function openReviewedMcpEntries(
+  context: McpPackageContext, entryId: string, reviewedRevision: string | null,
+): Promise<McpPackageEntries> {
+  const entries = await openMcpPackageEntries(context, entryId)
+  if (entries.server.revision !== reviewedRevision) throw new McpEntryChangedError()
+  return entries
 }
 
 export function nextPackageRevision(revision: string): string {
@@ -77,7 +102,7 @@ export function nextPackageRevision(revision: string): string {
 
 /** The next package of an existing grant with its current scope, which opens only at the grant's current revision. */
 function resealGrant(
-  context: McpPackageContext, entries: Awaited<ReturnType<typeof openMcpPackageEntries>>, grant: McpDependentGrant,
+  context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant,
 ): McpGrantPackage {
   const { organizationId, vaultId, vaultSigning } = context
   const material = takeMcpServerMaterial(entries.server.secret, { organizationId, vaultId, entryId: entries.server.entryId })
@@ -96,18 +121,14 @@ function resealGrant(
   }
 }
 
-/** New packages with unchanged scopes for `grants`. `changed` is the Entry revision the caller is about to save. */
-async function resealGrants(
-  context: McpPackageContext, grants: readonly McpDependentGrant[], changed?: McpPackageEntry,
-): Promise<{ grant: McpDependentGrant; material: McpGrantPackage }[]> {
-  const servers = new Map<string, Awaited<ReturnType<typeof openMcpPackageEntries>>>()
-  const result: { grant: McpDependentGrant; material: McpGrantPackage }[] = []
-  for (const grant of grants) {
-    const entries = servers.get(grant.mcpEntryId) ?? await openMcpPackageEntries(context, grant.mcpEntryId, changed)
+/** Seals the next packages of several grants with unchanged scopes, reading each server once. */
+function mcpGrantResealer(context: McpPackageContext, changed?: McpPackageEntry) {
+  const servers = new Map<string, Promise<McpPackageEntries>>()
+  return async (grant: McpDependentGrant): Promise<McpGrantPackage> => {
+    const entries = servers.get(grant.mcpEntryId) ?? openMcpPackageEntries(context, grant.mcpEntryId, changed)
     servers.set(grant.mcpEntryId, entries)
-    result.push({ grant, material: resealGrant(context, entries, grant) })
+    return resealGrant(context, await entries, grant)
   }
-  return result
 }
 
 /** Agents use the server, and only a member who manages access can give them the new revision. */
@@ -135,32 +156,48 @@ export async function resealMcpGrantsOfEntry(
   const { grants } = await getMcpDependents(context.vaultId, changed.entryId)
   if (grants.length === 0) return []
   if ((useAuthStore.getState().permissions & PERMISSION_GRANT_MANAGE) === 0) throw new McpGrantPermissionError()
+  assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
   const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
   try {
-    return (await resealGrants({ ...context, vaultSigning: signing }, grants, changed)).map(({ material }) => material)
+    const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed)
+    const packages: McpGrantPackage[] = []
+    for (const grant of grants) packages.push(await reseal(grant))
+    return packages
   } finally {
     wipeVaultSigningKey(signing)
   }
 }
 
+export interface McpGrantRepair {
+  repaired: number
+  /** Agents that still have no package they can use. */
+  failedAgentIds: string[]
+}
+
 /**
- * Seals again the packages an Agent cannot use any more, for example after its server was restored. A grant
- * that another client repaired first is left as it is. Returns how many grants were outdated.
+ * Seals again the packages an Agent cannot use any more, for example after its server was restored. Each grant is
+ * on its own, so one that cannot be repaired does not keep the other Agents without access.
  */
-export async function repairMcpGrants(vaultId: string, entryId: string): Promise<number> {
+export async function repairMcpGrants(vaultId: string, entryId: string): Promise<McpGrantRepair> {
+  const result: McpGrantRepair = { repaired: 0, failedAgentIds: [] }
   const outdated = (await getMcpDependents(vaultId, entryId)).grants.filter((grant) => grant.needsRefresh)
-  if (outdated.length === 0) return 0
+  if (outdated.length === 0) return result
   await withMcpGrantSession(vaultId, async (session) => {
-    for (const { grant, material } of await resealGrants(session, outdated)) {
-      session.assertSession()
+    const reseal = mcpGrantResealer(session)
+    for (const grant of outdated) {
       try {
+        const material = await reseal(grant)
+        session.assertSession()
         await changeMcpGrantScope(vaultId, grant.mcpEntryId, grant.grantId, { expectedPackageRevision: grant.packageRevision, ...material })
+        result.repaired += 1
       } catch (error) {
-        if (!await hasApiErrorKey(error, 'mcp-package-stale')) throw error
+        // Another client repaired it first.
+        if (await hasApiErrorKey(error, 'mcp-package-stale')) result.repaired += 1
+        else result.failedAgentIds.push(grant.agentId)
       }
     }
   })
-  return outdated.length
+  return result
 }
 
 export function canRepairMcpGrants(permissions: number): boolean {

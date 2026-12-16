@@ -12,19 +12,12 @@ import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../api/vault-api'
 import { openCurrentMemberEntrySecret } from '../sync/current-member-entry-reader'
 import { getEncryptedVault } from '../sync/member-sync-api'
-import { useMemberSyncStore } from '../sync/member-sync-store'
+import { currentEntryRevision, useMemberSyncStore } from '../sync/member-sync-store'
 import { prepareCanonicalEntryUpdate } from '../use-update-canonical-entry'
 import { updateMcpServer } from './mcp-api'
+import { McpEntryChangedError } from './mcp-grant-material'
 import type { McpEntryHead } from './mcp-material'
 import { mcpServerQueryKey } from './use-mcp-server'
-
-/** Somebody saved another revision of the server after the form was opened. */
-export class McpServerChangedError extends Error {
-  constructor() {
-    super('The MCP server changed after the form was opened')
-    this.name = 'McpServerChangedError'
-  }
-}
 
 const CONNECTION_QUERY_KEY = ['mcp', 'connection'] as const
 
@@ -76,7 +69,7 @@ export async function updateMcpServerEntry({ head, icon, ...edit }: UpdateMcpSer
   const { privateKey, cryptoSessionGeneration } = useAuthStore.getState()
   if (!privateKey) throw new Error('Vault is locked')
   const [vault, detail] = await Promise.all([getEncryptedVault(vaultId), getCanonicalEntry(vaultId, entryId)])
-  if (detail.currentRevision !== head.currentRevision) throw new McpServerChangedError()
+  if (detail.currentRevision !== head.currentRevision || detail.currentRevision !== currentEntryRevision(vaultId, entryId)) throw new McpEntryChangedError()
   const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
   const previous = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
     organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
@@ -95,13 +88,15 @@ export async function updateMcpServerEntry({ head, icon, ...edit }: UpdateMcpSer
       resetConnection: after.url !== before.url || after.keyEntryId !== before.keyEntryId || after.headerName !== before.headerName,
     })
   } catch (error) {
-    throw await hasApiErrorKey(error, 'stale-revision') ? new McpServerChangedError() : error
+    throw await hasApiErrorKey(error, 'stale-revision') ? new McpEntryChangedError() : error
   }
 }
 
 export function useUpdateMcpServer() {
   const queryClient = useQueryClient()
   return useMutation({
+    // The input holds the name and address of the server.
+    gcTime: 0,
     mutationFn: updateMcpServerEntry,
     // A refused save means that this device is behind, so the newer revision is fetched in both cases.
     onSettled: (_data, _error, { head }) => {

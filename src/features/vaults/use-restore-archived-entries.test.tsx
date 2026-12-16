@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
   reconcile: vi.fn(),
   repair: vi.fn(),
+  currentRevision: vi.fn(),
 }))
 
 vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
@@ -41,6 +42,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   wipe: mocks.wipe,
 }))
 vi.mock('./sync/member-sync-store', () => ({
+  currentEntryRevision: mocks.currentRevision,
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map(), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
   },
@@ -65,6 +67,7 @@ describe('useRestoreArchivedEntries', () => {
     vi.clearAllMocks()
     useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
+    mocks.currentRevision.mockReturnValue('1')
     mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({ id: entryId,
       organizationId: 'org', vaultId: 'vault', state: 'archived', currentRevision: '1',
       memberIndexRevision: '1', agentDiscoveryRevisionHighWatermark: '0', currentKeyVersion: 1,
@@ -114,6 +117,14 @@ describe('useRestoreArchivedEntries', () => {
     }
     expect(mocks.repair).toHaveBeenCalledTimes(1)
     expect(mocks.repair).toHaveBeenCalledWith('vault', 'server')
+  })
+
+  it.each(['mcp', 'key'])('does not restore an older %s than the one in the member index', async (entryType) => {
+    mocks.decrypt.mockResolvedValue({ entryType })
+    mocks.currentRevision.mockReturnValue('2')
+    const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
+    await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: [], failed: ['server'] }) })
+    expect(mocks.createMaterial).not.toHaveBeenCalled()
   })
 
   it('never posts material prepared by a crypto session invalidated by lock and re-unlock', async () => {

@@ -35,6 +35,8 @@ import {
   validateGrantPolicy,
   type GrantPolicyKind,
 } from '../grant-policy'
+import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
+import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import { isMcpScopeComplete } from '../mcp-scope-presentation'
 import { useCreateGrant } from '../use-create-grant'
 import { useCreateMcpGrant } from '../use-mcp-grants'
@@ -132,6 +134,8 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
   const fieldSelection: GrantFieldSelection = fieldChoice?.target === fieldTarget ? fieldChoice.value : { mode: 'all' }
   const [mcpScope, setMcpScope] = useState<McpScope>({ kind: 'readOnly' })
   const isMcp = currentSubject?.type === GRANT_TYPE_MCP_ACCESS
+  const { reviewedRevision: reviewedMcpRevision, renew: renewMcpRevision } = useReviewedMcpRevision(
+    isMcp ? currentSubject.vaultId : '', isMcp ? currentSubject.entryId ?? '' : '')
   const fieldsValid = isMcp ? isMcpScopeComplete(mcpScope) : currentSubject?.type !== GRANT_TYPE_GRANULAR
     || fieldSelection.mode === 'all' || fieldSelection.fieldIds.length > 0
   const fullVaultId = currentSubject?.type === GRANT_TYPE_FULL
@@ -167,8 +171,11 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
     }
     if (currentSubject.type === GRANT_TYPE_MCP_ACCESS) {
       const { vaultId, agentId, entryId } = currentSubject
-      if (entryId) createMcpGrant.mutate({ vaultId, agentId, entryId, scope: mcpScope, policy: grantPolicyToBody(policyInput) },
-        { onSuccess, onError: () => toast.error(t('grants.create.error')) })
+      if (entryId) createMcpGrant.mutate({ vaultId, agentId, entryId, reviewedRevision: reviewedMcpRevision, scope: mcpScope, policy: grantPolicyToBody(policyInput) },
+        { onSuccess, onError: (error) => {
+          if (error instanceof McpEntryChangedError) renewMcpRevision()
+          toast.error(t(error instanceof McpEntryChangedError ? 'mcp.review.serverChanged' : 'grants.create.error'))
+        } })
       return
     }
     if (effectiveMethods.length === 0) {

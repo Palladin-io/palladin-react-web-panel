@@ -14,12 +14,13 @@ import { testKey } from '../../../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   getMcpServer: vi.fn(), updateMcpPolicy: vi.fn(), publishMcpCatalog: vi.fn(), openSecret: vi.fn(),
-  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(),
+  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(), repair: vi.fn(),
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
   getMcpDependents: async () => ({ mcpEntryIds: [], grants: [] }), approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
+vi.mock('../mcp-grant-material', async (original) => ({ ...await original<object>(), repairMcpGrants: mocks.repair }))
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
 vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
@@ -115,6 +116,7 @@ beforeEach(() => {
   mocks.openSecret.mockImplementation(async () => mcpMemberSecret())
   mocks.getMcpServer.mockImplementation(async () => server)
   mocks.publishMcpCatalog.mockResolvedValue(undefined)
+  mocks.repair.mockResolvedValue({ repaired: 0, failedAgentIds: [] })
   // Accepts only a policy that opens at the next revision, as any other Palladin client would require.
   mocks.updateMcpPolicy.mockImplementation(async (_vault: string, _entry: string, update) => {
     const policyRevision = String(BigInt(update.expectedPolicyRevision) + 1n)
@@ -298,6 +300,18 @@ describe('MCP server agents', () => {
     expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
     await user.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(screen.getByText(`logs of ${entryId} with mcp.tool-called`)).toBeInTheDocument()
+  })
+})
+
+describe('access that could not be repaired', () => {
+  it('names the Agents in the Agents tab and tries again', async () => {
+    const user = userEvent.setup()
+    mocks.repair.mockResolvedValueOnce({ repaired: 0, failedAgentIds: ['agent-1'] }).mockResolvedValue({ repaired: 1, failedAgentIds: [] })
+    renderDetail()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(await screen.findByText('Access could not be renewed for: Deploy Bot')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(screen.queryByText(/could not be renewed/)).not.toBeInTheDocument())
   })
 })
 

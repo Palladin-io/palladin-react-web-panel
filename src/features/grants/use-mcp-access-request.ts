@@ -9,7 +9,7 @@ import { organizationIdFromAccessToken } from '../../shared/lib/organization-sco
 import { NOTIFICATIONS_CACHE_ROOT_KEY, resolvePendingGrantNotification } from '../../shared/lib/pending-grant-notification-reconciliation'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { approveMcpGrant } from '../vaults/mcp/mcp-api'
-import { openMcpPackageEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
+import { openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { denyGrant, type PendingGrant } from './api/pending-grants-api'
 import type { GrantPolicyBody } from './grant-policy'
@@ -70,6 +70,7 @@ function closeRequest(queryClient: QueryClient, grantId: string) {
 
 export interface ApproveMcpRequestInput {
   grant: Pick<PendingGrant, 'id' | 'vaultId'> & { entryId: string; agentId: string }
+  reviewedRevision: string | null
   scope: McpScope
   policy: GrantPolicyBody
 }
@@ -77,10 +78,11 @@ export interface ApproveMcpRequestInput {
 export function useApproveMcpRequest() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ grant, scope, policy }: ApproveMcpRequestInput) => {
+    gcTime: 0,
+    mutationFn: async ({ grant, reviewedRevision, scope, policy }: ApproveMcpRequestInput) => {
       const agent = await mcpPackageRecipient(grant.agentId)
       return withMcpGrantSession(grant.vaultId, async (session) => {
-        const entries = await openMcpPackageEntries(session, grant.entryId)
+        const entries = await openReviewedMcpEntries(session, grant.entryId, reviewedRevision)
         const material = sealMcpGrantPackage({ ...session, ...entries, grantId: grant.id, packageRevision: '1', agent, toolScope: scope })
         session.assertSession()
         return decide(() => approveMcpGrant(grant.vaultId, grant.entryId, grant.id, { ...material, ...policy }))

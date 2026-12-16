@@ -7,6 +7,8 @@ import { FeedbackSlot } from '../../../shared/components/form-field'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import type { McpScope } from '../../../shared/crypto/mcp-grant'
 import { AGENT_STATUS_ACTIVE, AgentAvatar, useAgents } from '../../agents'
+import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
+import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import { agentsCoveringMcpServer } from '../grant-eligibility'
 import {
   DEFAULT_GRANT_POLICY_KIND,
@@ -34,6 +36,7 @@ export interface McpGrantAccessDialogProps {
 export function McpGrantAccessDialog({ vaultId, entryId, agent: initialAgent, onClose }: McpGrantAccessDialogProps) {
   const { t } = useTranslation()
   const createGrant = useCreateMcpGrant()
+  const { reviewedRevision, renew } = useReviewedMcpRevision(vaultId, entryId)
   const agents = useAgents()
   const vaultGrants = useOrgGrants({ vaultId })
   const [query, setQuery] = useState('')
@@ -69,13 +72,16 @@ export function McpGrantAccessDialog({ vaultId, entryId, agent: initialAgent, on
     }
     if (!scopeValid) return
     createGrant.mutate(
-      { vaultId, entryId, agentId: agent.id, scope, policy: grantPolicyToBody(policyInput) },
+      { vaultId, entryId, agentId: agent.id, reviewedRevision, scope, policy: grantPolicyToBody(policyInput) },
       {
         onSuccess: () => {
           toast.success(t('grants.create.success'))
           onClose()
         },
-        onError: () => toast.error(t('grants.create.error')),
+        onError: (error) => {
+          if (error instanceof McpEntryChangedError) renew()
+          toast.error(t(error instanceof McpEntryChangedError ? 'mcp.review.serverChanged' : 'grants.create.error'))
+        },
       },
     )
   }

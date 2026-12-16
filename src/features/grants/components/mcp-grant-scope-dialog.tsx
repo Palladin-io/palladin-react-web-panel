@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { ModalShell } from '../../../shared/components/modal-shell'
+import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
+import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import { isMcpScopeComplete } from '../mcp-scope-presentation'
 import { McpGrantChangedError, sameMcpScope, useChangeMcpGrantScope, type ShownMcpScope } from '../use-mcp-grants'
 import { McpServerScopeFields } from './mcp-server-scope-fields'
@@ -20,12 +22,14 @@ export interface McpGrantScopeDialogProps {
 export function McpGrantScopeDialog({ vaultId, entryId, grantId, agent, shown, onClose }: McpGrantScopeDialogProps) {
   const { t } = useTranslation()
   const change = useChangeMcpGrantScope()
+  const { reviewedRevision, renew } = useReviewedMcpRevision(vaultId, entryId)
   const [scope, setScope] = useState(shown.scope)
   const title = t('mcp.scope.changeTitle', { agent: agent.name })
-  const save = () => change.mutate({ vaultId, entryId, grantId, agentId: agent.id, shown, scope }, {
+  const save = () => change.mutate({ vaultId, entryId, grantId, agentId: agent.id, reviewedRevision, shown, scope }, {
     onSuccess: () => { toast.success(t('mcp.scope.changed')); onClose() },
     onError: (error) => {
-      toast.error(t(error instanceof McpGrantChangedError ? 'mcp.scope.changedElsewhere' : 'mcp.scope.changeFailed'))
+      if (error instanceof McpEntryChangedError) renew()
+      toast.error(t(error instanceof McpEntryChangedError ? 'mcp.review.serverChanged' : error instanceof McpGrantChangedError ? 'mcp.scope.changedElsewhere' : 'mcp.scope.changeFailed'))
       // The card behind the dialog now shows the stored scope.
       if (error instanceof McpGrantChangedError) onClose()
     },

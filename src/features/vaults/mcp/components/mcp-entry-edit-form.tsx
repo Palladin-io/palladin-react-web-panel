@@ -15,11 +15,11 @@ import { EntryIconButton } from '../../components/entry-icon-button'
 import { presentationForType } from '../../components/entry-presentation'
 import { ENTRY_TYPE_MCP } from '../../types'
 import { isMcpHeaderName, mcpInputError, parseMcpInput, type McpInputError } from '../mcp-config-input'
-import { McpGrantPermissionError } from '../mcp-grant-material'
+import { McpEntryChangedError, McpGrantPermissionError } from '../mcp-grant-material'
 import type { McpEntryHead } from '../mcp-material'
 import { useMcpHandover } from '../use-mcp-handover'
 import { useMcpKeyEntries } from '../use-mcp-key-entries'
-import { McpServerChangedError, useMcpServerConnection, useUpdateMcpServer } from '../use-update-mcp-server'
+import { useMcpServerConnection, useUpdateMcpServer } from '../use-update-mcp-server'
 import { McpChangeDialog } from './mcp-change-dialog'
 import type { McpEntryPresentation } from './mcp-details-tab'
 import { McpHandoverNotice } from './mcp-handover-notice'
@@ -87,8 +87,8 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
     onSuccess: onSaved,
     onError: (error) => {
       setConfirmHost(null)
-      if (error instanceof McpServerChangedError) setKnowsOfChange(true)
-      toast.error(t(error instanceof McpServerChangedError ? 'mcp.edit.changedElsewhere'
+      if (error instanceof McpEntryChangedError) setKnowsOfChange(true)
+      toast.error(t(error instanceof McpEntryChangedError ? 'mcp.edit.changedElsewhere'
         : error instanceof McpGrantPermissionError ? 'mcp.edit.accessPermission' : 'vault.entry.detail.saveError'))
     },
   })

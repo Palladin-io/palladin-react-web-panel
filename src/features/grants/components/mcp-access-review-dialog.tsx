@@ -9,6 +9,8 @@ import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { mcpScopeCovers, type McpScope } from '../../../shared/crypto/mcp-grant'
 import { McpAgentRow, McpServerRow } from '../../vaults/mcp/components/mcp-review-rows'
+import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
+import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import type { McpEntryHead } from '../../vaults/mcp/mcp-material'
 import { useMcpEntryHead } from '../../vaults/mcp/use-mcp-entry-head'
 import { useMcpServer, type McpToolView } from '../../vaults/mcp/use-mcp-server'
@@ -55,7 +57,7 @@ function ReviewFrame({ grant, onClose, failed, onRetry }: McpAccessReviewDialogP
   )
 }
 
-function useDecision(grant: Pick<PendingGrant, 'id' | 'vaultId'>, onClose: () => void) {
+function useDecision(grant: Pick<PendingGrant, 'id' | 'vaultId'>, onClose: () => void, renew?: () => void) {
   const { t } = useTranslation()
   const approval = useApproveMcpRequest()
   const denial = useDenyMcpRequest()
@@ -65,7 +67,11 @@ function useDecision(grant: Pick<PendingGrant, 'id' | 'vaultId'>, onClose: () =>
       else toast.success(t(message))
       onClose()
     },
-    onError: () => { toast.error(t('mcp.review.failed')) },
+    onError: (error: unknown) => {
+      const serverChanged = error instanceof McpEntryChangedError
+      if (serverChanged) renew?.()
+      toast.error(t(serverChanged ? 'mcp.review.serverChanged' : 'mcp.review.failed'))
+    },
   })
   return {
     isPending: approval.isPending || denial.isPending,
@@ -92,13 +98,14 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
   const [expiresAt, setExpiresAt] = useState('')
   const [queryLimit, setQueryLimit] = useState('')
   const [policyError, setPolicyError] = useState<string | null>(null)
-  const { approve, deny, isPending } = useDecision(grant, onClose)
+  const { reviewedRevision, renew } = useReviewedMcpRevision(grant.vaultId, grant.entryId)
+  const { approve, deny, isPending } = useDecision(grant, onClose, renew)
 
   function handleApprove() {
     const input = { kind, expiresAt, queryLimit }
     const error = validateGrantPolicy(input)
     if (error) setPolicyError(POLICY_ERROR_KEY[error])
-    else approve({ grant, scope, policy: grantPolicyToBody(input) })
+    else approve({ grant, reviewedRevision, scope, policy: grantPolicyToBody(input) })
   }
 
   return (
