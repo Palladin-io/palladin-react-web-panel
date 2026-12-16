@@ -389,6 +389,23 @@ describe('EntryDetailPage — DetailsTab', () => {
     })
   })
 
+  it('keeps the saved icon colour when only the name changes', async () => {
+    const user = userEvent.setup()
+    unlockedAuthStore()
+    updateMutateMock.mockReset()
+    state.memberIndex = { memberLabel: 'Example', entryType: 'key', icon: null }
+    useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+    useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: KEY_ENTRY })
+    canonicalRefetchMock.mockResolvedValue({ data: KEY_ENTRY })
+    openCurrentEntryMock.mockResolvedValueOnce({ memberLabel: 'Example', agentLabel: 'Example', color: '#A78BFA',
+      entryType: ENTRY_TYPE_KEY, content: { type: ENTRY_TYPE_KEY, value: 'fixture' }, agentVisibilityPolicy: { discoverable: true, fields: {} } })
+    await renderEditing(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
+    await user.type(screen.getByLabelText(/^label$/i), ' 2')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => expect(updateMutateMock).toHaveBeenCalledTimes(1))
+    expect(updateMutateMock.mock.calls[0][0].draft).toMatchObject({ memberLabel: 'Example 2', color: '#A78BFA' })
+  })
+
   it('opens read-only and enters the editor only on Edit', async () => {
     const user = userEvent.setup()
     unlockedAuthStore()

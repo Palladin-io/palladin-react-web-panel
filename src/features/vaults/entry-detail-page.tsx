@@ -838,6 +838,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     const iconReference = icon
       ? /^(?:website|public-asset|vault-asset):/.test(icon) ? icon : `builtin:${icon}`
       : originalIcon?.startsWith('builtin:') ? undefined : originalIcon
+    const nextColor = color !== defaultColor ? color : originalSecret.color
     const savedPolicy = policy ?? originalSecret.agentVisibilityPolicy
     const fieldPolicy = withNewCustomFieldPolicy(entry.type, originalSecret.content.fields ?? [], current.fields ?? [], savedPolicy)
     const basePolicy = entry.type === ENTRY_TYPE_CREDENTIAL
@@ -862,6 +863,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         agentLabel: label.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(iconReference ? { iconReference } : {}),
+        ...(nextColor ? { color: nextColor } : {}),
         entryType: originalSecret.entryType,
         content: current,
         policy: nextPolicy,
@@ -877,6 +879,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
           agentLabel: label.trim(),
           description: description.trim() || undefined,
           iconReference,
+          color: nextColor,
           content: current,
           agentVisibilityPolicy: nextPolicy,
         })
