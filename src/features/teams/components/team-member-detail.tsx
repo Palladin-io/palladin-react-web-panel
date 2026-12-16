@@ -187,6 +187,7 @@ function TeamMemberDetailBody({
 
             {activeTab === 'general' && canManage && !member.isOwner ? (
               <RemoveMemberZone
+                memberId={member.userId}
                 name={displayName}
                 isPending={removal.isPending}
                 onConfirm={async () => {

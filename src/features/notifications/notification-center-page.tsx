@@ -329,7 +329,7 @@ export function NotificationCenterPage({
   );
   const typeFilterOptions = useMemo(
     () =>
-      FILTERABLE_TYPES.map((type) => ({
+      [...FILTERABLE_TYPES, KEY_ROTATION_FILTER].map((type) => ({
         value: type,
         label: t(`notifications.center.filterType.${type}`),
       })),
@@ -781,7 +781,8 @@ function filterItems(
 ): NotificationItem[] {
   const needle = query.trim().toLocaleLowerCase();
   return items.filter((item) => {
-    if (types.size > 0 && !types.has(item.type)) return false;
+    const type = item.type.startsWith("key_rotation_") ? KEY_ROTATION_FILTER : item.type;
+    if (types.size > 0 && !types.has(type)) return false;
     if (!needle) return true;
     const haystack = Object.values(item.metadata ?? {})
       .join(" ")
@@ -989,6 +990,9 @@ function ViewFooter({
     </Button>
   );
 }
+
+/** Covers both rotation cards; they come from the rotation endpoints, not from Notification items. */
+const KEY_ROTATION_FILTER = "key_rotation";
 
 /** Notification types offered in the filter dropdown (matches the taxonomy). */
 const FILTERABLE_TYPES = [

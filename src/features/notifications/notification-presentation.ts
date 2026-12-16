@@ -214,16 +214,17 @@ export function notificationCardPresentation(
     case 'key_rotation_completed': {
       const active = item.type === 'key_rotation_required'
       const ready = meta(item, 'ready')
+      const waiting = active && ready === '0' && meta(item, 'waitingFor')
       return {
         header: { kind: 'glyph', glyph: 'lock_reset', tone: active ? 'amber' : 'teal' },
         titleKey,
-        subtitleKey: !active ? 'rotation.allDone' : ready === '0' ? 'rotation.card.running'
+        subtitleKey: !active ? 'rotation.allDone' : waiting ? 'rotation.card.waiting' : ready === '0' ? 'rotation.card.running'
           : ready === '1' ? 'rotation.card.ready_one' : 'rotation.card.readyMany',
         subtitleAgent: ready ?? null,
         subtitleAgentFallbackKey: SOFT,
         rows: [
           ...(meta(item, 'removed') ? [metaRow(item, 'rotation.reason', 'removed')] : []),
-          metaRow(item, 'rotation.card.vaults', 'vaults'),
+          waiting ? metaRow(item, 'rotation.card.waitingFor', 'waitingFor') : metaRow(item, 'rotation.card.vaults', 'vaults'),
           ...(active && ready !== '0' ? [i18nRow('rotation.card.tip', 'rotation.card.tipText')] : []),
         ],
       }

@@ -255,6 +255,14 @@ describe('notificationCardPresentation', () => {
     expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.vaults', 'rotation.card.tip'])
   })
 
+  it('names who a finished own part is waiting for', () => {
+    const card = notificationCardPresentation(makeItem({
+      type: 'key_rotation_required', metadata: { removed: 'Build bot', vaults: '', ready: '0', waitingFor: 'Piotr Nowak' },
+    }))
+    expect(card.subtitleKey).toBe('rotation.card.waiting')
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.waitingFor'])
+  })
+
   it('presents a completed key rotation without the batching tip', () => {
     const card = notificationCardPresentation(makeItem({
       type: 'key_rotation_completed', category: 'update', metadata: { vaults: 'Team' },

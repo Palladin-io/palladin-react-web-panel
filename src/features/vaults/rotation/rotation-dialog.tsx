@@ -7,8 +7,10 @@ import { EncryptionNotice } from '../../../shared/components/encryption-notice'
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { VaultIconCircle } from '../components/vault-icon-circle'
-import { closeRotation, dismissRemoval, openRotation, useRotationStore, type AccessRemovalKind } from './rotation-store'
-import { useKeyRotationOverview, useRemovedPrincipalNames, useRotateVaults, type RotationVaultRow } from './use-key-rotation'
+import {
+  closeRotation, dismissRemoval, openRotation, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary,
+} from './rotation-store'
+import { useKeyRotationOverview, useRotateVaults, type RotationVaultRow } from './use-key-rotation'
 
 /** Rotation dialogs for the authenticated shell; rotation never starts without the user's click. */
 export function RotationHost() {
@@ -42,11 +44,7 @@ function RotationDialog() {
   const { t } = useTranslation()
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
-  const pendingNames = useRemovedPrincipalNames(overview.rotations)
-  const completedNames = useRotationStore((state) => state.completed?.removed)
-  const { rows, ready, running, manual } = overview
-  // A committed rotation leaves the pending list together with its reasons.
-  const removedNames = overview.rotations.length > 0 ? pendingNames : completedNames ?? []
+  const { rows, ready, running, manual, removedNames, others } = overview
   const failed = rows.some((row) => row.step === 'failed')
   const ownDone = !running && ready.length === 0
   return (
@@ -58,7 +56,7 @@ function RotationDialog() {
           </Button>
           {ownDone ? null : (
             <Button variant="accent" size="sm" className="flex-[2]" disabled={running}
-              onClick={() => void rotate(ready, overview.pendingByVault, manual ? [] : removedNames)}>
+              onClick={() => void rotate(ready, overview.pendingByVault, { removed: manual ? [] : removedNames, others })}>
               {running ? t('rotation.running') : failed ? t('rotation.retry') : t('rotation.start', { count: ready.length })}
             </Button>
           )}
@@ -77,12 +75,36 @@ function RotationDialog() {
             {rows.map((row) => <VaultStatusRow key={row.id} vault={row} />)}
           </ul>
         </section>
+        {others ? <OtherVaultsSection {...others} /> : null}
         {failed && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
         {running ? <p className="text-meta text-[var(--cv-t3)]">{t('rotation.keepOpen')}</p>
-          : ownDone ? <EncryptionNotice>{t('rotation.allDone')}</EncryptionNotice>
+          : ownDone ? <EncryptionNotice>{t(others ? 'rotation.partialDone' : 'rotation.allDone')}</EncryptionNotice>
             : failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
       </div>
     </ModalShell>
+  )
+}
+
+function OtherVaultsSection({ waitingCount, rotators, permissionMissing, orphanedCount }: OtherRotationsSummary) {
+  const { t } = useTranslation()
+  const names = rotators.join(', ')
+  const card = (count: number, body: string, badge: string | null) => (
+    <div className="flex items-center gap-3 rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)] p-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-ui font-medium text-[var(--cv-t1)]">{t('rotation.others.count', { count })}</p>
+        <p className="text-meta text-[var(--cv-t3)]">{body}</p>
+      </div>
+      {badge ? <MetadataBadge color="var(--cv-pending)">{badge}</MetadataBadge> : null}
+    </div>
+  )
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-meta font-semibold text-[var(--cv-t3)]">{t('rotation.others')}</h3>
+      {waitingCount > 0 ? card(waitingCount,
+        permissionMissing ? t('rotation.others.permission', { name: names }) : t('rotation.others.body', { names }),
+        t(permissionMissing ? 'rotation.others.blocked' : 'rotation.others.notified')) : null}
+      {orphanedCount > 0 ? card(orphanedCount, t('rotation.others.orphaned'), null) : null}
+    </section>
   )
 }
 

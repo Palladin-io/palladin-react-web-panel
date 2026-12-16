@@ -235,6 +235,12 @@ vi.mock("./notification-queries", async () => {
   };
 });
 
+const rotationCards = vi.hoisted(() => ({ items: [] as object[] }));
+vi.mock("../vaults/rotation/use-key-rotation", async (actual) => ({
+  ...await actual<typeof import("../vaults/rotation/use-key-rotation")>(),
+  useRotationNotifications: () => rotationCards.items,
+}));
+
 import { NotificationCenterPage } from "./notification-center-page";
 
 function renderPage(initialReviewSubmissionId?: string) {
@@ -364,6 +370,25 @@ describe("NotificationCenterPage", () => {
     expect(screen.getByText(/Old Bot/)).toBeInTheDocument();
     expect(screen.getByText("Deploy production")).toBeInTheDocument();
     expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+  });
+
+  it("filters the Inbox down to the key rotation card", () => {
+    rotationCards.items = [{
+      id: "key-rotation-completed", type: "key_rotation_completed", category: "update", titleKey: "key_rotation",
+      metadata: { removed: "Build bot", vaults: "Team" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "resolved",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByText("GitHub Token")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Type" }));
+      fireEvent.click(screen.getByRole("option", { name: "Key rotation" }));
+
+      expect(screen.getByText("Keys rotated")).toBeInTheDocument();
+      expect(screen.queryByText("GitHub Token")).not.toBeInTheDocument();
+    } finally {
+      rotationCards.items = [];
+    }
   });
 
   it.each([

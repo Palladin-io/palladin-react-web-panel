@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,10 +7,20 @@ const mocks = vi.hoisted(() => ({
   rotateVault: vi.fn(),
   startRotation: vi.fn(),
   pending: vi.fn(),
+  others: vi.fn(),
+  recent: vi.fn(),
+  members: vi.fn(),
 }))
 vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
-vi.mock('./rotation-api', () => ({ startRotation: mocks.startRotation, listRotationHistory: vi.fn() }))
+vi.mock('./rotation-api', () => ({
+  startRotation: mocks.startRotation, listRotationHistory: vi.fn(),
+  listOtherVaultRotations: async () => mocks.others(), listRecentRotations: async () => mocks.recent(),
+}))
+vi.mock('../../../shared/api/organization-members-api', async (actual) => ({
+  ...await actual<typeof import('../../../shared/api/organization-members-api')>(), getOrganizationMembers: async () => mocks.members(),
+}))
 vi.mock('../use-pending-rotations', () => ({
+  rotationsQueryKey: ['vault-key-rotations'],
   pendingRotationsQueryKey: ['vault-key-rotations', 'pending'],
   usePendingRotations: () => ({ data: mocks.pending() }),
 }))
@@ -18,10 +28,10 @@ vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'] }))
 vi.mock('../sync/member-sync-api', () => ({ authenticatedOrganizationId: () => 'org-1' }))
 vi.mock('../components/vault-icon-circle', () => ({ VaultIconCircle: () => null }))
 vi.mock('../../../shared/hooks/use-organization-member-directory', () => ({
-  useOrganizationMemberDirectory: () => ({ nameById: { 'member-9': 'Anna Kowalska' } }),
+  useOrganizationMemberDirectory: () => ({ nameById: { 'member-9': 'Anna Kowalska', 'member-2': 'Piotr Nowak' } }),
 }))
 vi.mock('../../auth', () => {
-  const state = { permissions: 8, privateKey: { kind: 'member-private-key' }, userId: 'member-1', accessToken: null }
+  const state = { permissions: 8, privateKey: { kind: 'member-private-key' }, userId: 'member-1', accessToken: `t.${btoa(JSON.stringify({ org_id: 'org-1' }))}.t` }
   return {
     useAuthStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), { getState: () => state }),
     memberKeyFor: () => ({ keySuiteId: 'palladin-xwing-v1', keyVersion: 1, privateKey: state.privateKey }),
@@ -32,6 +42,7 @@ vi.mock('../../auth', () => {
 import { RotationHost } from './rotation-dialog'
 import { openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
 import { useMemberSyncStore } from '../sync/member-sync-store'
+import { useRotationNotifications } from './use-key-rotation'
 
 // Vault names exist only as decrypted Member metadata; the REST Vault list carries no plaintext.
 const vault = (id: string, name: string) => [id, { vaultId: id, metadata: { name, icon: null, color: null } }] as const
@@ -52,9 +63,12 @@ function renderHost() {
 describe('RotationHost', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, completed: null })
+    useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, run: null })
     useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team'), vault('vault-b', 'Production')]) as never })
     mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a'), rotation('rotation-b', 'vault-b')])
+    mocks.others.mockReturnValue([])
+    mocks.recent.mockReturnValue([])
+    mocks.members.mockReturnValue([])
   })
 
   it('lists the removed principals and the Vaults to rotate without starting anything', () => {
@@ -85,7 +99,6 @@ describe('RotationHost', () => {
       .toEqual([['vault-a', 'rotation-a'], ['vault-b', 'rotation-b']])
     expect(mocks.startRotation).not.toHaveBeenCalled()
     expect(screen.getAllByText('Rotated')).toHaveLength(2)
-    expect(useRotationStore.getState().completed?.removed).toEqual(['Build bot', 'Anna Kowalska'])
   })
 
   it('keeps naming the removed principals once their rotation is no longer pending', async () => {
@@ -137,5 +150,93 @@ describe('RotationHost', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rotate now' }))
 
     expect(screen.getByRole('dialog', { name: 'Rotate keys' })).toBeInTheDocument()
+  })
+
+  const elsewhere = (overrides: object = {}) => ({
+    principalType: 'OrganizationMember', principalId: 'member-9', principalName: null,
+    pendingVaultCount: 2, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0, ...overrides,
+  })
+
+  it('counts the Vaults other Members must rotate and stays honest once the own part is done', async () => {
+    mocks.others.mockReturnValue([elsewhere(), elsewhere({ principalType: 'Agent', principalId: 'agent-1', pendingVaultCount: 1 })])
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]); mocks.others.mockReturnValue([]) })
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    act(() => openRotation())
+    renderHost()
+
+    expect(await screen.findByText('2 vaults')).toBeInTheDocument()
+    expect(screen.getByText('Needs to be rotated by: Piotr Nowak')).toBeInTheDocument()
+    expect(screen.getByText('Notified')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    expect(await screen.findByText('Your part is done. The remaining vaults are waiting for other members.')).toBeInTheDocument()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('names the Member who needs the permission when nobody with access can rotate', async () => {
+    mocks.others.mockReturnValue([elsewhere({ pendingVaultCount: 1 })])
+    mocks.members.mockReturnValue([{ userId: 'member-2', effectivePermissions: 0 }])
+    act(() => openRotation())
+    renderHost()
+
+    expect(await screen.findByText('No one with access can rotate it. Give Piotr Nowak the Manage vaults permission.')).toBeInTheDocument()
+    expect(screen.getByText('Needs permission')).toBeInTheDocument()
+  })
+
+  it('separates Vaults without any remaining Member', async () => {
+    mocks.others.mockReturnValue([elsewhere({ pendingVaultCount: 0, rotatorMemberIds: [], vaultsWithoutRotatorCount: 1 })])
+    act(() => openRotation())
+    renderHost()
+
+    expect(await screen.findByText('No remaining member has access.')).toBeInTheDocument()
+    expect(screen.queryByText('Notified')).not.toBeInTheDocument()
+  })
+
+  it('leaves a manual rotation free of other Members\' work', async () => {
+    mocks.pending.mockReturnValue([])
+    mocks.recent.mockReturnValue([{ ...rotation('rotation-old', 'vault-a'), committedAt: '2026-12-15T11:00:00Z' }])
+    mocks.others.mockReturnValue([elsewhere()])
+    act(() => openManualRotation(['vault-b'], false))
+    renderHost()
+
+    await screen.findByText('Production')
+    expect(screen.queryByText('Vaults you cannot rotate')).not.toBeInTheDocument()
+    expect(screen.queryByText('Team')).not.toBeInTheDocument()
+  })
+})
+
+describe('useRotationNotifications', () => {
+  const committed = { ...rotation('rotation-a', 'vault-a'), committedAt: '2026-12-15T11:00:00Z' }
+  const cards = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return renderHook(() => useRotationNotifications(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    })
+  }
+  beforeEach(() => {
+    useRotationStore.setState({ manualVaultIds: null, steps: {}, run: null })
+    useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team')]) as never })
+    mocks.pending.mockReturnValue([])
+    mocks.others.mockReturnValue([])
+    mocks.recent.mockReturnValue([committed, { ...committed, id: 'manual', reasons: [] }])
+  })
+
+  it('keeps the completed card from the recent removal rotations, without manual ones', async () => {
+    const { result } = cards()
+
+    await waitFor(() => expect(result.current).toMatchObject([{
+      type: 'key_rotation_completed', occurredAt: '2026-12-15T11:00:00Z', metadata: { removed: 'Build bot, Anna Kowalska', vaults: 'Team' },
+    }]))
+  })
+
+  it('waits for other Members instead of reporting completion', async () => {
+    mocks.others.mockReturnValue([{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,
+    }])
+    const { result } = cards()
+
+    await waitFor(() => expect(result.current).toMatchObject([{
+      type: 'key_rotation_required', metadata: { ready: '0', waitingFor: 'Piotr Nowak', removed: 'Build bot, Anna Kowalska' },
+    }]))
   })
 })

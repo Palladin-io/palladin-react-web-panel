@@ -156,6 +156,7 @@ export function VaultMembersTab({
 
       {selected ? (
         <RemoveMemberDialog
+          memberId={selected.memberId}
           name={memberName(selected)}
           isPending={removal.isPending}
           onCancel={() => setSelected(null)}

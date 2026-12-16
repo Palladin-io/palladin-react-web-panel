@@ -38,7 +38,9 @@ vi.mock('./api/vault-api', () => ({
   issueEntryCreationChallenge: mocks.issueChallenge,
 }))
 vi.mock('./assets/encrypted-asset-service', () => ({ encryptAndUploadPresentationAsset: mocks.uploadIcon }))
-vi.mock('./assets/encrypted-asset-api', () => ({ deleteEncryptedAsset: mocks.deleteIcon }))
+vi.mock('./assets/encrypted-asset-api', async (actual) => ({
+  ...await actual<typeof import('./assets/encrypted-asset-api')>(), deleteEncryptedAsset: mocks.deleteIcon,
+}))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../grants', () => ({ collectActiveFullGrants: mocks.collectGrants }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({

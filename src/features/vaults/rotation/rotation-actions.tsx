@@ -51,7 +51,7 @@ export function AllKeysZone() {
   const needed = pendingByVault.size > 0
   return (
     <DangerZone title={t('rotation.all.action')}
-      description={needed ? t('rotation.recommended') : t('rotation.all.scope', { count: memberVaultIds.length, total: memberVaultIds.length })}>
+      description={needed ? t('rotation.recommended') : t('rotation.all.scope', { count: memberVaultIds.length })}>
       <Button variant="accent" size="sm" onClick={() => openManualRotation(memberVaultIds, needed)}>
         {t('rotation.all.action')}
       </Button>

@@ -1,21 +1,25 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { getOrganizationMembers, ORGANIZATION_MEMBERS_QUERY_KEY } from '../../../shared/api/organization-members-api'
 import { useOrganizationMemberDirectory } from '../../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
 import { emitRealtimeHint } from '../../../shared/lib/realtime-hints'
+import { shortenKey } from '../../../shared/lib/shorten-key'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { memberKeyFor, unlockSessionSignal, useAuthStore } from '../../auth'
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../components/vault-presentation'
 import { authenticatedOrganizationId } from '../sync/member-sync-api'
-import { pendingRotationsQueryKey, usePendingRotations } from '../use-pending-rotations'
+import { pendingRotationsQueryKey, rotationsQueryKey, usePendingRotations } from '../use-pending-rotations'
 import { VAULTS_QUERY_KEY } from '../use-vaults'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { presentationIconReference } from '@palladin/crypto'
-import { listRotationHistory, startRotation, type VaultRotation } from './rotation-api'
+import {
+  listOtherVaultRotations, listRecentRotations, listRotationHistory, startRotation, type VaultRotation,
+} from './rotation-api'
 import { rotateVault } from './rotation-engine'
 import {
-  setVaultStep, showAccessRemoved, useRotationStore, type AccessRemovalKind, type VaultRotationStep,
+  setVaultStep, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
 } from './rotation-store'
 
 export interface RotationVaultRow {
@@ -63,6 +67,56 @@ export function useRemovedPrincipalNames(rotations: readonly VaultRotation[]): s
   }, [directory.nameById, rotations])
 }
 
+const NO_ROTATIONS: VaultRotation[] = []
+
+/** Removal rotations committed within the backend's retention window. */
+function useRecentRemovalRotations(enabled: boolean): VaultRotation[] {
+  return useQuery({
+    queryKey: [...rotationsQueryKey, 'recent'],
+    queryFn: ({ signal }) => listRecentRotations(signal),
+    select: (rotations) => rotations.filter((rotation) => rotation.reasons.length > 0),
+    staleTime: 30_000,
+    enabled,
+  }).data ?? NO_ROTATIONS
+}
+
+function useOtherVaultRotations(enabled: boolean) {
+  const accessToken = useAuthStore((state) => state.accessToken)
+  const organizationId = organizationIdFromAccessToken(accessToken)
+  const items = useQuery({
+    queryKey: [...rotationsQueryKey, 'other-vaults'],
+    queryFn: ({ signal }) => listOtherVaultRotations(signal),
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    enabled,
+  }).data
+  const rotatorIds = useMemo(() => [...new Set((items ?? []).flatMap((item) => item.rotatorMemberIds))], [items])
+  const directory = useOrganizationMemberDirectory(organizationId, rotatorIds, enabled)
+  const members = useQuery({
+    queryKey: [...ORGANIZATION_MEMBERS_QUERY_KEY, organizationId ?? 'session'],
+    queryFn: getOrganizationMembers,
+    staleTime: 30_000,
+    enabled: enabled && organizationId !== null && rotatorIds.length > 0,
+  }).data
+  const summary = useMemo<OtherRotationsSummary | null>(() => {
+    // Counts are opaque per removed principal; one Vault may carry several, so the largest is the safe figure.
+    const waitingCount = Math.max(0, ...(items ?? []).map((item) => item.pendingVaultCount))
+    const orphanedCount = Math.max(0, ...(items ?? []).map((item) => item.vaultsWithoutRotatorCount))
+    if (waitingCount === 0 && orphanedCount === 0) return null
+    const permissions = new Map((members ?? []).map((member) => [member.userId, member.effectivePermissions]))
+    return {
+      waitingCount,
+      orphanedCount,
+      rotators: rotatorIds.map((id) => directory.nameById[id] ?? shortenKey(id)),
+      permissionMissing: rotatorIds.length > 0
+        && rotatorIds.every((id) => permissions.has(id) && (permissions.get(id)! & PERMISSION_VAULT_MANAGE) === 0),
+    }
+  }, [directory.nameById, items, members, rotatorIds])
+  const principalIds = useMemo(() => new Set((items ?? [])
+    .filter((item) => item.pendingVaultCount + item.vaultsWithoutRotatorCount > 0).map((item) => item.principalId)), [items])
+  return { summary, principalIds }
+}
+
 export function useKeyRotationOverview() {
   const canRotate = useCanRotateKeys()
   const pending = usePendingRotations(canRotate)
@@ -70,11 +124,20 @@ export function useKeyRotationOverview() {
   const manualVaultIds = useRotationStore((state) => state.manualVaultIds)
   const steps = useRotationStore((state) => state.steps)
   const running = useRotationStore((state) => state.running)
+  const run = useRotationStore((state) => state.run)
   const rotations = useMemo(() => pending.data ?? [], [pending.data])
+  const recent = useRecentRemovalRotations(canRotate)
+  const hasRemoval = recent.length > 0 || rotations.some((rotation) => rotation.reasons.length > 0)
+  const { summary: otherVaults, principalIds } = useOtherVaultRotations(canRotate && hasRemoval)
+  // Own Vaults already rotated for a removal that other Members still have to finish elsewhere.
+  const ownFinished = useMemo(() => recent.filter((rotation) =>
+    rotation.reasons.some((reason) => principalIds.has(reason.principalId))), [principalIds, recent])
   const pendingByVault = useMemo(() => new Map(rotations.map((rotation) => [rotation.vaultId, rotation])), [rotations])
 
   const rows = useMemo<RotationVaultRow[]>(() => {
-    const ids = manualVaultIds ?? [...new Set([...rotations.map((rotation) => rotation.vaultId), ...Object.keys(steps)])]
+    const ids = manualVaultIds ?? [...new Set([
+      ...rotations.map((rotation) => rotation.vaultId), ...ownFinished.map((rotation) => rotation.vaultId), ...Object.keys(steps),
+    ])]
     return ids.flatMap((id) => {
       const metadata = memberVaults.get(id)?.metadata
       if (!metadata) return []
@@ -84,16 +147,22 @@ export function useKeyRotationOverview() {
         icon: presentationIconReference(metadata.icon) ?? DEFAULT_VAULT_ICON, color: metadata.color ?? DEFAULT_VAULT_COLOR,
       }]
     })
-  }, [manualVaultIds, memberVaults, pendingByVault, rotations, steps])
+  }, [manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, steps])
+
+  const removedNames = useRemovedPrincipalNames(useMemo(() => [...rotations, ...ownFinished], [ownFinished, rotations]))
+  const manual = manualVaultIds !== null
 
   return {
     canRotate,
     rotations,
+    recent,
+    removedNames: run?.removed ?? removedNames,
+    others: manual ? null : otherVaults ?? run?.others ?? null,
     pendingByVault,
     rows,
     ready: rows.filter((row) => row.step === 'pending' || row.step === 'failed'),
     running,
-    manual: manualVaultIds !== null,
+    manual,
     memberVaultIds: [...memberVaults.keys()],
   }
 }
@@ -108,15 +177,14 @@ export function useRotateVaults() {
   return useCallback(async (
     rows: readonly RotationVaultRow[],
     pendingByVault: ReadonlyMap<string, VaultRotation>,
-    removed: readonly string[],
+    run: { removed: string[]; others: OtherRotationsSummary | null },
   ) => {
     const { privateKey, userId } = useAuthStore.getState()
     if (!privateKey || !userId || useRotationStore.getState().running) return
     const owner = unlockSessionSignal(privateKey)
-    useRotationStore.setState({ running: true })
+    useRotationStore.setState({ running: true, run })
     try {
       const organizationId = authenticatedOrganizationId()
-      let completed = true
       for (const { id: vaultId } of rows) {
         setVaultStep(vaultId, 'prepare')
         try {
@@ -129,20 +197,14 @@ export function useRotateVaults() {
           await queryClient.invalidateQueries({ queryKey: keyHistoryQueryKey(vaultId) })
         } catch {
           setVaultStep(vaultId, 'failed')
-          completed = false
           break
         }
-      }
-      if (completed && removed.length > 0) {
-        useRotationStore.setState({
-          completed: { removed: [...removed], vaults: rows.map((row) => row.name), at: new Date().toISOString() },
-        })
       }
     } finally {
       owner.release()
       useRotationStore.setState({ running: false })
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: pendingRotationsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: rotationsQueryKey }),
         queryClient.invalidateQueries({ queryKey: VAULTS_QUERY_KEY }),
       ])
       // A committed rotation raises the Member retention floor; a sync pass then takes a fresh snapshot.
@@ -162,7 +224,7 @@ export function useAccessRemovedPrompt() {
   return useCallback((kind: AccessRemovalKind, name: string) => {
     if (!canRotate) return
     const pending = queryClient.getQueryData<VaultRotation[]>(pendingRotationsQueryKey) ?? []
-    void queryClient.invalidateQueries({ queryKey: pendingRotationsQueryKey })
+    void queryClient.invalidateQueries({ queryKey: rotationsQueryKey })
     if (kind === 'deleted' && pending.length === 0) return
     showAccessRemoved(kind, name)
   }, [canRotate, queryClient])
@@ -180,32 +242,36 @@ export interface RotationNotification {
 }
 
 /**
- * Inbox cards derived from the authoritative pending-rotation list; there is
- * no backend notification for rotation. Read-marked so the card never reports
- * a synthetic id as seen.
+ * Inbox cards derived from the authoritative rotation lists; there is no
+ * backend notification for rotation. Read-marked so the card never reports a
+ * synthetic id as seen.
  */
 export function useRotationNotifications(): RotationNotification[] {
-  const overview = useKeyRotationOverview()
-  const removed = useRemovedPrincipalNames(overview.rotations)
-  const completed = useRotationStore((state) => state.completed)
+  const { canRotate, rotations, recent, removedNames, others, ready, rows } = useKeyRotationOverview()
+  const recentNames = useRemovedPrincipalNames(recent)
+  const memberVaults = useMemberSyncStore((state) => state.vaults)
   return useMemo(() => {
-    if (!overview.canRotate) return []
-    if (overview.rotations.length > 0) {
-      const occurredAt = overview.rotations.map((rotation) => rotation.triggeredAt).sort()[0]
+    if (!canRotate) return []
+    if (rotations.length > 0 || others) {
+      const occurredAt = [...rotations, ...recent].map((rotation) => rotation.triggeredAt).sort()[0] ?? new Date(0).toISOString()
       return [{
         id: 'key-rotation-required', type: 'key_rotation_required', category: 'actionRequired', titleKey: 'key_rotation',
         metadata: {
-          ...(removed.length ? { removed: removed.join(', ') } : {}),
-          vaults: overview.rows.filter((row) => row.step !== 'done').map((row) => row.name).join(', '),
-          ready: String(overview.ready.length),
+          ...(removedNames.length ? { removed: removedNames.join(', ') } : {}),
+          vaults: rows.filter((row) => row.step !== 'done').map((row) => row.name).join(', '),
+          ready: String(ready.length),
+          ...(others?.rotators.length ? { waitingFor: others.rotators.join(', ') } : {}),
         },
         occurredAt, readAt: occurredAt, actionState: 'pending',
       }]
     }
-    return completed ? [{
+    if (recent.length === 0) return []
+    const occurredAt = recent.map((rotation) => rotation.committedAt ?? rotation.triggeredAt).sort().at(-1)!
+    const vaults = [...new Set(recent.map((rotation) => memberVaults.get(rotation.vaultId)?.metadata?.name).filter((name) => name !== undefined))]
+    return [{
       id: 'key-rotation-completed', type: 'key_rotation_completed', category: 'update', titleKey: 'key_rotation',
-      metadata: { removed: completed.removed.join(', '), vaults: completed.vaults.join(', ') },
-      occurredAt: completed.at, readAt: completed.at, actionState: 'resolved',
-    }] : []
-  }, [completed, overview.canRotate, overview.ready.length, overview.rotations, overview.rows, removed])
+      metadata: { ...(recentNames.length ? { removed: recentNames.join(', ') } : {}), vaults: vaults.join(', ') },
+      occurredAt, readAt: occurredAt, actionState: 'resolved',
+    }]
+  }, [canRotate, memberVaults, others, ready.length, recent, recentNames, removedNames, rotations, rows])
 }

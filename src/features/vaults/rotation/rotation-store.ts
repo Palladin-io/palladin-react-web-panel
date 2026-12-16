@@ -4,6 +4,17 @@ import type { RotationStep } from './rotation-engine'
 export type VaultRotationStep = 'pending' | RotationStep | 'done' | 'failed'
 export type AccessRemovalKind = 'deactivated' | 'deleted' | 'member'
 
+/** The same removal in Vaults this user cannot rotate; the backend never says which Vaults. */
+export interface OtherRotationsSummary {
+  /** Vaults another Member can rotate, and those Members' names. */
+  waitingCount: number
+  rotators: string[]
+  /** No remaining Member with access may manage Vaults. */
+  permissionMissing: boolean
+  /** Vaults without any remaining Member. */
+  orphanedCount: number
+}
+
 interface RotationUiState {
   dialogOpen: boolean
   removal: { kind: AccessRemovalKind; name: string } | null
@@ -13,8 +24,8 @@ interface RotationUiState {
   steps: Record<string, VaultRotationStep>
   running: boolean
   historyVaultId: string | null
-  /** Presentation of the last completed removal rotation in this tab, for the Inbox. */
-  completed: { removed: string[]; vaults: string[]; at: string } | null
+  /** Who and what this run is about; committed rotations leave the pending list while the dialog is open. */
+  run: { removed: string[]; others: OtherRotationsSummary | null } | null
 }
 
 export const useRotationStore = create<RotationUiState>(() => ({
@@ -24,18 +35,18 @@ export const useRotationStore = create<RotationUiState>(() => ({
   steps: {},
   running: false,
   historyVaultId: null,
-  completed: null,
+  run: null,
 }))
 
 export const openRotation = () => useRotationStore.setState({ dialogOpen: true, removal: null })
 export const closeRotation = () => useRotationStore.setState((state) => ({
   dialogOpen: false,
-  ...(state.running ? {} : { manualVaultIds: null, steps: {} }),
+  ...(state.running ? {} : { manualVaultIds: null, steps: {}, run: null }),
 }))
 export const dismissRemoval = () => useRotationStore.setState({ removal: null })
 export const openKeyHistory = (vaultId: string | null) => useRotationStore.setState({ historyVaultId: vaultId })
 export const showAccessRemoved = (kind: AccessRemovalKind, name: string) =>
-  useRotationStore.setState({ removal: { kind, name }, completed: null })
+  useRotationStore.setState({ removal: { kind, name } })
 
 /** A manual rotation joins a pending removal rotation instead of starting a second one. */
 export function openManualRotation(vaultIds: string[], hasPendingRotation: boolean) {

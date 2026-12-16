@@ -16,7 +16,9 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
 }))
 vi.mock('../../../shared/lib/jwt', () => ({ parseJwtPayload: () => ({ org_id: '00112233-4455-4677-8899-aabbccddeeff' }) }))
 vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
-vi.mock('./encrypted-asset-api', () => ({ downloadEncryptedAsset: mocks.download }))
+vi.mock('./encrypted-asset-api', async (actual) => ({
+  ...await actual<typeof import('./encrypted-asset-api')>(), downloadEncryptedAsset: mocks.download,
+}))
 vi.mock('../../../shared/crypto/vault-protocol', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../shared/crypto/vault-protocol')>(),
   openMemberVaultKey: mocks.openKey,
