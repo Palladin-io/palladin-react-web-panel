@@ -205,6 +205,10 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.mcpSubmissionPending'
     case 'mcp_catalog_pending':
       return 'notifications.type.mcpCatalogPending'
+    case 'mcp_reconnect_required':
+      return 'notifications.type.mcpReconnectRequired'
+    case 'mcp_reconnected':
+      return 'notifications.type.mcpReconnected'
     default:
       return 'notifications.type.generic'
   }
@@ -376,6 +380,24 @@ export function notificationCardPresentation(
           metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
         ],
       }
+
+    case 'mcp_reconnect_required':
+    case 'mcp_reconnected': {
+      const isRequired = item.type === 'mcp_reconnect_required'
+      return {
+        header: isRequired ? { kind: 'glyph', glyph: 'key_off', tone: 'red' } : { kind: 'glyph', glyph: 'link', tone: 'teal' },
+        titleKey,
+        // The service itself can end a sign-in, so there is not always an Agent to name.
+        subtitleKey: agentId ? `notifications.sub.${isRequired ? 'mcpReconnectRequired' : 'mcpReconnected'}` : 'notifications.sub.mcpReconnectRequiredBySystem',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          i18nRow('notifications.card.rowMcpStatus', isRequired ? 'mcp.status.reconnectRequired' : 'mcp.status.connected'),
+        ],
+      }
+    }
 
     case 'mcp_catalog_pending':
       return {

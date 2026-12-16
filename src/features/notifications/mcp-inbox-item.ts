@@ -38,3 +38,8 @@ export function mcpCatalogItem(item: NotificationItem, vaults: ReadonlyMap<strin
     ...item.metadata, ...serverMetadata(item, vaults), ...(changes === undefined ? {} : { mcpChanges: t('mcp.catalog.changeCount', { count: changes }) }),
   } }
 }
+
+/** A card about the connection of a saved server. */
+export function mcpServerItem(item: NotificationItem, vaults: ReadonlyMap<string, DecryptedMemberVault>): NotificationItem {
+  return { ...item, metadata: { ...item.metadata, ...serverMetadata(item, vaults) } }
+}

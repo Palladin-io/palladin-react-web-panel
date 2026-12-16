@@ -5,7 +5,8 @@ import type { NotificationPayload } from './notification-types'
 const success = vi.hoisted(() => vi.fn())
 const error = vi.hoisted(() => vi.fn())
 const info = vi.hoisted(() => vi.fn())
-vi.mock('sonner', () => ({ toast: { success, error, info } }))
+const warning = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { success, error, info, warning } }))
 
 // i18n returns the key — lets us assert that titles come from i18n, not server.
 vi.mock('../../shared/lib/i18n', () => ({ default: { t: (k: string) => k } }))
@@ -48,6 +49,13 @@ describe('showNotificationToast', () => {
     expect(error).toHaveBeenCalledTimes(2)
     expect(error.mock.calls[0][0]).toBe('notifications.grantDenied.title')
     expect(error.mock.calls[1][0]).toBe('notifications.grantRevoked.title')
+  })
+
+  it('names the state of an MCP server connection', () => {
+    showNotificationToast(payload('mcp_reconnect_required', FULL_DATA))
+    showNotificationToast(payload('mcp_reconnected', FULL_DATA))
+    expect(warning.mock.calls[0][0]).toBe('notifications.type.mcpReconnectRequired')
+    expect(success.mock.calls[0][0]).toBe('notifications.type.mcpReconnected')
   })
 
   it('uses an info toast for pending / agent_pending / credential_accessed', () => {

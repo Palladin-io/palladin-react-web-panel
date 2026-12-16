@@ -1,17 +1,20 @@
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Button } from '../../../../shared/components/button'
 import { ReadCard, ReadRow, ReadValueRow } from '../../../../shared/components/read-rows'
 import { ToggleSwitch } from '../../../../shared/components/toggle-switch'
-import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../../shared/lib/permissions'
 import { shortenKey } from '../../../../shared/lib/shorten-key'
 import { useAuthStore } from '../../../auth'
 import { formatGrantDate, formatRelativeTime } from '../../../grants/components/grant-format'
 import { EntryIdentityCard } from '../../components/entry-read-view'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
 import { ENTRY_TYPE_MCP } from '../../types'
+import { useMcpHandover } from '../use-mcp-handover'
 import { useMcpServerSettings } from '../use-mcp-policy'
 import type { McpServerDetail } from '../use-mcp-server'
+import { McpHandoverNotice } from './mcp-handover-notice'
 
 const SETTINGS = [
   { setting: 'agentsCanReconnect', label: 'mcp.detail.agentsCanReconnect' },
@@ -29,12 +32,20 @@ export interface McpEntryPresentation {
 
 export function McpDetailsTab({ server, entry }: { server: McpServerDetail; entry: McpEntryPresentation }) {
   const { t } = useTranslation()
-  const { vaultId } = server.head
+  const { vaultId, entryId } = server.head
   const canChangeSettings = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
   const settings = useMcpServerSettings(server)
+  const canReconnect = useAuthStore((state) => (state.permissions & PERMISSION_VAULT_MANAGE) !== 0) && server.connectionState !== 'connected'
+  const { handOver, isPending, failure } = useMcpHandover()
+  const reconnect = () => void handOver({ type: 'open', vaultId, entryId, purpose: 'reconnect' })
   return (
     <div className="flex flex-col gap-3.5">
-      <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color} />
+      <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
+        {canReconnect ? (
+          <Button variant="accent" size="sm" icon="refresh" disabled={isPending} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
+        ) : null}
+      </EntryIdentityCard>
+      {failure ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} onRetry={reconnect} /> : null}
       <ReadCard>
         {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}>{server.description}</ReadRow> : null}
         <ReadValueRow label={t('mcp.detail.server')} value={entry.host} />

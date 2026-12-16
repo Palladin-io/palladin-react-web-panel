@@ -74,10 +74,15 @@ export function resolveNotificationPayload(
   return { ...payload, data: resolvedMetadata(payload.data, sources, payload.type) }
 }
 
-/** Toast "Open" target: a pending submission opens its review in the Inbox, everything else the Inbox. */
+/** Toast "Open" target: a pending submission opens its review, an MCP connection its server, everything else the Inbox. */
 export function notificationOpenTarget(payload: NotificationPayload):
   | { to: '/inbox'; search: { review: string } }
+  | { to: '/vaults/$vaultId/entries/$entryId'; params: { vaultId: string; entryId: string } }
   | { to: '/inbox' } {
+  const { vaultId, entryId } = payload.data
+  if ((payload.type === 'mcp_reconnect_required' || payload.type === 'mcp_reconnected') && vaultId && entryId) {
+    return { to: '/vaults/$vaultId/entries/$entryId', params: { vaultId, entryId } }
+  }
   if (payload.type === 'submission_pending') {
     const submissionId = payload.data.submissionId ?? payload.subjectId
     return { to: '/inbox', search: { review: submissionId } }

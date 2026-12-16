@@ -14,7 +14,7 @@ import { testKey } from '../../../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   getMcpServer: vi.fn(), updateMcpPolicy: vi.fn(), publishMcpCatalog: vi.fn(), openSecret: vi.fn(),
-  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(),
+  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(),
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
@@ -22,6 +22,7 @@ vi.mock('../mcp-api', () => ({
 }))
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
+vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
 vi.mock('../../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openSecret }))
 vi.mock('../../../grants', () => ({
   formatGrantDate: (iso: string) => iso, formatRelativeTime: () => '1h ago', useOrgGrants: () => ({ data: { items: [] } }), agentsCoveringMcpServer: () => new Set(['agent-1']),
@@ -236,6 +237,33 @@ describe('MCP server details', () => {
     expect(await screen.findByText('OAuth')).toBeInTheDocument()
     act(() => useAuthStore.setState({ privateKey: null }))
     await waitFor(() => expect(screen.queryByText('OAuth')).not.toBeInTheDocument())
+  })
+})
+
+describe('reconnecting an MCP server', () => {
+  it('continues in the extension, and offers the command line when that is not possible', async () => {
+    const user = userEvent.setup()
+    serve({ connectionState: 'reconnectRequired' })
+    mocks.handOver.mockResolvedValueOnce('notInstalled').mockResolvedValueOnce('accepted')
+    renderDetail()
+    await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
+    expect(mocks.handOver).toHaveBeenCalledWith({ type: 'open', vaultId, entryId, purpose: 'reconnect' })
+    expect(await screen.findByText(`palladin mcp reconnect ${entryId}`)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Continued in the Palladin extension'))
+    expect(screen.queryByText(`palladin mcp reconnect ${entryId}`)).not.toBeInTheDocument()
+  })
+
+  it('is not offered while connected or without permission to manage Vaults', async () => {
+    const { unmount } = renderDetail()
+    await screen.findByText('Connected')
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument()
+    unmount()
+    useAuthStore.setState({ permissions: 32 })
+    serve({ connectionState: 'reconnectRequired' })
+    renderDetail()
+    await screen.findByText('Reconnect required')
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument()
   })
 })
 

@@ -14,6 +14,8 @@ export const NOTIFICATION_TYPES = [
   'submission_pending',
   'submission_resolved',
   'mcp_catalog_pending',
+  'mcp_reconnect_required',
+  'mcp_reconnected',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]

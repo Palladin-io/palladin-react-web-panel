@@ -373,6 +373,23 @@ describe("NotificationCenterPage", () => {
       } finally { items[0] = original; }
     });
 
+    it.each([
+      ["mcp_reconnect_required", "Reconnect required", "a1", "Reported by"],
+      ["mcp_reconnected", "MCP server reconnected", "a1", "Reconnected by"],
+      ["mcp_reconnect_required", "Reconnect required", undefined, "MCP server"],
+    ])("shows %s as %s (agent %s) and opens that server", (type, title, agentId, subtitle) => {
+      const original = items[0];
+      items[0] = { ...original, type, category: "update", actionState: null, metadata: { vaultId: "v1", entryId: "e1", ...(agentId ? { agentId } : {}) } };
+      try {
+        renderPage();
+        const card = screen.getByRole("article", { name: title });
+        expect(card).toHaveTextContent("Analytics · Production");
+        expect(card).toHaveTextContent(subtitle);
+        fireEvent.click(within(card).getByRole("button", { name: "View Entry" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/vaults/$vaultId/entries/$entryId", params: { vaultId: "v1", entryId: "e1" } });
+      } finally { items[0] = original; }
+    });
+
     it("says so instead of failing when the request was decided on another device", async () => {
       pendingRefetch.mockResolvedValue({ isError: false, data: [] });
       renderPage();

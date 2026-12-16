@@ -64,7 +64,7 @@ import {
 import { McpCatalogReviewDialog } from "../vaults/mcp/components/mcp-catalog-review-dialog";
 import { useMcpChangeCounts } from "../vaults/mcp/use-mcp-server";
 import { mcpEntryHead } from "../vaults/mcp/use-mcp-entry-head";
-import { mcpAccessItem, mcpCatalogItem, mcpSubmissionItem } from "./mcp-inbox-item";
+import { mcpAccessItem, mcpCatalogItem, mcpServerItem, mcpSubmissionItem } from "./mcp-inbox-item";
 import { MCP_ACCESS_PENDING, MCP_SUBMISSION_PENDING } from "./notification-presentation";
 import type { NotificationItem } from "./notifications-api";
 import {
@@ -312,6 +312,9 @@ export function NotificationCenterPage({
               }),
             )
           : undefined;
+        if (item.type === "mcp_reconnect_required" || item.type === "mcp_reconnected") {
+          return mcpServerItem(item, memberVaults);
+        }
         if (item.type === "mcp_catalog_pending") {
           return mcpCatalogItem(item, memberVaults, mcpChangeCounts[item.metadata?.entryId ?? ""], t);
         }
@@ -1054,6 +1057,8 @@ function viewLabelKey(item: NotificationItem): string {
     case "agent_approved":
       return "notifications.center.viewAgent";
     case "credential_stale":
+    case "mcp_reconnect_required":
+    case "mcp_reconnected":
       return "notifications.center.viewEntry";
     case "grant_approved":
     case "grant_denied":
@@ -1101,6 +1106,8 @@ const FILTERABLE_TYPES = [
   MCP_SUBMISSION_PENDING,
   MCP_ACCESS_PENDING,
   "mcp_catalog_pending",
+  "mcp_reconnect_required",
+  "mcp_reconnected",
   "entry_share_received",
   "agent_pending",
   "grant_pending",
