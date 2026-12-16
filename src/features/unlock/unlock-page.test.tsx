@@ -115,7 +115,7 @@ describe('UnlockPage', () => {
     const user = userEvent.setup()
     render(<UnlockPage />, { wrapper })
     await user.click(await screen.findByRole('button', { name: /^unlock$/i }))
-    expect(screen.getByText(/master password is required/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription('Master password is required')
     expect(screen.getByLabelText(/master password/i)).toHaveAttribute('aria-invalid', 'true')
     expect(mutateMock).not.toHaveBeenCalled()
   })
@@ -191,8 +191,8 @@ describe('UnlockPage', () => {
     await user.click(screen.getByRole('button', { name: /^unlock$/i }))
 
     expect(toast.error).toHaveBeenCalledWith('Incorrect master password')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription('Incorrect master password')
     expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'unlock-failed')
     expect(navigateMock).not.toHaveBeenCalledWith({ href: '/' })
