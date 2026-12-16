@@ -54,6 +54,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
@@ -63,6 +64,7 @@ import {
   type EntryDetail,
   type EntryPlaintext,
   type EntryType,
+  type ReadEntryType,
   type ScriptInterpreter,
   type ScriptRef,
   type Vault,
@@ -96,6 +98,7 @@ import { ScriptParametersEditor } from './components/script-parameters-editor'
 import { ScriptResultToggle } from './components/script-result-toggle'
 import { SectionHeader } from './components/section-header'
 import { EntryIdentityCard, EntryReadView } from './components/entry-read-view'
+import { PasskeyReadOnlyCard } from './components/passkey-details'
 import { discoveryAction } from './components/discovery-toggle'
 import { useDeleteEntry } from './use-delete-entry'
 import {
@@ -124,6 +127,11 @@ export interface EntryDetailPageProps {
 
 type EntryDetailTab = 'details' | 'agents' | 'history' | 'logs' | 'sharing'
 
+/** A passkey can be neither shared nor granted yet, so it has no tab for either. */
+function isTabAvailable(tab: EntryDetailTab, type: ReadEntryType): boolean {
+  return type !== ENTRY_TYPE_PASSKEY || (tab !== 'sharing' && tab !== 'agents')
+}
+
 /**
  * Full entry detail screen — opened from the `arrow_forward` action on
  * a row. Hosts the Details / Agents / Logs tab strip; only Details is
@@ -141,12 +149,13 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
   const navigate = useNavigate()
   const vault = useVault(vaultId)
   const memberEntry = useMemberSyncStore((store) => store.vaults.get(vaultId)?.entries.get(entryId))
-  const [activeTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
+  const [selectedTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
+  const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
+  const activeTab = isTabAvailable(selectedTab, entryType) ? selectedTab : 'details'
   const canonicalNeeded = activeTab === 'agents' || activeTab === 'history'
   const canonical = useCanonicalEntryDetail(vaultId, entryId, canonicalNeeded)
   const [addAgentOpen, setAddAgentOpen] = useState(false)
   const isWide = useWideScreen()
-  const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
 
   const handleBack = () => fromEntries ? navigate({ to: '/entries' }) : navigate({ to: '/vaults/$vaultId', params: { vaultId } })
   const onDeleted = handleBack
@@ -334,7 +343,9 @@ function DetailBody({
             ? 'script'
             : entry.type === ENTRY_TYPE_CREDIT_CARD
               ? 'credit-card'
-              : 'credential',
+              : entry.type === ENTRY_TYPE_PASSKEY
+                ? 'passkey'
+                : 'credential',
         tab: next,
       })
     }
@@ -354,7 +365,8 @@ function DetailBody({
     organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
     revision: entry.currentRevision, keyVersion: entry.currentKeyVersion,
   }
-  const tabAction = activeTab === 'agents' ? agentAction
+  const tabAction = entry.type === ENTRY_TYPE_PASSKEY ? undefined
+    : activeTab === 'agents' ? agentAction
     : activeTab === 'sharing' ? <EntryShareAction scope={sharingScope} />
       : activeTab === 'details' ? <EntryShareAction scope={sharingScope} iconOnly /> : undefined
 
@@ -369,6 +381,7 @@ function DetailBody({
           />
         )}
         <EntryDetailTabs
+          entryType={entry.type}
           active={activeTab}
           onChange={handleTabChange}
           wide={hideHeader}
@@ -421,13 +434,14 @@ function DetailBody({
 }
 
 interface EntryDetailTabsProps {
+  entryType: EntryType
   active: EntryDetailTab
   onChange: (next: EntryDetailTab) => void
   wide?: boolean
   actions?: ReactNode
 }
 
-function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsProps) {
+function EntryDetailTabs({ entryType, active, onChange, wide, actions }: EntryDetailTabsProps) {
   const { t } = useTranslation()
   const tabs: { id: EntryDetailTab; label: string }[] = [
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
@@ -439,7 +453,7 @@ function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsPro
 
   return (
     <DetailTabBar
-      tabs={tabs}
+      tabs={tabs.filter(({ id }) => isTabAvailable(id, entryType))}
       active={active}
       onChange={onChange}
       ariaLabel={t('vault.entry.detail.tabsLabel')}
@@ -621,6 +635,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(pt.cardholderName); setCardNumber(pt.cardNumber); setCvv(pt.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(pt.expiryMonth); setExpiryYear(pt.expiryYear)
         setBillingAddress(pt.billingAddress ?? ''); setNotes(pt.notes ?? '')
+      } else {
+        setOriginalPlaintext(pt); setNotes(pt.notes ?? '')
       }
       decryptedHead.current = currentHead
     } catch (error: unknown) {
@@ -810,6 +826,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(originalPlaintext.cardholderName); setCardNumber(originalPlaintext.cardNumber); setCvv(originalPlaintext.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(originalPlaintext.expiryMonth); setExpiryYear(originalPlaintext.expiryYear)
         setBillingAddress(originalPlaintext.billingAddress ?? ''); setNotes(originalPlaintext.notes ?? '')
+      } else {
+        setNotes(originalPlaintext.notes ?? '')
       }
     }
   }
@@ -1264,6 +1282,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 <div className="col-span-2"><FormInput id="entry-detail-billing-address" label={t('vault.entries.card.billingAddress')} value={billingAddress}
                   onChange={(e) => setBillingAddress(e.target.value)} disabled={isSaving || decrypting} /></div>
               </div>
+            ) : entry.type === ENTRY_TYPE_PASSKEY ? (
+              originalPlaintext?.type === ENTRY_TYPE_PASSKEY ? <PasskeyReadOnlyCard passkey={originalPlaintext.passkey} /> : null
             ) : (
               <>
               <div className="flex gap-3">
@@ -1354,7 +1374,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
               />
               </>
             )}
-            {!decryptError ? (
+            {!decryptError && entry.type !== ENTRY_TYPE_PASSKEY ? (
               <>
                 <SectionHeader>{t('vault.entries.customFields.title')}</SectionHeader>
                 <CustomFieldsEditor
@@ -1377,9 +1397,9 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--cv-divider)] pt-4">
-          <EntryShareAction scope={{ organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
-            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} footer />
-          <div className="flex items-center gap-2">
+          {entry.type === ENTRY_TYPE_PASSKEY ? null : <EntryShareAction scope={{ organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
+            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} footer />}
+          <div className="ml-auto flex items-center gap-2">
             <Button variant="subtle" size="sm" onClick={handleCancelEdit} disabled={isSaving || !!decryptError}>
               {t('vault.cancel')}
             </Button>
@@ -1631,6 +1651,7 @@ function buildCurrentPlaintext(
 ): EntryPlaintext {
   const notes = values.notes.trim() || undefined
 
+  if (original.type === ENTRY_TYPE_PASSKEY) return { ...original, notes }
   if (entry.type === ENTRY_TYPE_KEY) {
     const fieldsPart = foldFieldsPart(values.customFields)
     return {

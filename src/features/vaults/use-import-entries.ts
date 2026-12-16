@@ -581,6 +581,8 @@ export function useImportEntries() {
                 organizationId: detail.organizationId, vaultId: detail.vaultId,
                 entryId: detail.id, revision: detail.currentRevision,
               })
+              // An import never writes a passkey, and replacing one would destroy its key.
+              if (previous.entryType === 'passkey') throw new ImportRefusal('typeMismatch')
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')

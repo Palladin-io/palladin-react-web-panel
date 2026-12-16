@@ -52,6 +52,16 @@ export function isUnsupportedEntry(
   return Boolean(entryId) && vaults.get(vaultId)?.entries.get(entryId!)?.payload?.entryType === 'unsupported'
 }
 
+/** An Entry type whose access request can only be denied here; also the suffix of its label key. */
+export type UngrantableEntryType = 'unsupported' | 'passkey'
+
+export function ungrantableEntryType(
+  vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
+): UngrantableEntryType | null {
+  const type = entryId ? vaults.get(vaultId)?.entries.get(entryId)?.payload?.entryType : null
+  return type === 'unsupported' || type === 'passkey' ? type : null
+}
+
 interface MemberSyncState {
   status: MemberSyncStatus
   vaults: ReadonlyMap<string, DecryptedMemberVault>

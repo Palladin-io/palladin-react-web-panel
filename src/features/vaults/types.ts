@@ -10,18 +10,20 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
   type EntryType,
   type ReadEntryType,
 } from '../../shared/types/entry-type'
-import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
+import type { PasskeyContentV1, ScriptExecutionMetadataV1 } from '@palladin/crypto'
 
 export {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
@@ -288,6 +290,12 @@ export type EntryPlaintext =
       expiryMonth: string
       expiryYear: string
       billingAddress?: string
+      notes?: string
+    })
+  | (EntryPlaintextV2Common & {
+      type: typeof ENTRY_TYPE_PASSKEY
+      /** The content exactly as opened: a save writes back even what the UI never shows. */
+      passkey: PasskeyContentV1
       notes?: string
     })
 

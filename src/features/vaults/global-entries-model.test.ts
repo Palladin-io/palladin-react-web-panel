@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAuthStore } from '../auth'
 import { globalEntries, useGlobalEntriesUi } from './global-entries-model'
+import type { EntryType } from './types'
 import type { DecryptedMemberVault, MemberIndexRecord } from './sync/member-sync-store'
 
 function entry(id: string, label: string, type = 0): MemberIndexRecord {
@@ -24,8 +25,8 @@ function vault(id: string, entries: MemberIndexRecord[]): DecryptedMemberVault {
   }
 }
 
-function project(vaults: DecryptedMemberVault[], query = '') {
-  return globalEntries(new Map(vaults.map((item) => [item.vaultId, item])), query)
+function project(vaults: DecryptedMemberVault[], query = '', types?: ReadonlySet<EntryType>) {
+  return globalEntries(new Map(vaults.map((item) => [item.vaultId, item])), query, types)
 }
 
 afterEach(() => useAuthStore.setState({ isVaultLocked: true }))
@@ -46,6 +47,12 @@ describe('global Entries projection', () => {
     expect(project(data, ' CAFE\u0301 ').map((item) => item.id)).toEqual(['a', 'b', 'c'])
   })
 
+  it('filters by type, and an empty filter keeps an unsupported type', () => {
+    const data = [vault('A', [entry('login', 'GitHub', 1), entry('passkey', 'GitHub', 4), entry('future', 'GitHub', 9)])]
+    expect(project(data, 'github', new Set([4])).map((item) => item.id)).toEqual(['passkey'])
+    expect(project(data).map((item) => item.type)).toEqual([-1, 1, 4])
+  })
+
   it('excludes resetting Vaults and isolates corrupt entries without leaking their presentation', () => {
     const corrupt = { ...entry('12345678-1234-1234-1234-123456789012', 'Do not display'), corrupt: true }
     const items = project([{ ...vault('Reset', [entry('hidden', 'Hidden')]), status: 'resetting' }, vault('Ready', [corrupt, entry('ok', 'Visible')])])
@@ -64,8 +71,8 @@ describe('global Entries projection', () => {
 
   it('clears search and scroll when the unlocked session is invalidated', () => {
     useAuthStore.setState({ isVaultLocked: false })
-    useGlobalEntriesUi.setState({ query: 'private query', scrollTop: 500, renderLimit: 300 })
+    useGlobalEntriesUi.setState({ query: 'private query', types: new Set([4]), scrollTop: 500, renderLimit: 300 })
     useAuthStore.setState({ isVaultLocked: true })
-    expect(useGlobalEntriesUi.getState()).toMatchObject({ query: '', scrollTop: 0, renderLimit: 100 })
+    expect(useGlobalEntriesUi.getState()).toMatchObject({ query: '', types: new Set(), scrollTop: 0, renderLimit: 100 })
   })
 })

@@ -5,10 +5,10 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { EntryDetailPage } from './entry-detail-page'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type Vault } from './types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type Vault } from './types'
 import type { CustomField } from './types'
 import { toMemberSecret } from '../../shared/crypto/entry-draft'
-import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2 } from '@palladin/crypto'
+import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2, type PasskeyContentV1 } from '@palladin/crypto'
 import type { AgentFieldAccess } from '../../shared/crypto/entry-draft'
 import type { CanonicalEntryDetail } from './api/vault-api'
 
@@ -63,7 +63,7 @@ const {
     decryptShouldThrow: false,
     policyFields: {} as Record<string, AgentFieldAccess>,
     decryptedIconReference: undefined as string | undefined,
-    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'unsupported', icon: null },
+    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'passkey' | 'unsupported', icon: null },
     memberEntryAvailable: true,
     repairIconCandidateCount: 0,
     wideScreen: false,
@@ -90,6 +90,7 @@ type EntryPlaintextLite =
       expiryMonth: string
       expiryYear: string
     }
+  | { type: 4; passkey: PasskeyContentV1; notes?: string }
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
@@ -345,6 +346,48 @@ describe('EntryDetailPage — DetailsTab', () => {
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete Entry' }))
       expect(deleteMutateMock).toHaveBeenCalledWith('entry-1', expect.anything())
     })
+
+  describe('a passkey', () => {
+    const passkey: PasskeyContentV1 = {
+      credentialId: 'credential', rpId: 'login.example.com', rpName: 'Example', userHandle: null, username: 'alice', userDisplayName: null,
+      algorithm: -7, privateKey: 'fixture-private-key', fido2Extensions: { hmacSecret: 'kept' }, createdAt: null, notes: 'first', customFields: [],
+    }
+    beforeEach(() => {
+      unlockedAuthStore()
+      state.decryptResult = { type: ENTRY_TYPE_PASSKEY, passkey, notes: 'first' }
+      state.memberIndex = { memberLabel: 'Example', entryType: 'passkey', icon: null }
+      useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+      useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: KEY_ENTRY })
+      canonicalRefetchMock.mockResolvedValue({ data: KEY_ENTRY })
+    })
+
+    it.each(['details', 'agents', 'sharing'] as const)('opens its details from the %s URL, without sharing or Agent tabs', async (initialTab) => {
+      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" initialTab={initialTab} />, { wrapper })
+      expect(await screen.findByText('login.example.com')).toBeInTheDocument()
+      expect(screen.getByText('first')).toBeInTheDocument()
+      expect(screen.queryByText('fixture-private-key')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'History', 'Logs'])
+      expect(screen.queryByRole('button', { name: /share|add agent|password/i })).not.toBeInTheDocument()
+    })
+
+    it('saves only name, description and notes', async () => {
+      const user = userEvent.setup()
+      updateMutateMock.mockReset()
+      await renderEditing(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
+      expect(screen.getAllByRole('textbox').map((input) => input.id))
+        .toEqual(['entry-detail-label', 'entry-detail-description', 'entry-detail-notes'])
+      expect(screen.queryByText('fixture-private-key')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /reveal|share/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled()
+      await user.type(screen.getByLabelText(/^label$/i), ' 2')
+      await user.type(screen.getByLabelText(/^description$/i), 'Work')
+      await user.type(document.getElementById('entry-detail-notes')!, ' second')
+      await user.click(screen.getByRole('button', { name: /save changes/i }))
+      await waitFor(() => expect(updateMutateMock).toHaveBeenCalledTimes(1))
+      expect(updateMutateMock.mock.calls[0][0].draft).toMatchObject({ memberLabel: 'Example 2', description: 'Work',
+        entryType: ENTRY_TYPE_PASSKEY, content: { type: ENTRY_TYPE_PASSKEY, passkey, notes: 'first second' } })
+    })
+  })
 
   it('opens read-only and enters the editor only on Edit', async () => {
     const user = userEvent.setup()

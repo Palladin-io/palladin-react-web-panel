@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 import { EntryRow } from './entry-row'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_UNSUPPORTED, type EntryListItem } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, type EntryListItem } from '../types'
 
 const {
   openCurrentEntryMock,
@@ -69,6 +69,12 @@ describe('EntryRow — copy vs reveal', () => {
     render(<EntryRow vaultId="vault-1" entry={{ ...KEY_ENTRY, type: ENTRY_TYPE_UNSUPPORTED, urlDomain: 'example.com' }} />)
     expect(screen.getByText('Unsupported type')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows the passkey account without a way to copy, reveal or share it', () => {
+    render(<EntryRow vaultId="vault-1" entry={{ ...KEY_ENTRY, type: ENTRY_TYPE_PASSKEY, username: 'alice', urlDomain: 'example.com' }} />)
+    expect(screen.getByText('Passkey · alice · example.com')).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Open in browser'])
   })
 
   it('copies the secret WITHOUT opening the reveal panel', async () => {

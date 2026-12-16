@@ -19,6 +19,9 @@ vi.mock('../sync/member-sync-store', () => ({
           entryType: ENTRY_TYPE_KEY,
           customIndex: [],
         },
+      }], ['entry-2', {
+        entryId: 'entry-2', state: 'active', currentRevision: '1', corrupt: false,
+        payload: { memberLabel: 'GitHub passkey', entryType: 'passkey', customIndex: [] },
       }]]),
     }]]),
   }),
@@ -66,6 +69,11 @@ describe('ScriptRefsEditor', () => {
 
     expect(screen.getByRole('combobox', { name: /^entry$/i })).toHaveDisplayValue('QA SQL Host')
     expect(document.querySelectorAll('[data-icon="expand_more"]')).toHaveLength(2)
+  })
+
+  it('does not offer a passkey as a source', () => {
+    render(<ExistingReferenceHarness />)
+    expect(screen.queryByText('GitHub passkey')).not.toBeInTheDocument()
   })
 
   it('groups selectable custom fields in the field picker', () => {

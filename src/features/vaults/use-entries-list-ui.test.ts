@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useEntriesListUi, usePersistedEntriesList } from './use-entries-list-ui'
 
 beforeEach(() => {
-  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {} })
+  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {}, types: {} })
 })
 
 describe('usePersistedEntriesList', () => {
@@ -34,6 +34,13 @@ describe('usePersistedEntriesList', () => {
     const otherVault = renderHook(() => usePersistedEntriesList('v2', true))
     expect(remounted.result.current.lifecycleState).toBe('archived')
     expect(otherVault.result.current.lifecycleState).toBe('active')
+  })
+
+  it('persists the type filter per vault', () => {
+    const first = renderHook(() => usePersistedEntriesList('v1', true))
+    act(() => first.result.current.setTypes(new Set([4])))
+    expect(renderHook(() => usePersistedEntriesList('v1', true)).result.current.types).toEqual(new Set([4]))
+    expect(renderHook(() => usePersistedEntriesList('v2', true)).result.current.types.size).toBe(0)
   })
 
   it('records scrollTop from the scroll handler', () => {

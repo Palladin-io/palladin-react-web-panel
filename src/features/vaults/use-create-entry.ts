@@ -8,7 +8,7 @@ import { createEntry, issueEntryCreationChallenge, updateCanonicalEntry } from '
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
 import { getEncryptedVault } from './sync/member-sync-api'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, type EntryPlaintext, type EntryType } from './types'
+import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type EntryPlaintext, type EntryType } from './types'
 import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
 import { VAULTS_QUERY_KEY } from './use-vaults'
@@ -45,7 +45,7 @@ export interface CreateEntryInput {
 function deliveryPolicyFor(type: EntryType) {
   return type === ENTRY_TYPE_SCRIPT
     ? GRANT_DELIVERY_POLICY_NAME.execOnly
-    : type === ENTRY_TYPE_CREDIT_CARD
+    : type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
       ? GRANT_DELIVERY_POLICY_NAME.injectOnly
       : GRANT_DELIVERY_POLICY_NAME.standard
 }

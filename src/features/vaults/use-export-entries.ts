@@ -82,15 +82,15 @@ function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
   ])
 }
 
-function isUnsupported(record: MemberIndexRecord): boolean {
-  return record.payload?.entryType === 'unsupported'
+function isLeftOut(record: MemberIndexRecord): boolean {
+  return record.payload?.entryType === 'unsupported' || record.payload?.entryType === 'passkey'
 }
 
-/** Entries of a newer type in the export scope; they cannot be opened here and are left out of the file. */
-export function countUnsupportedEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
+/** Entries in the export scope that no file format here can carry. */
+export function countLeftOutEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
   const states = selectedStates(scope)
   return scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
-    .filter((record) => states.has(record.state) && isUnsupported(record)).length
+    .filter((record) => states.has(record.state) && isLeftOut(record)).length
 }
 
 function toExportEntry(
@@ -219,7 +219,7 @@ export function useExportEntries() {
       const selected = input.vaults.map((target) => {
         const vault = store.vaults.get(target.id)
         if (!vault?.metadata || vault.status !== 'ready') throw new ExportProjectionUnavailableError()
-        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isUnsupported(entry))
+        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isLeftOut(entry))
         if (entries.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
         return { target, vault, metadata: vault.metadata, entries }
       })

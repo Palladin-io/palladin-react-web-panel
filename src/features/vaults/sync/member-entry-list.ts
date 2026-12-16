@@ -65,16 +65,25 @@ export function buildMemberEntryList(vault: DecryptedMemberVault | undefined): M
   }))
 }
 
+const ALL_TYPES: ReadonlySet<ReadEntryType> = new Set()
+
+/** An unreadable Entry has no known type, so any selected type excludes it. */
+export function matchesEntryTypes(entry: Pick<MemberEntryListItem, 'type' | 'corrupt'>, types: ReadonlySet<ReadEntryType>): boolean {
+  return types.size === 0 || (!entry.corrupt && types.has(entry.type))
+}
+
 export function filterAndSortMemberEntries(
   items: readonly MemberEntryListItem[],
   states: ReadonlySet<MemberEntryState> | MemberEntryState,
   query: string,
   sort: MemberEntrySort,
+  types: ReadonlySet<ReadEntryType> = ALL_TYPES,
 ): MemberEntryListItem[] {
   const selectedStates = typeof states === 'string' ? new Set([states]) : states
   const normalized = query.normalize('NFC').trim().toLocaleLowerCase()
   const filtered = items.filter((entry) => {
     if (!selectedStates.has(entry.state)) return false
+    if (!matchesEntryTypes(entry, types)) return false
     if (!normalized) return true
     return [entry.label, ...entry.searchFields]
       .some((value) => value.normalize('NFC').toLocaleLowerCase().includes(normalized))
@@ -93,6 +102,7 @@ export function useMemberEntryList(
   states: ReadonlySet<MemberEntryState>,
   query: string,
   sort: MemberEntrySort,
+  types: ReadonlySet<ReadEntryType> = ALL_TYPES,
 ): {
   status: MemberSyncStatus
   vaultStatus: DecryptedMemberVault['status'] | null
@@ -114,8 +124,8 @@ export function useMemberEntryList(
     { active: 0, archived: 0, deleted: 0 },
   ), [allItems])
   const items = useMemo(
-    () => filterAndSortMemberEntries(allItems, states, deferredQuery, sort),
-    [allItems, states, deferredQuery, sort],
+    () => filterAndSortMemberEntries(allItems, states, deferredQuery, sort, types),
+    [allItems, states, deferredQuery, sort, types],
   )
   return {
     status,

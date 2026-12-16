@@ -68,6 +68,22 @@ opens, so edit, reveal, share, grant, approval, restore and import overwrite fai
 Export leaves it out and shows the count; Palladin JSON and CSV import skip an unknown type
 (`unsupportedType`). An index that fails authentication stays `corrupt`, never `unsupported`.
 
+### Passkey entries
+
+Type `4` (`ENTRY_TYPE_PASSKEY`) can be listed, opened, edited, deleted, restored and read in history;
+nothing in the panel creates one, and the create modal does not offer it. `MemberIndex.urlDomain`
+carries the rpId and `username` the account, so search finds both. `EntryPlaintext.passkey` keeps the
+opened content as a whole: an edit changes only name, icon, colour, description and notes and writes
+back every other field, including `fido2Extensions` and custom fields. Every write sends the
+`injectOnly` delivery policy. `PasskeyDetails` masks the private key like a password and shows a
+`DangerZone` while it is revealed; list rows offer no reveal or copy.
+
+Sharing, Agent grants and approval (`ungrantableEntryType`), Script references, export and import do
+not support a passkey yet: its Sharing and Agents tabs are hidden, a pending request can only be
+denied, export counts it among the Entries left out, and Palladin JSON and CSV import skip it
+(`unsupportedType`). An import never matches a login against a passkey of the same name and refuses
+to overwrite one.
+
 ### Entry Details: read-only first, explicit edit
 
 The Details tab opens in `components/entry-read-view.tsx` after the in-memory
@@ -86,20 +102,22 @@ The URL field carries *Find website icon* as a trailing action.
 
 Global Entries and the per-Vault split panel share `EntryNavigationRow` and
 `EntryListHeader`: selected appearance, row geometry, icon rendering, title,
-count and Add action are defined once. Vault navigation uses the same
+count and Add action are defined once. Every Entry list has the multi-select
+`EntryTypeFilter`; an empty selection means every type, including `unsupported`,
+and a corrupt row matches no selected type. Vault navigation uses the same
 `SELECTED_NAVIGATION_CARD_CLASSES` token. The global count covers the full
-active index, independent of the search query.
+active index, independent of the search query and type filter.
 
 `/entries` is a separate sidebar destination before Vaults. Its active-only list
 joins all accessible in-memory MemberIndex projections with their Vault names.
-Only search is exposed, matching the per-Vault navigation panel; alphabetical
+Search and the type filter match the per-Vault navigation panel; alphabetical
 ordering is fixed and local. Reset Vaults are excluded and a
 corrupt projection remains an anonymous, non-interactive row. Rendering grows
 in windows of 100 without truncating the searchable index.
 
 Entry links retain the canonical Vault/Entry route with `from=entries`. The
 detail's wide master panel and narrow back action preserve the global list
-context. Search and scroll are memory-only and reset with the
+context. Search, type filter and scroll are memory-only and reset with the
 crypto session. Custom icons use `VaultPresentationIcon`, shared with global
 search, and the existing authenticated asset pipeline.
 
