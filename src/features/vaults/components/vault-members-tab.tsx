@@ -66,7 +66,7 @@ export function VaultMembersTab({
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)
-        promptRotation('member', memberName(selected))
+        void promptRotation('member', memberId, memberName(selected))
       },
       onError: () => toast.error(t('vault.members.removalError')),
     })

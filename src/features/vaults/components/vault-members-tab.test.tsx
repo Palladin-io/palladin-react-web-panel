@@ -122,7 +122,7 @@ describe('VaultMembersTab', () => {
     const callbacks = mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(promptRotation).toHaveBeenCalledWith('member', 'Alice Admin')
+    expect(promptRotation).toHaveBeenCalledWith('member', activeMember.memberId, 'Alice Admin')
   })
 
   it('keeps the dialog open and reports a failed removal request', async () => {

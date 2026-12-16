@@ -49,8 +49,9 @@ function RotationDialog() {
   const failed = rows.some((row) => row.step === 'failed')
   const ownDone = !running && ready.length === 0
   const unloaded = rows.length === 0 && !known
-  const completion = !ownDone || !known ? null
-    : !others ? (rows.length > 0 && !outstanding ? 'rotation.allDone' : null) : others.waitingCount > 0 ? 'rotation.partialDone' : null
+  const ownAffected = rows.length > 0
+  const completion = !ownDone || !known || !ownAffected ? null
+    : !others ? (outstanding ? null : 'rotation.allDone') : others.waitingCount > 0 ? 'rotation.partialDone' : null
   return (
     <ModalShell ariaLabel={t('rotation.title')} title={t('rotation.title')} width={560} trapFocus onClose={closeRotation}
       footer={(
@@ -70,7 +71,7 @@ function RotationDialog() {
       )}>
       <div className="flex flex-col gap-5">
         {manual || removedNames.length === 0 ? null : <RemovedAccessLine names={removedNames} />}
-        <section className="flex flex-col gap-2">
+        {ownAffected || unloaded ? <section className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-meta font-semibold text-[var(--cv-t3)]">{t('rotation.yourVaults')}</h3>
             <span className="text-meta tabular-nums text-[var(--cv-t3)]">
@@ -78,10 +79,10 @@ function RotationDialog() {
             </span>
           </div>
           {unloaded && !pendingFailed ? <SkeletonBlock height="3.5rem" rounded="xl" /> : null}
-          {rows.length === 0 ? null : <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+          {!ownAffected ? null : <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
             {rows.map((row) => <VaultStatusRow key={row.id} vault={row} />)}
           </ul>}
-        </section>
+        </section> : null}
         {others ? <OtherVaultsSection {...others} /> : null}
         {(failed || (unloaded && pendingFailed)) && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
         {running ? <p className="text-meta text-[var(--cv-t3)]">{t('rotation.keepOpen')}</p>

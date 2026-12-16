@@ -193,7 +193,7 @@ function TeamMemberDetailBody({
                 onConfirm={async () => {
                   try {
                     await removal.mutateAsync(member.userId)
-                    promptRotation('member', displayName)
+                    void promptRotation('member', member.userId, displayName)
                   } catch {
                     toast.error(t('vault.members.removalError'))
                   }

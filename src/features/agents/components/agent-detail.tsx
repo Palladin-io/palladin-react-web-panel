@@ -117,7 +117,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
       onSuccess: () => {
         analytics.capture('agents', 'agent-deactivated')
         setDeactivateOpen(false)
-        promptRotation('deactivated', name)
+        void promptRotation('deactivated', agent.agentId, name)
       },
       onError: () => {
         setDeactivateOpen(false)
@@ -142,7 +142,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
       onSuccess: () => {
         analytics.capture('agents', 'agent-deleted')
         setDeleteOpen(false)
-        promptRotation('deleted', name)
+        void promptRotation('deleted', agent.agentId, name)
         // The agent no longer exists — leave the (now-dangling) detail panel.
         navigate({ to: '/agents' })
       },

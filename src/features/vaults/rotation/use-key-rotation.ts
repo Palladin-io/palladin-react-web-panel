@@ -10,14 +10,15 @@ import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { memberKeyFor, unlockSessionSignal, useAuthStore } from '../../auth'
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../components/vault-presentation'
 import { authenticatedOrganizationId } from '../sync/member-sync-api'
-import { pendingRotationsQueryKey, rotationsQueryKey, usePendingRotations } from '../use-pending-rotations'
+import { otherVaultsQueryKey, pendingRotationsQueryKey, rotationsQueryKey, usePendingRotations } from '../use-pending-rotations'
 import { VAULTS_QUERY_KEY } from '../use-vaults'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { presentationIconReference } from '@palladin/crypto'
 import {
-  listOtherVaultRotations, listRecentRotations, listRotationHistory, startRotation, type VaultRotation,
+  listOtherVaultRotations, listPendingRotations, listRecentRotations, listRotationHistory, startRotation, type VaultRotation,
 } from './rotation-api'
 import { rotateVault } from './rotation-engine'
+import { isRotationForbidden, rotationListPolicy } from './rotation-query-policy'
 import {
   bindVaultStep, finishRun, isRotatedHere, setVaultStep, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
 } from './rotation-store'
@@ -78,8 +79,7 @@ function useRecentRemovalRotations(enabled: boolean) {
     queryKey: [...rotationsQueryKey, 'recent'],
     queryFn: ({ signal }) => listRecentRotations(signal),
     select: (rotations) => rotations.filter((rotation) => rotation.reasons.length > 0),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    ...rotationListPolicy,
     enabled,
   })
   return { recent: query.data ?? NO_ROTATIONS, known: isKnown(query) }
@@ -89,10 +89,9 @@ function useOtherVaultRotations(enabled: boolean) {
   const accessToken = useAuthStore((state) => state.accessToken)
   const organizationId = organizationIdFromAccessToken(accessToken)
   const query = useQuery({
-    queryKey: [...rotationsQueryKey, 'other-vaults'],
+    queryKey: otherVaultsQueryKey,
     queryFn: ({ signal }) => listOtherVaultRotations(signal),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    ...rotationListPolicy,
     enabled,
   })
   const items = query.data
@@ -236,20 +235,51 @@ export function useRotateVaults() {
   }, [queryClient])
 }
 
+/** The backend creates the rotations shortly after it accepts the removal. */
+const REMOVAL_LOOKUP_DELAYS_MS = [0, 500, 1_000, 1_500, 2_000]
+
 /**
  * After an Agent or Member loses access, offers the rotation that removal
- * requires. Deleting an already deactivated Agent adds no exposure once its
- * rotation finished, so it prompts only while a rotation is still pending.
+ * requires, once the backend lists a Vault this principal leaves to rotate.
+ * If none shows up in time, the Inbox card still picks up a later one.
  */
 export function useAccessRemovedPrompt() {
   const queryClient = useQueryClient()
   const canRotate = useCanRotateKeys()
-  return useCallback((kind: AccessRemovalKind, name: string) => {
-    if (!canRotate) return
-    const pending = queryClient.getQueryData<VaultRotation[]>(pendingRotationsQueryKey) ?? []
-    void queryClient.invalidateQueries({ queryKey: rotationsQueryKey })
-    if (kind === 'deleted' && pending.length === 0) return
-    showAccessRemoved(kind, name)
+  return useCallback(async (kind: AccessRemovalKind, principalId: string, name: string) => {
+    const { privateKey } = useAuthStore.getState()
+    if (!canRotate || !privateKey) return
+    const owner = unlockSessionSignal(privateKey)
+    const requiresRotation = async () => {
+      const [pending, others] = await Promise.all([
+        queryClient.fetchQuery({
+          queryKey: pendingRotationsQueryKey, queryFn: ({ signal }) => listPendingRotations(signal), staleTime: 0, retry: false,
+        }),
+        queryClient.fetchQuery({
+          queryKey: otherVaultsQueryKey, queryFn: ({ signal }) => listOtherVaultRotations(signal), staleTime: 0, retry: false,
+        }),
+      ])
+      return pending.some((rotation) => rotation.reasons.some((reason) => reason.principalId === principalId))
+        || others.some((item) => item.principalId === principalId && item.pendingVaultCount + item.vaultsWithoutRotatorCount > 0)
+    }
+    try {
+      for (const delay of REMOVAL_LOOKUP_DELAYS_MS) {
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        if (owner.signal.aborted) return
+        const required = await requiresRotation().catch((error: unknown) => {
+          if (isRotationForbidden(error)) throw error
+          return false
+        })
+        if (required && !owner.signal.aborted) {
+          showAccessRemoved(kind, name)
+          return
+        }
+      }
+    } catch (error) {
+      if (!isRotationForbidden(error)) throw error
+    } finally {
+      owner.release()
+    }
   }, [canRotate, queryClient])
 }
 

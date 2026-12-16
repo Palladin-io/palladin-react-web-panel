@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
 vi.mock('./rotation-api', () => ({
+  RotationHttpError: class extends Error {},
   startRotation: mocks.startRotation, listRotationHistory: () => mocks.history(),
   listOtherVaultRotations: async () => mocks.others(), listRecentRotations: async () => mocks.recent(),
 }))
@@ -25,6 +26,7 @@ vi.mock('../../../shared/api/organization-members-api', async (actual) => ({
 vi.mock('../use-pending-rotations', () => ({
   rotationsQueryKey: ['vault-key-rotations'],
   pendingRotationsQueryKey: ['vault-key-rotations', 'pending'],
+  otherVaultsQueryKey: ['vault-key-rotations', 'other-vaults'],
   usePendingRotations: () => mocks.pendingQuery() ?? { data: mocks.pending(), isError: false, refetch: mocks.refetch },
 }))
 vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'] }))
@@ -301,8 +303,19 @@ describe('RotationHost', () => {
     renderHost()
 
     await waitFor(() => expect(mocks.others).toHaveBeenCalled())
-    expect(await screen.findByText('0 of 0 rotated')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Vaults you can rotate')).not.toBeInTheDocument())
     expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('shows only the Vaults others must rotate when none of the own ones is affected', async () => {
+    mocks.pending.mockReturnValue([])
+    mocks.others.mockReturnValue([elsewhere()])
+    act(() => openRotation())
+    renderHost()
+
+    expect(await screen.findByText('Needs to be rotated by: Piotr Nowak')).toBeInTheDocument()
+    expect(screen.queryByText('Vaults you can rotate')).not.toBeInTheDocument()
+    expect(screen.queryByText(/rotated$|Your part is done|All vaults use new keys/)).not.toBeInTheDocument()
   })
 
   it('leaves a manual rotation free of other Members\' work', async () => {
