@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { type MemberIndexV1, type MemberVaultMetadataV1, memberIndexSearchValues } from '@palladin/crypto'
+import { type MemberVaultMetadataV1, type ReadMemberIndexV1, memberIndexSearchValues } from '@palladin/crypto'
 
 interface MemberVaultSummary {
   id: string
@@ -32,7 +32,7 @@ export interface MemberIndexRecord {
   currentRevision: string
   memberIndexRevision: string
   currentKeyVersion: number
-  payload: MemberIndexV1 | null
+  payload: ReadMemberIndexV1 | null
   corrupt: boolean
 }
 
@@ -44,6 +44,12 @@ export interface DecryptedMemberVault {
   appliedThroughSequence: string
   status: Exclude<MemberSyncStatus, 'idle'>
   failureKind: MemberVaultFailureKind | null
+}
+
+export function isUnsupportedEntry(
+  vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
+): boolean {
+  return Boolean(entryId) && vaults.get(vaultId)?.entries.get(entryId!)?.payload?.entryType === 'unsupported'
 }
 
 interface MemberSyncState {

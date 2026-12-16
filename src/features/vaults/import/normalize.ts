@@ -40,7 +40,7 @@ export interface RawEntry {
   execution?: unknown
   refs?: unknown
   /** A row the source format cannot restore, tallied under this reason. */
-  unsupported?: 'script'
+  unsupported?: 'script' | 'unsupportedType'
   /** Palladin export lifecycle: deleted and historical rows are skipped, archived rows stay archived. */
   state?: 'active' | 'archived' | 'deleted'
   historical?: boolean

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
+import { openMemberSecret, resealUnsupportedEntryForDeletion, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEntry, getCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore } from './sync/member-sync-store'
+import { isUnsupportedEntry } from '../../shared/stores/member-sync-store'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import type { SecretKeyHandle } from '@palladin/crypto'
@@ -29,20 +30,30 @@ export function useDeleteEntry(vaultId: string) {
       const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
       let discoveryKey: SecretKeyHandle | undefined
       try {
-        discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
-        const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
-          organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
-        })
-        const envelopes = await sealCanonicalEntry({
+        const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
+        const coordinates = {
           organizationId: detail.organizationId, vaultId, entryId,
-          revision: (BigInt(detail.currentRevision) + 1n).toString(),
+          revision: nextRevision,
           entryKeyRevision: '1',
           entryKeyVersion: detail.currentKeyVersion + 1,
-          memberIndexRevision: (BigInt(detail.currentRevision) + 1n).toString(),
+          memberIndexRevision: nextRevision,
           vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
           vdkVersion: vault.currentKeyEpoch.vdkVersion,
           memberKeyGeneration: vault.memberKeyGeneration,
-        }, secret, vaultKey, discoveryKey, 5)
+        }
+        let envelopes: Awaited<ReturnType<typeof resealUnsupportedEntryForDeletion>>
+        if (isUnsupportedEntry(useMemberSyncStore.getState().vaults, vaultId, entryId)) {
+          envelopes = await resealUnsupportedEntryForDeletion(coordinates, {
+            entryKey: detail.entryKey, memberIndex: detail.memberIndex, memberSecret: detail.memberSecret,
+            revision: detail.currentRevision, memberIndexRevision: detail.memberIndexRevision,
+          }, vaultKey)
+        } else {
+          discoveryKey = await openVaultDiscoveryKey(vault, vaultKey)
+          const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
+            organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
+          })
+          envelopes = await sealCanonicalEntry(coordinates, secret, vaultKey, discoveryKey, 5)
+        }
         if (useAuthStore.getState().privateKey !== privateKey) throw new Error('Vault was locked while deleting Entry')
         const controller = new AbortController()
         const unsubscribe = useAuthStore.subscribe((state) => {

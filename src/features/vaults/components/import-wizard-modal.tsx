@@ -44,6 +44,7 @@ const SKIPPED_REASON_LABEL: Record<string, string> = {
   deleted: 'vault.import.countSkippedDeleted',
   historical: 'vault.import.countSkippedHistorical',
   script: 'vault.import.countSkippedScript',
+  unsupportedType: 'vault.import.countSkippedUnsupported',
 }
 type Step = 'upload' | 'preview' | 'importing' | 'done'
 

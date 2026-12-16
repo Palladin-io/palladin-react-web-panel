@@ -10,7 +10,7 @@ import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import type { PendingGrant } from './api/pending-grants-api'
 import { isApprovableGrantType } from './api/org-grants-api'
-import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../../shared/types/entry-type'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
@@ -86,7 +86,8 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
           }).catch((error: unknown) => {
             throw new GrantReviewUnavailableError('entrySecret', { cause: error })
           })
-        if (normalizeEntryType(memberSecret.entryType) === ENTRY_TYPE_CREDIT_CARD) {
+        const entryType = normalizeEntryType(memberSecret.entryType)
+        if (entryType === ENTRY_TYPE_CREDIT_CARD || entryType === ENTRY_TYPE_UNSUPPORTED) {
           throw new GrantReviewUnavailableError('preflight')
         }
         const decryptedReason = await openEncryptedReason(reason, vault.vaultPrivateKeys, vaultKey, {
@@ -119,7 +120,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
           entryLabel: memberSecret.memberLabel,
           reason: decryptedReason,
           entryRevision: detail.currentRevision,
-          entryType: normalizeEntryType(memberSecret.entryType),
+          entryType,
           fields: listGrantableFields(memberSecret),
           scriptContract,
         }

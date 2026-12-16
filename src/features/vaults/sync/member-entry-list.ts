@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo } from 'react'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
-import type { EntryType } from '../types'
+import type { ReadEntryType } from '../types'
 import { normalizeEntryType } from '../types'
 import {
   useMemberSyncStore,
@@ -17,7 +17,7 @@ export interface MemberEntryListItem {
   id: string
   state: MemberEntryState
   label: string
-  type: EntryType
+  type: ReadEntryType
   icon: string | null
   username: string | null
   urlDomain: string | null

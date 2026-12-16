@@ -59,6 +59,17 @@ Entry Sharing lists each link as a compact, responsive table row with recipient,
 
 ## Key patterns
 
+### Entry types added by a newer client
+
+`openMemberIndex` reports a type this build does not know as `unsupported`; `normalizeEntryType`
+maps it to `ENTRY_TYPE_UNSUPPORTED` (`ReadEntryType`), while writers accept only `EntryType`.
+Such an Entry is listed with a neutral icon and can only be deleted: `useDeleteEntry` reseals its
+bytes through `resealUnsupportedEntryForDeletion` without reading them. Its MemberSecret never
+opens, so edit, reveal, share, grant, approval, restore and import overwrite fail closed, and
+`openCurrentMemberEntrySecret` refuses it before a failed open could discard the ciphertext cache.
+Export leaves it out and shows the count; Palladin JSON import skips an unknown type
+(`unsupportedType`). An index that fails authentication stays `corrupt`, never `unsupported`.
+
 ### Entry Details: read-only first, explicit edit
 
 The Details tab opens in `components/entry-read-view.tsx` after the in-memory

@@ -37,6 +37,14 @@ describe('notification local resolution', () => {
     }))
   })
 
+  it('marks a request for an Entry of an unsupported type', () => {
+    const vault = { vaultId, entries: new Map([[entryId, { entryId, corrupt: false,
+      payload: { memberLabel: 'Future', entryType: 'unsupported' } }]]) } as unknown as DecryptedMemberVault
+    const resolved = resolveNotificationItem(item, { vaults: new Map([[vaultId, vault]]), agents: new Map() })
+    expect(notificationCardPresentation(resolved).rows).toContainEqual({
+      labelKey: 'notifications.card.rowEntry', value: expect.objectContaining({ entry: 'Future', unsupported: true }) })
+  })
+
   it('takes the agent icon colour from the current Agent, dropping a stale metadata colour', () => {
     const stale = { ...item, metadata: { ...item.metadata, agentIconColor: '#A78BFA' } }
     const withColor = { agentId, name: 'Deploy Bot', iconKey: 'cloud', iconColor: '#60A5FA' } as Agent
