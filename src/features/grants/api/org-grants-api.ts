@@ -123,8 +123,10 @@ export interface OrgGrant {
   lastAccessedAt?: string | null
   lastAccessIp?: string | null
   lastAccessHostname?: string | null
-  /** `mcpAccess` only; both exist while the grant is active. The server knows the kind, not the selected tools. */
+  /** `mcpAccess` only, while the grant is active. The server knows the kind, not the selected tools. */
   mcpScopeKind?: McpScopeKind | null
+  /** The revision `memberScope` must open at. */
+  packageRevision?: string | null
   memberScope?: McpObjectEnvelope | null
 }
 

@@ -24,6 +24,7 @@ vi.mock('../use-grant-reasons', () => ({
     ['["grant-1","vault-1","entry-1","agent-1"]', 'Deploy the release'],
   ]),
 }))
+vi.mock('../use-mcp-grant-scopes', () => ({ useMcpGrantScopes: () => new Map() }))
 vi.mock('../use-create-grant', () => ({ useCreateGrant: () => createGrantMutation }))
 vi.mock('../use-revoke-org-grant', () => ({
   useRevokeOrgGrant: () => ({ mutate: vi.fn(), isPending: false }),

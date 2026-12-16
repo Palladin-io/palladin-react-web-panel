@@ -15,8 +15,10 @@ import { PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { getAgent } from '../../agents'
 import { AgentAvatar } from '../../agents/components/agent-avatar'
 import {
+  GRANT_STATUS_ACTIVE,
   GRANT_STATUS_PENDING,
   GRANT_TYPE_FULL,
+  GRANT_TYPE_MCP_ACCESS,
   isCreatableGrantType,
   type GrantStatus,
   type OrgGrant,
@@ -26,21 +28,27 @@ import {
   grantStatusPresentation,
 } from '../org-grant-presentation'
 import type { GrantPolicyBody } from '../grant-policy'
-import { parseGrantMethods } from '../grant-methods'
+import { allowsMcpCalls, parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
+import { MCP_SCOPE_LABEL_KEYS, mcpScopeLabel } from '../mcp-scope-presentation'
+import { useMcpGrantScopes } from '../use-mcp-grant-scopes'
+import type { ShownMcpScope } from '../use-mcp-grants'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
-import { isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_MCP, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import { useMemberSyncStore } from '../../vaults/sync/member-sync-store'
 import {
+  formatExpiresIn,
   formatGrantDate,
   formatRelativeTime,
   timeBucket,
   type TimeBucket,
 } from './grant-format'
 import { GrantAgainDialog } from './grant-again-dialog'
+import { McpGrantAccessDialog } from './mcp-grant-access-dialog'
+import { McpGrantScopeDialog } from './mcp-grant-scope-dialog'
 import { RevokeGrantDialog } from './revoke-grant-dialog'
 
 /** Statuses shown in this panel — Pending is excluded (handled on the left). */
@@ -72,6 +80,8 @@ export interface OrgGrantsPanelProps {
   agentId?: string
   vaultId?: string
   entryId?: string
+  /** Vault of the MCP server in `entryId`: whole-Vault access that allows tool calls reaches the server too, so it is listed. */
+  mcpServerVaultId?: string
   /**
    * Chromeless variant for the inbox Grants segment: drops the title/status-count
    * header and the time-bucket group labels, rendering one flat grid. The segment
@@ -86,6 +96,7 @@ export function OrgGrantsPanel({
   agentId,
   vaultId,
   entryId,
+  mcpServerVaultId,
   bare,
   highlightGrantId,
 }: OrgGrantsPanelProps = {}) {
@@ -114,6 +125,7 @@ export function OrgGrantsPanel({
   // without N requests. Pending is always dropped here.
   const scope = agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {}
   const grants = useOrgGrants(scope, canManage)
+  const vaultGrants = useOrgGrants({ vaultId: mcpServerVaultId }, canManage && mcpServerVaultId !== undefined)
   const located = useLocatedOrgGrant(scope, highlightGrantId, grants.data, canManage)
   // Vault names and Entry labels are encrypted vault metadata and therefore
   // intentionally do not come from the backend grant projection. Resolve them
@@ -124,6 +136,7 @@ export function OrgGrantsPanel({
     () =>
       [
         ...(grants.data?.items ?? []),
+        ...(mcpServerVaultId ? (vaultGrants.data?.items ?? []).filter((grant) => grant.type === GRANT_TYPE_FULL && allowsMcpCalls(grant.methods)) : []),
         ...(located.data && !grants.data?.items.some((grant) => grant.id === located.data!.id) ? [located.data] : []),
       ]
         .filter((g) => g.status !== GRANT_STATUS_PENDING)
@@ -133,16 +146,18 @@ export function OrgGrantsPanel({
           const entry = grant.entryId ? memberVault?.entries.get(grant.entryId) : undefined
           const entryLabel = grant.entryLabel
             ?? (!entry?.corrupt ? entry?.payload?.memberLabel ?? null : null)
+          const entryType = normalizeEntryType(
+            memberVault?.entries.get(grant.scriptEntryId ?? grant.entryId ?? '')?.payload?.entryType)
           const canGrantAgain = grant.canGrantAgain
-            && isGenericEntryType(normalizeEntryType(
-              memberVault?.entries.get(grant.scriptEntryId ?? grant.entryId ?? '')?.payload?.entryType))
+            && (grant.type === GRANT_TYPE_MCP_ACCESS ? entryType === ENTRY_TYPE_MCP : isGenericEntryType(entryType))
           return vaultName !== grant.vaultName || entryLabel !== grant.entryLabel || canGrantAgain !== grant.canGrantAgain
             ? { ...grant, vaultName, entryLabel, canGrantAgain }
             : grant
         }),
-    [grants.data, located.data, memberVaults],
+    [grants.data, located.data, memberVaults, mcpServerVaultId, vaultGrants.data],
   )
   const reasons = useGrantReasons(items)
+  const mcpScopes = useMcpGrantScopes(items)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -163,6 +178,7 @@ export function OrgGrantsPanel({
   const [isResolvingRegrantRecipient, setIsResolvingRegrantRecipient] = useState(false)
   const [revokeTarget, setRevokeTarget] = useState<OrgGrant | null>(null)
   const [regrantTarget, setRegrantTarget] = useState<OrgGrant | null>(null)
+  const [scopeTarget, setScopeTarget] = useState<{ grant: OrgGrant; entryId: string; agentId: string; shown: ShownMcpScope } | null>(null)
   const regrantBusy = regrant.isPending || isResolvingRegrantRecipient
 
   function handleRevoke(grant: OrgGrant, reason: string) {
@@ -310,6 +326,9 @@ export function OrgGrantsPanel({
               <OrgGrantRow
                 grant={grant}
                 accessReason={reasons.get(grantReasonCoordinateKey(grant))}
+                mcpScope={mcpScopes.get(grant.id)}
+                mcpServerView={mcpServerVaultId !== undefined}
+                onChangeScope={(entryId, agentId, shown) => setScopeTarget({ grant, entryId, agentId, shown })}
                 onRevoke={() => setRevokeTarget(grant)}
                 onRegrant={() => setRegrantTarget(grant)}
                 disabled={revoke.isPending || regrantBusy}
@@ -338,6 +357,9 @@ export function OrgGrantsPanel({
                     <OrgGrantRow
                       grant={grant}
                       accessReason={reasons.get(grantReasonCoordinateKey(grant))}
+                      mcpScope={mcpScopes.get(grant.id)}
+                      mcpServerView={mcpServerVaultId !== undefined}
+                      onChangeScope={(entryId, agentId, shown) => setScopeTarget({ grant, entryId, agentId, shown })}
                       onRevoke={() => setRevokeTarget(grant)}
                       onRegrant={() => setRegrantTarget(grant)}
                       disabled={revoke.isPending || regrantBusy}
@@ -359,7 +381,16 @@ export function OrgGrantsPanel({
         onCancel={() => setRevokeTarget(null)}
       />
 
-      {regrantTarget && (
+      {scopeTarget ? (
+        <McpGrantScopeDialog vaultId={scopeTarget.grant.vaultId} entryId={scopeTarget.entryId} grantId={scopeTarget.grant.id}
+          agent={{ id: scopeTarget.agentId, name: scopeTarget.grant.agentName ?? t('grants.unknownAgent') }} shown={scopeTarget.shown} onClose={() => setScopeTarget(null)} />
+      ) : null}
+
+      {regrantTarget?.type === GRANT_TYPE_MCP_ACCESS ? regrantTarget.entryId && regrantTarget.agentId ? (
+        <McpGrantAccessDialog vaultId={regrantTarget.vaultId} entryId={regrantTarget.entryId}
+          agent={{ id: regrantTarget.agentId, label: regrantTarget.agentName ?? t('grants.unknownAgent') }}
+          onClose={() => setRegrantTarget(null)} />
+      ) : null : regrantTarget && (
         <GrantAgainDialog
           key={regrantTarget.id}
           grant={regrantTarget}
@@ -377,6 +408,9 @@ export function OrgGrantsPanel({
 function OrgGrantRow({
   grant,
   accessReason,
+  mcpScope,
+  mcpServerView,
+  onChangeScope,
   onRevoke,
   onRegrant,
   disabled,
@@ -384,6 +418,9 @@ function OrgGrantRow({
 }: {
   grant: OrgGrant
   accessReason?: string
+  mcpScope?: ShownMcpScope
+  mcpServerView: boolean
+  onChangeScope: (entryId: string, agentId: string, shown: ShownMcpScope) => void
   onRevoke: () => void
   onRegrant: () => void
   disabled: boolean
@@ -395,6 +432,9 @@ function OrgGrantRow({
   const vaultName = grant.vaultName ?? t('grants.unknownTarget')
   const isFull = grant.type === GRANT_TYPE_FULL
   const agentName = grant.agentName ?? t('grants.unknownAgent')
+  const { entryId, agentId } = grant
+  const scopeKind = isFull && mcpServerView ? 'all' : grant.mcpScopeKind
+  const mcpScopeText = mcpScope ? mcpScopeLabel(mcpScope.scope, t) : scopeKind ? t(MCP_SCOPE_LABEL_KEYS[scopeKind]) : null
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
   const activeCoveringGrantId = grant.activeCoveringGrantIds[0]
@@ -423,6 +463,11 @@ function OrgGrantRow({
         >
           {agentName}
         </p>
+        {mcpScopeText ? (
+          <Tooltip always content={mcpScope?.scope.kind === 'selected' ? mcpScope.scope.tools.join(', ') : ''} className="flex shrink-0">
+            <MetadataBadge>{mcpScopeText}</MetadataBadge>
+          </Tooltip>
+        ) : null}
         <MetadataBadge color={presentation.color}>{t(presentation.labelKey)}</MetadataBadge>
       </div>
 
@@ -471,6 +516,11 @@ function OrgGrantRow({
         <Row label={t('grants.org.rowCreated')} tooltip={formatGrantDate(grant.createdAt)} alwaysShowTooltip>
           <time dateTime={grant.createdAt} tabIndex={0}>{formatRelativeTime(grant.createdAt, t)}</time>
         </Row>
+        {mcpScopeText && grant.status === GRANT_STATUS_ACTIVE ? (
+          <Row label={t('grants.org.rowAccess')} tooltip={grant.expiresAt ? formatGrantDate(grant.expiresAt) : undefined} alwaysShowTooltip>
+            {accessLimitText(grant, t)}
+          </Row>
+        ) : null}
         <Row label={reason.label} tooltip={reason.text}>
           {reason.text}
         </Row>
@@ -492,12 +542,17 @@ function OrgGrantRow({
               {t('grants.revoke.action')}
             </Button>
           )}
+          {grant.canRevoke && mcpScope && entryId && agentId ? (
+            <Button variant="subtle" size="sm" onClick={() => onChangeScope(entryId, agentId, mcpScope)} disabled={disabled} className="flex-1">
+              {t('mcp.scope.change')}
+            </Button>
+          ) : null}
           {grant.canGrantAgain && (
             <Button
               variant="positive"
               size="sm"
               onClick={onRegrant}
-              disabled={disabled || !isCreatableGrantType(grant.type)}
+              disabled={disabled || !(isCreatableGrantType(grant.type) || grant.type === GRANT_TYPE_MCP_ACCESS)}
               className="flex-1"
             >
               {t('grants.regrant.action')}
@@ -602,6 +657,11 @@ function PanelLoadingSkeleton() {
 // ── helpers ──────────────────────────────────────────────────────────────
 
 type TFn = ReturnType<typeof useTranslation>['t']
+
+function accessLimitText(grant: OrgGrant, t: TFn): string {
+  if (grant.queryLimit != null) return t('grants.org.usesLeft', { left: Math.max(0, grant.queryLimit - (grant.queryCount ?? 0)), limit: grant.queryLimit })
+  return grant.expiresAt ? formatExpiresIn(grant.expiresAt, t) : t('grants.approve.untilRevoked')
+}
 
 /** A grant in a finished state (not active, not awaiting a decision). */
 function isTerminal(status: GrantStatus): boolean {

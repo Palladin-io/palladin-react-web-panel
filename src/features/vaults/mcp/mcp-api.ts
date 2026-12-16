@@ -72,6 +72,8 @@ export interface McpDependentGrant {
   recipientKeySuiteId: string
   mcpEntryId: string
   packageRevision: string
+  /** The Agent cannot use this package any more; a member has to seal it again. */
+  needsRefresh: boolean
   memberScope: McpObjectEnvelope
 }
 

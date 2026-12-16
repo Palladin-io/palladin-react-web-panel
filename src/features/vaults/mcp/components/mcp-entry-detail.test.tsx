@@ -18,7 +18,11 @@ vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
 }))
 vi.mock('../../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openSecret }))
-vi.mock('../../../grants', () => ({ GRANT_STATUS_ACTIVE: 1, useOrgGrants: () => ({ data: undefined }) }))
+vi.mock('../../../grants', () => ({
+  useOrgGrants: () => ({ data: { items: [] } }), agentsCoveringMcpServer: () => new Set(['agent-1']),
+  OrgGrantsPanel: ({ entryId }: { entryId: string }) => <p>grants of {entryId}</p>,
+  McpGrantAccessDialog: ({ entryId }: { entryId: string }) => <p>grant access to {entryId}</p>,
+}))
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, children }: { params: { entryId: string }; children: ReactNode }) => <a href={`/${params.entryId}`}>{children}</a>,
@@ -223,6 +227,25 @@ describe('MCP server details', () => {
     expect(await screen.findByText('OAuth')).toBeInTheDocument()
     act(() => useAuthStore.setState({ privateKey: null }))
     await waitFor(() => expect(screen.queryByText('OAuth')).not.toBeInTheDocument())
+  })
+})
+
+describe('MCP server agents', () => {
+  it('lists access and opens the MCP grant dialog, also when the server cannot be read', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderDetail()
+    await screen.findByText('Connected')
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.getByText(`grants of ${entryId}`)).toBeInTheDocument()
+    expect(screen.getByText('1 agent with access')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add Agent' }))
+    expect(screen.getByText(`grant access to ${entryId}`)).toBeInTheDocument()
+    unmount()
+    mocks.getMcpServer.mockRejectedValue(new Error('500'))
+    renderDetail()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.getByText(`grants of ${entryId}`)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
   })
 })
 

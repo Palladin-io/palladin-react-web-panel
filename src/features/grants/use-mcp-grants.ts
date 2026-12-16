@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hasApiErrorKey } from '../../shared/api/error-response'
-import { openMcpMemberScope, sealMcpGrantPackage, type McpPackageRecipient, type McpScope } from '../../shared/crypto/mcp-grant'
+import { sealMcpGrantPackage, type McpPackageRecipient, type McpScope } from '../../shared/crypto/mcp-grant'
 import { randomUuid } from '../../shared/crypto/random-uuid'
-import { takeMcpServerMaterial } from '../../shared/crypto/mcp-server'
 import { getAgent } from '../agents'
-import { changeMcpGrantScope, createMcpGrant, getMcpDependents } from '../vaults/mcp/mcp-api'
+import { changeMcpGrantScope, createMcpGrant } from '../vaults/mcp/mcp-api'
 import { nextPackageRevision, openMcpPackageEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
 import type { GrantPolicyBody } from './grant-policy'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
@@ -46,33 +45,28 @@ export async function createMcpAccessGrant({ vaultId, entryId, agentId, scope, p
   })
 }
 
+/** What the card shows: the change replaces exactly this revision. */
+export interface ShownMcpScope { scope: McpScope; packageRevision: string }
+
 export interface ChangeMcpGrantScopeInput {
   vaultId: string
   entryId: string
   grantId: string
-  /** The scope on the member's screen, which the change replaces. */
-  shown: McpScope
+  agentId: string
+  shown: ShownMcpScope
   scope: McpScope
 }
 
-export async function changeMcpAccessScope({ vaultId, entryId, grantId, shown, scope }: ChangeMcpGrantScopeInput): Promise<void> {
-  const grant = (await getMcpDependents(vaultId, entryId)).grants.find((item) => item.grantId === grantId && item.mcpEntryId === entryId)
-  if (!grant) throw new McpGrantChangedError()
-  const agent = await mcpPackageRecipient(grant.agentId)
+export async function changeMcpAccessScope({ vaultId, entryId, grantId, agentId, shown, scope }: ChangeMcpGrantScopeInput): Promise<void> {
+  const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
     const entries = await openMcpPackageEntries(session, entryId)
-    const server = takeMcpServerMaterial(entries.server.secret, { organizationId: session.organizationId, vaultId, entryId })
-    try {
-      if (!sameMcpScope(openMcpMemberScope(server, grantId, grant.packageRevision, grant.memberScope), shown)) throw new McpGrantChangedError()
-    } finally {
-      server.release()
-    }
     const material = sealMcpGrantPackage({
-      ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(grant.packageRevision),
+      ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(shown.packageRevision),
     })
     session.assertSession()
     try {
-      await changeMcpGrantScope(vaultId, entryId, grantId, { expectedPackageRevision: grant.packageRevision, ...material })
+      await changeMcpGrantScope(vaultId, entryId, grantId, { expectedPackageRevision: shown.packageRevision, ...material })
     } catch (error) {
       throw await hasApiErrorKey(error, 'mcp-package-stale') ? new McpGrantChangedError() : error
     }
