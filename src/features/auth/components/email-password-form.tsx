@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../shared/components/button'
 import { FormInput } from '../../../shared/components/form-field'
+import { useFocusAfterFailure } from '../../../shared/hooks/use-focus-after-failure'
 import { parseAuthRedirect } from '../../../shared/lib/auth-redirect'
 
 export interface EmailPasswordFormProps {
@@ -12,7 +13,8 @@ export interface EmailPasswordFormProps {
   initialEmail?: string
   initialPassword?: string
   isPending: boolean
-  errorMessage: string | null
+  /** The last sign-in failed; the page reports why in a toast. */
+  hasError: boolean
   onSubmit: (email: string, password: string) => void
   onFieldChange: () => void
   onUseQr: () => void
@@ -25,7 +27,7 @@ export function EmailPasswordForm({
   initialEmail = '',
   initialPassword = '',
   isPending,
-  errorMessage,
+  hasError,
   onSubmit,
   onFieldChange,
   onUseQr,
@@ -35,7 +37,7 @@ export function EmailPasswordForm({
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState(initialPassword)
   const canSubmit = email.trim().length > 0 && password.length > 0 && !isPending
-  const hasError = errorMessage !== null
+  const passwordRef = useFocusAfterFailure(hasError, isPending)
   const [attempted, setAttempted] = useState(false)
   const emailMissing = attempted && email.trim().length === 0
   const passwordMissing = attempted && password.length === 0
@@ -44,7 +46,6 @@ export function EmailPasswordForm({
     <AuthStepShell
       title={t('login.title')}
       issues={[emailMissing && t('auth.issues.emailRequired'), passwordMissing && t('auth.issues.masterPasswordRequired')].filter((issue): issue is string => Boolean(issue))}
-      error={errorMessage}
       legal={legal}
       onSubmit={() => { if (canSubmit) onSubmit(email.trim(), password); else if (!isPending) setAttempted(true) }}
       actions={<Button type="submit" variant="accent" size="sm" disabled={isPending}>
@@ -70,11 +71,12 @@ export function EmailPasswordForm({
         disabled={isPending}
         error={hasError || emailMissing}
         aria-invalid={hasError || emailMissing}
-        aria-describedby={hasError || emailMissing ? AUTH_STEP_ERROR_ID : undefined}
+        aria-describedby={emailMissing ? AUTH_STEP_ERROR_ID : undefined}
       />
       </div>
       <div>
         <FormInput
+          ref={passwordRef}
           id="login-password"
           label={t('login.passwordLabel')}
           type="password"
@@ -88,7 +90,7 @@ export function EmailPasswordForm({
           disabled={isPending}
           error={hasError || passwordMissing}
           aria-invalid={hasError || passwordMissing}
-          aria-describedby={hasError || passwordMissing ? AUTH_STEP_ERROR_ID : undefined}
+          aria-describedby={passwordMissing ? AUTH_STEP_ERROR_ID : undefined}
         />
       </div>
     </AuthStepShell>

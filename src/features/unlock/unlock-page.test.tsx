@@ -179,7 +179,7 @@ describe('UnlockPage', () => {
     })
   })
 
-  it('shows the typed error message and fires unlock-failed when the password is incorrect', async () => {
+  it('reports an incorrect password in a toast and returns focus to the field', async () => {
     const { analytics } = await import('../../shared/lib/analytics')
     const user = userEvent.setup()
     mutateMock.mockImplementation((_password, options) => {
@@ -190,12 +190,10 @@ describe('UnlockPage', () => {
     await user.type(await screen.findByLabelText(/master password/i), 'wrong')
     await user.click(screen.getByRole('button', { name: /^unlock$/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /incorrect master password/i,
-    )
+    expect(toast.error).toHaveBeenCalledWith('Incorrect master password')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription(/incorrect master password/i)
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'unlock-failed')
     expect(navigateMock).not.toHaveBeenCalledWith({ href: '/' })
   })
@@ -214,6 +212,7 @@ describe('UnlockPage', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/something went wrong/i))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/master password/i)).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(analytics.capture).toHaveBeenCalledWith('unlock', 'unlock-failed')
   })
 
@@ -227,14 +226,27 @@ describe('UnlockPage', () => {
     const input = await screen.findByLabelText(/master password/i)
     await user.type(input, 'wrong')
     await user.click(screen.getByRole('button', { name: /^unlock$/i }))
-    const feedback = await screen.findByRole('alert')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
 
     await user.type(input, 'x')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(input).toHaveAttribute('aria-invalid', 'false')
-    expect(input).not.toHaveAttribute('aria-describedby')
-    expect(feedback.closest('[aria-hidden="true"]')).not.toBeNull()
-    expect(feedback).toHaveTextContent(/incorrect master password/i)
+  })
+
+  it('returns focus only once the field is enabled again after the request', async () => {
+    const user = userEvent.setup()
+    const view = render(<UnlockPage />, { wrapper })
+    const input = await screen.findByLabelText(/master password/i)
+    await user.type(input, 'wrong')
+    await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+
+    isPending = true
+    act(() => mutateMock.mock.lastCall?.[1].onError(new IncorrectMasterPasswordError()))
+    expect(input).toBeDisabled()
+    expect(input).not.toHaveFocus()
+
+    isPending = false
+    view.rerender(<UnlockPage />)
+    expect(input).toHaveFocus()
   })
 
   it('renders a disabled unlocking button while the mutation is pending', async () => {
