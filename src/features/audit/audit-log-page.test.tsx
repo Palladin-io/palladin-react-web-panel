@@ -8,6 +8,7 @@ import { useAuditAgentNames } from './use-audit-agent-names'
 import { useAuthStore } from '../auth'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
 
+vi.mock('../vaults/mcp/use-mcp-tool-names', () => ({ useMcpToolNames: () => (toolRef: string) => toolRef }))
 vi.mock('./use-org-audit-logs')
 vi.mock('./use-audit-agent-names')
 vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))

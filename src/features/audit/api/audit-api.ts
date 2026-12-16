@@ -17,6 +17,7 @@ export const AUDIT_EVENT_TYPES = [
   'grant.consumed',
   'grant.expired',
   'grant.superseded',
+  'grant.updated',
   'agent.enrolled',
   'agent.blocked',
   'agent.reactivated',
@@ -61,6 +62,19 @@ export const AUDIT_EVENT_TYPES = [
   'user.signed-up',
   'account.setup-completed',
   'account.recovery-completed',
+  'mcp.tool-called',
+  'mcp.tool-failed',
+  'mcp.tool-denied',
+  'mcp.connected',
+  'mcp.reconnected',
+  'mcp.reconnect-required',
+  'mcp.reconnect-failed',
+  'mcp.token-refreshed',
+  'mcp.catalog-changed',
+  'mcp.catalog-approved',
+  'mcp.catalog-rejected',
+  'mcp.tool-classification-changed',
+  'mcp.settings-changed',
 ] as const
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number]

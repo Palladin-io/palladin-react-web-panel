@@ -23,6 +23,8 @@ vi.mock('../../../grants', () => ({
   OrgGrantsPanel: ({ entryId }: { entryId: string }) => <p>grants of {entryId}</p>,
   McpGrantAccessDialog: ({ entryId }: { entryId: string }) => <p>grant access to {entryId}</p>,
 }))
+vi.mock('../../components/entry-logs-tab', () => ({ EntryLogsTab: ({ entryId, eventTypes }: { entryId: string; eventTypes: string[] }) => <p>logs of {entryId} with {eventTypes[0]}</p> }))
+vi.mock('../../../audit', () => ({ MCP_SERVER_EVENT_TYPES: ['mcp.tool-called'] }))
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, children }: { params: { entryId: string }; children: ReactNode }) => <a href={`/${params.entryId}`}>{children}</a>,
@@ -246,6 +248,8 @@ describe('MCP server agents', () => {
     await user.click(screen.getByRole('tab', { name: 'Agents' }))
     expect(screen.getByText(`grants of ${entryId}`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
+    await user.click(screen.getByRole('tab', { name: 'Logs' }))
+    expect(screen.getByText(`logs of ${entryId} with mcp.tool-called`)).toBeInTheDocument()
   })
 })
 

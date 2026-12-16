@@ -2,6 +2,8 @@ import { useCallback, useMemo } from 'react'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import type { AuditLogItem } from './api/audit-api'
 import { useAuditAgentNames, type AuditAgentNames } from './use-audit-agent-names'
+import { useMcpToolNames } from '../vaults/mcp/use-mcp-tool-names'
+import { mcpToolRefs } from './components/mcp-audit-presentation'
 import { useAuditGrantReasons } from './use-audit-grant-reasons'
 import {
   useOrgAuditResourceNames,
@@ -11,6 +13,7 @@ import {
 export interface AuditLogPresentation
   extends AuditAgentNames, OrgAuditResourceNames {
   resolveReason: (item: AuditLogItem) => string | undefined
+  resolveToolName: (toolRef: string) => string
 }
 
 export interface AuditLogPresentationOptions {
@@ -31,6 +34,8 @@ export function useAuditLogPresentation(
   const principals = useAuditAgentNames(items, options.enabled ?? true)
   const resources = useOrgAuditResourceNames(items)
   const resolveReason = useAuditGrantReasons(items)
+  const toolRows = useMemo(() => items.filter(({ metadata }) => mcpToolRefs(metadata).length > 0), [items])
+  const resolveToolName = useMcpToolNames(toolRows)
 
   const entryNameById = useMemo(
     () => ({ ...resources.entryNameById, ...options.entryNameById }),
@@ -58,5 +63,6 @@ export function useAuditLogPresentation(
     resolveEntryName,
     resolveVaultName,
     resolveReason,
+    resolveToolName,
   }
 }

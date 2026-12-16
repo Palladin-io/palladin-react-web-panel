@@ -5,8 +5,10 @@ import { DetailTabBar } from '../../../../shared/components/detail-tab-bar'
 import { ErrorState } from '../../../../shared/components/error-state'
 import { SkeletonBlock } from '../../../../shared/components/skeleton-block'
 import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
+import { MCP_SERVER_EVENT_TYPES } from '../../../audit'
 import { useAuthStore } from '../../../auth'
 import { agentsCoveringMcpServer, McpGrantAccessDialog, OrgGrantsPanel, useOrgGrants } from '../../../grants'
+import { EntryLogsTab } from '../../components/entry-logs-tab'
 import { VaultDetailHeader } from '../../components/vault-detail-header'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpEntryHead } from '../mcp-material'
@@ -14,7 +16,7 @@ import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
 import { McpToolsTab } from './mcp-tools-tab'
 
-type McpDetailTab = 'details' | 'tools' | 'agents'
+type McpDetailTab = 'details' | 'tools' | 'agents' | 'logs'
 
 export interface McpEntryDetailProps {
   head: McpEntryHead
@@ -43,6 +45,7 @@ export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDeta
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
     { id: 'tools', label: t('mcp.detail.toolsTab') },
     { id: 'agents', label: t('vault.entry.detail.agentsTab') },
+    { id: 'logs', label: t('vault.entry.detail.logsTab') },
   ]
   const actions = tab === 'agents' && canManageGrants ? (
     <div className="flex items-center gap-2">
@@ -56,7 +59,9 @@ export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDeta
         <VaultDetailHeader title={entry.name} subtitle={t('vault.entry.detail.subtitleAgents', { count: agentCount })} onBack={onBack} />
       )}
       <DetailTabBar tabs={tabs} active={tab} onChange={setTab} ariaLabel={t('vault.entry.detail.tabsLabel')} wide={hideHeader} actions={actions} />
-      {tab === 'agents' ? <OrgGrantsPanel entryId={head.entryId} mcpServerVaultId={head.vaultId} /> : detail.data ? (
+      {tab === 'agents' ? <OrgGrantsPanel entryId={head.entryId} mcpServerVaultId={head.vaultId} />
+        : tab === 'logs' ? <EntryLogsTab vaultId={head.vaultId} entryId={head.entryId} entryName={entry.name} eventTypes={MCP_SERVER_EVENT_TYPES} />
+        : detail.data ? (
         tab === 'details' ? <McpDetailsTab server={detail.data} entry={entry} /> : <McpToolsTab server={detail.data} onReload={reload} />
       ) : detail.isError ? (
         <ErrorState message={t('vault.entry.detail.loadError')} onRetry={reload} />

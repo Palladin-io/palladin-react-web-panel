@@ -44,6 +44,15 @@ Rules:
 - Green is `#10B981` (never `#2EC4B6`).
 - `agent.enrolled` = info / blue.
 - Pending / peach = `grant.requested` (request access).
+- MCP servers: calls, connections and approvals are success; failures, denials, rejections and a required reconnect are
+  danger; token refresh and catalog change are neutral; classification, settings and scope changes are info.
+
+## MCP server events
+
+The audit names a tool only by its keyed reference (`toolRef`). `mcp-audit-presentation.ts` fills the sentences and
+details, and `useMcpToolNames` (vaults) resolves references on this device from the catalogs of the servers in the visible
+rows that this member can open. Everything else stays a shortened code. An `interrupted` call has its own sentence, because
+its result is unknown. The Logs tab of a server filters by `MCP_SERVER_EVENT_TYPES`.
 
 ## Individual Entry sharing (CVT-644, feature branch)
 
