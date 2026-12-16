@@ -39,10 +39,23 @@ describe('encrypted presentation asset transport', () => {
     })
   })
 
+  it.each([
+    [{ target: 'vault', entryId: null }, { target: 1 }],
+    [{ target: 'entry', entryId: '33332233-4455-4677-8899-aabbccddeeff' }, { target: 2, entryId: '33332233-4455-4677-8899-aabbccddeeff' }],
+  ])('reads the target the backend names: %j', async (metadata, expected) => {
+    const ciphertext = Uint8Array.of(9, 8, 7)
+    apiMock.get.mockReturnValue({ json: vi.fn().mockResolvedValue({
+      assetId, mediaType: 'image/png', ciphertextLength: ciphertext.length,
+      ciphertextSha256: await digest(ciphertext), downloadUrl: 'https://private.example/ciphertext', ...metadata,
+    }) })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(ciphertext, { status: 200 })))
+    await expect(downloadEncryptedAsset(vaultId, assetId)).resolves.toMatchObject(expected)
+  })
+
   it('accepts additive transport metadata while authenticating the downloaded bytes', async () => {
     const ciphertext = Uint8Array.of(9, 8, 7)
     apiMock.get.mockReturnValue({ json: vi.fn().mockResolvedValue({
-      assetId, target: 1, entryId: null, mediaType: 'image/png', ciphertextLength: ciphertext.length,
+      assetId, target: 'vault', entryId: null, mediaType: 'image/png', ciphertextLength: ciphertext.length,
       ciphertextSha256: await digest(ciphertext), downloadUrl: 'https://private.example/ciphertext',
       futurePresentationHint: true,
     }) })
@@ -55,7 +68,7 @@ describe('encrypted presentation asset transport', () => {
     const ciphertext = Uint8Array.of(9, 8, 7)
     apiMock.get.mockReturnValue({ json: vi.fn().mockResolvedValue({
       assetId,
-      target: 1,
+      target: 'vault',
       entryId: null,
       mediaType: 'image/png',
       ciphertextLength: ciphertext.length,
@@ -74,7 +87,7 @@ describe('encrypted presentation asset transport', () => {
     const ciphertext = Uint8Array.of(9, 8, 7, 6)
     apiMock.get.mockReturnValue({ json: vi.fn().mockResolvedValue({
       assetId,
-      target: 1,
+      target: 'vault',
       entryId: null,
       mediaType: 'image/png',
       ciphertextLength: 3,

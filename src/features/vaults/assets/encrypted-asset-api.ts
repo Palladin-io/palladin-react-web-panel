@@ -6,7 +6,8 @@ import { encodeBase64Url, type EncryptedAssetMediaType, type EncryptedAssetTarge
 const canonicalUuid = z.string().uuid().refine((value) => value === value.toLowerCase())
 export const encryptedAssetMetadataSchema = z.object({
   assetId: canonicalUuid,
-  target: z.union([z.literal(1), z.literal(2)]),
+  // The backend names the target; the encrypted container binds its number.
+  target: z.enum(['vault', 'entry']).transform((target): EncryptedAssetTarget => target === 'vault' ? 1 : 2),
   entryId: canonicalUuid.nullable(),
   mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   ciphertextLength: z.number().int().positive().max(6 * 1024 * 1024),
