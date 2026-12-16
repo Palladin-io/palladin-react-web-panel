@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationItem } from "./notifications-api";
@@ -383,6 +383,29 @@ describe("NotificationCenterPage", () => {
     try {
       renderPage();
       expect(screen.getByRole("tab", { name: /^To-do/ })).toHaveTextContent(`To-do${before + 1}`);
+    } finally {
+      rotationCards.items = [];
+    }
+  });
+
+  it("keeps a rotation that waits for others visible without counting it", () => {
+    renderPage();
+    const before = screen.getByRole("tab", { name: /^To-do/ }).textContent;
+    cleanup();
+    rotationCards.items = [{
+      id: "key-rotation-required", type: "key_rotation_required", category: "update", titleKey: "key_rotation",
+      metadata: { removed: "Report bot", ready: "0", vaults: "", waitingFor: "Ania" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "waiting",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByRole("tab", { name: /^To-do/ }).textContent).toBe(before);
+      const card = screen.getByRole("article", { name: "Key rotation recommended" });
+      expect(card).toHaveTextContent("Waiting for other members");
+      expect(card).toHaveTextContent("Ania");
+      expect(within(card).getByRole("button", { name: "View status" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("tab", { name: /^To-do/ }));
+      expect(screen.queryByRole("article", { name: "Key rotation recommended" })).not.toBeInTheDocument();
     } finally {
       rotationCards.items = [];
     }

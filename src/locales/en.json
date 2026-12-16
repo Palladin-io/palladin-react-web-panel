@@ -2426,7 +2426,7 @@
   "rotation.others.count_one": "1 vault",
   "rotation.others.count_other": "{{count}} vaults",
   "rotation.others.body": "Needs to be rotated by: {{names}}",
-  "rotation.others.notified": "Notified",
+  "rotation.others.waiting": "Waiting",
   "rotation.others.permission": "No one with access can rotate it. Give {{name}} the Manage vaults permission.",
   "rotation.others.blocked": "Needs permission",
   "rotation.others.orphaned": "No remaining member has access.",

@@ -2493,7 +2493,7 @@
   "rotation.others.count_many": "Sejfy: {{count}}",
   "rotation.others.count_other": "Sejfy: {{count}}",
   "rotation.others.body": "Rotację musi wykonać: {{names}}",
-  "rotation.others.notified": "Powiadomiono",
+  "rotation.others.waiting": "Oczekuje",
   "rotation.others.permission": "Nikt z dostępem nie może go zrotować. Nadaj uprawnienie do zarządzania sejfami: {{name}}.",
   "rotation.others.blocked": "Brak uprawnienia",
   "rotation.others.orphaned": "Nikt z pozostałych członków nie ma dostępu.",

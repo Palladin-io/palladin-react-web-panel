@@ -106,7 +106,7 @@ function OtherVaultsSection({ waitingCount, rotators, permissionMissing, orphane
       <h3 className="text-meta font-semibold text-[var(--cv-t3)]">{t('rotation.others')}</h3>
       {waitingCount > 0 ? card(waitingCount,
         permissionMissing ? t('rotation.others.permission', { name: names }) : t('rotation.others.body', { names }),
-        t(permissionMissing ? 'rotation.others.blocked' : 'rotation.others.notified')) : null}
+        t(permissionMissing ? 'rotation.others.blocked' : 'rotation.others.waiting')) : null}
       {orphanedCount > 0 ? card(orphanedCount, t('rotation.others.orphaned'), null) : null}
     </section>
   )

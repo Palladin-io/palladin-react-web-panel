@@ -318,16 +318,19 @@ export function useRotationNotifications(): RotationNotification[] {
     if (!canRotate) return []
     if (rotations.length > 0 || others) {
       const occurredAt = [...rotations, ...recent].map((rotation) => rotation.triggeredAt).sort()[0] ?? ''
+      const ownLeft = rows.some((row) => row.step !== 'done')
       return [{
-        id: 'key-rotation-required', type: 'key_rotation_required', category: 'actionRequired', titleKey: 'key_rotation',
+        id: 'key-rotation-required', type: 'key_rotation_required', titleKey: 'key_rotation',
+        // What only others can rotate stays visible, but asks nothing of this user.
+        ...(ownLeft ? { category: 'actionRequired', actionState: 'pending' } : { category: 'update', actionState: 'waiting' }),
         metadata: {
           ...(removedNames.length ? { removed: removedNames.join(', ') } : {}),
           vaults: rows.filter((row) => row.step !== 'done').map((row) => row.name).join(', '),
           ready: String(ready.length),
           ...(others?.rotators.length ? { waitingFor: others.rotators.join(', ') } : {}),
-          ...(others?.waitingCount === 0 && rows.every((row) => row.step === 'done') ? { orphaned: 'true' } : {}),
+          ...(others?.waitingCount === 0 && !ownLeft ? { orphaned: 'true' } : {}),
         },
-        occurredAt, readAt: ALWAYS_READ, actionState: 'pending',
+        occurredAt, readAt: ALWAYS_READ,
       }]
     }
     if (recent.length === 0 || !known) return []

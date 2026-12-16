@@ -981,6 +981,7 @@ function ViewFooter({
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
+  if (item.type === "key_rotation_required") return <RotationCardFooter />;
   if (!notificationDeepLink(item)) return null;
   return (
     <Button

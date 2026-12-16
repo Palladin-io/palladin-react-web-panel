@@ -51,7 +51,7 @@ import { RotationHost } from './rotation-dialog'
 import { RotationUncheckedError } from './rotation-unchecked-error'
 import { closeRotation, openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
 import { useMemberSyncStore } from '../sync/member-sync-store'
-import { useRotationNotifications } from './use-key-rotation'
+import { pendingRotationCount, useRotationNotifications } from './use-key-rotation'
 
 // Vault names exist only as decrypted Member metadata; the REST Vault list carries no plaintext.
 const vault = (id: string, name: string) => [id, { vaultId: id, metadata: { name, icon: null, color: null } }] as const
@@ -214,7 +214,7 @@ describe('RotationHost', () => {
 
     expect(await screen.findByText('2 vaults')).toBeInTheDocument()
     expect(screen.getByText('Needs to be rotated by: Piotr Nowak')).toBeInTheDocument()
-    expect(screen.getByText('Notified')).toBeInTheDocument()
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
 
     await waitFor(() => expect(actions()).toEqual(['Close']))
@@ -238,7 +238,7 @@ describe('RotationHost', () => {
     renderHost()
 
     expect(await screen.findByText('No remaining member has access.')).toBeInTheDocument()
-    expect(screen.queryByText('Notified')).not.toBeInTheDocument()
+    expect(screen.queryByText('Waiting')).not.toBeInTheDocument()
   })
 
   it('keeps listing Vaults nobody can rotate after the own run', async () => {
@@ -411,6 +411,40 @@ describe('useRotationNotifications', () => {
     mocks.others.mockReturnValue([])
     mocks.pendingQuery.mockReturnValue(undefined)
     mocks.recent.mockReturnValue([committed, { ...committed, id: 'manual', reasons: [] }])
+  })
+
+  it('asks for action only while an own Vault is left to rotate', async () => {
+    const waiting = [{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,
+    }]
+    mocks.others.mockReturnValue(waiting)
+    mocks.pending.mockReturnValue([rotation('rotation-b', 'vault-b')])
+    const own = cards()
+    await waitFor(() => expect(own.result.current[0]?.metadata).toHaveProperty('waitingFor'))
+    expect(own.result.current).toMatchObject([{ category: 'actionRequired', actionState: 'pending' }])
+    expect(pendingRotationCount(own.result.current)).toBe(1)
+    own.unmount()
+
+    mocks.pending.mockReturnValue([])
+    const others = cards()
+    await waitFor(() => expect(others.result.current).toMatchObject([{ type: 'key_rotation_required', category: 'update', metadata: { waitingFor: 'Piotr Nowak' } }]))
+    expect(pendingRotationCount(others.result.current)).toBe(0)
+    others.unmount()
+
+    mocks.others.mockReturnValue([{ ...waiting[0], pendingVaultCount: 0, rotatorMemberIds: [], vaultsWithoutRotatorCount: 1 }])
+    const orphaned = cards()
+    await waitFor(() => expect(orphaned.result.current).toMatchObject([{ type: 'key_rotation_required', category: 'update', metadata: { orphaned: 'true' } }]))
+    expect(pendingRotationCount(orphaned.result.current)).toBe(0)
+  })
+
+  it.each(['failed', 'unchecked', 'prepare'] as const)('keeps asking for action while an own Vault is %s', async (step) => {
+    mocks.others.mockReturnValue([{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,
+    }])
+    useRotationStore.setState({ steps: { 'vault-a': step }, stepRotationIds: { 'vault-a': 'rotation-a' } })
+    const { result } = cards()
+
+    await waitFor(() => expect(result.current).toMatchObject([{ category: 'actionRequired', actionState: 'pending', metadata: { waitingFor: 'Piotr Nowak' } }]))
   })
 
   it('keeps the completed card from the recent removal rotations, without manual ones', async () => {
