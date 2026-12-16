@@ -46,7 +46,7 @@ function RotationDialog() {
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
   const { rows, ready, running, manual, removedNames, others, known, outstanding, pendingFailed } = overview
-  const failed = rows.some((row) => row.step === 'failed')
+  const failed = rows.some((row) => row.step === 'failed' || row.step === 'unchecked')
   const ownDone = !running && ready.length === 0
   const unloaded = rows.length === 0 && !known
   const ownAffected = rows.length > 0
@@ -152,7 +152,7 @@ function VaultStatusRow({ vault }: { vault: RotationVaultRow }) {
     <li ref={ref} className="flex items-center gap-3 border-b border-[var(--cv-divider)] px-3 py-2 last:border-b-0">
       <VaultIconCircle vaultId={vault.id} icon={vault.icon} color={vault.color} size={32} />
       <span className="min-w-0 flex-1 truncate text-ui font-medium text-[var(--cv-t1)]">{vault.name}</span>
-      <span role="status"><MetadataBadge color={color}>{t(`rotation.status.${vault.step}`)}</MetadataBadge></span>
+      <span role="status"><MetadataBadge color={color}>{t(`rotation.status.${vault.step === 'unchecked' ? 'check' : vault.step}`)}</MetadataBadge></span>
     </li>
   )
 }

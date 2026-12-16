@@ -1,4 +1,4 @@
-import { AgentSigningKeyUnavailableError, encodeBase64Url, KeyWrapperError, type MemberKeyAuthority } from '@palladin/crypto'
+import { AgentSigningKeyUnavailableError, encodeBase64Url, KeyWrapperError, type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract } from '@palladin/crypto'
 import { sha256Base64Url } from '../../../shared/crypto/digest'
 import {
   checkCommittedRotation, createRotatedAgentDiscovery, createRotationKeyring, openCurrentRotationKeys,
@@ -15,6 +15,9 @@ import {
   type RotationBatch, type RotationClaim, type RotationEntryKey, type RotationMemberSource, type VaultRotation,
 } from './rotation-api'
 import { PreparedSetMismatchError, readBackPreparedSet, SentItems } from './rotation-readback'
+import { RotationUncheckedError, type RotationCheck } from './rotation-unchecked-error'
+
+export { RotationUncheckedError } from './rotation-unchecked-error'
 
 export type RotationStep = 'prepare' | 'verify' | 'commit' | 'check'
 
@@ -77,6 +80,8 @@ class RotationLease {
   private readonly plan: RotationPlan
   private readonly keyring: RotationKeyring
   seedUploaded = false
+  /** This Member's wrapper that becomes current with the commit. */
+  ownWrapper: MemberVaultKeyEnvelopeContract
   readonly sent: SentItems
   constructor(claim: RotationClaim, input: RotateVaultInput, plan: RotationPlan, keyring: RotationKeyring) {
     this.claim = claim
@@ -84,6 +89,7 @@ class RotationLease {
     this.plan = plan
     this.keyring = keyring
     this.sent = new SentItems(input.vaultId)
+    this.ownWrapper = claim.currentMemberVaultKey
   }
 
   get fence() {
@@ -190,6 +196,7 @@ async function prepareRotation(
       vaultManifestSigningKeyContinuitySignature: keyring.manifestSigningContinuitySignature!,
     } : {}),
   })
+  if (ownWrapper) lease.ownWrapper = ownWrapper
   lease.seedUploaded = true
 
   const batches = new BatchUploader(lease)
@@ -332,13 +339,42 @@ async function prepareEntries(
   }
 }
 
-async function checkCommitted(keyring: RotationKeyring, plan: RotationPlan, input: RotateVaultInput): Promise<void> {
-  const vault = await getEncryptedVault(input.vaultId, input.signal)
-  const page = await getMemberSnapshotPage(input.vaultId, null, input.signal)
+async function checkCommitted(
+  plan: RotationPlan, ownWrapper: MemberVaultKeyEnvelopeContract, memberKey: MemberKeyAuthority, signal: AbortSignal,
+): Promise<void> {
+  const { vaultId } = plan.scope
+  const vault = await getEncryptedVault(vaultId, signal)
+  const page = await getMemberSnapshotPage(vaultId, null, signal)
   const head = page.items.find((item) => item.kind === 'head')
-  await checkCommittedRotation(keyring, plan, vault, input.memberKey, head?.kind === 'head' ? {
+  await checkCommittedRotation(plan, ownWrapper, vault, memberKey, head?.kind === 'head' ? {
     entryId: head.entryId, memberIndexRevision: head.memberIndexRevision, entryKey: head.entryKey, memberIndex: head.memberIndex,
   } : null)
+}
+
+/** `commitError` is set when the commit's outcome is unknown: a Vault still on its old keys was then not rotated. */
+function committedCheck(plan: RotationPlan, ownWrapper: MemberVaultKeyEnvelopeContract, commitError: unknown): RotationCheck {
+  const check: RotationCheck = async (memberKey, signal) => {
+    try {
+      await checkCommitted(plan, ownWrapper, memberKey, signal)
+    } catch (error) {
+      if (commitError !== null && error instanceof RotationBindingError) throw commitError
+      throw new RotationUncheckedError(check, error)
+    }
+  }
+  return check
+}
+
+/** Commits and returns `null`, or the error that left the outcome unknown; a definite refusal is thrown. */
+async function commit(lease: RotationLease, digest: string): Promise<unknown> {
+  let committed: boolean
+  try {
+    committed = await commitRotation(lease.fence, digest)
+  } catch (error) {
+    if (error instanceof RotationHttpError && error.status < 500) throw error
+    return error
+  }
+  if (!committed) throw new RotationRestart()
+  return null
 }
 
 async function attempt(input: RotateVaultInput): Promise<void> {
@@ -372,9 +408,9 @@ async function attempt(input: RotateVaultInput): Promise<void> {
     })
     input.onStep('commit')
     await lease.renewIfDue()
-    if (!await commitRotation(lease.fence, digest)) throw new RotationRestart()
+    const commitError = await commit(lease, digest)
     input.onStep('check')
-    await checkCommitted(keyring, plan, input)
+    await committedCheck(plan, lease.ownWrapper, commitError)(input.memberKey, input.signal)
   } finally {
     keyring.free()
   }
@@ -384,7 +420,8 @@ async function attempt(input: RotateVaultInput): Promise<void> {
  * Runs one Vault's staged rotation to commit. A fence loss, a stored set that
  * differs from what was sent or a commit conflict restarts from a fresh claim with freshly generated target keys,
  * which replace every prepared item; after three attempts the Vault fails and
- * keeps its current keys.
+ * keeps its current keys. Once the commit may have happened it only rejects with
+ * `RotationUncheckedError`, so nobody rotates again because of a failed read.
  */
 export async function rotateVault(input: RotateVaultInput): Promise<void> {
   for (let attemptNumber = 1; ; attemptNumber += 1) {

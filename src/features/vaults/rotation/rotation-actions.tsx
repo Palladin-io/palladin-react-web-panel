@@ -62,7 +62,7 @@ export function AllKeysZone() {
 
 export function RotationCardFooter() {
   const { t } = useTranslation()
-  const { ready } = useKeyRotationOverview()
+  const { ready } = useKeyRotationOverview('inbox')
   return (
     <Button variant="subtle" size="sm" className="flex-1" onClick={openRotation}>
       {t(ready.length > 0 ? 'rotation.card.action' : 'rotation.card.status')}

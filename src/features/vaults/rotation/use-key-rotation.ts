@@ -17,10 +17,10 @@ import { presentationIconReference } from '@palladin/crypto'
 import {
   listOtherVaultRotations, listPendingRotations, listRecentRotations, listRotationHistory, startRotation, type VaultRotation,
 } from './rotation-api'
-import { rotateVault } from './rotation-engine'
+import { rotateVault, RotationUncheckedError } from './rotation-engine'
 import { isRotationForbidden, rotationListPolicy } from './rotation-query-policy'
 import {
-  bindVaultStep, finishRun, isRotatedHere, setVaultStep, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
+  bindVaultStep, finishRun, isRotatedHere, setVaultStep, setVaultUnchecked, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
 } from './rotation-store'
 
 export interface RotationVaultRow {
@@ -127,16 +127,17 @@ function useOtherVaultRotations(enabled: boolean) {
   return { summary, removedNames, principalIds, known: isKnown(query) }
 }
 
-export function useKeyRotationOverview() {
+/** `inbox` ignores what the dialog currently shows: the reminder follows the authoritative lists only. */
+export function useKeyRotationOverview(view: 'dialog' | 'inbox' = 'dialog') {
   const canRotate = useCanRotateKeys()
   const pending = usePendingRotations(canRotate)
   const memberVaults = useMemberSyncStore((state) => state.vaults)
-  const manualVaultIds = useRotationStore((state) => state.manualVaultIds)
-  const manual = useRotationStore((state) => state.manualVaultIds !== null && !state.joinsPending)
+  const manualVaultIds = useRotationStore((state) => view === 'inbox' ? null : state.manualVaultIds)
+  const manual = useRotationStore((state) => view === 'dialog' && state.manualVaultIds !== null && !state.joinsPending)
   const steps = useRotationStore((state) => state.steps)
   const stepRotationIds = useRotationStore((state) => state.stepRotationIds)
   const running = useRotationStore((state) => state.running)
-  const runRemoved = useRotationStore((state) => state.runRemoved)
+  const runRemoved = useRotationStore((state) => view === 'inbox' ? null : state.runRemoved)
   const rotations = useMemo(() => pending.data ?? [], [pending.data])
   const { recent, known: recentKnown } = useRecentRemovalRotations(canRotate)
   // Asked even without an own rotation: this list has no time window, the recent one does.
@@ -149,20 +150,20 @@ export function useKeyRotationOverview() {
   const rows = useMemo<RotationVaultRow[]>(() => {
     const ids = manual ? manualVaultIds ?? [] : [...new Set([
       ...rotations.map((rotation) => rotation.vaultId), ...ownFinished.map((rotation) => rotation.vaultId),
-      ...(manualVaultIds ?? []), ...Object.keys(steps),
+      ...(manualVaultIds ?? []), ...(view === 'inbox' ? [] : Object.keys(steps)),
     ])]
     return ids.map((id) => {
       // A Vault whose name is not decrypted yet must stay listed, or the rotation would look complete without it.
       const metadata = memberVaults.get(id)?.metadata
       const rotation = pendingByVault.get(id)
-      const superseded = steps[id] === 'done' && rotation && !isRotatedHere({ steps, stepRotationIds }, rotation)
+      const superseded = (steps[id] === 'done' || steps[id] === 'unchecked') && rotation && !isRotatedHere({ steps, stepRotationIds }, rotation)
       const step = superseded ? 'pending' : steps[id] ?? (manualVaultIds?.includes(id) || rotation ? 'pending' : 'done')
       return {
         id, name: metadata?.name ?? shortenKey(id), step,
         icon: presentationIconReference(metadata?.icon ?? null) ?? DEFAULT_VAULT_ICON, color: metadata?.color ?? DEFAULT_VAULT_COLOR,
       }
     })
-  }, [manual, manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, stepRotationIds, steps])
+  }, [manual, manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, stepRotationIds, steps, view])
 
   const removedNames = useRemovedPrincipalNames(useMemo(() => [...rotations, ...ownFinished], [ownFinished, rotations]))
   // A manual run covers only the chosen Vaults; others may still wait for their own rotation.
@@ -181,7 +182,7 @@ export function useKeyRotationOverview() {
     retryPending: pending.refetch,
     pendingByVault,
     rows,
-    ready: rows.filter((row) => row.step === 'pending' || row.step === 'failed'),
+    ready: rows.filter((row) => row.step === 'pending' || row.step === 'failed' || row.step === 'unchecked'),
     running,
     manual,
     memberVaultIds: [...memberVaults.keys()],
@@ -191,7 +192,8 @@ export function useKeyRotationOverview() {
 /**
  * Rotates the given Vaults one after another, only on the user's explicit
  * action. A manual rotation first starts (or joins) the Vault's requirement.
- * The first failure stops the run; that Vault keeps its current keys.
+ * The first failure stops the run; that Vault keeps its current keys. A Vault
+ * whose keys switched but could not be read back only repeats that check.
  */
 export function useRotateVaults() {
   const queryClient = useQueryClient()
@@ -206,19 +208,25 @@ export function useRotateVaults() {
     useRotationStore.setState({ running: true, runRemoved })
     try {
       const organizationId = authenticatedOrganizationId()
-      for (const { id: vaultId } of rows) {
-        setVaultStep(vaultId, 'prepare')
+      for (const { id: vaultId, step } of rows) {
+        const check = step === 'unchecked' ? useRotationStore.getState().checks[vaultId] : undefined
+        setVaultStep(vaultId, check ? 'check' : 'prepare')
         try {
-          const rotationId = pendingByVault.get(vaultId)?.id ?? (await startRotation(vaultId, owner.signal)).id
-          bindVaultStep(vaultId, rotationId)
-          await rotateVault({
-            organizationId, memberId: userId, memberKey: memberKeyFor(privateKey), vaultId, rotationId,
-            signal: owner.signal, onStep: (step) => setVaultStep(vaultId, step),
-          })
+          if (check) {
+            await check(memberKeyFor(privateKey), owner.signal)
+          } else {
+            const rotationId = pendingByVault.get(vaultId)?.id ?? (await startRotation(vaultId, owner.signal)).id
+            bindVaultStep(vaultId, rotationId)
+            await rotateVault({
+              organizationId, memberId: userId, memberKey: memberKeyFor(privateKey), vaultId, rotationId,
+              signal: owner.signal, onStep: (next) => setVaultStep(vaultId, next),
+            })
+          }
           setVaultStep(vaultId, 'done')
           await queryClient.invalidateQueries({ queryKey: keyHistoryQueryKey(vaultId) })
-        } catch {
-          setVaultStep(vaultId, 'failed')
+        } catch (error) {
+          if (error instanceof RotationUncheckedError) setVaultUnchecked(vaultId, error.check)
+          else setVaultStep(vaultId, 'failed')
           break
         }
       }
@@ -304,7 +312,7 @@ export interface RotationNotification {
  * synthetic id as seen.
  */
 export function useRotationNotifications(): RotationNotification[] {
-  const { canRotate, rotations, recent, removedNames, others, known, ready, rows } = useKeyRotationOverview()
+  const { canRotate, rotations, recent, removedNames, others, known, ready, rows } = useKeyRotationOverview('inbox')
   const recentNames = useRemovedPrincipalNames(recent)
   const memberVaults = useMemberSyncStore((state) => state.vaults)
   return useMemo(() => {

@@ -624,8 +624,8 @@ export function ownsRotationSeed(keyring: RotationKeyring, plan: RotationPlan, p
  * ordinary read path.
  */
 export async function checkCommittedRotation(
-  keyring: RotationKeyring,
   plan: RotationPlan,
+  preparedMemberVaultKey: MemberVaultKeyEnvelopeContract,
   vault: RotationVaultProjection & { currentKeyEpoch: RotationEpoch },
   memberKey: MemberKeyAuthority,
   entry: { entryId: string; memberIndexRevision: string; entryKey: EntryKeyEnvelope; memberIndex: VaultEnvelopeContract<Record<string, never>> } | null,
@@ -635,9 +635,11 @@ export async function checkCommittedRotation(
     && epoch.vaultKeyVersion === plan.targetEpoch.vaultKeyVersion && epoch.vdkVersion === plan.targetEpoch.vdkVersion
     && epoch.agentMessageKeyVersion === plan.targetEpoch.agentMessageKeyVersion
     && epoch.manifestSigningKeyVersion === plan.targetEpoch.manifestSigningKeyVersion, 'Vault did not switch to the target keys')
+  // The prepared wrapper was opened and matched to the target key before commit.
+  bound(vault.memberVaultKey.wrappedVaultKey.encodedSealedKeyPackage === preparedMemberVaultKey.wrappedVaultKey.encodedSealedKeyPackage,
+    'Committed Member Vault key is not the one this client prepared')
   const vaultKey = await openMemberVaultKeyHandle(vault.memberVaultKey, memberKey)
   try {
-    bound(vaultKey.matches(keyring.target.vaultKey), 'Committed Member Vault key is not the target key')
     await openMemberVaultMetadata(vault, vaultKey)
     if (entry) {
       await openMemberIndex(entry.entryKey, entry.memberIndex, vaultKey,

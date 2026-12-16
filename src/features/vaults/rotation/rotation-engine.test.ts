@@ -29,6 +29,7 @@ vi.mock('../sync/member-sync-api', () => ({
 
 import { RotationHttpError } from './rotation-api'
 import { rotateVault, type RotationStep } from './rotation-engine'
+import { RotationUncheckedError } from './rotation-unchecked-error'
 import { createRotationStore, ICON } from './__fixtures__/prepared-store'
 
 const organizationId = '11111111-1111-4111-8111-111111111111'
@@ -274,6 +275,52 @@ describe('rotateVault', () => {
 
     await expect(run(world)).rejects.toThrow()
     expect(api.claimRotation).toHaveBeenCalledTimes(3)
+  })
+
+  const unchecked = async () => {
+    const error = await run(world).then(() => null, (reason: unknown) => reason)
+    expect(error).toBeInstanceOf(RotationUncheckedError)
+    return (error as RotationUncheckedError).check
+  }
+  const check = (again: RotationUncheckedError['check']) => again(world.claimant, new AbortController().signal)
+
+  it('reports a committed rotation it could not read back as unchecked and repeats only the check', async () => {
+    api.getMemberSnapshotPage.mockRejectedValueOnce(new TypeError('offline'))
+
+    const again = await unchecked()
+    await check(again)
+
+    expect(api.claimRotation).toHaveBeenCalledTimes(1)
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('recognizes a commit whose response was lost', async () => {
+    const commit = api.commitRotation.getMockImplementation()!
+    api.commitRotation.mockImplementationOnce(async (...args: unknown[]) => { await commit(...args); throw new TypeError('connection reset') })
+
+    await run(world)
+
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a commit that never reached the server as not rotated', async () => {
+    api.commitRotation.mockRejectedValueOnce(new TypeError('offline'))
+
+    await expect(run(world)).rejects.toThrow('offline')
+  })
+
+  it('never accepts another Vault key in the repeated check', async () => {
+    api.getMemberSnapshotPage.mockRejectedValueOnce(new TypeError('offline'))
+    const again = await unchecked()
+    const read = api.getEncryptedVault.getMockImplementation()!
+    api.getEncryptedVault.mockImplementationOnce(async () => {
+      const vault = await read()
+      return { ...vault, memberVaultKey: (preparedList(world, 'memberVaultKeys') as unknown[]).at(-1) }
+    })
+
+    await expect(check(again)).rejects.toMatchObject({
+      name: 'RotationUncheckedError', cause: { message: 'Committed Member Vault key is not the one this client prepared' },
+    })
   })
 
   it('refuses a claim for another organization before opening any key', async () => {

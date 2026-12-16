@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
   recent: vi.fn(),
   members: vi.fn(),
 }))
-vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
+vi.mock('./rotation-engine', async () => ({
+  rotateVault: mocks.rotateVault, RotationUncheckedError: (await vi.importActual<typeof import('./rotation-unchecked-error')>('./rotation-unchecked-error')).RotationUncheckedError,
+}))
 vi.mock('./rotation-api', () => ({
   RotationHttpError: class extends Error {},
   startRotation: mocks.startRotation, listRotationHistory: () => mocks.history(),
@@ -46,6 +48,7 @@ vi.mock('../../auth', () => {
 
 import { AllKeysZone, VaultKeyZone } from './rotation-actions'
 import { RotationHost } from './rotation-dialog'
+import { RotationUncheckedError } from './rotation-unchecked-error'
 import { closeRotation, openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { useRotationNotifications } from './use-key-rotation'
@@ -142,6 +145,26 @@ describe('RotationHost', () => {
     expect(mocks.rotateVault).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Not rotated')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  })
+
+  it('repeats only the check when the keys switched but could not be read back', async () => {
+    const check = vi.fn().mockResolvedValue(undefined)
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]); throw new RotationUncheckedError(check) })
+    act(() => openRotation())
+    renderHost()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(screen.getByText('Checking…')).toBeInTheDocument()
+    expect(screen.queryByText('Not rotated')).not.toBeInTheDocument()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('All vaults use new keys.')).toBeInTheDocument()
+    expect(check).toHaveBeenCalledOnce()
+    expect(mocks.rotateVault).toHaveBeenCalledOnce()
+    expect(mocks.startRotation).not.toHaveBeenCalled()
   })
 
   it('starts a manual rotation for the chosen Vault when none is pending', async () => {
@@ -425,6 +448,21 @@ describe('useRotationNotifications', () => {
     await waitFor(() => expect(result.current).toMatchObject([{
       type: 'key_rotation_required', occurredAt: '', readAt: expect.stringMatching(/.+/), metadata: { ready: '0', waitingFor: 'Piotr Nowak', removed: 'Anna Kowalska' },
     }]))
+  })
+
+  it('keeps waiting for other Members while a manual rotation of another Vault is open or running', async () => {
+    mocks.others.mockReturnValue([{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,
+    }])
+    const { result } = cards()
+    await waitFor(() => expect(result.current).toMatchObject([{ type: 'key_rotation_required' }]))
+    const before = result.current
+
+    act(() => openManualRotation(['vault-b'], false))
+    act(() => useRotationStore.setState({ running: true, steps: { 'vault-b': 'prepare' } }))
+    act(() => closeRotation())
+
+    expect(result.current).toEqual(before)
   })
 
   it('marks the card when only Vaults without a remaining Member are left', async () => {
