@@ -1,6 +1,6 @@
 import {
   buildAgentWrappedVaultKey, createAgentDiscoveryMaterial, createVaultProtocolPayload, encodeMemberVaultMetadata,
-  ENVELOPE_PURPOSE, fromBase64Url, generateHybridVaultSigningKey, KEY_WRAPPER_PURPOSE, openCurrentMemberSecret,
+  ENVELOPE_PURPOSE, fromBase64, fromBase64Url, generateHybridVaultSigningKey, KEY_WRAPPER_PURPOSE, openCurrentMemberSecret,
   openEntryKey, openMemberIndex, openMemberVaultKeyHandle, openMemberVaultMetadata, openVaultAgentMessagePrivateKeyHandle,
   openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, resealCurrentCanonicalEntry, sealEntryKey,
   concatBytes, decodeUuid, decryptPresentationAsset, encodeU16, encodeU64, encodeUtf8, encryptPresentationAsset, pinSigningKey,
@@ -427,37 +427,66 @@ export function sealRotatedFullGrant(
   })
 }
 
-export type RotationAsset = Pick<EncryptedAssetScope, 'assetId' | 'target' | 'entryId'>
+export type RotationAsset = Pick<EncryptedAssetScope, 'assetId' | 'target' | 'entryId'> & {
+  mediaType: EncryptedAssetMediaType
+  /** Set when the icon is keyed by this version of its Entry key instead of the Vault key. */
+  entryKeyVersion?: number
+}
 
 function assetScope(plan: RotationPlan, asset: RotationAsset, epoch: 'base' | 'target'): EncryptedAssetScope {
   return {
     ...plan.scope, assetId: asset.assetId, target: asset.target, ...(asset.entryId ? { entryId: asset.entryId } : {}),
-    keyVersion: plan[`${epoch}Epoch`].vaultKeyVersion, memberKeyGeneration: plan[`${epoch}MemberKeyGeneration`],
+    keyVersion: asset.entryKeyVersion ?? plan[`${epoch}Epoch`].vaultKeyVersion,
+    memberKeyGeneration: plan[`${epoch}MemberKeyGeneration`],
   }
 }
 
-/**
- * One icon re-encrypted for the target generation under its stable id. `null` when the stored icon
- * does not open with the current Vault key: it is already unreadable and must not block the rotation.
- */
-export function reencryptRotationAsset(
-  keyring: RotationKeyring,
-  plan: RotationPlan,
-  asset: RotationAsset & { mediaType: EncryptedAssetMediaType },
-  ciphertext: Uint8Array,
-): Uint8Array | null {
-  let plaintext: Uint8Array
+const EMPTY_ICON = fromBase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=')
+
+/** Opens the icon, or returns `null` when this key is not the one it was sealed with. */
+function openAsset(scope: EncryptedAssetScope, ciphertext: Uint8Array, key: SecretKeyHandle): Uint8Array | null {
   try {
-    plaintext = decryptPresentationAsset(ciphertext, assetScope(plan, asset, 'base'), keyring.current.vaultKey, asset.mediaType).bytes
+    return decryptPresentationAsset(ciphertext, scope, key).bytes
   } catch (error) {
     if (error instanceof PresentationAssetError) return null
     throw error
   }
-  try {
-    return encryptPresentationAsset(plaintext, asset.mediaType, assetScope(plan, asset, 'target'), keyring.target.vaultKey).ciphertext
-  } finally {
-    plaintext.fill(0)
+}
+
+/**
+ * One icon re-encrypted for the target generation under its stable id and with
+ * the kind of key it already used: web seals every icon with the Vault key,
+ * mobile an Entry icon with the Entry DEK. The commit needs every icon, so one
+ * that no retained key opens is replaced by an empty image; the backend keeps
+ * the superseded ciphertext in its rotation backup.
+ */
+export function reencryptRotationAsset(
+  keyring: RotationKeyring,
+  plan: RotationPlan,
+  source: RotationAsset,
+  ciphertext: Uint8Array,
+  entryKeys: readonly EntryKeyEnvelope[],
+): { asset: RotationAsset; ciphertext: Uint8Array } {
+  const seal = (asset: RotationAsset, plaintext: Uint8Array, key: SecretKeyHandle) => {
+    try {
+      return { asset, ciphertext: encryptPresentationAsset(plaintext, asset.mediaType, assetScope(plan, asset, 'target'), key).ciphertext }
+    } finally {
+      plaintext.fill(0)
+    }
   }
+  const byVaultKey = openAsset(assetScope(plan, source, 'base'), ciphertext, keyring.current.vaultKey)
+  if (byVaultKey) return seal(source, byVaultKey, keyring.target.vaultKey)
+  for (const envelope of entryKeys) {
+    const asset = { ...source, entryKeyVersion: envelope.descriptor.keyVersion }
+    const dek = openEntryKey(envelope, keyring.current.vaultKey, entryCoordinates(plan, envelope))
+    try {
+      const plaintext = openAsset(assetScope(plan, asset, 'base'), ciphertext, dek)
+      if (plaintext) return seal(asset, plaintext, dek)
+    } finally {
+      dek.free()
+    }
+  }
+  return seal({ ...source, mediaType: 'image/png' }, EMPTY_ICON.slice(), keyring.target.vaultKey)
 }
 
 export interface PreparedItemDigestInput {
@@ -566,8 +595,14 @@ export const rotationTrialOpen = {
     })
   },
 
-  asset(keyring: RotationKeyring, plan: RotationPlan, asset: RotationAsset, ciphertext: Uint8Array) {
-    decryptPresentationAsset(ciphertext, assetScope(plan, asset, 'target'), keyring.target.vaultKey).bytes.fill(0)
+  asset(keyring: RotationKeyring, plan: RotationPlan, asset: RotationAsset, ciphertext: Uint8Array, entryKey: EntryKeyEnvelope | undefined) {
+    const dek = asset.entryKeyVersion === undefined ? null
+      : openEntryKey(entryKey!, keyring.target.vaultKey, entryCoordinates(plan, entryKey!))
+    try {
+      decryptPresentationAsset(ciphertext, assetScope(plan, asset, 'target'), dek ?? keyring.target.vaultKey).bytes.fill(0)
+    } finally {
+      dek?.free()
+    }
   },
 }
 

@@ -56,7 +56,7 @@ function RotationDialog() {
           </Button>
           {ownDone ? null : (
             <Button variant="accent" size="sm" className="flex-[2]" disabled={running}
-              onClick={() => void rotate(ready, overview.pendingByVault, { removed: manual ? [] : removedNames, others })}>
+              onClick={() => void rotate(ready, overview.pendingByVault, manual ? [] : removedNames)}>
               {running ? t('rotation.running') : failed ? t('rotation.retry') : t('rotation.start', { count: ready.length })}
             </Button>
           )}

@@ -63,7 +63,7 @@ function renderHost() {
 describe('RotationHost', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, run: null })
+    useRotationStore.setState({ dialogOpen: false, removal: null, manualVaultIds: null, steps: {}, running: false, runRemoved: null })
     useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team'), vault('vault-b', 'Production')]) as never })
     mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a'), rotation('rotation-b', 'vault-b')])
     mocks.others.mockReturnValue([])
@@ -159,7 +159,7 @@ describe('RotationHost', () => {
 
   it('counts the Vaults other Members must rotate and stays honest once the own part is done', async () => {
     mocks.others.mockReturnValue([elsewhere(), elsewhere({ principalType: 'Agent', principalId: 'agent-1', pendingVaultCount: 1 })])
-    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]); mocks.others.mockReturnValue([]) })
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]) })
     mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
     act(() => openRotation())
     renderHost()
@@ -214,7 +214,7 @@ describe('useRotationNotifications', () => {
     })
   }
   beforeEach(() => {
-    useRotationStore.setState({ manualVaultIds: null, steps: {}, run: null })
+    useRotationStore.setState({ manualVaultIds: null, steps: {}, runRemoved: null })
     useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team')]) as never })
     mocks.pending.mockReturnValue([])
     mocks.others.mockReturnValue([])

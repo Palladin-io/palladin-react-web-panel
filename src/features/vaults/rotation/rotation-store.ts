@@ -24,8 +24,8 @@ interface RotationUiState {
   steps: Record<string, VaultRotationStep>
   running: boolean
   historyVaultId: string | null
-  /** Who and what this run is about; committed rotations leave the pending list while the dialog is open. */
-  run: { removed: string[]; others: OtherRotationsSummary | null } | null
+  /** Whom this run is about; committed rotations leave the pending list while the dialog is open. */
+  runRemoved: string[] | null
 }
 
 export const useRotationStore = create<RotationUiState>(() => ({
@@ -35,13 +35,13 @@ export const useRotationStore = create<RotationUiState>(() => ({
   steps: {},
   running: false,
   historyVaultId: null,
-  run: null,
+  runRemoved: null,
 }))
 
 export const openRotation = () => useRotationStore.setState({ dialogOpen: true, removal: null })
 export const closeRotation = () => useRotationStore.setState((state) => ({
   dialogOpen: false,
-  ...(state.running ? {} : { manualVaultIds: null, steps: {}, run: null }),
+  ...(state.running ? {} : { manualVaultIds: null, steps: {}, runRemoved: null }),
 }))
 export const dismissRemoval = () => useRotationStore.setState({ removal: null })
 export const openKeyHistory = (vaultId: string | null) => useRotationStore.setState({ historyVaultId: vaultId })

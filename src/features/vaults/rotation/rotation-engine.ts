@@ -200,7 +200,6 @@ async function prepareRotation(
     await batches.flush()
     const vault = await getEncryptedVault(input.vaultId, input.signal)
     await upload(lease, { memberVaultMetadata: await sealRotatedVaultMetadata(keyring, plan, vault) })
-    await prepareAssets(lease, plan, keyring)
   }
 
   if (plan.rotatesVaultKey || plan.rotatesVdk) await prepareEntries(lease, plan, keyring, batches)
@@ -238,22 +237,25 @@ async function prepareRotation(
   await batches.flush()
 }
 
-/** Custom icons are encrypted under the Vault key; their ids stay stable, so only the ciphertext is replaced. */
-async function prepareAssets(lease: RotationLease, plan: RotationPlan, keyring: RotationKeyring): Promise<void> {
+/** Custom icons keep their ids; only the ciphertext behind them is replaced. */
+async function prepareAssets(
+  lease: RotationLease,
+  plan: RotationPlan,
+  keyring: RotationKeyring,
+  entryKeys: readonly RotationEntryKey[],
+): Promise<void> {
   let after: string | null = null
   do {
     await lease.renewIfDue()
     const page = await getRotationAssets(lease.fence, after)
-    for (const source of page.items) {
-      const current = await downloadAssetCiphertext(source, lease.fence.signal)
-      const asset = { assetId: source.assetId, target: source.target, ...(source.entryId ? { entryId: source.entryId } : {}) }
-      const sealed = reencryptRotationAsset(keyring, plan, { ...asset, mediaType: source.mediaType }, current)
-      // The commit needs every icon. One that was already unreadable is carried over unchanged.
-      const ciphertext = sealed ?? current
+    for (const { entryId, ...source } of page.items) {
+      const { asset, ciphertext } = reencryptRotationAsset(keyring, plan, {
+        assetId: source.assetId, target: source.target, mediaType: source.mediaType, ...(entryId ? { entryId } : {}),
+      }, await downloadAssetCiphertext(source, lease.fence.signal), entryId ? entryKeys.filter((key) => scopedEntryId(key) === entryId) : [])
       const digest = sha256Base64Url(ciphertext)
       await lease.renewIfDue()
-      await putRotationAsset(lease.fence, source.assetId, encodeBase64Url(ciphertext), digest)
-      lease.sent.recordAsset(asset, ciphertext.length, digest, sealed !== null)
+      await putRotationAsset(lease.fence, asset.assetId, encodeBase64Url(ciphertext), digest)
+      lease.sent.recordAsset(asset, ciphertext.length, digest)
     }
     after = page.nextAfterId
   } while (after)
@@ -291,6 +293,7 @@ async function prepareEntries(
     afterId = page.nextAfterId
     afterVersion = page.nextAfterVersion
   } while (afterId)
+  if (plan.rotatesVaultKey) await prepareAssets(lease, plan, keyring, [...entryKeys.values()])
 
   let after: string | null = null
   do {

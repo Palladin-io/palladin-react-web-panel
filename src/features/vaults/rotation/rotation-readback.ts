@@ -68,7 +68,7 @@ const entryIdOf = (envelope: { descriptor: { scope: unknown } }) => (envelope.de
 /** Digests of everything one attempt uploaded, keyed as the server keys its prepared items. */
 export class SentItems {
   private readonly digests = new Map<string, string>()
-  private readonly assets = new Map<string, RotationAsset & { readable: boolean }>()
+  private readonly assets = new Map<string, RotationAsset>()
   private readonly vaultId: string
   constructor(vaultId: string) {
     this.vaultId = vaultId
@@ -78,8 +78,8 @@ export class SentItems {
   digest(key: string) { return this.digests.get(key) }
   asset(assetId: string) { return this.assets.get(assetId) }
 
-  recordAsset(asset: RotationAsset, ciphertextLength: number, ciphertextSha256: string, readable: boolean): void {
-    this.assets.set(asset.assetId, { ...asset, readable })
+  recordAsset(asset: RotationAsset, ciphertextLength: number, ciphertextSha256: string): void {
+    this.assets.set(asset.assetId, asset)
     this.set(KIND.asset, asset.assetId, 0, { assetId: asset.assetId, ciphertextLength, ciphertextSha256 })
   }
 
@@ -169,7 +169,8 @@ export async function readBackPreparedSet(input: ReadBackInput): Promise<string>
         if (!item.assetDownloadUrl) throw new PreparedSetMismatchError()
         const ciphertext = await downloadAssetCiphertext({ ...stored, downloadUrl: item.assetDownloadUrl }, input.fence().signal)
         const asset = sent.asset(item.subjectId)!
-        if (asset.readable) rotationTrialOpen.asset(keyring, plan, asset, ciphertext)
+        rotationTrialOpen.asset(keyring, plan, asset, ciphertext,
+          entryKeys.get(itemKey(KIND.entryKey, asset.entryId ?? '', asset.entryKeyVersion ?? '')))
       }
     }
   }

@@ -124,7 +124,7 @@ export function useKeyRotationOverview() {
   const manualVaultIds = useRotationStore((state) => state.manualVaultIds)
   const steps = useRotationStore((state) => state.steps)
   const running = useRotationStore((state) => state.running)
-  const run = useRotationStore((state) => state.run)
+  const runRemoved = useRotationStore((state) => state.runRemoved)
   const rotations = useMemo(() => pending.data ?? [], [pending.data])
   const recent = useRecentRemovalRotations(canRotate)
   const hasRemoval = recent.length > 0 || rotations.some((rotation) => rotation.reasons.length > 0)
@@ -156,8 +156,8 @@ export function useKeyRotationOverview() {
     canRotate,
     rotations,
     recent,
-    removedNames: run?.removed ?? removedNames,
-    others: manual ? null : otherVaults ?? run?.others ?? null,
+    removedNames: runRemoved ?? removedNames,
+    others: manual ? null : otherVaults,
     pendingByVault,
     rows,
     ready: rows.filter((row) => row.step === 'pending' || row.step === 'failed'),
@@ -177,12 +177,12 @@ export function useRotateVaults() {
   return useCallback(async (
     rows: readonly RotationVaultRow[],
     pendingByVault: ReadonlyMap<string, VaultRotation>,
-    run: { removed: string[]; others: OtherRotationsSummary | null },
+    runRemoved: string[],
   ) => {
     const { privateKey, userId } = useAuthStore.getState()
     if (!privateKey || !userId || useRotationStore.getState().running) return
     const owner = unlockSessionSignal(privateKey)
-    useRotationStore.setState({ running: true, run })
+    useRotationStore.setState({ running: true, runRemoved })
     try {
       const organizationId = authenticatedOrganizationId()
       for (const { id: vaultId } of rows) {

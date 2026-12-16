@@ -41,6 +41,7 @@ const entryId = '66666666-6666-4666-8666-666666666666'
 const sharedEntryId = '99999999-9999-4999-8999-999999999999'
 const vaultIconId = 'a1111111-1111-4111-8111-111111111111'
 const entryIconId = 'a2222222-2222-4222-8222-222222222222'
+const mobileIconId = 'a4444444-4444-4444-8444-444444444444'
 const brokenIconId = 'a3333333-3333-4333-8333-333333333333'
 const agentId = '77777777-7777-4777-8777-777777777777'
 const grantId = '88888888-8888-4888-8888-888888888888'
@@ -104,6 +105,10 @@ async function backend(): Promise<Fixture> {
   const store = createRotationStore(vaultId)
   store.addAsset({ assetId: vaultIconId, target: 1, entryId: null }, asset(vaultIconId, 1, 1))
   store.addAsset({ assetId: entryIconId, target: 2, entryId }, asset(entryIconId, 1, 2))
+  // Mobile keys an Entry icon with the Entry DEK of the version it was uploaded under.
+  store.addAsset({ assetId: mobileIconId, target: 2, entryId }, encryptPresentationAsset(ICON, 'image/png', {
+    organizationId, vaultId, assetId: mobileIconId, target: 2, entryId, keyVersion: 1, memberKeyGeneration: 1,
+  }, oldDek).ciphertext)
   // Sealed for another generation: already unreadable before this rotation.
   store.addAsset({ assetId: brokenIconId, target: 1, entryId: null }, asset(brokenIconId, 7, 1))
   vdk.free()
@@ -312,14 +317,25 @@ describe('rotateVault', () => {
     return openMemberVaultKeyHandle(wrappers.find((w) => w.wrappedVaultKey.descriptor.scope.memberId === claimantId) as never, world.claimant)
   }
 
-  it('re-encrypts custom icons under their stable ids and carries an already unreadable one over', async () => {
+  it('re-encrypts custom icons under their stable ids with the kind of key each already used', async () => {
     await run(world)
 
     const vaultKey = await rotatedVaultKey()
     const scope = { organizationId, vaultId, keyVersion: 2, memberKeyGeneration: 2 }
     expect(decryptPresentationAsset(world.store.pendingAsset(vaultIconId), { ...scope, assetId: vaultIconId, target: 1 }, vaultKey).bytes).toEqual(ICON)
     expect(decryptPresentationAsset(world.store.pendingAsset(entryIconId), { ...scope, assetId: entryIconId, target: 2, entryId }, vaultKey).bytes).toEqual(ICON)
-    expect(world.store.pendingAsset(brokenIconId)).toEqual(world.store.currentAsset(brokenIconId))
+    expect(decryptPresentationAsset(world.store.pendingAsset(mobileIconId),
+      { ...scope, assetId: mobileIconId, target: 2, entryId, keyVersion: 1 }, world.oldDek).bytes).toEqual(ICON)
+    vaultKey.free()
+  })
+
+  it('replaces an icon no key opens with an empty one, so it cannot block the rotation', async () => {
+    await run(world)
+
+    const vaultKey = await rotatedVaultKey()
+    const placeholder = decryptPresentationAsset(world.store.pendingAsset(brokenIconId),
+      { organizationId, vaultId, assetId: brokenIconId, target: 1, keyVersion: 2, memberKeyGeneration: 2 }, vaultKey)
+    expect(placeholder.mediaType).toBe('image/png')
     vaultKey.free()
   })
 

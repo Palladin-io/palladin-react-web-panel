@@ -75,13 +75,14 @@ export function createRotationStore(vaultId: string) {
     putAsset(assetId: string, encoded: string, digest: string) {
       const ciphertext = new Uint8Array(Buffer.from(encoded, 'base64url'))
       if (sha(ciphertext).toString('base64url') !== digest) throw new Error('digest')
+      // The backend reads the container header and accepts only the target generation.
+      if (Buffer.from(ciphertext).readUInt32BE(24) !== 2) throw new Error('asset does not target the rotation generation')
       put(10, assetId, metadata(assets.get(assetId)!, ciphertext), 0, ciphertext)
     },
     download(url: string) {
       const [kind, assetId] = new URL(url).pathname.slice(1).split('/')
       return kind === 'current' ? assets.get(assetId)!.ciphertext : items.get(`10:${assetId}:0`)!.asset!
     },
-    currentAsset: (assetId: string) => assets.get(assetId)!.ciphertext,
     pendingAsset: (assetId: string) => items.get(`10:${assetId}:0`)!.asset!,
     readBack(after: RotationPreparedItemCursor | null) {
       const all = ordered()
