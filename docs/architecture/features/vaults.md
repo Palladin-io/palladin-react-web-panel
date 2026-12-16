@@ -64,6 +64,21 @@ generic Entry editor. `isGenericEntryType` keeps it out of edit, reveal, copy, s
 Script references, restore, import and export; `fromMemberSecret` refuses it, because its content carries keys.
 List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `dns` glyph as the fallback.
 
+- `shared/crypto/mcp-server.ts` is the only place that touches MCP keys. `takeMcpServerMaterial` turns the
+  state, catalog and policy key of an opened MemberSecret into core handles; `withMcpServerMaterial`
+  (`mcp/mcp-material.ts`) opens them for one operation and always frees them. Never keep the MemberSecret.
+- Expected values come from the session (organization), the route (Vault, Entry), the revisions next to the
+  envelopes in `GET …/mcp-servers/{entryId}` and `stateKey.version` of the MemberSecret, never from an envelope.
+- The stricter of the server's and the sealed `autoApproveToolChanges` applies. In approval mode the catalog
+  opens only with the approval values of the sealed policy; otherwise no tool is shown.
+- The token state is opened only to learn whether a refresh token exists. `useMcpServer` results hold no key,
+  token, header value or full URL, use `gcTime: 0` and disappear on lock.
+- Every policy write (`mcp/use-mcp-policy.ts`) replaces the revision on the screen. Switching automatic
+  approval off approves exactly the shown catalog; switching it on re-seals a waiting proposal as the catalog.
+  Requests and audit name a tool only by `toolRef`.
+
+Reconnecting, editing, creating, grants, Inbox decisions, named audit rows and deletion are not implemented yet.
+
 ### Entry types added by a newer client
 
 `openMemberIndex` reports a type this build does not know as `unsupported`; `normalizeEntryType`

@@ -54,6 +54,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
@@ -115,6 +116,7 @@ import {
 import { useMemberSyncStore, type MemberIndexRecord } from './sync/member-sync-store'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import { GlobalEntriesPanel } from './global-entries-page'
+import { McpEntryDetail } from './mcp/components/mcp-entry-detail'
 
 export interface EntryDetailPageProps {
   vaultId: string
@@ -171,6 +173,24 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
     <ErrorState
       message={t('vault.entry.detail.loadError')}
       onRetry={async () => { useMemberSyncStore.getState().retry() }}
+    />
+  ) : entryType === ENTRY_TYPE_MCP ? (
+    <McpEntryDetail
+      key={entryId}
+      head={{
+        vaultId, entryId,
+        currentRevision: memberEntry.currentRevision,
+        currentKeyVersion: memberEntry.currentKeyVersion,
+      }}
+      entry={{
+        name: memberEntry.payload.memberLabel,
+        vaultName: vault.data.name,
+        host: memberEntry.payload.urlDomain ?? '',
+        icon: presentationIconReference(memberEntry.payload.icon) ?? undefined,
+        color: memberEntry.payload.color ?? undefined,
+      }}
+      onBack={handleBack}
+      hideHeader={isWide}
     />
   ) : !isGenericEntryType(entryType) ? (
     <UnsupportedEntry

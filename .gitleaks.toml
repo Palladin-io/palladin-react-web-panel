@@ -28,6 +28,8 @@ paths = [
   '''^src/shared/crypto/fixtures/client-signing-keys-v1/contract\.json$''',
   '''^src/shared/crypto/fixtures/client-signing-keys-v1/fixture\.json$''',
   '''^src/shared/crypto/fixtures/extension-connect-v1/vectors\.json$''',
+  '''^src/shared/crypto/fixtures/mcp-access-v1/fixture\.json$''',
+  '''^src/shared/crypto/fixtures/mcp-access-v1/http-fixture\.json$''',
   '''^src/shared/crypto/identity-kdf\.test\.ts$''',
   '''^src/shared/crypto/vectors/envelope-xchacha-hkdf\.json$''',
   '''^src/shared/crypto/vectors/password-only-v1\.json$''',

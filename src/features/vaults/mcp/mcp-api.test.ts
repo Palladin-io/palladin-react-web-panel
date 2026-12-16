@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import fixture from '../../../shared/crypto/fixtures/mcp-access-v1/http-fixture.json'
+
+const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+vi.mock('../../../shared/api/client', () => ({ api: client }))
+
+import { getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
+
+interface Route { id: string; path: string; cases: { name: string; request: unknown; response: { body: unknown } }[] }
+const route = (id: string) => (fixture.routes as unknown as Route[]).find((item) => item.id === id)!
+const path = (id: string) => route(id).path.replace('{vaultId}', 'vault-1').replace('{entryId}', 'entry-1')
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('mcp-access v1 HTTP contract', () => {
+  it.each(route('get-server').cases.map((item) => [item.name, item.response.body] as const))('reads %s', async (_name, body) => {
+    client.get.mockReturnValue({ json: async () => body })
+    const server = await getMcpServer('vault-1', 'entry-1')
+    expect(client.get).toHaveBeenCalledWith(path('get-server'), { signal: undefined })
+    expect(['connected', 'reconnectRecommended', 'reconnectRequired']).toContain(server.connectionState)
+    for (const field of ['policy', 'catalog'] as const) expect(server[field].encodedSuitePayload).toEqual(expect.any(String))
+    for (const field of ['policyRevision', 'catalogRevision'] as const) expect(server[field]).toMatch(/^\d+$/)
+    expect([server.autoApproveToolChanges, server.agentsCanReconnect]).toEqual([expect.any(Boolean), expect.any(Boolean)])
+    for (const field of ['lastRefreshedAt', 'stateRevision', 'tokenState', 'proposal'] as const) expect(server).toHaveProperty(field)
+    if (server.proposal) expect(server.proposal).toMatchObject({ baseCatalogRevision: expect.any(String), proposal: { encodedSuitePayload: expect.any(String) } })
+  })
+
+  it.each(route('update-policy').cases.map((item) => [item.name, item.request] as const))('sends %s', async (_name, request) => {
+    await updateMcpPolicy('vault-1', 'entry-1', request as never)
+    expect(client.put).toHaveBeenCalledWith(path('update-policy'), { json: request })
+  })
+
+  it('sends a published catalog', async () => {
+    const { request } = route('publish-catalog').cases[0]
+    await publishMcpCatalog('vault-1', 'entry-1', request as never)
+    expect(client.put).toHaveBeenCalledWith(path('publish-catalog'), { json: request })
+  })
+})
