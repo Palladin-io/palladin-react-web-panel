@@ -97,6 +97,24 @@ describe('useExportEntries', () => {
     mocks.getHistory.mockResolvedValue({ items: [], nextBeforeRevision: null })
   })
 
+  it('leaves out an unsupported type without aborting the export', async () => {
+    const vault = useMemberSyncStore.getState().vaults.get('vault')!
+    useMemberSyncStore.setState({ vaults: new Map([['vault', { ...vault, entries: new Map([...vault.entries,
+      ['future', { ...vault.entries.get('active')!, entryId: 'future', payload: { memberLabel: 'future', entryType: 'unsupported' } as never }],
+    ]) }]]) })
+    let plaintext = ''
+    const { result } = renderHook(useExportEntries, { wrapper })
+    result.current.mutate({
+      vaults: [{ id: 'vault', name: 'Production' }], format: 'json',
+      includeArchived: false, includeDeleted: false, includeHistory: false,
+      onFileReady: ({ content }) => { plaintext = new TextDecoder().decode(content) },
+    })
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
+    expect(mocks.getEntry).not.toHaveBeenCalledWith('vault', 'future', undefined)
+    expect(plaintext).toContain('secret-active')
+    expect(plaintext).not.toContain('future')
+  })
+
   it('exports active current entries by default and wipes the delivered byte buffer', async () => {
     let delivered: Uint8Array | undefined
     let plaintext = ''

@@ -13,6 +13,7 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   type ScriptRef,
 } from '../types'
 import type { MenuEntry } from './popover-menu'
@@ -68,7 +69,8 @@ export function ScriptRefsEditor({
         (entry) => entry.state === 'active'
           && !entry.corrupt
           && entry.id !== currentEntryId
-          && entry.type !== ENTRY_TYPE_SCRIPT,
+          && entry.type !== ENTRY_TYPE_SCRIPT
+          && entry.type !== ENTRY_TYPE_UNSUPPORTED,
       ),
     [memberVault, currentEntryId],
   )

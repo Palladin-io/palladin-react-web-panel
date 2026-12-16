@@ -9,7 +9,7 @@ import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from '.
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { getEncryptedVault } from './sync/member-sync-api'
-import { useMemberSyncStore, type MemberEntryState } from './sync/member-sync-store'
+import { useMemberSyncStore, type DecryptedMemberVault, type MemberEntryState, type MemberIndexRecord } from './sync/member-sync-store'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export type ExportFormat = 'csv' | 'json'
@@ -72,12 +72,25 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
-function selectedStates(input: ExportEntriesInput): ReadonlySet<MemberEntryState> {
+type ExportScope = Pick<ExportEntriesInput, 'vaults' | 'includeArchived' | 'includeDeleted'>
+
+function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
   return new Set<MemberEntryState>([
     'active',
     ...(input.includeArchived ? ['archived' as const] : []),
     ...(input.includeDeleted ? ['deleted' as const] : []),
   ])
+}
+
+function isUnsupported(record: MemberIndexRecord): boolean {
+  return record.payload?.entryType === 'unsupported'
+}
+
+/** Entries of a newer type in the export scope; they cannot be opened here and are left out of the file. */
+export function countUnsupportedEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
+  const states = selectedStates(scope)
+  return scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
+    .filter((record) => states.has(record.state) && isUnsupported(record)).length
 }
 
 function toExportEntry(
@@ -206,7 +219,7 @@ export function useExportEntries() {
       const selected = input.vaults.map((target) => {
         const vault = store.vaults.get(target.id)
         if (!vault?.metadata || vault.status !== 'ready') throw new ExportProjectionUnavailableError()
-        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state))
+        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isUnsupported(entry))
         if (entries.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
         return { target, vault, metadata: vault.metadata, entries }
       })

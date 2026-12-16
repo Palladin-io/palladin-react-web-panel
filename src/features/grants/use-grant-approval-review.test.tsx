@@ -104,10 +104,10 @@ describe('useGrantApprovalReview', () => {
     expect(mocks.listFields).not.toHaveBeenCalled()
   })
 
-  it('keeps a pending credit-card request denyable but unavailable for approval', async () => {
+  it.each(['creditCard', 'unsupported'])('keeps a pending %s request denyable but unavailable for approval', async (entryType) => {
     mocks.openMemberSecret.mockResolvedValue({
       schemaVersion: 1,
-      entryType: 'creditCard',
+      entryType,
       content: {},
     })
     const { result } = renderHook(() => useGrantApprovalReview(grant), { wrapper })
@@ -130,7 +130,7 @@ describe('useGrantApprovalReview', () => {
   })
 
   it('verifies the reason with the current key publication and never accepts a frozen reason after rotation', async () => {
-    mocks.openMemberSecret.mockResolvedValue({ schemaVersion: 1, entryType: 'login', content: {} })
+    mocks.openMemberSecret.mockResolvedValue({ schemaVersion: 1, entryType: 'credential', content: {} })
     mocks.openReason.mockRejectedValue(new Error('frozen Ed25519 format'))
     const { result } = renderHook(() => useGrantApprovalReview(grant), { wrapper })
 

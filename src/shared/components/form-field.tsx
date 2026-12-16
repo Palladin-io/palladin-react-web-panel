@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CopyButton } from './copy-button'
 import { Icon } from './icon'
@@ -23,6 +23,7 @@ interface FormInputAction {
 export interface FormInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> {
   label: string
+  ref?: Ref<HTMLInputElement>
   /** Optional muted adornment after the label (e.g. "· visible to agents"). */
   labelSuffix?: ReactNode
   /** Override the default label className when different styling is needed. */

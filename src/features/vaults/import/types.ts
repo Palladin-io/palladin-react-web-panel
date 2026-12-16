@@ -68,7 +68,7 @@ export interface ParsedEntry {
   refs?: ScriptRef[]
 }
 
-/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, and CSV `script`), tallied by reason for the preview step. */
+/** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, `unsupportedType`, and CSV `script`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>

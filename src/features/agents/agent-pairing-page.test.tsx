@@ -84,10 +84,10 @@ describe('AgentPairingPage', () => {
     await user.type(await screen.findByLabelText('New API key name'), 'Automation')
     expect(mocks.claimNew).toHaveBeenCalledExactlyOnceWith('create-only')
     expect(mocks.claim).not.toHaveBeenCalled()
-    expect(screen.getByText('pairing-workstation').tagName).toBe('DD')
-    expect(screen.getByText('192.0.2.10').tagName).toBe('DD')
+    expect(screen.getByText('pairing-workstation').tagName).toBe('SPAN')
+    expect(screen.getByText('192.0.2.10').tagName).toBe('SPAN')
     expect(screen.getByRole('combobox', { name: 'Logical API key' })).toHaveValue('__create__')
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Approve and activate' })
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Connect' })
     expect(submit).toHaveAttribute('type', 'submit')
     expect(submit.form).toHaveAttribute('id', 'agent-pairing-approval')
     fireEvent.submit(submit.form!)
@@ -106,9 +106,9 @@ describe('AgentPairingPage', () => {
     })
     renderPairing('no-key')
     expect(await screen.findByText(/Ask someone with API key management permission/)).toHaveAttribute('role', 'status')
-    expect(screen.getByRole('button', { name: 'Approve and activate' })).toBeDisabled()
-    expect(screen.getByText('Agent type').tagName).toBe('DT')
-    expect(screen.getByText('Not declared').tagName).toBe('DD')
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled()
+    expect(screen.getByText('Agent type').tagName).toBe('SPAN')
+    expect(screen.getByText('Not declared').tagName).toBe('SPAN')
     expect(mocks.approve).not.toHaveBeenCalled()
     expect(mocks.approveNew).not.toHaveBeenCalled()
   })
@@ -135,7 +135,7 @@ describe('AgentPairingPage', () => {
     })
     renderPairing('expired')
     expect(await screen.findByText(/Pairing expired\. Run the pairing command again/)).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Approve and activate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument()
     expect(mocks.approve).not.toHaveBeenCalled()
   })
 
@@ -161,7 +161,7 @@ describe('AgentPairingPage', () => {
     await user.upload(screen.getByLabelText('Upload custom icon', { selector: 'input' }), file)
     expect(document.querySelector('img')).toHaveAttribute('src', 'blob:agent-preview')
     expect(mocks.uploadIcon).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Approve and activate' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.onApproved).toHaveBeenCalledWith('agent-1'))
     expect(mocks.approve).toHaveBeenCalledExactlyOnceWith('custom-icon', { displayName: 'Helper', apiKeyId: 'key-1' })
     expect(mocks.uploadIcon).toHaveBeenCalledExactlyOnceWith('agent-1', file)
@@ -189,12 +189,12 @@ describe('AgentPairingPage', () => {
 
     const name = await screen.findByLabelText('Display name')
     const rejectButton = screen.getByRole('button', { name: 'Reject' })
-    const approveButton = screen.getByRole('button', { name: 'Approve and activate' })
+    const approveButton = screen.getByRole('button', { name: 'Connect' })
     expect(rejectButton).toHaveClass('bg-transparent', 'text-[var(--cv-btn-outline-text)]')
     expect(rejectButton).not.toHaveClass('text-[var(--cv-primary)]')
     expect(approveButton).toHaveClass('bg-[var(--cv-btn-accent-bg)]')
     expect(name).toHaveValue('Runtime Helper')
-    expect(screen.getByText('<img src=x onerror=alert(1)>')).toHaveClass('break-words')
+    expect(screen.getByText('<img src=x onerror=alert(1)>').closest('p')).toHaveClass('break-words')
     expect(document.querySelector('img')).toBeNull()
 
     await user.clear(name)
@@ -205,7 +205,7 @@ describe('AgentPairingPage', () => {
     await user.click(screen.getByRole('button', { name: 'smart toy' }))
     await user.click(screen.getByRole('button', { name: 'Choose', exact: true }))
     await waitFor(() => expect(iconButton).toHaveFocus())
-    await user.click(screen.getByRole('button', { name: 'Approve and activate' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
 
     await waitFor(() => expect(mocks.reserve).toHaveBeenCalledWith('pairing-1', 'Edited Helper'))
     expect(mocks.approve).toHaveBeenCalledWith('pairing-1', {
@@ -236,7 +236,7 @@ describe('AgentPairingPage', () => {
 
     renderPairing('pairing-1')
 
-    const approveButton = await screen.findByRole('button', { name: 'Approve and activate' })
+    const approveButton = await screen.findByRole('button', { name: 'Connect' })
     expect(screen.getByText('Information')).toBeVisible()
     expect(screen.getByText('Convenience', { selector: 'strong' })).toBeVisible()
     expect(screen.queryByText('Hardened', { selector: 'strong' })).toBeNull()
@@ -283,10 +283,10 @@ describe('AgentPairingPage', () => {
     })
 
     renderPairing('pairing-pending-discovery')
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.prepareDiscovery).toHaveBeenCalledOnce())
 
-    expect(screen.getByRole('button', { name: 'Activating…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Connecting…' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
     expect(mocks.onApproved).not.toHaveBeenCalled()
 
@@ -322,7 +322,7 @@ describe('AgentPairingPage', () => {
     expect(mocks.reserve).toHaveBeenNthCalledWith(2, 'pairing-2', 'Calm Otter')
 
     await user.type(screen.getByLabelText('New API key name'), 'Local Codex')
-    await user.click(screen.getByRole('button', { name: 'Approve and activate' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
 
     await waitFor(() => expect(mocks.approveNew).toHaveBeenCalledWith('pairing-2', {
       displayName: 'Calm Otter',
@@ -438,7 +438,7 @@ describe('AgentPairingPage', () => {
     expect(name).toHaveAccessibleDescription(/every suggested name is already in use/i)
     await user.type(name, 'Manual Sparrow')
     mocks.reserve.mockResolvedValueOnce(undefined)
-    await user.click(screen.getByRole('button', { name: 'Approve and activate' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
 
     await waitFor(() => expect(mocks.approve).toHaveBeenCalledWith('pairing-exhausted', {
       displayName: 'Manual Sparrow',
@@ -462,7 +462,7 @@ describe('AgentPairingPage', () => {
 
     renderPairing('pairing-4')
 
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(
       'The pairing action could not be completed. Check that the request is still valid and try again.',
@@ -490,7 +490,7 @@ describe('AgentPairingPage', () => {
     await user.tab()
     expect(keyName).toHaveAttribute('aria-invalid', 'true')
     expect(keyName).toHaveAccessibleDescription('Enter a name for the new API key.')
-    expect(screen.getByRole('button', { name: 'Approve and activate' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled()
   })
 
   it('freezes every editable approval field while activation is pending', async () => {
@@ -511,7 +511,7 @@ describe('AgentPairingPage', () => {
     })
 
     renderPairing('pairing-pending')
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
 
     await waitFor(() => {
       expect(screen.getByLabelText('Display name')).toBeDisabled()
@@ -568,7 +568,7 @@ describe('AgentPairingPage', () => {
     })
 
     const first = renderPairing('pairing-unmounted-approval')
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.approve).toHaveBeenCalledOnce())
     first.unmount()
     resolveApproval?.({ agentId: 'agent-1' })
@@ -603,7 +603,7 @@ describe('AgentPairingPage', () => {
     })
 
     const page = renderPairing('pairing-cancelled-discovery')
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.prepareDiscovery).toHaveBeenCalledOnce())
     page.unmount()
     finishDiscovery?.(false)
@@ -660,7 +660,7 @@ describe('AgentPairingPage', () => {
     await user.tab()
     expect(screen.getByRole('button', { name: 'Reject' })).toHaveFocus()
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Approve and activate' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Connect' })).toHaveFocus()
     await user.tab()
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
     await user.keyboard('{Escape}')
@@ -681,7 +681,7 @@ describe('AgentPairingPage', () => {
       reservedDisplayName: null, publicKeyHint: 'public', expiresAt: '2026-09-05T12:00:00Z',
       canCreateApiKey: false, apiKeys: [{ apiKeyId: 'logical-key', name: 'Automation', keyHint: 'public' }] })
     renderPairing('pending')
-    await user.click(await screen.findByRole('button', { name: 'Approve and activate' }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.approve).toHaveBeenCalledOnce())
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
     expect(screen.getByLabelText('Display name')).toBeDisabled()
@@ -691,7 +691,7 @@ describe('AgentPairingPage', () => {
     fail?.(new Error('private backend detail'))
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(i18n.t('agents.pairing.actionError')))
     expect(screen.queryByText('private backend detail')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Approve and activate' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled()
   })
 
 })

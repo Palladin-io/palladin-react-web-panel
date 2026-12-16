@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { ModalShell } from '../../../shared/components/modal-shell'
+import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { analytics } from '../../../shared/lib/analytics'
 import { downloadBytesFile } from '../../../shared/lib/download-file'
 import { exportAudit } from '../api/vault-api'
-import { useExportEntries, type ExportFormat } from '../use-export-entries'
+import { useMemberSyncStore } from '../sync/member-sync-store'
+import { countUnsupportedEntries, useExportEntries, type ExportFormat } from '../use-export-entries'
 
 export interface ExportDialogProps {
   open: boolean
@@ -39,6 +41,11 @@ function ExportDialogBody({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const isBusy = exportMutation.isPending
+  const syncedVaults = useMemberSyncStore((state) => state.vaults)
+  const unsupportedCount = useMemo(
+    () => countUnsupportedEntries(syncedVaults, { vaults, includeArchived, includeDeleted }),
+    [includeArchived, includeDeleted, syncedVaults, vaults],
+  )
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -141,6 +148,10 @@ function ExportDialogBody({
           <ScopeOption checked={includeDeleted} onChange={setIncludeDeleted} label={t('vault.export.includeDeleted')} />
           <ScopeOption checked={includeHistory} onChange={setIncludeHistory} label={t('vault.export.includeHistory')} />
         </fieldset>
+
+        {unsupportedCount > 0 ? (
+          <ReadCard><ReadRow label={t('vault.export.unsupportedSkipped')}>{unsupportedCount}</ReadRow></ReadCard>
+        ) : null}
 
         <WarningZone title={t('vault.export.warningTitle')}>
           {t('vault.export.warningBody')}

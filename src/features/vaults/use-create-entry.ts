@@ -52,7 +52,7 @@ function deliveryPolicyFor(type: EntryType) {
       : GRANT_DELIVERY_POLICY_NAME.standard
 }
 
-export async function createEncryptedEntry(input: CreateEntryInput) {
+async function createEncryptedEntry(input: CreateEntryInput) {
   const privateKey = useAuthStore.getState().privateKey
   if (!privateKey) throw new VaultLockedError()
 

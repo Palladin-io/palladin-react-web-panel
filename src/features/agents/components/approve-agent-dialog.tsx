@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Button } from '../../../shared/components/button'
-import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { FeedbackSlot, FormInput } from '../../../shared/components/form-field'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { BUILTIN_AGENT_TYPES, type AgentType } from '../api/agents-api'
 import { AGENT_ICON_MAX_MB, uploadAgentIcon } from '../upload-agent-icon'
 import { useAgentTypes } from '../use-agent-types'
 import { AgentIconPicker, DEFAULT_AGENT_COLOR } from './agent-icon-picker'
-import { AgentTypeCombobox } from './agent-type-combobox'
+import { AgentTypeCombobox, typeLabel } from './agent-type-combobox'
+import { AgentApprovalSummary } from './agent-approval-summary'
+import { AgentAvatar } from './agent-avatar'
+import { formatPublicKey } from './agent-presentation'
+import { useAgent } from '../use-agent'
 import { normalizeAgentMetadata } from '../pairing-metadata'
+import { Button } from '../../../shared/components/button'
+import { DialogFooter } from '../../../shared/components/dialog-footer'
 
 export interface ApproveAgentDialogProps {
   open: boolean
@@ -44,6 +48,7 @@ export function ApproveAgentDialog({
 }: ApproveAgentDialogProps) {
   const { t } = useTranslation()
   const agentTypes = useAgentTypes()
+  const agent = useAgent(open ? agentId : '')
   const [name, setName] = useState(initialName)
   const [typeInput, setTypeInput] = useState(initialType)
   const [typeValue, setTypeValue] = useState(initialType)
@@ -106,21 +111,40 @@ export function ApproveAgentDialog({
       ariaLabel={t('agents.approveSetup')}
       title={t('agents.approveSetup')}
       width={560}
+      surfaceClassName="dialog-brand-chrome"
       trapFocus
       footer={
         <DialogFooter>
-          <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending || isUploading} className="flex-1">
+          <Button variant="outline" size="sm" className="min-w-0 flex-1" onClick={onCancel} disabled={isPending || isUploading}>
             {t('agents.cancel')}
           </Button>
-          <Button variant="positive" size="sm" icon="check_circle" onClick={handleConfirm} disabled={isPending || isUploading || !isNameValid || !isTypeValid} className="flex-[2]">
+          <Button variant="accent" size="sm" className="min-w-0 flex-1" onClick={handleConfirm} disabled={isPending || isUploading || !isNameValid || !isTypeValid}>
             {isProvisioning
               ? t('agents.provisioningDiscovery')
-              : isPending || isUploading ? t('agents.approving') : t('agents.approve')}
+              : isPending || isUploading ? t('agents.pairing.approving') : t('agents.pairing.approve')}
           </Button>
         </DialogFooter>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
+        <AgentApprovalSummary
+          avatar={(
+            <AgentAvatar
+              agent={{ agentId, name, iconKey: selectedIcon ?? null, iconColor: selectedIcon ? selectedColor : null }}
+              size={36}
+            />
+          )}
+          name={name.trim() || t('agents.unnamed')}
+          type={typeValue ? typeLabel(typeValue, t) : t('agents.pairing.typeAbsent')}
+          details={agent.data ? {
+            hostnameLabel: t('agents.lastHostname'),
+            hostname: agent.data.lastHostname,
+            ipLabel: t('agents.lastIp'),
+            ip: agent.data.lastIp,
+            publicKey: formatPublicKey(agent.data),
+            keyProtection: agent.data.keyProtection,
+          } : undefined}
+        />
         <p className="text-ui text-[var(--cv-t2)]">
           {t('agents.approveHint')}
         </p>
@@ -187,7 +211,6 @@ export function ApproveAgentDialog({
           }}
           disabled={isPending || isUploading}
         />
-
       </div>
     </ModalShell>
   )

@@ -9,6 +9,12 @@ vi.mock('../use-agent-types', () => ({
   useAgentTypes: () => ({ data: ['claudeCode', 'cursor', 'other'] }),
 }))
 
+vi.mock('../use-agent', () => ({
+  useAgent: () => ({ data: {
+    lastHostname: 'studio-mac', lastIp: '192.0.2.14', publicKeyPrefix: 'MCowBQYD', publicKeySuffix: 'Ed3k=',
+  } }),
+}))
+
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
 
@@ -62,10 +68,18 @@ describe('ApproveAgentDialog', () => {
     )
 
     await user.type(screen.getByLabelText(/^name$/i), '  Test Bot  ')
-    await user.click(screen.getByRole('button', { name: /^approve agent$/i }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
 
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(onConfirm.mock.calls[0][0]).toMatchObject({ name: 'Test Bot' })
+  })
+
+  it('shows which Agent is being approved', () => {
+    render(<ApproveAgentDialog {...baseProps} initialName="Wise Owl" />, { wrapper })
+    expect(screen.getByText('Wise Owl')).toBeInTheDocument()
+    expect(screen.getByText('studio-mac')).toBeInTheDocument()
+    expect(screen.getByText('192.0.2.14')).toBeInTheDocument()
+    expect(screen.getByText(/MCowBQYD.*Ed3k=/)).toBeInTheDocument()
   })
 
   it('cancelling invokes onCancel without confirming', async () => {
@@ -102,6 +116,6 @@ describe('ApproveAgentDialog', () => {
     const type = screen.getByRole('combobox', { name: /agent type/i })
     expect(type).toHaveAttribute('aria-invalid', 'true')
     expect(type).toHaveAccessibleDescription(/up to 100 visible characters/i)
-    expect(screen.getByRole('button', { name: /^approve agent$/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled()
   })
 })

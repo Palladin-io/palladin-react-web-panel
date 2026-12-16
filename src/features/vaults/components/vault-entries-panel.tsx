@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../../../shared/components/error-state'
 import { Icon } from '../../../shared/components/icon'
-import { type Vault } from '../types'
+import { ENTRY_TYPE_UNSUPPORTED, type Vault } from '../types'
 import { useEntriesListUi, usePersistedEntriesList } from '../use-entries-list-ui'
 import { useMemberEntryList } from '../sync/member-entry-list'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -95,7 +95,8 @@ export function VaultEntriesPanel({ vault, selectedEntryId }: VaultEntriesPanelP
                     label={entry.label}
                     type={entry.type}
                     icon={entry.icon}
-                    subtitle={[entry.username, entry.urlDomain].filter(Boolean).join(' · ')}
+                    subtitle={entry.type === ENTRY_TYPE_UNSUPPORTED ? t('entries.type.unsupported')
+                      : [entry.username, entry.urlDomain].filter(Boolean).join(' · ')}
                     isSelected={entry.id === selectedEntryId}
                   />
                 ))}

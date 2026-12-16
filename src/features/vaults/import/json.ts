@@ -1,4 +1,4 @@
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
 import type { RawEntry } from './normalize'
 import type { ImportFormat } from './types'
 
@@ -207,11 +207,9 @@ const palladin: JsonProfile = {
       if (!isObject(vault) || !Array.isArray(vault.entries)) continue
       for (const entry of vault.entries) {
         if (!isObject(entry)) continue
-        const isKey = entry.type === ENTRY_TYPE_KEY || entry.type === 'key'
-        const isCard = entry.type === ENTRY_TYPE_CREDIT_CARD || entry.type === 'creditCard'
-        const isScript = entry.type === ENTRY_TYPE_SCRIPT || entry.type === 'script'
+        const type = normalizeEntryType(entry.type)
         out.push({
-          type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
+          ...(type === ENTRY_TYPE_UNSUPPORTED ? { unsupported: 'unsupportedType' } : { type }),
           sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),

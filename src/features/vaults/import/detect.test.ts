@@ -326,4 +326,35 @@ describe('parseText — Palladin round-trip formats', () => {
     })
     expect(result.entries[1].totp).toContain('secret=JBSWY3DPEHPK3PXP')
   })
+
+  const nativeCsv = (type: string) =>
+    'name,url,username,password,note,totp,folder,state,revision,historical,type\n'
+    + `GitHub,https://github.com,octocat,pw,,,Dev,active,1,false,${type}`
+
+  it.each(['futureType', '9'])('skips a palladin-csv row of the unknown type %s', (type) => {
+    const result = parseText(nativeCsv(type))
+    expect(result.format).toBe('palladin-csv')
+    expect(result.entries).toEqual([])
+    expect(result.skipped).toEqual({ count: 1, reasons: { unsupportedType: 1 } })
+  })
+
+  it.each([
+    ['an empty type', nativeCsv('')],
+    ['a known type', nativeCsv('1')],
+    ['no type column', 'name,url,username,password,note,totp,folder,state,revision,historical\nGitHub,https://github.com,octocat,pw,,,Dev,active,1,false'],
+    ['a foreign file with its own type column', 'name,url,username,password,totp,folder,type\nGitHub,https://github.com,octocat,pw,,Dev,login'],
+  ])('imports a login from a palladin-csv match with %s', (_case, csv) => {
+    const result = parseText(csv)
+    expect(result.format).toBe('palladin-csv')
+    expect(result.skipped.count).toBe(0)
+    expect(result.entries).toEqual([expect.objectContaining({ type: 1, label: 'GitHub', username: 'octocat', password: 'pw' })])
+  })
+
+  it('ignores the type column of another CSV format', () => {
+    const result = parseText('folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n'
+      + 'Dev,,futureType,GitHub,,,0,https://github.com,octocat,pw,')
+    expect(result.format).toBe('bitwarden-csv')
+    expect(result.entries).toHaveLength(1)
+    expect(result.skipped.count).toBe(0)
+  })
 })
