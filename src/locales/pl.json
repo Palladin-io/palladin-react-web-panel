@@ -2497,7 +2497,6 @@
   "rotation.others.permission": "Nikt z dostępem nie może go zrotować. Nadaj uprawnienie do zarządzania sejfami: {{name}}.",
   "rotation.others.blocked": "Brak uprawnienia",
   "rotation.others.orphaned": "Nikt z pozostałych członków nie ma dostępu.",
-  "rotation.partialDone": "Twoja część jest gotowa. Pozostałe sejfy czekają na innych członków.",
   "rotation.card.waiting": "Oczekuje na innych członków",
   "rotation.card.waitingFor": "Czeka na",
   "rotation.member.soleTitle": "Jedyna osoba z dostępem",

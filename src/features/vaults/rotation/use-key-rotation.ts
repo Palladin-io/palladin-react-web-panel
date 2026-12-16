@@ -166,10 +166,6 @@ export function useKeyRotationOverview(view: 'dialog' | 'inbox' = 'dialog') {
   }, [manual, manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, stepRotationIds, steps, view])
 
   const removedNames = useRemovedPrincipalNames(useMemo(() => [...rotations, ...ownFinished], [ownFinished, rotations]))
-  // A manual run covers only the chosen Vaults; others may still wait for their own rotation.
-  const outstanding = otherVaults !== null
-    || rotations.some((rotation) => !isRotatedHere({ steps, stepRotationIds }, rotation))
-
   return {
     canRotate,
     rotations,
@@ -177,7 +173,6 @@ export function useKeyRotationOverview(view: 'dialog' | 'inbox' = 'dialog') {
     removedNames: [...new Set([...(runRemoved ?? []), ...removedNames, ...removedElsewhere])],
     others: manual ? null : otherVaults,
     known: isKnown(pending) && recentKnown && othersKnown,
-    outstanding,
     pendingFailed: pending.data === undefined && pending.isError,
     retryPending: pending.refetch,
     pendingByVault,

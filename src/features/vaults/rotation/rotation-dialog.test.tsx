@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -69,6 +69,10 @@ function renderHost() {
   return render(<RotationHost />, { wrapper })
 }
 
+/** Footer actions by text; a finished dialog offers only Close. */
+const actions = () => within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent)
+  .filter((text) => text && /^(Close|Later|Try again|Rotat)/.test(text))
+
 describe('RotationHost', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -100,7 +104,7 @@ describe('RotationHost', () => {
     act(() => openRotation())
     renderHost()
 
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.getByText('0 of 1 rotated')).toBeInTheDocument()
     expect(screen.getByText('01a27eef…97a7ba')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Rotate 1 vault' })).toBeEnabled()
   })
@@ -115,7 +119,8 @@ describe('RotationHost', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 2 vaults' }))
 
-    await waitFor(() => expect(screen.getByText('All vaults use new keys.')).toBeInTheDocument())
+    await waitFor(() => expect(actions()).toEqual(['Close']))
+    expect(screen.getByText('2 of 2 rotated')).toBeInTheDocument()
     expect(mocks.rotateVault.mock.calls.map(([input]) => [input.vaultId, input.rotationId]))
       .toEqual([['vault-a', 'rotation-a'], ['vault-b', 'rotation-b']])
     expect(mocks.startRotation).not.toHaveBeenCalled()
@@ -130,7 +135,8 @@ describe('RotationHost', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
 
-    await waitFor(() => expect(screen.getByText('All vaults use new keys.')).toBeInTheDocument())
+    await waitFor(() => expect(actions()).toEqual(['Close']))
+    expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument()
     expect(screen.getByText('Build bot, Anna Kowalska')).toBeInTheDocument()
   })
 
@@ -158,10 +164,11 @@ describe('RotationHost', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled()
     expect(screen.getByText('Checking…')).toBeInTheDocument()
     expect(screen.queryByText('Not rotated')).not.toBeInTheDocument()
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.getByText('0 of 1 rotated')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByText('All vaults use new keys.')).toBeInTheDocument()
+    expect(await screen.findByText('1 of 1 rotated')).toBeInTheDocument()
+    await waitFor(() => expect(actions()).toEqual(['Close']))
     expect(check).toHaveBeenCalledOnce()
     expect(mocks.rotateVault).toHaveBeenCalledOnce()
     expect(mocks.startRotation).not.toHaveBeenCalled()
@@ -198,7 +205,7 @@ describe('RotationHost', () => {
     pendingVaultCount: 2, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0, ...overrides,
   })
 
-  it('counts the Vaults other Members must rotate and stays honest once the own part is done', async () => {
+  it('counts the Vaults other Members must rotate and keeps listing them after the own run', async () => {
     mocks.others.mockReturnValue([elsewhere(), elsewhere({ principalType: 'Agent', principalId: 'agent-1', pendingVaultCount: 1 })])
     mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]) })
     mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
@@ -210,8 +217,9 @@ describe('RotationHost', () => {
     expect(screen.getByText('Notified')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
 
-    expect(await screen.findByText('Your part is done. The remaining vaults are waiting for other members.')).toBeInTheDocument()
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    await waitFor(() => expect(actions()).toEqual(['Close']))
+    expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument()
+    expect(screen.getByText('Needs to be rotated by: Piotr Nowak')).toBeInTheDocument()
   })
 
   it('names the Member who needs the permission when nobody with access can rotate', async () => {
@@ -233,7 +241,7 @@ describe('RotationHost', () => {
     expect(screen.queryByText('Notified')).not.toBeInTheDocument()
   })
 
-  it('does not claim that Members are still rotating Vaults nobody can open', async () => {
+  it('keeps listing Vaults nobody can rotate after the own run', async () => {
     mocks.others.mockReturnValue([elsewhere({ pendingVaultCount: 0, rotatorMemberIds: [], vaultsWithoutRotatorCount: 1 })])
     mocks.rotateVault.mockResolvedValue(undefined)
     act(() => openRotation())
@@ -243,8 +251,7 @@ describe('RotationHost', () => {
 
     await waitFor(() => expect(screen.getAllByText('Rotated')).toHaveLength(2))
     expect(await screen.findByText('2 of 2 rotated')).toBeInTheDocument()
-    expect(screen.queryByText(/waiting for other members/)).not.toBeInTheDocument()
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.getByText('No remaining member has access.')).toBeInTheDocument()
   })
 
   it('shows no section for a removal that affects no other Vault', async () => {
@@ -284,7 +291,7 @@ describe('RotationHost', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
 
     expect(await screen.findByRole('button', { name: 'Rotate 1 vault' })).toBeEnabled()
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.getByText('0 of 1 rotated')).toBeInTheDocument()
   })
 
   it('reports nothing as rotated until the pending rotations are known', () => {
@@ -292,8 +299,7 @@ describe('RotationHost', () => {
     act(() => openRotation())
     renderHost()
 
-    expect(screen.queryByText(/of 0 rotated/)).not.toBeInTheDocument()
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/rotated$/i)).not.toBeInTheDocument()
   })
 
   it('offers a retry when the pending rotations cannot be loaded', () => {
@@ -307,27 +313,14 @@ describe('RotationHost', () => {
     expect(mocks.rotateVault).not.toHaveBeenCalled()
   })
 
-  it('does not claim completion while the other Vaults are unknown', async () => {
-    mocks.others.mockImplementation(() => { throw new Error('offline') })
-    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]) })
-    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
-    act(() => openRotation())
-    renderHost()
-    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
-
-    await waitFor(() => expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument())
-    await waitFor(() => expect(useRotationStore.getState().running).toBe(false))
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
-  })
-
-  it('does not claim completion when the caller has no affected Vault to rotate', async () => {
+  it('shows no own Vaults and no counter when the caller has none affected', async () => {
     mocks.pending.mockReturnValue([])
     act(() => openRotation())
     renderHost()
 
     await waitFor(() => expect(mocks.others).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByText('Vaults you can rotate')).not.toBeInTheDocument())
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/rotated$/)).not.toBeInTheDocument()
   })
 
   it('shows only the Vaults others must rotate when none of the own ones is affected', async () => {
@@ -338,7 +331,7 @@ describe('RotationHost', () => {
 
     expect(await screen.findByText('Needs to be rotated by: Piotr Nowak')).toBeInTheDocument()
     expect(screen.queryByText('Vaults you can rotate')).not.toBeInTheDocument()
-    expect(screen.queryByText(/rotated$|Your part is done|All vaults use new keys/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/rotated$/)).not.toBeInTheDocument()
   })
 
   it('leaves a manual rotation free of other Members\' work', async () => {
@@ -372,7 +365,7 @@ describe('rotation entry points while another Vault is pending', () => {
     return render(<QueryClientProvider client={client}>{zone}<RotationHost /></QueryClientProvider>)
   }
 
-  it('rotates the chosen Vault, not the pending one, and does not claim that all are done', async () => {
+  it('rotates the chosen Vault, not the pending one', async () => {
     renderWith(<VaultKeyZone vaultId="vault-b" />)
     fireEvent.click(screen.getByRole('button', { name: 'Rotate keys' }))
     const dialog = screen.getByRole('dialog', { name: 'Rotate keys' })
@@ -382,8 +375,7 @@ describe('rotation entry points while another Vault is pending', () => {
 
     await waitFor(() => expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument())
     expect(mocks.rotateVault.mock.calls.map(([input]) => [input.vaultId, input.rotationId])).toEqual([['vault-b', 'rotation-b']])
-    await waitFor(() => expect(useRotationStore.getState().running).toBe(false))
-    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+    await waitFor(() => expect(actions()).toEqual(['Close']))
   })
 
   it('joins the pending rotation from the settings of the pending Vault', () => {

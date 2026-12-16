@@ -107,7 +107,7 @@ describe('Vaults whose rotation appears late', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
   })
 
-  it('never reports completion when another Vault turned up during the run', async () => {
+  it('goes straight on to a Vault that turned up during the run', async () => {
     mocks.pending.mockResolvedValue([rotation('vault-a')])
     await click('Deactivate')
     await click('Rotate now')
@@ -122,7 +122,8 @@ describe('Vaults whose rotation appears late', () => {
     await click('Rotate 1 vault')
     for (let elapsed = 0; elapsed < 3_000; elapsed += 100) {
       await wait(100)
-      expect(screen.queryByText(/All vaults use new keys|Your part is done/)).not.toBeInTheDocument()
+      // A finished dialog would offer only Close in between.
+      expect(screen.getByRole('button', { name: /^(Rotating…|Rotate 1 vault)$/ })).toBeInTheDocument()
     }
 
     expect(screen.getByText('1 of 2 rotated')).toBeInTheDocument()

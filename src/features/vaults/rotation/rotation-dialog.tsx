@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
 import { DangerZone } from '../../../shared/components/danger-zone'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
-import { EncryptionNotice } from '../../../shared/components/encryption-notice'
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { ModalShell } from '../../../shared/components/modal-shell'
@@ -45,13 +44,11 @@ function RotationDialog() {
   const { t } = useTranslation()
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
-  const { rows, ready, running, manual, removedNames, others, known, outstanding, pendingFailed } = overview
+  const { rows, ready, running, manual, removedNames, others, known, pendingFailed } = overview
   const failed = rows.some((row) => row.step === 'failed' || row.step === 'unchecked')
   const ownDone = !running && ready.length === 0
   const unloaded = rows.length === 0 && !known
   const ownAffected = rows.length > 0
-  const completion = !ownDone || !known || !ownAffected ? null
-    : !others ? (outstanding ? null : 'rotation.allDone') : others.waitingCount > 0 ? 'rotation.partialDone' : null
   return (
     <ModalShell ariaLabel={t('rotation.title')} title={t('rotation.title')} width={560} trapFocus onClose={closeRotation}
       footer={(
@@ -86,8 +83,7 @@ function RotationDialog() {
         {others ? <OtherVaultsSection {...others} /> : null}
         {(failed || (unloaded && pendingFailed)) && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
         {running ? <p className="text-meta text-[var(--cv-t3)]">{t('rotation.keepOpen')}</p>
-          : completion ? <EncryptionNotice>{t(completion)}</EncryptionNotice>
-            : ownDone || failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
+          : ownDone || failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
       </div>
     </ModalShell>
   )

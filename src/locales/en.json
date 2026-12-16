@@ -2430,7 +2430,6 @@
   "rotation.others.permission": "No one with access can rotate it. Give {{name}} the Manage vaults permission.",
   "rotation.others.blocked": "Needs permission",
   "rotation.others.orphaned": "No remaining member has access.",
-  "rotation.partialDone": "Your part is done. The remaining vaults are waiting for other members.",
   "rotation.card.waiting": "Waiting for other members",
   "rotation.card.waitingFor": "Waiting for",
   "rotation.member.soleTitle": "Only person with access",
