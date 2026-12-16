@@ -18,6 +18,9 @@ export type GrantMethod = (typeof GRANT_METHODS)[number]
 /** Default for a proactive grant: the privacy-preserving methods, `get` opted into deliberately. */
 export const DEFAULT_GRANT_METHODS: GrantMethod[] = [GRANT_METHOD_EXEC, GRANT_METHOD_INJECT]
 
+/** An Agent signs in with a passkey but never reads it. */
+export const PASSKEY_GRANT_METHODS: GrantMethod[] = [GRANT_METHOD_INJECT]
+
 /** i18n key per method (label + description) — shared by the field and the badge. */
 export const GRANT_METHOD_LABEL_KEY: Record<GrantMethod, string> = {
   get: 'grants.methods.getLabel',

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '../../shared/components/button'
 import { AddButton } from '../../shared/components/add-button'
 import { DetailTabBar } from '../../shared/components/detail-tab-bar'
+import { EmptyState } from '../../shared/components/empty-state'
 import { ErrorState } from '../../shared/components/error-state'
 import { Icon } from '../../shared/components/icon'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
@@ -53,8 +54,11 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
+  normalizeEntryType,
   type CustomField,
   type TotpParams,
   type EntryDetail,
@@ -91,7 +95,8 @@ import { validateScriptRefs } from './script-refs'
 import { ScriptParametersEditor } from './components/script-parameters-editor'
 import { ScriptResultToggle } from './components/script-result-toggle'
 import { SectionHeader } from './components/section-header'
-import { EntryReadView } from './components/entry-read-view'
+import { EntryIdentityCard, EntryReadView } from './components/entry-read-view'
+import { PasskeyReadOnlyCard } from './components/passkey-details'
 import { discoveryAction } from './components/discovery-toggle'
 import { useDeleteEntry } from './use-delete-entry'
 import {
@@ -225,14 +230,10 @@ interface CurrentEntryView extends EntryDetail {
 function toEntryView(record: MemberIndexRecord): CurrentEntryView {
   const index = record.payload!
   const iconReference = presentationIconReference(index?.icon ?? null)
-  const entryType = index?.entryType === 'key'
-    ? ENTRY_TYPE_KEY
-    : index?.entryType === 'script' ? ENTRY_TYPE_SCRIPT
-      : index?.entryType === 'creditCard' ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_CREDENTIAL
   return {
     id: record.entryId,
     label: index.memberLabel,
-    type: entryType,
+    type: normalizeEntryType(index?.entryType),
     ...(iconReference ? { icon: iconReference } : {}),
     ...(index.description ? { description: index.description } : {}),
     ...(index.color ? { color: index.color } : {}),
@@ -322,12 +323,23 @@ function DetailBody({
             ? 'script'
             : entry.type === ENTRY_TYPE_CREDIT_CARD
               ? 'credit-card'
-              : 'credential',
+              : entry.type === ENTRY_TYPE_PASSKEY
+                ? 'passkey'
+                : 'credential',
         tab: next,
       })
     }
     onTabChange(next)
   }
+
+  if (entry.type === ENTRY_TYPE_UNSUPPORTED) return (
+    <>
+      {hideHeader ? null : <VaultDetailHeader title={entry.label} subtitle={t('entries.type.unsupported')} onBack={onBack} />}
+      <div className={hideHeader ? undefined : 'mt-3'}>
+        <UnsupportedEntry vault={vault} entry={entry} onDeleted={onDeleted} />
+      </div>
+    </>
+  )
 
   const agentAction = entry.type === ENTRY_TYPE_CREDIT_CARD ? null : (
     <div className="flex items-center gap-2">
@@ -440,6 +452,43 @@ function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsPro
 // ---------------------------------------------------------------------------
 // Details tab
 // ---------------------------------------------------------------------------
+
+/** Written by a newer client: opening or re-saving it here could drop fields this version does not know. */
+function UnsupportedEntry({ vault, entry, onDeleted }: {
+  vault: Vault
+  entry: CurrentEntryView
+  onDeleted: () => void
+}) {
+  const { t } = useTranslation()
+  const remove = useDeleteEntry(vault.id)
+  const [showDelete, setShowDelete] = useState(false)
+  const handleDelete = () => {
+    remove.mutate(entry.id, {
+      onSuccess: () => {
+        toast.success(t('vault.entry.detail.deleteSuccess'))
+        onDeleted()
+      },
+      onError: () => {
+        toast.error(t('vault.entry.detail.deleteError'))
+        setShowDelete(false)
+      },
+    })
+  }
+  return (
+    <div className="flex flex-col gap-3.5">
+      <EntryIdentityCard label={entry.label} vaultName={vault.name} entryType={entry.type} icon={undefined} />
+      <EmptyState title={t('vault.entry.detail.unsupportedType')} />
+      <EntryDangerZone onDelete={() => setShowDelete(true)} disabled={remove.isPending} />
+      <DeleteEntryDialog
+        open={showDelete}
+        entryLabel={entry.label}
+        isPending={remove.isPending}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDelete(false)}
+      />
+    </div>
+  )
+}
 
 interface DetailsTabProps {
   vault: Vault
@@ -589,6 +638,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(pt.cardholderName); setCardNumber(pt.cardNumber); setCvv(pt.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(pt.expiryMonth); setExpiryYear(pt.expiryYear)
         setBillingAddress(pt.billingAddress ?? ''); setNotes(pt.notes ?? '')
+      } else if (pt.type === ENTRY_TYPE_PASSKEY) {
+        setOriginalPlaintext(pt); setNotes(pt.notes ?? '')
       }
       decryptedHead.current = currentHead
     } catch (error: unknown) {
@@ -779,6 +830,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(originalPlaintext.cardholderName); setCardNumber(originalPlaintext.cardNumber); setCvv(originalPlaintext.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(originalPlaintext.expiryMonth); setExpiryYear(originalPlaintext.expiryYear)
         setBillingAddress(originalPlaintext.billingAddress ?? ''); setNotes(originalPlaintext.notes ?? '')
+      } else if (originalPlaintext.type === ENTRY_TYPE_PASSKEY) {
+        setNotes(originalPlaintext.notes ?? '')
       }
     }
   }
@@ -1038,7 +1091,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 </div>
               </div>
             </div>
-            <div>
+            {entry.type !== ENTRY_TYPE_PASSKEY ? <div>
               <FormInput
                 id="entry-detail-description"
                 label={entry.type === ENTRY_TYPE_SCRIPT
@@ -1067,7 +1120,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 error={descriptionError}
               />
               <FeedbackSlot visible={descriptionError} color="red">{t('validation.required')}</FeedbackSlot>
-            </div>
+            </div> : null}
             {entry.type === ENTRY_TYPE_KEY || entry.type === ENTRY_TYPE_CREDENTIAL ? (
               <div>
                 <FormInput
@@ -1254,6 +1307,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 <div className="col-span-2"><FormInput id="entry-detail-billing-address" label={t('vault.entries.card.billingAddress')} value={billingAddress}
                   onChange={(e) => setBillingAddress(e.target.value)} disabled={isSaving || decrypting} /></div>
               </div>
+            ) : originalPlaintext?.type === ENTRY_TYPE_PASSKEY ? (
+              <PasskeyReadOnlyCard passkey={originalPlaintext} />
             ) : (
               <>
               <div className="flex gap-3">
@@ -1344,7 +1399,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
               />
               </>
             )}
-            {!decryptError ? (
+            {!decryptError && entry.type !== ENTRY_TYPE_PASSKEY ? (
               <>
                 <SectionHeader>{t('vault.entries.customFields.title')}</SectionHeader>
                 <CustomFieldsEditor
@@ -1611,6 +1666,7 @@ function buildCurrentPlaintext(
 ): EntryPlaintext {
   const notes = values.notes.trim() || undefined
 
+  if (original.type === ENTRY_TYPE_PASSKEY) return { ...original, notes }
   if (entry.type === ENTRY_TYPE_KEY) {
     const fieldsPart = foldFieldsPart(values.customFields)
     return {

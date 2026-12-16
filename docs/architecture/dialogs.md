@@ -58,6 +58,7 @@ All modal actions go in `DialogFooter` (`shared/components/dialog-footer.tsx`), 
 - **Always pass `title` + `footer` to `ModalShell`** — don't hand-roll a header row or a footer strip inside `children`. No double borders.
 - **Always use `DialogFooter`** inside `footer` for confirm/cancel actions.
 - **`DialogFooter` is chrome-less** — it only lays out the buttons (`flex gap`). The footer's top divider, padding, and pinned position come from ModalShell's `footer` slot. Never give `DialogFooter` (or a footer passed to the slot) its own `border`, background tint, or negative-margin bleed — that double-chromes against the slot (a second divider + an empty band). This was a real regression.
+- A security warning about the confirmed action goes in `DialogFooter`'s `warning` (a `DangerZone`), so a long body never scrolls it out of view.
 - **Every button in the app is `size="sm"` (`h-action` / 36px, `text-action` / 14px) — ONE single height, no exceptions.** (`size="md"` exists in the type but must not be used.)
 - Cancel: `variant="subtle"`, `className="flex-1"` (1/3). Primary: `variant="accent"` / `positive` / `danger`, `className="flex-[2]"` (2/3).
 - Single-action footer ("Done" / "Close"): one `size="sm"` button, `flex-1` or `w-full`.

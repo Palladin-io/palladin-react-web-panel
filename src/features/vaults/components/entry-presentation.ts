@@ -1,10 +1,22 @@
 import { credentialHost } from '@palladin/crypto'
 import { getDomain } from 'tldts'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT, type EntryType } from '../types'
+import {
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED, type EntryType,
+} from '../types'
+
+export const ENTRY_TYPE_LABEL_KEYS: Record<EntryType, string> = {
+  [ENTRY_TYPE_KEY]: 'entries.type.key',
+  [ENTRY_TYPE_CREDENTIAL]: 'entries.type.credential',
+  [ENTRY_TYPE_SCRIPT]: 'entries.type.script',
+  [ENTRY_TYPE_CREDIT_CARD]: 'entries.type.creditCard',
+  [ENTRY_TYPE_PASSKEY]: 'entries.type.passkey',
+  [ENTRY_TYPE_UNSUPPORTED]: 'entries.type.unsupported',
+}
 
 export const ENTRY_ICON_OPTIONS = [
   // Auth / Security
-  'vpn_key', 'lock', 'badge', 'security', 'fingerprint', 'password', 'enhanced_encryption',
+  'vpn_key', 'passkey', 'lock', 'badge', 'security', 'fingerprint', 'password', 'enhanced_encryption',
   // Web / Network
   'language', 'public', 'cloud', 'cloud_upload', 'api',
   // People / Social
@@ -27,6 +39,7 @@ export type EntryIconOption = (typeof ENTRY_ICON_OPTIONS)[number]
 
 export const ENTRY_ICON_COLORS: Record<string, string> = {
   vpn_key: '#10B981',
+  passkey: '#60A5FA',
   lock: '#E54645',
   badge: '#A78BFA',
   security: '#E54645',
@@ -109,11 +122,37 @@ const CREDIT_CARD_PRESENTATION: EntryPresentation = {
   defaultIcon: 'credit_card',
 }
 
+const PASSKEY_PRESENTATION: EntryPresentation = {
+  ...CREDENTIAL_PRESENTATION,
+  defaultIcon: 'passkey',
+}
+const UNSUPPORTED_PRESENTATION: EntryPresentation = {
+  defaultIcon: 'help',
+  iconColor: 'var(--cv-t3)',
+  iconBg: 'transparent',
+}
+
 export function presentationForType(type: EntryType): EntryPresentation {
   if (type === ENTRY_TYPE_KEY) return KEY_PRESENTATION
   if (type === ENTRY_TYPE_SCRIPT) return SCRIPT_PRESENTATION
   if (type === ENTRY_TYPE_CREDIT_CARD) return CREDIT_CARD_PRESENTATION
+  if (type === ENTRY_TYPE_PASSKEY) return PASSKEY_PRESENTATION
+  if (type === ENTRY_TYPE_UNSUPPORTED) return UNSUPPORTED_PRESENTATION
   return CREDENTIAL_PRESENTATION
+}
+
+/**
+ * Second line of a list row. One service can hold several passkeys, so a passkey always
+ * starts with its type and account; `place` is the Vault or domain and is truncated first.
+ */
+export function entrySubtitle(
+  entry: { type: EntryType; username?: string | null },
+  place: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  const type = t(ENTRY_TYPE_LABEL_KEYS[entry.type])
+  const parts = entry.type === ENTRY_TYPE_PASSKEY ? [type, entry.username, place] : [place, type]
+  return parts.filter(Boolean).join(' · ')
 }
 
 /**

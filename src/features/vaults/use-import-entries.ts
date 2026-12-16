@@ -28,6 +28,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   type EntryPlaintext,
   type ScriptRef,
@@ -208,6 +209,10 @@ function toPlaintext(entry: ParsedEntry): EntryPlaintext {
     ...(entry.cvv ? { cvv: entry.cvv } : {}),
     expiryMonth: entry.expiryMonth ?? '', expiryYear: entry.expiryYear ?? '',
     billingAddress: entry.billingAddress, notes: entry.notes, fields: entry.fields,
+  }
+  if (entry.type === ENTRY_TYPE_PASSKEY) {
+    if (!entry.passkey) throw new Error('Parsed passkey has no key material')
+    return { ...entry.passkey, type: ENTRY_TYPE_PASSKEY, notes: entry.notes }
   }
   // Remaining parsed entries are credentials; key and card payloads return above.
   return {

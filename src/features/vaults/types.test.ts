@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, normalizeEntryType } from './types'
+import {
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED,
+  normalizeEntryType,
+} from './types'
 
 describe('normalizeEntryType', () => {
   // The backend serialises EntryType as a camelCase string via
@@ -21,8 +24,14 @@ describe('normalizeEntryType', () => {
     expect(normalizeEntryType(3)).toBe(ENTRY_TYPE_CREDIT_CARD)
   })
 
-  it('defaults unknown values to CREDENTIAL rather than throwing', () => {
+  it('reads a passkey', () => {
+    expect(normalizeEntryType('passkey')).toBe(ENTRY_TYPE_PASSKEY)
+    expect(normalizeEntryType(4)).toBe(ENTRY_TYPE_PASSKEY)
+  })
+
+  it('keeps a missing type as CREDENTIAL and never presents an unknown type as one', () => {
     expect(normalizeEntryType(undefined)).toBe(ENTRY_TYPE_CREDENTIAL)
-    expect(normalizeEntryType('nonsense')).toBe(ENTRY_TYPE_CREDENTIAL)
+    expect(normalizeEntryType('nonsense')).toBe(ENTRY_TYPE_UNSUPPORTED)
+    expect(normalizeEntryType(9)).toBe(ENTRY_TYPE_UNSUPPORTED)
   })
 })

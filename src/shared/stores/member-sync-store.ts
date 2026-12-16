@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { type MemberIndexV1, type MemberVaultMetadataV1, memberIndexSearchValues } from '@palladin/crypto'
+import { ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types/entry-type'
 
 interface MemberVaultSummary {
   id: string
@@ -44,6 +45,13 @@ export interface DecryptedMemberVault {
   appliedThroughSequence: string
   status: Exclude<MemberSyncStatus, 'idle'>
   failureKind: MemberVaultFailureKind | null
+}
+
+export function isUnsupportedEntry(
+  vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
+): boolean {
+  const payload = entryId ? vaults.get(vaultId)?.entries.get(entryId)?.payload : null
+  return Boolean(payload) && normalizeEntryType(payload?.entryType) === ENTRY_TYPE_UNSUPPORTED
 }
 
 interface MemberSyncState {

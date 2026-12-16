@@ -99,7 +99,7 @@ function publish(entries: MemberIndexRecord[]) {
 
 beforeEach(() => {
   useMemberSyncStore.getState().clear()
-  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {} })
+  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {}, types: {} })
   restoreMutate.mockReset()
   destroyMutate.mockReset()
   fetchDeletedNextPage.mockReset()

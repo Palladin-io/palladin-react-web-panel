@@ -65,16 +65,20 @@ export function buildMemberEntryList(vault: DecryptedMemberVault | undefined): M
   }))
 }
 
+const ALL_TYPES: ReadonlySet<EntryType> = new Set()
+
 export function filterAndSortMemberEntries(
   items: readonly MemberEntryListItem[],
   states: ReadonlySet<MemberEntryState> | MemberEntryState,
   query: string,
   sort: MemberEntrySort,
+  types: ReadonlySet<EntryType> = ALL_TYPES,
 ): MemberEntryListItem[] {
   const selectedStates = typeof states === 'string' ? new Set([states]) : states
   const normalized = query.normalize('NFC').trim().toLocaleLowerCase()
   const filtered = items.filter((entry) => {
     if (!selectedStates.has(entry.state)) return false
+    if (types.size > 0 && !types.has(entry.type)) return false
     if (!normalized) return true
     return [entry.label, ...entry.searchFields]
       .some((value) => value.normalize('NFC').toLocaleLowerCase().includes(normalized))
@@ -93,6 +97,7 @@ export function useMemberEntryList(
   states: ReadonlySet<MemberEntryState>,
   query: string,
   sort: MemberEntrySort,
+  types: ReadonlySet<EntryType> = ALL_TYPES,
 ): {
   status: MemberSyncStatus
   vaultStatus: DecryptedMemberVault['status'] | null
@@ -114,8 +119,8 @@ export function useMemberEntryList(
     { active: 0, archived: 0, deleted: 0 },
   ), [allItems])
   const items = useMemo(
-    () => filterAndSortMemberEntries(allItems, states, deferredQuery, sort),
-    [allItems, states, deferredQuery, sort],
+    () => filterAndSortMemberEntries(allItems, states, deferredQuery, sort, types),
+    [allItems, states, deferredQuery, sort, types],
   )
   return {
     status,

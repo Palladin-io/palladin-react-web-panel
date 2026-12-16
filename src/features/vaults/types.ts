@@ -10,7 +10,9 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
   type EntryType,
 } from '../../shared/types/entry-type'
@@ -20,7 +22,9 @@ export {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
   type EntryType,
 }
@@ -244,6 +248,22 @@ export interface EntryPlaintextV2Common {
   fields?: CustomField[]
 }
 
+/** COSE algorithm ids: ES256 and ML-DSA-65. */
+export const PASSKEY_ALGORITHMS = [-7, -49] as const
+export type PasskeyAlgorithm = (typeof PASSKEY_ALGORITHMS)[number]
+
+/** Fixed at registration; a passkey with any of these changed no longer signs in. */
+export interface PasskeyCredential {
+  credentialId: string
+  rpId: string
+  userHandle: string
+  username: string
+  algorithm: PasskeyAlgorithm
+  /** PKCS#8, base64. */
+  privateKey: string
+  createdAt: string
+}
+
 /**
  * Plaintext payload that gets encrypted into `EntryContent.encryptedBlob`.
  * Discriminated union so the encrypt/decrypt helpers can switch on
@@ -286,6 +306,7 @@ export type EntryPlaintext =
       billingAddress?: string
       notes?: string
     })
+  | (EntryPlaintextV2Common & PasskeyCredential & { type: typeof ENTRY_TYPE_PASSKEY; notes?: string })
 
 export interface CreateVaultInput {
   name: string

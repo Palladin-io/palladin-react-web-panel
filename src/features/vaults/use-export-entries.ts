@@ -7,7 +7,8 @@ import { wipe, type SecretKeyHandle } from '@palladin/crypto'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from './api/vault-api'
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from './types'
+import { isExportable } from './export/exportable'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type MemberEntryState } from './sync/member-sync-store'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -80,7 +81,7 @@ function selectedStates(input: ExportEntriesInput): ReadonlySet<MemberEntryState
   ])
 }
 
-function toExportEntry(
+export function toExportEntry(
   id: string,
   secret: MemberSecretView,
   folder: string,
@@ -120,6 +121,10 @@ function toExportEntry(
     expiryMonth: secret.content.expiryMonth,
     expiryYear: secret.content.expiryYear,
     billingAddress: secret.content.billingAddress,
+  }
+  if (secret.content.type === ENTRY_TYPE_PASSKEY) {
+    const { credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt } = secret.content
+    return { ...common, passkey: { credentialId, rpId, userHandle, username, algorithm, privateKey, createdAt } }
   }
   if (secret.content.type !== ENTRY_TYPE_CREDENTIAL) throw new ExportProjectionUnavailableError()
   return {
@@ -183,6 +188,7 @@ function clearPlaintext(vaults: ExportVault[]) {
       entry.description = ''
       entry.customFields?.splice(0)
       entry.refs?.splice(0)
+      entry.passkey = undefined
       entry.folder = ''
     }
     vault.entries.length = 0
@@ -206,8 +212,9 @@ export function useExportEntries() {
       const selected = input.vaults.map((target) => {
         const vault = store.vaults.get(target.id)
         if (!vault?.metadata || vault.status !== 'ready') throw new ExportProjectionUnavailableError()
-        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state))
-        if (entries.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
+        const inScope = [...vault.entries.values()].filter((entry) => states.has(entry.state))
+        if (inScope.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
+        const entries = inScope.filter((entry) => isExportable(entry.payload?.entryType, input.format))
         return { target, vault, metadata: vault.metadata, entries }
       })
       const currentCount = selected.reduce((sum, item) => sum + item.entries.length, 0)

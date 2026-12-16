@@ -1,5 +1,6 @@
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../types'
 import type { RawEntry } from './normalize'
+import { bitwardenPasskeys, palladinPasskey } from './passkey'
 import type { ImportFormat } from './types'
 
 /**
@@ -32,15 +33,17 @@ const bitwarden: JsonProfile = {
     (Array.isArray(data.folders) || Array.isArray(data.collections)),
   extract: (data) => {
     if (!isObject(data) || !Array.isArray(data.items)) return []
-    return data.items.map((item): RawEntry => {
-      if (!isObject(item)) return {}
+    return data.items.flatMap((item): RawEntry[] => {
+      if (!isObject(item)) return [{}]
       const login = isObject(item.login) ? item.login : undefined
       const uris = login && Array.isArray(login.uris) ? login.uris : []
       const firstUri = uris.length > 0 && isObject(uris[0]) ? str(uris[0].uri) : undefined
       // type 1 = login; note/card/identity have no login block, so username /
       // password / totp stay undefined and the row is dropped downstream for
       // lack of secret material — no explicit type check needed.
-      return {
+      const passkeys = bitwardenPasskeys(str(item.name), login?.fido2Credentials)
+      if (passkeys.length > 0 && !str(login?.password) && !str(login?.totp)) return passkeys
+      return [{
         type: ENTRY_TYPE_CREDENTIAL,
         label: str(item.name),
         username: login ? str(login.username) : undefined,
@@ -48,7 +51,7 @@ const bitwarden: JsonProfile = {
         url: firstUri,
         notes: str(item.notes),
         totp: login ? str(login.totp) : undefined,
-      }
+      }, ...passkeys]
     })
   },
 }
@@ -210,8 +213,10 @@ const palladin: JsonProfile = {
         const isKey = entry.type === ENTRY_TYPE_KEY || entry.type === 'key'
         const isCard = entry.type === ENTRY_TYPE_CREDIT_CARD || entry.type === 'creditCard'
         const isScript = entry.type === ENTRY_TYPE_SCRIPT || entry.type === 'script'
+        const isPasskey = entry.type === ENTRY_TYPE_PASSKEY || entry.type === 'passkey'
         out.push({
-          type: isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
+          ...(isPasskey ? palladinPasskey(entry.passkey) : {}),
+          type: isPasskey ? ENTRY_TYPE_PASSKEY : isKey ? ENTRY_TYPE_KEY : isCard ? ENTRY_TYPE_CREDIT_CARD : isScript ? ENTRY_TYPE_SCRIPT : ENTRY_TYPE_CREDENTIAL,
           sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),
