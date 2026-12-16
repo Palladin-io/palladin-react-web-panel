@@ -29,6 +29,7 @@ export type DetailRowValue =
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'site'; host: string }
+  | { kind: 'mcpServer'; name: string; vault: string | null; host: string; entry: { vaultId: string; entryId: string } | null }
 
 /** One labelled detail row inside a card. */
 export interface DetailRow {
@@ -72,6 +73,9 @@ export interface CardPresentation {
   rows: DetailRow[]
 }
 
+/** An access request for an MCP server: a `grant_pending` item whose pending grant has the type `mcpAccess`. */
+export const MCP_ACCESS_PENDING = 'mcp_access_pending'
+
 const FALLBACK = '—'
 
 function meta(item: NotificationItem, key: string): string | undefined {
@@ -105,6 +109,16 @@ function entryRow(item: NotificationItem): DetailRow {
     ?? (meta(item, 'vaultId') ? shortenKey(meta(item, 'vaultId')!) : null)
   return { labelKey: 'notifications.card.rowEntry', value: { kind: 'entry', entry, vault,
     ...(meta(item, 'entryUnsupported') ? { unsupported: true } : {}) } }
+}
+
+function mcpServerRow(item: NotificationItem): DetailRow {
+  const name = meta(item, 'mcpServer')
+  const vaultId = meta(item, 'vaultId')
+  const entryId = meta(item, 'entryId')
+  return name ? { labelKey: 'notifications.card.rowMcpServer', value: {
+    kind: 'mcpServer', name, host: meta(item, 'mcpHost') ?? '', vault: meta(item, 'vaultName') ?? null,
+    entry: vaultId && entryId ? { vaultId, entryId } : null,
+  } } : textRow('notifications.card.rowMcpServer', entryId ? shortenKey(entryId) : undefined)
 }
 
 /**
@@ -182,6 +196,8 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.submissionPending'
     case 'submission_resolved':
       return 'notifications.type.submissionResolved'
+    case MCP_ACCESS_PENDING:
+      return 'notifications.type.mcpAccessPending'
     default:
       return 'notifications.type.generic'
   }
@@ -337,6 +353,20 @@ export function notificationCardPresentation(
           metaRow(item, 'notifications.card.rowMethods', 'methods'),
           metaRow(item, 'notifications.card.rowReason', 'denyReason'),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
+        ],
+      }
+
+    case MCP_ACCESS_PENDING:
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpAccessPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
         ],
       }
 

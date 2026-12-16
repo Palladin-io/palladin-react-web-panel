@@ -2484,5 +2484,18 @@
   "mcp.scope.changed": "Zmieniono zakres",
   "mcp.scope.changeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie.",
   "mcp.scope.changedElsewhere": "Dostęp zmienił się w międzyczasie. Sprawdź go i spróbuj ponownie.",
-  "grants.approve.untilRevoked": "Bezterminowo"
+  "grants.approve.untilRevoked": "Bezterminowo",
+  "mcp.review.accessTitle": "Prośba o dostęp do MCP",
+  "mcp.review.agent": "Agent",
+  "mcp.review.requestedScope": "Prośba",
+  "mcp.review.denied": "Odrzucono prośbę",
+  "mcp.review.failed": "Nie udało się zapisać decyzji. Spróbuj ponownie.",
+  "notifications.type.mcpAccessPending": "Prośba o dostęp do MCP",
+  "notifications.sub.mcpAccessPending": "Prośba o narzędzia MCP · {{agent}}",
+  "notifications.card.rowMcpServer": "Serwer",
+  "notifications.card.rowMcpHost": "Host",
+  "notifications.card.rowMcpScope": "Zakres",
+  "notifications.center.filterType.mcp_access_pending": "Prośba o dostęp do MCP",
+  "mcp.review.alreadyDecided": "Ta prośba została już rozpatrzona.",
+  "mcp.review.missingTools": "Serwer ich nie udostępnia"
 }

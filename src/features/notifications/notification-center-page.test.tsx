@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationItem } from "./notifications-api";
@@ -19,6 +19,7 @@ const approveMutate = vi.hoisted(() =>
   ),
 );
 const pendingState = vi.hoisted(() => ({ type: "granular" }));
+const denyMcpMutate = vi.hoisted(() => vi.fn());
 const pendingRefetch = vi.hoisted(() => vi.fn());
 const grantApprovalReview = vi.hoisted(() =>
   vi.fn((grant: unknown) => ({
@@ -49,7 +50,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
 }));
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 // Grant flows are exercised by their own suites — here we only need the barrel
 // to resolve so the page renders and wires action buttons.
@@ -109,7 +110,9 @@ vi.mock("../grants", async (importOriginal) => ({
     refetch: pendingRefetch,
   }),
   useGrantApprovalReview: grantApprovalReview,
-  useGrantReasons: () => new Map([['["g1","v1","e1","a1"]', "deploy"]]),
+  useOpenedGrantReasons: () => new Map([['["g1","v1","e1","a1"]', { reason: "deploy", ...(pendingState.type === "mcpAccess" ? { mcpScope: { kind: "readOnly" } } : {}) }]]),
+  McpAccessReviewDialog: ({ grant }: { grant: { id: string } }) => <div role="dialog" aria-label="MCP access">{grant.id}</div>,
+  useDenyMcpRequest: () => ({ mutate: denyMcpMutate, isPending: false }),
   useDenyGrant: () => ({ mutate: denyMutate, isPending: false }),
   useGrantHistoryMetadata: () => grantHistoryMetadata,
 }));
@@ -235,6 +238,8 @@ vi.mock("./notification-queries", async () => {
   };
 });
 
+import { toast } from "sonner";
+import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
 import { NotificationCenterPage } from "./notification-center-page";
 
 function renderPage(initialReviewSubmissionId?: string) {
@@ -307,6 +312,41 @@ describe("NotificationCenterPage", () => {
       renderPage();
       expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("MCP access request", () => {
+    beforeEach(() => {
+      pendingState.type = "mcpAccess";
+      useMemberSyncStore.setState({ vaults: new Map([["v1", { metadata: { name: "Production" }, entries: new Map([["e1", {
+        corrupt: false, payload: { entryType: "mcp", memberLabel: "Analytics", urlDomain: "mcp.example.com" },
+      }]]) }]]) as never });
+    });
+    afterEach(() => {
+      pendingState.type = "granular";
+      useMemberSyncStore.getState().clear();
+    });
+
+    it("names the server and the requested scope from this device and opens the review", async () => {
+      pendingRefetch.mockResolvedValue({ isError: false, data: [{ id: "g1", type: "mcpAccess" }] });
+      renderPage();
+      const card = screen.getByRole("article", { name: "MCP access request" });
+      expect(card).toHaveTextContent("Analytics · Production");
+      expect(card).toHaveTextContent("mcp.example.com");
+      expect(card).toHaveTextContent("Read only");
+      fireEvent.click(within(card).getByRole("button", { name: "Deny" }));
+      expect(denyMcpMutate).toHaveBeenCalledWith({ vaultId: "v1", grantId: "g1" }, expect.anything());
+      fireEvent.click(within(card).getByRole("button", { name: "Review" }));
+      expect(await screen.findByRole("dialog", { name: "MCP access" })).toHaveTextContent("g1");
+    });
+
+    it("says so instead of failing when the request was decided on another device", async () => {
+      pendingRefetch.mockResolvedValue({ isError: false, data: [] });
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Review" }));
+      await waitFor(() => expect(toast.info).toHaveBeenCalledWith("This request was already decided."));
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
 

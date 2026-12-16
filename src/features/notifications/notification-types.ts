@@ -25,6 +25,7 @@ const wireMetadataSchema = z.record(z.string(), z.string())
 const FORBIDDEN_PRESENTATION_KEYS = new Set([
   'account', 'accountName', 'actionDeepLink', 'actorName', 'agentName',
   'domain', 'entryLabel', 'entryUnsupported', 'host', 'ip', 'note', 'reason', 'vaultName',
+  'mcpServer', 'mcpHost', 'mcpScope',
   'agentIconKey', 'agentPublicKey', 'agentPublicKeyHint',
 ])
 const OPAQUE_ID_KEYS = new Set([

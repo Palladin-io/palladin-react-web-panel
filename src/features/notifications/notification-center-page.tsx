@@ -16,6 +16,9 @@ import { SearchBar } from "../../shared/components/search-bar";
 import { TypeFilterDropdown } from "../../shared/components/type-filter-dropdown";
 import {
   ApproveGrantDialog,
+  GRANT_TYPE_MCP_ACCESS,
+  McpAccessReviewDialog,
+  useDenyMcpRequest,
   isApprovableGrantType,
   DenyGrantDialog,
   grantHistoryCoordinateKey,
@@ -27,7 +30,7 @@ import {
   useDenyGrant,
   useGrantApprovalReview,
   useGrantHistoryMetadata,
-  useGrantReasons,
+  useOpenedGrantReasons,
   usePendingGrants,
   type GrantMethod,
   type GrantPolicyBody,
@@ -57,6 +60,8 @@ import {
   notificationGrantContext,
   type NotificationGrantContext,
 } from "./notification-grant-context";
+import { mcpAccessItem } from "./mcp-inbox-item";
+import { MCP_ACCESS_PENDING } from "./notification-presentation";
 import type { NotificationItem } from "./notifications-api";
 import {
   NOTIFICATIONS_QUERY_KEY,
@@ -191,11 +196,11 @@ export function NotificationCenterPage({
   const deny = useDenyGrant();
   const approve = useApproveGrant();
   const pendingGrants = usePendingGrants();
-  const pendingGrantReasons = useGrantReasons(pendingGrants.data ?? []);
+  const pendingGrantReasons = useOpenedGrantReasons(pendingGrants.data ?? []);
   const pendingReasonsByCoordinates = useMemo(() => {
     const reasons = new Map<string, string>();
     for (const grant of pendingGrants.data ?? []) {
-      const reason = pendingGrantReasons.get(grantReasonCoordinateKey(grant));
+      const reason = pendingGrantReasons.get(grantReasonCoordinateKey(grant))?.reason;
       if (!reason) continue;
       reasons.set(
         grantReasonCoordinateKey(grant),
@@ -204,6 +209,14 @@ export function NotificationCenterPage({
     }
     return reasons;
   }, [pendingGrants.data, pendingGrantReasons]);
+  const mcpGrantsById = useMemo(
+    () => new Map((pendingGrants.data ?? [])
+      .filter((grant) => grant.type === GRANT_TYPE_MCP_ACCESS)
+      .map((grant) => [grant.id, grant])),
+    [pendingGrants.data],
+  );
+  const denyMcpRequest = useDenyMcpRequest();
+  const [mcpReviewTarget, setMcpReviewTarget] = useState<PendingGrant | null>(null);
   const [approveTarget, setApproveTarget] = useState<PendingGrant | null>(null);
   const approvalReview = useGrantApprovalReview(approveTarget);
   const approveAgent = useApproveAgent();
@@ -229,6 +242,7 @@ export function NotificationCenterPage({
     approveAgent.isPending ||
     deactivateAgent.isPending ||
     denySubmission.isPending ||
+    denyMcpRequest.isPending ||
     restoreSubmission.isPending;
 
   // Mark a notification read. `markRead` is purely optimistic (patches `readAt`
@@ -284,6 +298,10 @@ export function NotificationCenterPage({
               }),
             )
           : undefined;
+        const mcpGrant = item.type === "grant_pending" && grantId ? mcpGrantsById.get(grantId) : undefined;
+        if (mcpGrant) {
+          return mcpAccessItem(item, memberVaults, pendingGrantReasons.get(grantReasonCoordinateKey(mcpGrant)), t);
+        }
         const pendingReason =
           item.type === "grant_pending" && grantId
             ? pendingReasonsByCoordinates.get(
@@ -306,7 +324,7 @@ export function NotificationCenterPage({
             }
           : item;
       }),
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, memberVaults, pendingGrantReasons, t],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -374,6 +392,31 @@ export function NotificationCenterPage({
       return;
     }
     setApproveTarget(grant);
+  }
+
+  async function openMcpReview(grantId: string) {
+    const refreshed = await pendingGrants.refetch();
+    if (refreshed.isError) {
+      toast.error(t("grants.approve.requestRefreshFailed"));
+      return;
+    }
+    const grant = refreshed.data?.find((item) => item.id === grantId);
+    if (grant) {
+      setMcpReviewTarget(grant);
+      return;
+    }
+    toast.info(t("mcp.review.alreadyDecided"));
+    refreshFeed();
+  }
+
+  function handleDenyMcp(vaultId: string, grantId: string) {
+    denyMcpRequest.mutate({ vaultId, grantId }, {
+      onSuccess: ({ alreadyDecided }) => {
+        if (alreadyDecided) toast.info(t("mcp.review.alreadyDecided"));
+        else toast.success(t("mcp.review.denied"));
+      },
+      onError: () => toast.error(t("mcp.review.failed")),
+    });
   }
 
   function handleApproveGrant(
@@ -585,6 +628,8 @@ export function NotificationCenterPage({
                           canReviewSubmissions={canReviewSubmissions}
                           onReviewSubmission={setReviewSubmission}
                           onDenySubmission={handleDenySubmission}
+                          onReviewMcp={openMcpReview}
+                          onDenyMcp={handleDenyMcp}
                           onView={handleView}
                         />
                       }
@@ -731,6 +776,10 @@ export function NotificationCenterPage({
         />
       )}
 
+      {mcpReviewTarget && (
+        <McpAccessReviewDialog grant={mcpReviewTarget} onClose={() => setMcpReviewTarget(null)} />
+      )}
+
       {reviewItem && (
         <SubmissionReviewDialog
           item={reviewItem}
@@ -805,6 +854,8 @@ function ActionFooter({
   canReviewSubmissions,
   onReviewSubmission,
   onDenySubmission,
+  onReviewMcp,
+  onDenyMcp,
   onView,
 }: {
   item: NotificationItem;
@@ -824,6 +875,8 @@ function ActionFooter({
   canReviewSubmissions: boolean;
   onReviewSubmission: (submissionId: string) => void;
   onDenySubmission: (submissionId: string) => void;
+  onReviewMcp: (grantId: string) => void;
+  onDenyMcp: (vaultId: string, grantId: string) => void;
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
@@ -849,6 +902,19 @@ function ActionFooter({
           disabled={busy}
           onClick={() => onReviewSubmission(submissionId)}
         >
+          {t("notifications.center.reviewSubmission")}
+        </Button>
+      </>
+    );
+  }
+
+  if (item.type === MCP_ACCESS_PENDING && ctx) {
+    return (
+      <>
+        <Button variant="danger" size="sm" className="flex-1" disabled={busy} onClick={() => onDenyMcp(ctx.vaultId, ctx.grantId)}>
+          {t("grants.deny.action")}
+        </Button>
+        <Button variant="positive" size="sm" className="flex-1" disabled={busy} onClick={() => onReviewMcp(ctx.grantId)}>
           {t("notifications.center.reviewSubmission")}
         </Button>
       </>
@@ -989,6 +1055,7 @@ function ViewFooter({
 /** Notification types offered in the filter dropdown (matches the taxonomy). */
 const FILTERABLE_TYPES = [
   "submission_pending",
+  MCP_ACCESS_PENDING,
   "entry_share_received",
   "agent_pending",
   "grant_pending",

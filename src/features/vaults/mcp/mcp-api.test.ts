@@ -4,7 +4,7 @@ import fixture from '../../../shared/crypto/fixtures/mcp-access-v1/http-fixture.
 const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: client }))
 
-import { changeMcpGrantScope, createMcpGrant, getMcpDependents, getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
+import { approveMcpGrant, changeMcpGrantScope, createMcpGrant, getMcpDependents, getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
 
 interface Route { id: string; path: string; cases: { name: string; request: unknown; response: { body: unknown } }[] }
 const route = (id: string) => (fixture.routes as unknown as Route[]).find((item) => item.id === id)!
@@ -41,6 +41,9 @@ describe('mcp-access v1 HTTP contract', () => {
       await createMcpGrant('vault-1', 'entry-1', request as never)
       expect(client.post).toHaveBeenLastCalledWith(path('create-grant'), { json: request })
     }
+    const approval = route('approve-grant').cases[0].request
+    await approveMcpGrant('vault-1', 'entry-1', 'grant-1', approval as never)
+    expect(client.put).toHaveBeenLastCalledWith(path('approve-grant'), { json: approval })
     const { request } = route('update-grant-scope').cases[0]
     await changeMcpGrantScope('vault-1', 'entry-1', 'grant-1', request as never)
     expect(client.put).toHaveBeenLastCalledWith(path('update-grant-scope'), { json: request })

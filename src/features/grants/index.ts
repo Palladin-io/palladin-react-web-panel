@@ -8,8 +8,8 @@ export type { GrantAccessMode } from "./components/grant-access-dialog";
 // existing zero-knowledge approve/deny/revoke/regrant flows — crypto unchanged.
 export { StaleGrantReviewError, useApproveGrant } from "./use-approve-grant";
 export { useGrantApprovalReview } from "./use-grant-approval-review";
+export { useOpenedGrantReasons, type OpenedGrantReason } from "./use-grant-reasons";
 export { grantReasonCoordinateKey } from "./grant-reason-coordinate";
-export { useGrantReasons } from "./use-grant-reasons";
 export { GrantReviewUnavailableError } from "./use-grant-approval-review";
 export type { GrantReviewStage } from "./use-grant-approval-review";
 export { useDenyGrant } from "./use-deny-grant";
@@ -34,6 +34,7 @@ export {
   GRANT_TYPE_GRANULAR,
   isApprovableGrantType,
   GRANT_TYPE_FULL,
+  GRANT_TYPE_MCP_ACCESS,
   GRANT_TYPE_SCRIPT_EXECUTION,
   GRANT_STATUS_ACTIVE,
   getOrgGrants,
@@ -41,6 +42,8 @@ export {
 // Promoted for the Entry Detail · Agents tab: the header needs the
 // active-agent count, computed from the same (deduped) org-grants query the
 // embedded panel already runs.
+export { McpAccessReviewDialog } from './components/mcp-access-review-dialog'
+export { useDenyMcpRequest } from './use-mcp-access-request'
 export { agentsCoveringMcpServer } from './grant-eligibility'
 export { McpGrantAccessDialog } from './components/mcp-grant-access-dialog'
 export { useOrgGrants } from "./use-org-grants";

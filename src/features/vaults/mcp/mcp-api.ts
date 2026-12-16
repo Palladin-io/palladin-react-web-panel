@@ -57,6 +57,12 @@ export async function createMcpGrant(
   await api.post(`${serverPath(vaultId, entryId)}/grants`, { json: body })
 }
 
+export async function approveMcpGrant(
+  vaultId: string, entryId: string, grantId: string, body: McpGrantPackage & McpGrantLimits,
+): Promise<void> {
+  await api.put(`${serverPath(vaultId, entryId)}/grants/${grantId}/approve`, { json: body })
+}
+
 export async function changeMcpGrantScope(
   vaultId: string, entryId: string, grantId: string, body: McpGrantPackage & { expectedPackageRevision: string },
 ): Promise<void> {

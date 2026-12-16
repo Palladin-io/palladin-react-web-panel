@@ -14,12 +14,12 @@ import { memberKeyPair, testKey } from '../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   createMcpGrant: vi.fn(), changeMcpGrantScope: vi.fn(), getCanonicalEntry: vi.fn(), openSecret: vi.fn(),
-  loadSigning: vi.fn(), getAgent: vi.fn(), useOrgGrants: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(), wipeSigning: vi.fn(),
+  loadSigning: vi.fn(), getAgent: vi.fn(), useOrgGrants: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(), wipeSigning: vi.fn(), openReason: vi.fn(), approveMcpGrant: vi.fn(), denyGrant: vi.fn(), toastInfo: vi.fn(),
 }))
 // One signing key serves a whole test, so the code under test must not free the shared handle.
-vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: mocks.wipeSigning }))
+vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: mocks.wipeSigning, openMcpAccessReason: mocks.openReason }))
 vi.mock('../vaults/mcp/mcp-api', () => ({
-  createMcpGrant: mocks.createMcpGrant, changeMcpGrantScope: mocks.changeMcpGrantScope,
+  approveMcpGrant: mocks.approveMcpGrant, createMcpGrant: mocks.createMcpGrant, changeMcpGrantScope: mocks.changeMcpGrantScope,
 }))
 vi.mock('../vaults/mcp/use-mcp-server', () => ({
   useMcpServer: () => ({ data: { tools: [
@@ -29,31 +29,34 @@ vi.mock('../vaults/mcp/use-mcp-server', () => ({
 }))
 vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getCanonicalEntry }))
 vi.mock('../vaults/sync/member-sync-api', () => ({
-  getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId, memberVaultKey: {} }),
+  getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId, memberVaultKey: {}, vaultPrivateKeys: [], vaultAgentMessageKeySuiteId: 'suite' }),
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => testKey(3) }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../vaults/sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: async () => mcpMemberSecret() }))
 vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 vi.mock('../agents', () => ({
-  AGENT_STATUS_ACTIVE: 'active', getAgent: mocks.getAgent,
+  AgentAvatar: () => <span />, AGENT_STATUS_ACTIVE: 'active', getAgent: mocks.getAgent,
   useAgents: () => ({ data: [['agent-a', 'Deploy Agent'], ['agent-b', 'Covered Agent']].map(([agentId, name]) =>
     ({ agentId, name, status: 'active', iconKey: null, iconColor: null })) }),
 }))
 vi.mock('../agents/components/agent-avatar', () => ({ AgentAvatar: () => <span /> }))
+vi.mock('./api/pending-grants-api', () => ({ denyGrant: mocks.denyGrant }))
 vi.mock('./use-org-grants', () => ({ useOrgGrants: mocks.useOrgGrants, useLocatedOrgGrant: () => ({ data: undefined }) }))
 vi.mock('./use-grant-reasons', () => ({ useGrantReasons: () => new Map() }))
 vi.mock('./use-create-grant', () => ({ useCreateGrant: () => ({ mutate: vi.fn(), isPending: false }) }))
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }))
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, info: mocks.toastInfo } }))
 
 import { useAuthStore } from '../auth'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
+import type { PendingGrant } from './api/pending-grants-api'
+import { McpAccessReviewDialog } from './components/mcp-access-review-dialog'
 import { McpGrantAccessDialog } from './components/mcp-grant-access-dialog'
 import { OrgGrantsPanel } from './components/org-grants-panel'
 
 const { vaultId, entryId, organizationId } = MCP_SCOPE
-const staleError = () => new HTTPError(Response.json({ errors: { generalErrors: ['mcp-package-stale'] } }, { status: 409 }), new Request('https://api.example.invalid'), {} as never)
+const conflict = (key: string) => new HTTPError(Response.json({ errors: { generalErrors: [key] } }, { status: 409 }), new Request('https://api.example.invalid'), {} as never)
 const GRANT_ID = '3a5e0000-0000-4000-8000-0000000000a5'
 const AGENT_ID = '3a5e0000-0000-4000-8000-0000000000a6'
 const policyKey = mcpKeyHandles(mcpMemberSecret().content).policyKey
@@ -90,6 +93,7 @@ function show(node: ReactNode) {
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  for (const mock of [mocks.changeMcpGrantScope, mocks.approveMcpGrant, mocks.denyGrant]) mock.mockReset().mockResolvedValue(undefined)
   serverKind = 'oauth'
   agentKey = await memberKeyPair()
   const pair = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519MlDsa65)
@@ -180,6 +184,69 @@ describe('granting access to an MCP server', () => {
   })
 })
 
+describe('reviewing an MCP access request', () => {
+  const grant = {
+    id: GRANT_ID, vaultId, entryId, agentId: AGENT_ID, type: 'mcpAccess', encryptedReason: { sealed: true },
+    agentSigningPublicKey: 'signing', agentSigningKeyVersion: 1, agentSigningKeyFingerprint: 'fingerprint', agentSigningKey: { keyVersion: 1 },
+  } as unknown as PendingGrant
+  const onClose = vi.fn()
+  const open = async (mcpScope: McpScope) => {
+    onClose.mockReset()
+    mocks.openReason.mockReturnValue({ reason: 'Weekly report', mcpScope })
+    show(<McpAccessReviewDialog grant={grant} onClose={onClose} />)
+    expect(await screen.findByText('Weekly report')).toBeInTheDocument()
+  }
+
+  it('approves a narrower scope after verifying the signed request', async () => {
+    const user = userEvent.setup()
+    await open({ kind: 'readWrite' })
+    const [, , , signing, expected] = mocks.openReason.mock.calls[0]
+    expect(signing).not.toHaveProperty('acceptFrozenAfterRotation')
+    expect(expected).toMatchObject({ organizationId, vaultId, entryId, grantId: GRANT_ID, agentId: AGENT_ID })
+    await user.click(screen.getByRole('combobox', { name: 'Tools' }))
+    expect(screen.queryByRole('option', { name: 'All tools' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Read only' }))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    const [vault, entry, id, body] = mocks.approveMcpGrant.mock.calls[0]
+    expect([vault, entry, id]).toEqual([vaultId, entryId, GRANT_ID])
+    expectPackage(body.package, GRANT_ID, { packageRevision: '1', scopeKind: 'readOnly' })
+    expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now())
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Access approved')
+  }, 30_000)
+
+  it('offers only requested tools and never grants a name the server does not offer', async () => {
+    const user = userEvent.setup()
+    await open({ kind: 'selected', tools: ['flag-create', 'not-there'] })
+    expect(screen.getByText('not-there')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /query-run/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(mocks.approveMcpGrant).toHaveBeenCalled())
+    expect(openScope(mocks.approveMcpGrant.mock.calls[0][3].memberScope, GRANT_ID, '1')).toMatchObject({ tools: ['flag-create'] })
+  }, 30_000)
+
+  it.each(['Approve', 'Deny'])('closes without an error when %s comes after another decision', async (button) => {
+    const user = userEvent.setup()
+    mocks.approveMcpGrant.mockRejectedValue(conflict('grant-not-pending'))
+    mocks.denyGrant.mockRejectedValue(conflict('grant-not-pending'))
+    await open({ kind: 'all' })
+    await user.click(screen.getByRole('button', { name: button }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mocks.toastInfo).toHaveBeenCalledWith('This request was already decided.')
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  }, 30_000)
+
+  it('cannot approve a request whose signature does not verify, but can deny it', async () => {
+    const user = userEvent.setup()
+    mocks.openReason.mockImplementation(() => { throw new Error('signature') })
+    show(<McpAccessReviewDialog grant={grant} onClose={onClose} />)
+    expect(await screen.findByText(/Unlock Palladin or refresh/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Deny' }))
+    await waitFor(() => expect(mocks.denyGrant).toHaveBeenCalledWith(vaultId, GRANT_ID))
+  })
+})
+
 describe('MCP access in the grants panel', () => {
   const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
     mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow()], nextCursor: null }, isPending: false, isError: false })
@@ -207,7 +274,7 @@ describe('MCP access in the grants panel', () => {
 
   it('does not replace a scope that another member changed meanwhile', async () => {
     const user = userEvent.setup()
-    mocks.changeMcpGrantScope.mockRejectedValue(staleError())
+    mocks.changeMcpGrantScope.mockRejectedValue(conflict('mcp-package-stale'))
     await openDialog(user)
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('The access changed in the meantime. Check it and try again.'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

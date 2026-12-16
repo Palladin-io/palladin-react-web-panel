@@ -18,3 +18,11 @@ export function mcpScopeLabel(scope: McpScope, t: TFunction): string {
 export function isMcpScopeComplete(scope: McpScope): boolean {
   return scope.kind !== 'selected' || scope.tools.length > 0
 }
+
+/** A member may narrow what the Agent asked for, never widen it. */
+export const NARROWER_MCP_SCOPE_KINDS: Record<McpScopeKind, readonly McpScopeKind[]> = {
+  all: ['all', 'readWrite', 'readOnly', 'selected'],
+  readWrite: ['readWrite', 'readOnly', 'selected'],
+  readOnly: ['readOnly', 'selected'],
+  selected: ['selected'],
+}

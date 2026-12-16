@@ -2418,5 +2418,18 @@
   "mcp.scope.changed": "Scope changed",
   "mcp.scope.changeFailed": "Could not change the scope. Try again.",
   "mcp.scope.changedElsewhere": "The access changed in the meantime. Check it and try again.",
-  "grants.approve.untilRevoked": "Until revoked"
+  "grants.approve.untilRevoked": "Until revoked",
+  "mcp.review.accessTitle": "MCP access request",
+  "mcp.review.agent": "Agent",
+  "mcp.review.requestedScope": "Requested",
+  "mcp.review.denied": "Request denied",
+  "mcp.review.failed": "Could not save the decision. Try again.",
+  "notifications.type.mcpAccessPending": "MCP access request",
+  "notifications.sub.mcpAccessPending": "{{agent}} requested MCP tools",
+  "notifications.card.rowMcpServer": "Server",
+  "notifications.card.rowMcpHost": "Host",
+  "notifications.card.rowMcpScope": "Scope",
+  "notifications.center.filterType.mcp_access_pending": "MCP access request",
+  "mcp.review.alreadyDecided": "This request was already decided.",
+  "mcp.review.missingTools": "Not offered by the server"
 }
