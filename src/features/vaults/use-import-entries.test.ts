@@ -11,6 +11,7 @@ import { entriesQueryKey } from './use-entries'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import * as entryDraft from '../../shared/crypto/entry-draft'
+import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 
 const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock, assetsByIdsMock } = vi.hoisted(() => ({
   archiveEntryMock: vi.fn(async () => undefined),
@@ -367,6 +368,8 @@ describe('useImportEntries', () => {
     expect(updateEntryMock.mock.calls[0][0]).toBe('vault-1')
     expect(updateEntryMock.mock.calls[0][2].deliveryPolicy).toBe('injectOnly')
     expect(grantEnvelopeMock).toHaveBeenCalledWith(expect.objectContaining({ deliveryPolicy: 2 }))
+    expect(sealCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1' }),
+      expect.anything(), expect.anything(), expect.anything(), 2)
     expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, archivedCount: 0, failed: [] })
 
     const keys = invalidateSpy.mock.calls.map((c) => c[0]?.queryKey)
@@ -542,6 +545,8 @@ describe('useImportEntries', () => {
       baseRevision: '1', memberSecret: {}, memberIndex: {},
     }))
     expect(archiveEntryMock.mock.calls[0][2]).not.toHaveProperty('agentDiscovery')
+    expect(sealCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1' }),
+      expect.anything(), expect.anything(), expect.anything(), 3)
     expect(result.current.data).toEqual({ importedCount: 2, updatedCount: 0, archivedCount: 1, failed: [] })
   })
 
