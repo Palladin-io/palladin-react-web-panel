@@ -67,6 +67,9 @@ describe('ExportDialog', () => {
     const row = screen.getByText('Entries of unsupported type left out').parentElement!
     expect(row).toHaveTextContent(/out1$/)
     await userEvent.click(screen.getByRole('checkbox', { name: /archived/i }))
+    expect(row).toHaveTextContent(/out1$/)
+    // CSV has no columns for an MCP server.
+    await userEvent.click(screen.getByRole('button', { name: /csv/i }))
     expect(row).toHaveTextContent(/out2$/)
     useMemberSyncStore.getState().clear()
   })

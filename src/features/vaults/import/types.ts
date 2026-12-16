@@ -1,5 +1,6 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
-import type { CustomField, EntryType, ScriptInterpreter, ScriptRef } from '../types'
+import type { McpServerConfig } from '../../../shared/crypto/mcp-create'
+import type { CustomField, ENTRY_TYPE_MCP, EntryType, ScriptInterpreter, ScriptRef } from '../types'
 
 /**
  * Stable identifiers for every source format the wizard understands. The
@@ -68,6 +69,14 @@ export interface ParsedEntry {
   refs?: ScriptRef[]
 }
 
+/** An MCP server from a Palladin JSON file. One that cannot be saved stays in the list, so the result can name it. */
+export interface ParsedMcpEntry extends Pick<ParsedEntry, 'label' | 'notes' | 'description' | 'icon' | 'color' | 'fields' | 'archived' | 'sourceId'> {
+  type: typeof ENTRY_TYPE_MCP
+  config: McpServerConfig | null
+}
+
+export type ImportableEntry = ParsedEntry | ParsedMcpEntry
+
 /** Rows we deliberately drop (`nonLogin`, `deleted`, `historical`, `unsupportedType`, and CSV `script`), tallied by reason for the preview step. */
 export interface SkippedTally {
   count: number
@@ -80,7 +89,7 @@ export interface SkippedTally {
  * mapper, `unmapped` carries the raw CSV so the column-mapper UI can render it.
  */
 export interface ParseResult {
-  entries: ParsedEntry[]
+  entries: ImportableEntry[]
   skipped: SkippedTally
   format: ImportFormat
   unmapped?: UnmappedCsv

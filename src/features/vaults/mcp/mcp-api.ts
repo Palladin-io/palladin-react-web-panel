@@ -1,4 +1,6 @@
 import { api } from '../../../shared/api/client'
+import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
+import type { NewMcpObjects } from '../../../shared/crypto/mcp-create'
 import type { EntryUpdateMaterial } from '../api/vault-api'
 import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
 import type { McpCatalogChanges, McpObjectEnvelope, McpToolAccess, SealedMcpServer } from '../../../shared/crypto/mcp-server'
@@ -37,6 +39,15 @@ const serverPath = (vaultId: string, entryId: string) => `api/vaults/${vaultId}/
 
 export function getMcpServer(vaultId: string, entryId: string, signal?: AbortSignal): Promise<McpServerResponse> {
   return api.get(serverPath(vaultId, entryId), { signal }).json()
+}
+
+/** Without a token state, a server with OAuth starts as `reconnectRequired`. */
+export async function createMcpServer(vaultId: string, server: NewMcpObjects & {
+  entry: CanonicalEntryEnvelopes & { vaultId: string; entryId: string; deliveryPolicy: 'callOnly' }
+  /** The existing Key Entry of a server with an API key. */
+  keyEntryId?: string
+}): Promise<void> {
+  await api.post(`api/vaults/${vaultId}/mcp-servers`, { json: server })
 }
 
 export async function updateMcpServer(vaultId: string, entryId: string, change: {

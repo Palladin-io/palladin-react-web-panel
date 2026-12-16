@@ -43,8 +43,8 @@ function ExportDialogBody({
   const isBusy = exportMutation.isPending
   const syncedVaults = useMemberSyncStore((state) => state.vaults)
   const unsupportedCount = useMemo(
-    () => countUnsupportedEntries(syncedVaults, { vaults, includeArchived, includeDeleted }),
-    [includeArchived, includeDeleted, syncedVaults, vaults],
+    () => countUnsupportedEntries(syncedVaults, { vaults, format, includeArchived, includeDeleted }),
+    [format, includeArchived, includeDeleted, syncedVaults, vaults],
   )
 
   useEffect(() => () => abortRef.current?.abort(), [])

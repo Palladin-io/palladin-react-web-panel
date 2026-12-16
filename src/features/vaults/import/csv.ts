@@ -6,7 +6,7 @@ import type {
   CsvRow,
   ImportFormat,
   MappableField,
-  ParsedEntry,
+  ImportableEntry,
   SkippedTally,
   UnmappedCsv,
 } from './types'
@@ -204,7 +204,7 @@ function rawFromColumns(row: CsvRow, map: FieldColumns): RawEntry {
 function collect(
   rows: CsvRow[],
   toRaw: (row: CsvRow) => RawEntry,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   return collectRaw(rows.map(toRaw))
 }
 
@@ -228,7 +228,7 @@ function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
 export function extractCsvProfile(
   rows: CsvRow[],
   profile: CsvProfile,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   if (profile.id === 'palladin-csv') return collect(rows, (row) => ({
     ...palladinCsvRaw(row, profile.map),
     state: row.state === 'archived' || row.state === 'deleted' ? row.state : undefined,
@@ -260,7 +260,7 @@ export function extractCsvProfile(
 export function applyColumnMapping(
   unmapped: UnmappedCsv,
   mapping: ColumnMapping,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   const toColumns = (field: MappableField): string[] | undefined =>
     mapping[field] ? [mapping[field] as string] : undefined
   return collect(unmapped.rows, (row) => ({

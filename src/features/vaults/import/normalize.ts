@@ -1,12 +1,13 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { parseOtpauthUri, parseScriptExecutionMetadata } from '@palladin/crypto'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
   type CustomField, type ScriptRef,
 } from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
-import type { ParsedEntry, SkippedTally } from './types'
+import { parseMcpServerConfig } from './mcp'
+import type { ImportableEntry, ParsedEntry, SkippedTally } from './types'
 
 /**
  * A loosely-typed entry as produced by a format extractor, before normalisation.
@@ -15,7 +16,9 @@ import type { ParsedEntry, SkippedTally } from './types'
  */
 export interface RawEntry {
   label?: string
-  type?: ParsedEntry['type']
+  type?: ImportableEntry['type']
+  /** Untrusted MCP server candidate (Palladin JSON). */
+  mcp?: unknown
   username?: string
   password?: string
   value?: string
@@ -137,7 +140,7 @@ function importedMetadata(
   return Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined))
 }
 
-export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
+export function normalizeEntry(raw: RawEntry): ImportableEntry | null {
   const url = clean(raw.url)
   const host = extractDomain(url)
   const label = clean(raw.label) || host || 'Untitled'
@@ -149,6 +152,10 @@ export function normalizeEntry(raw: RawEntry): ParsedEntry | null {
   const value = clean(raw.value)
   const notes = clean(raw.notes)
   const totp = normalizeTotp(raw.totp, label, host)
+  if (type === ENTRY_TYPE_MCP) {
+    const { description, icon, color, fields, sourceId } = metadata
+    return { label, type, notes, description, icon, color, fields, sourceId, config: parseMcpServerConfig(raw.mcp) }
+  }
   if (type === ENTRY_TYPE_CREDIT_CARD) {
     const cardholderName = clean(raw.cardholderName)
     const cardNumber = clean(raw.cardNumber)?.replace(/[ -]/g, '')
@@ -203,10 +210,10 @@ function tally(skipped: SkippedTally, reason: string): void {
 
 /** Normalise raw entries, tallying skipped rows by reason for the preview step. */
 export function collectRaw(raws: RawEntry[]): {
-  entries: ParsedEntry[]
+  entries: ImportableEntry[]
   skipped: SkippedTally
 } {
-  const entries: ParsedEntry[] = []
+  const entries: ImportableEntry[] = []
   const skipped: SkippedTally = { count: 0, reasons: {} }
   for (const raw of raws) {
     if (raw.historical) {

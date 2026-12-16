@@ -2582,5 +2582,8 @@
   "mcp.host.new": "New host",
   "mcp.host.keyWarning": "The API key will be sent to {{host}}.",
   "mcp.edit.changedElsewhere": "This server changed in the meantime. Check the details and save again.",
-  "mcp.edit.accessPermission": "Agents use this server. Only a member who can manage access can change it."
+  "mcp.edit.accessPermission": "Agents use this server. Only a member who can manage access can change it.",
+  "vault.import.failure.mcpInvalid": "MCP server configuration is invalid",
+  "vault.import.failure.mcpKeyMissing": "the API key entry of this MCP server was not imported",
+  "vault.import.failure.mcpOverwrite": "an MCP server cannot overwrite an existing entry"
 }

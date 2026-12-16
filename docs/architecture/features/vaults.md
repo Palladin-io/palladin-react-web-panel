@@ -61,7 +61,7 @@ Entry Sharing lists each link as a compact, responsive table row with recipient,
 
 An MCP server (`entryType: 'mcp'`, `ENTRY_TYPE_MCP`) is a separate slice in `mcp/`, not a variant of the
 generic Entry editor. `isGenericEntryType` keeps it out of edit, reveal, copy, share, per-field grants,
-Script references, import and export; `fromMemberSecret` refuses it, because its content carries keys.
+Script references, import batches and overwrites; `fromMemberSecret` refuses it, because its content carries keys.
 List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `dns` glyph as the fallback.
 
 - `shared/crypto/mcp-server.ts` is the only place that touches MCP keys. `takeMcpServerMaterial` turns the
@@ -101,6 +101,12 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   revision, so a member without `GrantManage` cannot save a server that agents use. The same key at another host needs a
   confirmation that names both hosts. A new address of a signed-in server, or another kind of sign-in, continues in the
   extension. A save is based on the revision the form was opened with; after a conflict the typed text stays.
+- Palladin JSON export holds the configuration of a server (`mcpServerConfig`): address, sign-in settings, headers, notes and
+  custom fields, and the Key or sign-in Entry only when it is in the same file. Keys, token state, catalog and tool
+  decisions never leave. CSV skips servers and the dialog counts them. Import (`import/mcp.ts`, `importedMcpServerSecret`)
+  creates every server on its own, after the Keys, with fresh keys and an empty catalog: OAuth starts as
+  `reconnectRequired`, an API key is linked to the imported Key Entry. A server that cannot be saved is named in the
+  result; a server never overwrites an existing Entry.
 
 ### Entry types added by a newer client
 

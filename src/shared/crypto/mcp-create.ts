@@ -1,9 +1,10 @@
 import {
-  generateMcpKeys, mcpCatalogRef, mcpServerOrigin, mcpToolAccess, mcpToolDigest, openMcpTokenState, parsePublicAssetIconReference,
+  encodeMemberSecret, generateMcpKeys, mcpCatalogRef, mcpServerOrigin, mcpToolAccess, mcpToolDigest, openMcpTokenState, parsePublicAssetIconReference,
   sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, type McpAuth, type McpTokenStateV1, type MemberSecretV1,
 } from '@palladin/crypto'
+import type { CustomField } from '../../features/vaults/types'
 import { ENTRY_TYPE_KEY } from '../types/entry-type'
-import { toMemberSecret } from './entry-draft'
+import { canonicalCustomFields, toMemberSecret } from './entry-draft'
 import { mcpServerHost, takeMcpServerMaterial, type McpCatalogTool, type McpEntryScope, type McpObjectEnvelope, type McpToolAccess } from './mcp-server'
 
 /** The plaintext of an MCP submission (`palladin.agent-submission-payload.v3`); the core checked it when it was opened. */
@@ -44,7 +45,8 @@ export function newMcpKeySecret(label: string, value: string): MemberSecretV1 {
 
 /** A new MCP MemberSecret with fresh state, catalog and policy keys. */
 export function newMcpServerSecret(
-  { label, description, content }: McpSubmissionPayload, options: { iconReference?: string; keyEntryId?: string },
+  { label, description, content }: Pick<McpSubmissionPayload, 'label' | 'description'> & { content: Pick<McpSubmissionPayload['content'], 'server' | 'auth' | 'extraHeaders'> },
+  options: { iconReference?: string; keyEntryId?: string },
 ): MemberSecretV1 {
   const { server, auth, extraHeaders } = content
   if (auth.kind === 'header' && !options.keyEntryId) throw new Error('The API key of this MCP server is missing')
@@ -71,7 +73,9 @@ export interface NewMcpObjects {
 }
 
 /** The first catalog, default policy and token state of a new server, all at revision 1. */
-export function sealNewMcpObjects(secret: MemberSecretV1, scope: McpEntryScope, content: McpSubmissionPayload['content']): NewMcpObjects {
+export function sealNewMcpObjects(
+  secret: MemberSecretV1, scope: McpEntryScope, content: Pick<McpSubmissionPayload['content'], 'catalog' | 'tokenState'>,
+): NewMcpObjects {
   const { keys, auth, serverUrl, stateKeyVersion, release } = takeMcpServerMaterial(secret, scope)
   try {
     const tools = content.catalog.tools.map((tool): McpCatalogTool => ({ ...tool, toolDigest: mcpToolDigest(keys.catalogKey, scope, tool), change: null }))
@@ -98,6 +102,48 @@ export function sealNewMcpObjects(secret: MemberSecretV1, scope: McpEntryScope, 
     release()
   }
 }
+
+/** The configuration of a server as it leaves this device in an export: no state, catalog or policy key. */
+export interface McpServerConfig {
+  server: { url: string; host: string }
+  /** The Key Entry is absent when it is not a part of the same file. */
+  auth: Extract<McpAuth, { kind: 'oauth' }> | (Omit<Extract<McpAuth, { kind: 'header' }>, 'keyEntryId'> & { keyEntryId?: string })
+  extraHeaders: { name: string; value: string }[]
+  signInEntryId?: string
+}
+
+export function mcpServerConfig(secret: MemberSecretV1): McpServerConfig {
+  if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
+  const { server, auth, extraHeaders, signInEntryId } = secret.content
+  return { server: { ...server }, auth: { ...auth }, extraHeaders: extraHeaders.map((header) => ({ ...header })), ...(signInEntryId ? { signInEntryId } : {}) }
+}
+
+/** A server from a file with fresh keys. Throws when the canonical MemberSecret does not allow it. */
+export function importedMcpServerSecret(entry: {
+  label: string
+  description?: string
+  icon?: string
+  color?: string
+  notes?: string
+  fields?: CustomField[]
+  config: McpServerConfig
+}): MemberSecretV1 {
+  const { label, description, icon, color, notes, fields, config } = entry
+  const keyEntryId = config.auth.kind === 'header' ? config.auth.keyEntryId : undefined
+  const secret = newMcpServerSecret({ label, description, content: config }, { keyEntryId })
+  if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
+  const customFields = canonicalCustomFields(fields)
+  const imported: MemberSecretV1 = {
+    ...secret, icon: entryIcon(icon ?? null), color: color ?? null,
+    agentFieldAccess: { ...secret.agentFieldAccess, ...Object.fromEntries(customFields.map(({ id }) => [id, 'never' as const])) },
+    content: { ...secret.content, signInEntryId: config.signInEntryId ?? null, notes: notes?.normalize('NFC') ?? null, customFields },
+  }
+  encodeMemberSecret(imported)
+  return imported
+}
+
+/** The catalog of a server that nobody has connected to yet. The format requires a version, so it names the one clients try first. */
+export const EMPTY_MCP_CATALOG: McpSubmissionPayload['content']['catalog'] = { protocolVersion: '2026-07-28', tools: [], skippedToolCount: 0 }
 
 /** The parts of a saved server that change without a new sign-in. */
 export interface McpServerEdit {

@@ -1,4 +1,4 @@
-import { ENTRY_TYPE_CREDENTIAL, isGenericEntryType, normalizeEntryType } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_MCP, isGenericEntryType, normalizeEntryType } from '../types'
 import type { RawEntry } from './normalize'
 import type { ImportFormat } from './types'
 
@@ -191,7 +191,7 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
 // { version:1, vaults:[{ entries:[{ id, name, type, username, password, value, urlDomain, notes,
 //   totp, card fields, agentLabel, description, icon, color, customFields, interpreter, execution,
-//   refs, state, historical }] }] } — our own export. Script refs name source Entry `id`s; the
+//   refs, server, auth, extraHeaders, signInEntryId, state, historical }] }] } — our own export. Script refs and the Key of an MCP server name source Entry `id`s; the
 //   import rewrites them onto the newly created Entries.
 const palladin: JsonProfile = {
   id: 'palladin-json',
@@ -209,7 +209,7 @@ const palladin: JsonProfile = {
         if (!isObject(entry)) continue
         const type = normalizeEntryType(entry.type)
         out.push({
-          ...(isGenericEntryType(type) ? { type } : { unsupported: 'unsupportedType' }),
+          ...(isGenericEntryType(type) ? { type } : type === ENTRY_TYPE_MCP ? { type, mcp: entry } : { unsupported: 'unsupportedType' }),
           sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),
