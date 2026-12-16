@@ -339,6 +339,19 @@ describe('rotateVault', () => {
     vaultKey.free()
   })
 
+  it('rotates without an icon that was deleted while its replacement was uploading', async () => {
+    const put = api.putRotationAsset.getMockImplementation()!
+    api.putRotationAsset.mockImplementation(async (...args: unknown[]) => {
+      if (args[1] === entryIconId) throw new RotationHttpError(404)
+      return put(...args)
+    })
+
+    await run(world)
+
+    expect(api.commitRotation).toHaveBeenCalledExactlyOnceWith(expect.anything(), world.store.digest())
+    expect(world.store.pendingAsset(vaultIconId)).toBeDefined()
+  })
+
   it('reads the stored set back in pages and commits exactly its digest', async () => {
     world.store.pageSize = 3
     await run(world)

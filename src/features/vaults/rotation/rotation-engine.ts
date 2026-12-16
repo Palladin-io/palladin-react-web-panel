@@ -254,7 +254,13 @@ async function prepareAssets(
       }, await downloadAssetCiphertext(source, lease.fence.signal), entryId ? entryKeys.filter((key) => scopedEntryId(key) === entryId) : [])
       const digest = sha256Base64Url(ciphertext)
       await lease.renewIfDue()
-      await putRotationAsset(lease.fence, asset.assetId, encodeBase64Url(ciphertext), digest)
+      try {
+        await putRotationAsset(lease.fence, asset.assetId, encodeBase64Url(ciphertext), digest)
+      } catch (error) {
+        // The icon was deleted during the upload; commit still refuses if a live one is missing.
+        if (error instanceof RotationHttpError && error.status === 404) continue
+        throw error
+      }
       lease.sent.recordAsset(asset, ciphertext.length, digest)
     }
     after = page.nextAfterId
