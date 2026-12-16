@@ -24,7 +24,7 @@ const wireMetadataSchema = z.record(z.string(), z.string())
 // against a stale or compromised producer during the cutover.
 const FORBIDDEN_PRESENTATION_KEYS = new Set([
   'account', 'accountName', 'actionDeepLink', 'actorName', 'agentName',
-  'domain', 'entryLabel', 'host', 'ip', 'note', 'reason', 'vaultName',
+  'domain', 'entryLabel', 'entryUnsupported', 'host', 'ip', 'note', 'reason', 'vaultName',
   'agentIconKey', 'agentPublicKey', 'agentPublicKeyHint',
 ])
 const OPAQUE_ID_KEYS = new Set([

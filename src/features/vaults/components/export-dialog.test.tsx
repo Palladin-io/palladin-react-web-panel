@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMemberSyncStore } from '../sync/member-sync-store'
 import { ExportDialog } from './export-dialog'
 
 const exportMutate = vi.fn()
@@ -10,12 +11,13 @@ const exportReset = vi.fn()
 const downloadMock = vi.hoisted(() => vi.fn())
 const auditMock = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 
-vi.mock('../use-export-entries', () => ({
+vi.mock('../use-export-entries', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../use-export-entries')>(),
   useExportEntries: () => ({ mutate: exportMutate, reset: exportReset, isPending: false }),
 }))
 
 vi.mock('../../../shared/lib/download-file', () => ({ downloadBytesFile: downloadMock }))
-vi.mock('../api/vault-api', () => ({ exportAudit: auditMock }))
+vi.mock('../api/vault-api', async (importOriginal) => ({ ...await importOriginal<object>(), exportAudit: auditMock }))
 vi.mock('../../../shared/lib/analytics', () => ({ analytics: { capture: vi.fn() } }))
 
 const toastError = vi.hoisted(() => vi.fn())
@@ -54,6 +56,19 @@ describe('ExportDialog', () => {
     expect(screen.getByText(/export entries/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /json/i })).toBeInTheDocument()
     expect(screen.getByText(/contains plaintext secrets/i)).toBeInTheDocument()
+  })
+
+  it('counts the unsupported entries left out of the chosen scope', async () => {
+    const entry = (state: string, entryType: string) => ({ state, payload: { entryType } })
+    useMemberSyncStore.setState({ vaults: new Map([['vault-1', { entries: new Map([
+      ['a', entry('active', 'unsupported')], ['b', entry('active', 'key')], ['c', entry('archived', 'unsupported')],
+    ]) }]]) as never })
+    render(<ExportDialog open vaults={VAULTS} onClose={vi.fn()} />, { wrapper })
+    const row = screen.getByText('Entries of unsupported type left out').parentElement!
+    expect(row).toHaveTextContent(/out1$/)
+    await userEvent.click(screen.getByRole('checkbox', { name: /archived/i }))
+    expect(row).toHaveTextContent(/out2$/)
+    useMemberSyncStore.getState().clear()
   })
 
   it('exports, downloads, and writes an audit record per vault (happy path)', async () => {

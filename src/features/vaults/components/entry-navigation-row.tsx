@@ -1,14 +1,14 @@
 import { memo } from 'react'
 import { Link } from '@tanstack/react-router'
 import { NAVIGATION_ROW_CLASSES, SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
-import type { EntryType } from '../types'
+import type { ReadEntryType } from '../types'
 import { VaultPresentationIcon } from './vault-presentation-icon'
 
 interface EntryNavigationRowProps {
   vaultId: string
   entryId: string
   label: string
-  type: EntryType
+  type: ReadEntryType
   icon: string | null
   subtitle: string
   isSelected: boolean

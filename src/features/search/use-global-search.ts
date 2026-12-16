@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../auth'
 import { useMemberSyncStore, type MemberIndexRecord } from '../vaults/sync/member-sync-store'
 import { getAdministrativeSearch, type RemoteSearchResult } from './search-api'
-import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
+import { memberIndexSearchValues, presentationIconReference, type ReadVaultEntryTypeName } from '@palladin/crypto'
 
 const MIN_QUERY_LENGTH = 2
 const MAXIMUM_QUERY_LENGTH = 128
@@ -20,7 +20,7 @@ export type SearchResultItem =
       vaultId: string
       name: string
       vaultName: string
-      entryType: 'key' | 'credential' | 'script' | 'creditCard'
+      entryType: ReadVaultEntryTypeName
       icon?: string
       color?: string
     }

@@ -13,6 +13,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   type EntryListItem,
   type EntryPlaintext,
 } from '../types'
@@ -121,7 +122,9 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
     setRevealOpen(false)
   }, [cryptoSessionGeneration])
 
-  const meta = [entry.username, entry.urlDomain].filter(Boolean).join(' · ') || formatLastAccessed(entry, t)
+  const unsupported = entry.type === ENTRY_TYPE_UNSUPPORTED
+  const meta = unsupported ? t('entries.type.unsupported')
+    : [entry.username, entry.urlDomain].filter(Boolean).join(' · ') || formatLastAccessed(entry, t)
   const isLoadingDetail = revealOpen && decrypting
 
   return (
@@ -148,7 +151,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
             ) : null}
           </div>
         </Link>
-        <div className="flex shrink-0 items-center gap-1">
+        {unsupported ? null : <div className="flex shrink-0 items-center gap-1">
           <RowAction
             icon={revealOpen ? 'visibility_off' : 'visibility'}
             label={revealOpen ? t('vault.entry.hide') : t('vault.entry.reveal')}
@@ -187,7 +190,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
               onClick={() => openUrl(entry.urlDomain)}
             />
           ) : null}
-        </div>
+        </div>}
       </div>
 
       {revealOpen ? (
