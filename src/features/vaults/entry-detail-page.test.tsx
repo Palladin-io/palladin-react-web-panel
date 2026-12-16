@@ -63,7 +63,7 @@ const {
     decryptShouldThrow: false,
     policyFields: {} as Record<string, AgentFieldAccess>,
     decryptedIconReference: undefined as string | undefined,
-    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard', icon: null },
+    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'unsupported', icon: null },
     memberEntryAvailable: true,
     repairIconCandidateCount: 0,
     wideScreen: false,
@@ -326,6 +326,25 @@ describe('EntryDetailPage — DetailsTab', () => {
     expect(await screen.findByRole('button', { name: /^reveal$/i })).toBeInTheDocument()
     expect(screen.queryByText('new-entry-secret')).not.toBeInTheDocument()
   })
+
+  it.each(['details', 'agents', 'history', 'sharing'] as const)(
+    'offers only deletion of an unsupported type opened on the %s URL', async (initialTab) => {
+      const user = userEvent.setup()
+      unlockedAuthStore()
+      openCurrentEntryMock.mockClear()
+      state.memberIndex = { memberLabel: 'Future entry', entryType: 'unsupported', icon: null }
+      useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+      useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: KEY_ENTRY })
+      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" initialTab={initialTab} />, { wrapper })
+
+      expect(screen.getByText('Reload the page to open this Entry.')).toBeInTheDocument()
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Delete Entry'])
+      expect(openCurrentEntryMock).not.toHaveBeenCalled()
+      await user.click(screen.getByRole('button', { name: 'Delete Entry' }))
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete Entry' }))
+      expect(deleteMutateMock).toHaveBeenCalledWith('entry-1', expect.anything())
+    })
 
   it('opens read-only and enters the editor only on Edit', async () => {
     const user = userEvent.setup()

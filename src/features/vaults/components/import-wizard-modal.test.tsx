@@ -147,13 +147,14 @@ describe('ImportWizardModal', () => {
     expect(await screen.findByText(/import complete/i)).toBeInTheDocument()
   })
 
-  it('previews archived Entries and skipped deleted and historical rows by reason', async () => {
+  it('previews archived Entries and skipped deleted, historical and unsupported rows by reason', async () => {
     const credential = (name: string) => ({ name, type: 'credential', username: 'user', password: 'pass' })
     const json = JSON.stringify({ version: 1, vaults: [{ entries: [
       { ...credential('Active'), state: 'active' },
       { ...credential('Active'), state: 'active', historical: true },
       { ...credential('Archived'), state: 'archived' },
       { ...credential('Deleted'), state: 'deleted' },
+      { ...credential('Future'), type: 'futureType' },
     ] }] })
     const { container } = render(
       <ImportWizardModal open vault={VAULT} onClose={vi.fn()} />,
@@ -168,6 +169,7 @@ describe('ImportWizardModal', () => {
     expect(counters).toHaveTextContent('1 archived')
     expect(counters).toHaveTextContent('1 skipped (deleted)')
     expect(counters).toHaveTextContent('1 skipped (older versions)')
+    expect(counters).toHaveTextContent('1 skipped (unsupported type)')
 
     await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
     expect(importMutate.mock.calls[0][0].creates.map(({ label, archived }: { label: string; archived?: boolean }) =>

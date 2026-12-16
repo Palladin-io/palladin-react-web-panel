@@ -40,6 +40,7 @@ import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
+import { isUnsupportedEntry } from '../../shared/stores/member-sync-store'
 import {
   ensureWebsiteIconsUntilSettled,
   getPublicAssetsByIds,
@@ -569,6 +570,9 @@ export function useImportEntries() {
           for (const { entryId, entry } of overwrites) {
             try {
               if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
+              if (isUnsupportedEntry(useMemberSyncStore.getState().vaults, input.vaultId, entryId)) {
+                throw new ImportRefusal('typeMismatch')
+              }
               const [detail, grants] = await Promise.all([
                 getCanonicalEntry(input.vaultId, entryId),
                 isScript(entry) ? [] : activeCoveringGrants(input.vaultId, entryId),

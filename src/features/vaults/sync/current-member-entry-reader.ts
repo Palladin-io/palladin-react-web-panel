@@ -15,6 +15,7 @@ import {
   repairMemberSyncGeneration,
 } from './member-sync-lifecycle'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import { isUnsupportedEntry, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 
 export interface OpenCurrentMemberEntryInput {
   userId: string
@@ -45,6 +46,10 @@ export async function openCurrentMemberEntrySecret(
   input: OpenCurrentMemberEntryInput,
   cache: MemberSyncCache | null = memberSyncCache,
 ): Promise<MemberSecretV1> {
+  // Its secret never opens here, and a failed open would discard the healthy ciphertext cache as corrupt.
+  if (isUnsupportedEntry(useMemberSyncStore.getState().vaults, input.vaultId, input.entryId)) {
+    throw new Error('Entry type is not supported by this version')
+  }
   if (!cache) throw new Error('Vault ciphertext cache is unavailable')
   const cached = await cache.readActiveItem(input.userId, input.vaultId, input.entryId)
   if (!cached) throw new Error('Current Member Entry is not available locally')

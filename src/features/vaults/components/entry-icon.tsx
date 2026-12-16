@@ -1,7 +1,7 @@
 import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
 import { useState } from 'react'
 import { Icon } from '../../../shared/components/icon'
-import type { EntryType } from '../types'
+import { ENTRY_TYPE_UNSUPPORTED, type ReadEntryType } from '../types'
 import {
   ENTRY_ICON_COLORS,
   isCustomIconUrl,
@@ -13,7 +13,7 @@ import { parsePublicAssetIconReference } from '@palladin/crypto'
 export interface EntryIconProps {
   /** Raw icon from the entry — a Material glyph name, or a favicon/blob URL. */
   icon: string | null | undefined
-  type: EntryType
+  type: ReadEntryType
   /** Explicit colour override (entry.color); otherwise derived from glyph/type. */
   color?: string | null
   /** Design-pixel size before the global comfortable-density scale. */
@@ -30,7 +30,8 @@ export interface EntryIconProps {
  * one place. Catalog URLs are persisted only after publication, so a failed GET
  * falls back immediately instead of retrying a dead object URL.
  */
-export function EntryIcon({ icon, type, color, size = 32, bare = false }: EntryIconProps) {
+export function EntryIcon({ type, size = 32, bare = false, ...custom }: EntryIconProps) {
+  const { icon, color } = type === ENTRY_TYPE_UNSUPPORTED ? {} : custom
   const [failedValue, setFailedValue] = useState<string | null>(null)
   const presentation = presentationForType(type)
   const publicAsset = parsePublicAssetIconReference(icon)
