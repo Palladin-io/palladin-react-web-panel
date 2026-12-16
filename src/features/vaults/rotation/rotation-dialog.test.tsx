@@ -88,6 +88,18 @@ describe('RotationHost', () => {
     expect(useRotationStore.getState().completed?.removed).toEqual(['Build bot', 'Anna Kowalska'])
   })
 
+  it('keeps naming the removed principals once their rotation is no longer pending', async () => {
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]) })
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    act(() => openRotation())
+    renderHost()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    await waitFor(() => expect(screen.getByText('All vaults use new keys.')).toBeInTheDocument())
+    expect(screen.getByText('Build bot, Anna Kowalska')).toBeInTheDocument()
+  })
+
   it('stops at a failed Vault, keeps its key and offers a retry', async () => {
     mocks.rotateVault.mockRejectedValueOnce(new Error('offline'))
     act(() => openRotation())

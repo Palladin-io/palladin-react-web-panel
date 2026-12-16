@@ -42,8 +42,11 @@ function RotationDialog() {
   const { t } = useTranslation()
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
-  const removedNames = useRemovedPrincipalNames(overview.rotations)
+  const pendingNames = useRemovedPrincipalNames(overview.rotations)
+  const completedNames = useRotationStore((state) => state.completed?.removed)
   const { rows, ready, running, manual } = overview
+  // A committed rotation leaves the pending list together with its reasons.
+  const removedNames = overview.rotations.length > 0 ? pendingNames : completedNames ?? []
   const failed = rows.some((row) => row.step === 'failed')
   const ownDone = !running && ready.length === 0
   return (
