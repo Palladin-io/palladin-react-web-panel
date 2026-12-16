@@ -1,7 +1,9 @@
+import { HTTPError } from 'ky'
 import { z } from 'zod'
 import { sha256Base64Url } from '../../../shared/crypto/digest'
 import { api } from '../../../shared/api/client'
 import { encodeBase64Url, type EncryptedAssetMediaType, type EncryptedAssetTarget } from '@palladin/crypto'
+import { SupersededAssetKeyError } from './superseded-asset-key'
 
 const canonicalUuid = z.string().uuid().refine((value) => value === value.toLowerCase())
 export const encryptedAssetMetadataSchema = z.object({
@@ -15,6 +17,12 @@ export const encryptedAssetMetadataSchema = z.object({
   downloadUrl: z.string().url().optional(),
 })
 
+async function targetsSupersededKey(error: unknown): Promise<boolean> {
+  if (!(error instanceof HTTPError) || error.response.status !== 409) return false
+  const body = await error.response.clone().text().catch(() => '')
+  return body.includes('errors.backend.asset-vault-key-superseded')
+}
+
 export interface EncryptedAssetUpload {
   vaultId: string
   assetId: string
@@ -26,17 +34,22 @@ export interface EncryptedAssetUpload {
 
 export async function uploadEncryptedAsset(input: EncryptedAssetUpload): Promise<void> {
   const ciphertextSha256 = sha256Base64Url(input.ciphertext)
-  await api.post(`api/vaults/${input.vaultId}/assets`, {
-    json: {
-      vaultId: input.vaultId,
-      assetId: input.assetId,
-      target: input.target,
-      entryId: input.entryId ?? null,
-      mediaType: input.mediaType,
-      ciphertext: encodeBase64Url(input.ciphertext),
-      ciphertextSha256,
-    },
-  })
+  try {
+    await api.post(`api/vaults/${input.vaultId}/assets`, {
+      json: {
+        vaultId: input.vaultId,
+        assetId: input.assetId,
+        target: input.target,
+        entryId: input.entryId ?? null,
+        mediaType: input.mediaType,
+        ciphertext: encodeBase64Url(input.ciphertext),
+        ciphertextSha256,
+      },
+    })
+  } catch (error) {
+    if (await targetsSupersededKey(error)) throw new SupersededAssetKeyError()
+    throw error
+  }
 }
 
 async function readBoundedCiphertext(response: Response, expectedLength: number): Promise<Uint8Array> {

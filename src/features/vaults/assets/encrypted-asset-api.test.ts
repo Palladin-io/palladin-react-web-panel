@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HTTPError, type NormalizedOptions } from 'ky'
 import { encodeBase64Url } from '@palladin/crypto'
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))
 
 import { downloadEncryptedAsset, uploadEncryptedAsset } from './encrypted-asset-api'
+import { SupersededAssetKeyError } from './superseded-asset-key'
 
 const vaultId = '11112233-4455-4677-8899-aabbccddeeff'
 const assetId = '22222233-4455-4677-8899-aabbccddeeff'
@@ -50,6 +52,17 @@ describe('encrypted presentation asset transport', () => {
     }) })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(ciphertext, { status: 200 })))
     await expect(downloadEncryptedAsset(vaultId, assetId)).resolves.toMatchObject(expected)
+  })
+
+  it.each([
+    ['errors.backend.asset-vault-key-superseded', true],
+    ['errors.backend.other-conflict', false],
+  ])('reports a superseded Vault key only for its own conflict: %s', async (code, superseded) => {
+    const response = new Response(JSON.stringify({ errors: { generalErrors: [code] } }), { status: 409 })
+    apiMock.post.mockRejectedValue(new HTTPError(response, new Request('https://api.test/assets'), {} as NormalizedOptions))
+    const error = await uploadEncryptedAsset({ vaultId, assetId, target: 1, mediaType: 'image/png', ciphertext: Uint8Array.of(1) })
+      .catch((reason: unknown) => reason)
+    expect(error instanceof SupersededAssetKeyError).toBe(superseded)
   })
 
   it('accepts additive transport metadata while authenticating the downloaded bytes', async () => {
