@@ -133,6 +133,7 @@ export function useKeyRotationOverview() {
   const pending = usePendingRotations(canRotate)
   const memberVaults = useMemberSyncStore((state) => state.vaults)
   const manualVaultIds = useRotationStore((state) => state.manualVaultIds)
+  const manual = useRotationStore((state) => state.manualVaultIds !== null && !state.joinsPending)
   const steps = useRotationStore((state) => state.steps)
   const stepRotationIds = useRotationStore((state) => state.stepRotationIds)
   const running = useRotationStore((state) => state.running)
@@ -147,24 +148,27 @@ export function useKeyRotationOverview() {
   const pendingByVault = useMemo(() => new Map(rotations.map((rotation) => [rotation.vaultId, rotation])), [rotations])
 
   const rows = useMemo<RotationVaultRow[]>(() => {
-    const ids = manualVaultIds ?? [...new Set([
-      ...rotations.map((rotation) => rotation.vaultId), ...ownFinished.map((rotation) => rotation.vaultId), ...Object.keys(steps),
+    const ids = manual ? manualVaultIds ?? [] : [...new Set([
+      ...rotations.map((rotation) => rotation.vaultId), ...ownFinished.map((rotation) => rotation.vaultId),
+      ...(manualVaultIds ?? []), ...Object.keys(steps),
     ])]
     return ids.map((id) => {
       // A Vault whose name is not decrypted yet must stay listed, or the rotation would look complete without it.
       const metadata = memberVaults.get(id)?.metadata
       const rotation = pendingByVault.get(id)
       const superseded = steps[id] === 'done' && rotation && !isRotatedHere({ steps, stepRotationIds }, rotation)
-      const step = superseded ? 'pending' : steps[id] ?? (manualVaultIds || rotation ? 'pending' : 'done')
+      const step = superseded ? 'pending' : steps[id] ?? (manualVaultIds?.includes(id) || rotation ? 'pending' : 'done')
       return {
         id, name: metadata?.name ?? shortenKey(id), step,
         icon: presentationIconReference(metadata?.icon ?? null) ?? DEFAULT_VAULT_ICON, color: metadata?.color ?? DEFAULT_VAULT_COLOR,
       }
     })
-  }, [manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, stepRotationIds, steps])
+  }, [manual, manualVaultIds, memberVaults, ownFinished, pendingByVault, rotations, stepRotationIds, steps])
 
   const removedNames = useRemovedPrincipalNames(useMemo(() => [...rotations, ...ownFinished], [ownFinished, rotations]))
-  const manual = manualVaultIds !== null
+  // A manual run covers only the chosen Vaults; others may still wait for their own rotation.
+  const outstanding = otherVaults !== null
+    || rotations.some((rotation) => !isRotatedHere({ steps, stepRotationIds }, rotation))
 
   return {
     canRotate,
@@ -173,6 +177,7 @@ export function useKeyRotationOverview() {
     removedNames: [...new Set([...(runRemoved ?? []), ...removedNames, ...removedElsewhere])],
     others: manual ? null : otherVaults,
     known: isKnown(pending) && recentKnown && othersKnown,
+    outstanding,
     pendingFailed: pending.data === undefined && pending.isError,
     retryPending: pending.refetch,
     pendingByVault,

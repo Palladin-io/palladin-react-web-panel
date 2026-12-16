@@ -9,13 +9,14 @@ const mocks = vi.hoisted(() => ({
   pending: vi.fn(),
   pendingQuery: vi.fn(),
   refetch: vi.fn(),
+  history: vi.fn(),
   others: vi.fn(),
   recent: vi.fn(),
   members: vi.fn(),
 }))
 vi.mock('./rotation-engine', () => ({ rotateVault: mocks.rotateVault }))
 vi.mock('./rotation-api', () => ({
-  startRotation: mocks.startRotation, listRotationHistory: vi.fn(),
+  startRotation: mocks.startRotation, listRotationHistory: () => mocks.history(),
   listOtherVaultRotations: async () => mocks.others(), listRecentRotations: async () => mocks.recent(),
 }))
 vi.mock('../../../shared/api/organization-members-api', async (actual) => ({
@@ -41,6 +42,7 @@ vi.mock('../../auth', () => {
   }
 })
 
+import { AllKeysZone, VaultKeyZone } from './rotation-actions'
 import { RotationHost } from './rotation-dialog'
 import { closeRotation, openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -313,6 +315,56 @@ describe('RotationHost', () => {
     await screen.findByText('Production')
     expect(screen.queryByText('Vaults you cannot rotate')).not.toBeInTheDocument()
     expect(screen.queryByText('Team')).not.toBeInTheDocument()
+  })
+})
+
+describe('rotation entry points while another Vault is pending', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useRotationStore.setState(useRotationStore.getInitialState())
+    useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team'), vault('vault-b', 'Production')]) as never })
+    mocks.pendingQuery.mockReturnValue(undefined)
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    mocks.others.mockReturnValue([])
+    mocks.recent.mockReturnValue([])
+    mocks.history.mockResolvedValue({ items: [] })
+    mocks.rotateVault.mockResolvedValue(undefined)
+    mocks.startRotation.mockResolvedValue({ id: 'rotation-b' })
+  })
+  const renderWith = (zone: ReactNode) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(<QueryClientProvider client={client}>{zone}<RotationHost /></QueryClientProvider>)
+  }
+
+  it('rotates the chosen Vault, not the pending one, and does not claim that all are done', async () => {
+    renderWith(<VaultKeyZone vaultId="vault-b" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate keys' }))
+    const dialog = screen.getByRole('dialog', { name: 'Rotate keys' })
+    expect(dialog).toHaveTextContent('Production')
+    expect(dialog).not.toHaveTextContent('Team')
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    await waitFor(() => expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument())
+    expect(mocks.rotateVault.mock.calls.map(([input]) => [input.vaultId, input.rotationId])).toEqual([['vault-b', 'rotation-b']])
+    await waitFor(() => expect(useRotationStore.getState().running).toBe(false))
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('joins the pending rotation from the settings of the pending Vault', () => {
+    renderWith(<VaultKeyZone vaultId="vault-a" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate keys' }))
+    expect(screen.getByRole('dialog', { name: 'Rotate keys' })).toHaveTextContent('Build bot, Anna Kowalska')
+  })
+
+  it('rotates every Vault from the security settings, reusing the pending rotation', async () => {
+    renderWith(<AllKeysZone />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate all keys' }))
+    expect(screen.getByText('Build bot, Anna Kowalska')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 2 vaults' }))
+
+    await waitFor(() => expect(mocks.rotateVault.mock.calls.map(([input]) => [input.vaultId, input.rotationId]))
+      .toEqual([['vault-a', 'rotation-a'], ['vault-b', 'rotation-b']]))
+    expect(mocks.startRotation).toHaveBeenCalledExactlyOnceWith('vault-b', expect.anything())
   })
 })
 

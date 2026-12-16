@@ -45,12 +45,12 @@ function RotationDialog() {
   const { t } = useTranslation()
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
-  const { rows, ready, running, manual, removedNames, others, known, pendingFailed } = overview
+  const { rows, ready, running, manual, removedNames, others, known, outstanding, pendingFailed } = overview
   const failed = rows.some((row) => row.step === 'failed')
   const ownDone = !running && ready.length === 0
   const unloaded = rows.length === 0 && !known
   const completion = !ownDone || !known ? null
-    : !others ? (rows.length > 0 ? 'rotation.allDone' : null) : others.waitingCount > 0 ? 'rotation.partialDone' : null
+    : !others ? (rows.length > 0 && !outstanding ? 'rotation.allDone' : null) : others.waitingCount > 0 ? 'rotation.partialDone' : null
   return (
     <ModalShell ariaLabel={t('rotation.title')} title={t('rotation.title')} width={560} trapFocus onClose={closeRotation}
       footer={(

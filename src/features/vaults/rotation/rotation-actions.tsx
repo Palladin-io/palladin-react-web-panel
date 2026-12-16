@@ -36,7 +36,7 @@ export function VaultKeyZone({ vaultId }: { vaultId: string }) {
       description={needed ? t('rotation.recommended') : t('rotation.lastRotatedValue', { date: last ? date(last) : t('rotation.never') })}>
       <div className="flex gap-2">
         <Button variant="subtle" size="sm" onClick={() => openKeyHistory(vaultId)}>{t('rotation.history.open')}</Button>
-        <Button variant="accent" size="sm" onClick={() => openManualRotation([vaultId], pendingByVault.size > 0)}>
+        <Button variant="accent" size="sm" onClick={needed ? openRotation : () => openManualRotation([vaultId], false)}>
           {t('rotation.card.action')}
         </Button>
       </div>

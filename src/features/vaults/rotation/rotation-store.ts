@@ -18,8 +18,10 @@ export interface OtherRotationsSummary {
 interface RotationUiState {
   dialogOpen: boolean
   removal: { kind: AccessRemovalKind; name: string } | null
-  /** Vaults the user chose for a manual rotation while no removal rotation is pending. */
+  /** Vaults the user chose to rotate by hand. */
   manualVaultIds: string[] | null
+  /** The chosen Vaults are rotated together with the pending removal rotations. */
+  joinsPending: boolean
   /** Progress of Vaults rotated in this tab; ids and steps only, never key material. */
   steps: Record<string, VaultRotationStep>
   /** The rotation each step belongs to; a later rotation of the same Vault starts over. */
@@ -34,6 +36,7 @@ export const useRotationStore = create<RotationUiState>(() => ({
   dialogOpen: false,
   removal: null,
   manualVaultIds: null,
+  joinsPending: false,
   steps: {},
   stepRotationIds: {},
   running: false,
@@ -42,7 +45,7 @@ export const useRotationStore = create<RotationUiState>(() => ({
 }))
 
 export const openRotation = () => useRotationStore.setState({ dialogOpen: true, removal: null })
-const NO_PROGRESS = { manualVaultIds: null, steps: {}, stepRotationIds: {}, runRemoved: null }
+const NO_PROGRESS = { manualVaultIds: null, joinsPending: false, steps: {}, stepRotationIds: {}, runRemoved: null }
 export const closeRotation = () => useRotationStore.setState((state) => ({
   dialogOpen: false,
   ...(state.running ? {} : NO_PROGRESS),
@@ -57,11 +60,11 @@ export const openKeyHistory = (vaultId: string | null) => useRotationStore.setSt
 export const showAccessRemoved = (kind: AccessRemovalKind, name: string) =>
   useRotationStore.setState({ removal: { kind, name } })
 
-/** A manual rotation joins a pending removal rotation instead of starting a second one. */
-export function openManualRotation(vaultIds: string[], hasPendingRotation: boolean) {
-  useRotationStore.setState(hasPendingRotation
-    ? { dialogOpen: true, removal: null }
-    : { dialogOpen: true, removal: null, manualVaultIds: vaultIds, steps: {}, stepRotationIds: {} })
+/** Opens the chosen Vaults, optionally next to the pending removal rotations; a run in progress is only shown. */
+export function openManualRotation(vaultIds: string[], joinsPending: boolean) {
+  useRotationStore.setState((state) => ({
+    dialogOpen: true, removal: null, ...(state.running ? {} : { ...NO_PROGRESS, manualVaultIds: vaultIds, joinsPending }),
+  }))
 }
 
 export function setVaultStep(vaultId: string, step: VaultRotationStep) {
