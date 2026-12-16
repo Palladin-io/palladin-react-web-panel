@@ -57,6 +57,7 @@ import {
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
+  isGenericEntryType,
   normalizeEntryType,
   type CustomField,
   type TotpParams,
@@ -171,7 +172,7 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
       message={t('vault.entry.detail.loadError')}
       onRetry={async () => { useMemberSyncStore.getState().retry() }}
     />
-  ) : entryType === ENTRY_TYPE_UNSUPPORTED ? (
+  ) : !isGenericEntryType(entryType) ? (
     <UnsupportedEntry
       key={entryId}
       vault={vault.data}

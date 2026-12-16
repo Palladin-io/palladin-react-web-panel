@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../auth'
 import { useMemberSyncStore, type MemberIndexRecord } from '../vaults/sync/member-sync-store'
 import { getAdministrativeSearch, type RemoteSearchResult } from './search-api'
-import { memberIndexSearchValues, presentationIconReference, type ReadVaultEntryTypeName } from '@palladin/crypto'
+import { memberIndexSearchValues, presentationIconReference, type ReadMemberIndexV1, type ReadVaultEntryTypeName } from '@palladin/crypto'
 
 const MIN_QUERY_LENGTH = 2
 const MAXIMUM_QUERY_LENGTH = 128
@@ -20,6 +20,8 @@ export type SearchResultItem =
       vaultId: string
       name: string
       vaultName: string
+      /** Shown next to the Vault name of an MCP server only. */
+      host?: string
       entryType: ReadVaultEntryTypeName
       icon?: string
       color?: string
@@ -60,6 +62,10 @@ function displayIcon(reference: string | undefined): string | undefined {
   return undefined
 }
 
+function mcpHost(payload: ReadMemberIndexV1): { host?: string } {
+  return payload.entryType === 'mcp' && payload.urlDomain ? { host: payload.urlDomain } : {}
+}
+
 function localCandidates(vaults: ReturnType<typeof useMemberSyncStore.getState>['vaults']): LocalCandidate[] {
   const candidates: LocalCandidate[] = []
   for (const [vaultId, vault] of vaults) {
@@ -86,6 +92,7 @@ function localCandidates(vaults: ReturnType<typeof useMemberSyncStore.getState>[
           name: entry.payload.memberLabel,
           vaultName: vault.metadata.name,
           entryType: entry.payload.entryType,
+          ...mcpHost(entry.payload),
           ...(entryIcon ? { icon: entryIcon } : {}),
           ...(entry.payload.color ? { color: entry.payload.color } : {}),
         },
@@ -129,6 +136,7 @@ export function recentLocalEntries(
           type: 'entry', id: record.entryId, vaultId,
           name: record.payload.memberLabel, vaultName: vault.metadata.name,
           entryType: record.payload.entryType,
+          ...mcpHost(record.payload),
           ...(entryIcon ? { icon: entryIcon } : {}),
           ...(record.payload.color ? { color: record.payload.color } : {}),
         },

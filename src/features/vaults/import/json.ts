@@ -1,4 +1,4 @@
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, isGenericEntryType, normalizeEntryType } from '../types'
 import type { RawEntry } from './normalize'
 import type { ImportFormat } from './types'
 
@@ -209,7 +209,7 @@ const palladin: JsonProfile = {
         if (!isObject(entry)) continue
         const type = normalizeEntryType(entry.type)
         out.push({
-          ...(type === ENTRY_TYPE_UNSUPPORTED ? { unsupported: 'unsupportedType' } : { type }),
+          ...(isGenericEntryType(type) ? { type } : { unsupported: 'unsupportedType' }),
           sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),

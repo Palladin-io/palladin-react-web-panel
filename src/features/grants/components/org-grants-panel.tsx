@@ -32,7 +32,8 @@ import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
-import { isUnsupportedEntry, useMemberSyncStore } from '../../vaults/sync/member-sync-store'
+import { isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { useMemberSyncStore } from '../../vaults/sync/member-sync-store'
 import {
   formatGrantDate,
   formatRelativeTime,
@@ -133,7 +134,8 @@ export function OrgGrantsPanel({
           const entryLabel = grant.entryLabel
             ?? (!entry?.corrupt ? entry?.payload?.memberLabel ?? null : null)
           const canGrantAgain = grant.canGrantAgain
-            && !isUnsupportedEntry(memberVaults, grant.vaultId, grant.scriptEntryId ?? grant.entryId)
+            && isGenericEntryType(normalizeEntryType(
+              memberVault?.entries.get(grant.scriptEntryId ?? grant.entryId ?? '')?.payload?.entryType))
           return vaultName !== grant.vaultName || entryLabel !== grant.entryLabel || canGrantAgain !== grant.canGrantAgain
             ? { ...grant, vaultName, entryLabel, canGrantAgain }
             : grant

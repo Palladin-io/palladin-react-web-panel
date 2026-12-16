@@ -61,7 +61,7 @@ describe('ExportDialog', () => {
   it('counts the unsupported entries left out of the chosen scope', async () => {
     const entry = (state: string, entryType: string) => ({ state, payload: { entryType } })
     useMemberSyncStore.setState({ vaults: new Map([['vault-1', { entries: new Map([
-      ['a', entry('active', 'unsupported')], ['b', entry('active', 'key')], ['c', entry('archived', 'unsupported')],
+      ['a', entry('active', 'unsupported')], ['b', entry('active', 'key')], ['c', entry('archived', 'mcp')],
     ]) }]]) as never })
     render(<ExportDialog open vaults={VAULTS} onClose={vi.fn()} />, { wrapper })
     const row = screen.getByText('Entries of unsupported type left out').parentElement!

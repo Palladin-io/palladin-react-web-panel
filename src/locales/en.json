@@ -2362,5 +2362,6 @@
   "emergencyKit.savedConfirm": "I have saved my Emergency Kit",
   "auth.issues.confirmRecoverySaved": "Confirm that your recovery key is saved",
   "auth.issues.confirmKitSaved": "Confirm that your Emergency Kit is saved",
-  "extensionConnect.connected": "Extension connected"
+  "extensionConnect.connected": "Extension connected",
+  "mcp.type": "MCP server"
 }

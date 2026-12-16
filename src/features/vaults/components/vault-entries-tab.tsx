@@ -10,7 +10,7 @@ import { Icon } from '../../../shared/components/icon'
 import { LoadMoreSentinel } from '../../../shared/components/load-more-sentinel'
 import { HOVERABLE_CARD_CLASSES } from '../../../shared/lib/styles'
 import { shortenKey } from '../../../shared/lib/shorten-key'
-import { ENTRY_TYPE_UNSUPPORTED, type Vault } from '../types'
+import { ENTRY_TYPE_UNSUPPORTED, isGenericEntryType, type Vault } from '../types'
 import { usePersistedEntriesList } from '../use-entries-list-ui'
 import {
   useMemberEntryList,
@@ -83,7 +83,7 @@ export function VaultEntriesTab({ vault }: VaultEntriesTabProps) {
   const renderLimit = renderWindow.context === renderContext ? renderWindow.limit : 50
   const renderedEntries = visibleEntries.slice(0, renderLimit)
   const restorableArchived = entries.items.filter((entry) => entry.state === 'archived' && !entry.corrupt
-    && entry.type !== ENTRY_TYPE_UNSUPPORTED)
+    && isGenericEntryType(entry.type))
 
   const restoreEntries = async (entryIds: string[]) => {
     try {
@@ -293,6 +293,7 @@ function LifecycleEntryRow({ vaultId, entry, selected, restoring, retentionExpir
 }) {
   const { t, i18n } = useTranslation()
   const unsupported = !entry.corrupt && entry.type === ENTRY_TYPE_UNSUPPORTED
+  const restorable = isGenericEntryType(entry.type)
   const content = (
     <>
       <EntryIcon icon={entry.icon ?? undefined} type={entry.type} />
@@ -320,7 +321,7 @@ function LifecycleEntryRow({ vaultId, entry, selected, restoring, retentionExpir
   if (entry.state === 'deleted') return (
     <div className={`${interactiveClasses} cursor-default`}>
       {content}
-      {unsupported ? null : <Button variant="outline" size="sm" icon="restore" disabled={restoring} onClick={onRestore}>
+      {!restorable ? null : <Button variant="outline" size="sm" icon="restore" disabled={restoring} onClick={onRestore}>
         {t('vault.entries.restore')}
       </Button>}
       <Button variant="danger" size="sm" icon="delete" disabled={restoring} onClick={onDestroy}>
@@ -330,7 +331,7 @@ function LifecycleEntryRow({ vaultId, entry, selected, restoring, retentionExpir
   )
   return (
     <div className={`${interactiveClasses} cursor-default`}>
-      {unsupported ? null : <input
+      {!restorable ? null : <input
         type="checkbox"
         aria-label={t('vault.entries.selectArchived', { name: entry.label })}
         checked={selected}
@@ -343,7 +344,7 @@ function LifecycleEntryRow({ vaultId, entry, selected, restoring, retentionExpir
       >
         {content}
       </Link>
-      {unsupported ? null : <Button variant="outline" size="sm" icon="restore" disabled={restoring} onClick={onRestore}>
+      {!restorable ? null : <Button variant="outline" size="sm" icon="restore" disabled={restoring} onClick={onRestore}>
         {t('vault.entries.restore')}
       </Button>}
     </div>

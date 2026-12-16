@@ -11,6 +11,7 @@ import { useMemberSyncStore } from './sync/member-sync-store'
 import { globalEntries, useGlobalEntriesUi } from './global-entries-model'
 import { EntryNavigationRow } from './components/entry-navigation-row'
 import { ENTRY_TYPE_LABEL_KEYS } from './components/entry-presentation'
+import { ENTRY_TYPE_MCP } from './types'
 import { EntryListHeader } from './components/entry-list-header'
 import { GlobalCreateEntry } from './components/global-create-entry'
 
@@ -54,7 +55,8 @@ export function GlobalEntriesPanel({ selectedEntryId, selectedVaultId }: { selec
         : <div className="flex flex-col gap-2">{items.slice(0, ui.renderLimit).map((entry) => <EntryNavigationRow
           key={`${entry.vaultId}:${entry.id}`} vaultId={entry.vaultId} entryId={entry.id}
           label={entry.label} type={entry.type} icon={entry.icon}
-          subtitle={`${entry.vaultName} · ${entry.corrupt ? t('entries.unavailable') : t(ENTRY_TYPE_LABEL_KEYS[entry.type])}`}
+          subtitle={`${entry.vaultName} · ${entry.corrupt ? t('entries.unavailable')
+            : entry.type === ENTRY_TYPE_MCP && entry.urlDomain ? entry.urlDomain : t(ENTRY_TYPE_LABEL_KEYS[entry.type])}`}
           isSelected={selectedEntryId === entry.id && selectedVaultId === entry.vaultId}
           fromEntries disabled={entry.corrupt}
         />)}<LoadMoreSentinel hasNextPage={ui.renderLimit < items.length} isFetchingNextPage={false} isFetchNextPageError={false} onLoadMore={() => useGlobalEntriesUi.setState({ renderLimit: ui.renderLimit + 100 })} /></div>}

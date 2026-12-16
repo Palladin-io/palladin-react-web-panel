@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from './types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_UNSUPPORTED, isGenericEntryType, normalizeEntryType } from './types'
 
 describe('normalizeEntryType', () => {
   // The backend serialises EntryType as a camelCase string via
@@ -25,5 +25,11 @@ describe('normalizeEntryType', () => {
     expect(normalizeEntryType(undefined)).toBe(ENTRY_TYPE_CREDENTIAL)
     expect(normalizeEntryType('futureType')).toBe(ENTRY_TYPE_UNSUPPORTED)
     expect(normalizeEntryType(9)).toBe(ENTRY_TYPE_UNSUPPORTED)
+  })
+
+  it('reads an MCP server and keeps it, like an unknown type, out of the generic flows', () => {
+    expect(normalizeEntryType('mcp')).toBe(ENTRY_TYPE_MCP)
+    expect(normalizeEntryType(5)).toBe(ENTRY_TYPE_MCP)
+    expect([0, 1, 2, 3, 5, 9].map((value) => isGenericEntryType(normalizeEntryType(value)))).toEqual([true, true, true, true, false, false])
   })
 })

@@ -57,6 +57,13 @@ Entry Sharing lists each link as a compact, responsive table row with recipient,
 
 ## Key patterns
 
+### MCP server Entries
+
+An MCP server (`entryType: 'mcp'`, `ENTRY_TYPE_MCP`) is a separate slice in `mcp/`, not a variant of the
+generic Entry editor. `isGenericEntryType` keeps it out of edit, reveal, copy, share, per-field grants,
+Script references, restore, import and export; `fromMemberSecret` refuses it, because its content carries keys.
+List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `dns` glyph as the fallback.
+
 ### Entry types added by a newer client
 
 `openMemberIndex` reports a type this build does not know as `unsupported`; `normalizeEntryType`

@@ -223,7 +223,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it.each(['creditCard', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
+  it.each(['creditCard', 'mcp', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
     useMemberSyncStore.setState({
       vaults: new Map([['v1', {
         vaultId: 'v1', status: 'ready', failureKind: null, metadata: null, structure: {},
@@ -245,10 +245,11 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it('excludes credit cards and unsupported types from cross-vault granular targets', async () => {
+  it('excludes credit cards, MCP servers and unsupported types from cross-vault granular targets', async () => {
     localSearch.entries = [
       { id: 'card', vaultId: 'v2', vaultName: 'Vault', label: 'Company card', type: 3 },
       { id: 'future', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy future', type: -1 },
+      { id: 'mcp', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy server', type: 5 },
       { id: 'credential', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy login', type: 1 },
     ]
     const user = userEvent.setup()
@@ -258,6 +259,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Company card')).not.toBeInTheDocument()
+    expect(screen.queryByText('Deploy server')).not.toBeInTheDocument()
     expect(screen.queryByText('Deploy future')).not.toBeInTheDocument()
   })
 

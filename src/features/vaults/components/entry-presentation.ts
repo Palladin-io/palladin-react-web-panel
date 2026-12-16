@@ -1,7 +1,7 @@
 import { credentialHost } from '@palladin/crypto'
 import { getDomain } from 'tldts'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED,
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED,
   type EntryType, type ReadEntryType,
 } from '../types'
 
@@ -10,6 +10,7 @@ export const ENTRY_TYPE_LABEL_KEYS: Record<ReadEntryType, string> = {
   [ENTRY_TYPE_CREDENTIAL]: 'entries.type.credential',
   [ENTRY_TYPE_SCRIPT]: 'entries.type.script',
   [ENTRY_TYPE_CREDIT_CARD]: 'entries.type.creditCard',
+  [ENTRY_TYPE_MCP]: 'mcp.type',
   [ENTRY_TYPE_UNSUPPORTED]: 'entries.type.unsupported',
 }
 
@@ -119,6 +120,12 @@ const CREDIT_CARD_PRESENTATION: EntryPresentation = {
   ...CREDENTIAL_PRESENTATION,
   defaultIcon: 'credit_card',
 }
+// Neutral, as in the extension and on mobile.
+const MCP_PRESENTATION: EntryPresentation = {
+  defaultIcon: 'dns',
+  iconColor: '#8A95A6',
+  iconBg: 'transparent',
+}
 const UNSUPPORTED_PRESENTATION: EntryPresentation = {
   defaultIcon: 'help',
   iconColor: 'var(--cv-t3)',
@@ -129,6 +136,7 @@ export function presentationForType(type: ReadEntryType): EntryPresentation {
   if (type === ENTRY_TYPE_KEY) return KEY_PRESENTATION
   if (type === ENTRY_TYPE_SCRIPT) return SCRIPT_PRESENTATION
   if (type === ENTRY_TYPE_CREDIT_CARD) return CREDIT_CARD_PRESENTATION
+  if (type === ENTRY_TYPE_MCP) return MCP_PRESENTATION
   if (type === ENTRY_TYPE_UNSUPPORTED) return UNSUPPORTED_PRESENTATION
   return CREDENTIAL_PRESENTATION
 }
