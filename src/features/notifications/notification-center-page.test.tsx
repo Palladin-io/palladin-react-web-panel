@@ -117,6 +117,10 @@ vi.mock("../grants", async (importOriginal) => ({
   useGrantHistoryMetadata: () => grantHistoryMetadata,
 }));
 
+vi.mock("../vaults/mcp/use-mcp-server", () => ({ useMcpChangeCounts: (heads: { entryId: string }[]) => Object.fromEntries(heads.map(({ entryId }) => [entryId, 3])) }));
+vi.mock("../vaults/mcp/components/mcp-catalog-review-dialog", () => ({
+  McpCatalogReviewDialog: ({ vaultId, entryId }: { vaultId: string; entryId: string }) => <div role="dialog" aria-label="Catalog change">{vaultId}/{entryId}</div>,
+}));
 const submissionsState = vi.hoisted(() => ({
   canReview: false,
   pending: [] as unknown[],
@@ -334,7 +338,7 @@ describe("NotificationCenterPage", () => {
     beforeEach(() => {
       pendingState.type = "mcpAccess";
       useMemberSyncStore.setState({ vaults: new Map([["v1", { metadata: { name: "Production" }, entries: new Map([["e1", {
-        corrupt: false, payload: { entryType: "mcp", memberLabel: "Analytics", urlDomain: "mcp.example.com" },
+        entryId: "e1", corrupt: false, payload: { entryType: "mcp", memberLabel: "Analytics", urlDomain: "mcp.example.com" },
       }]]) }]]) as never });
     });
     afterEach(() => {
@@ -353,6 +357,20 @@ describe("NotificationCenterPage", () => {
       expect(denyMcpMutate).toHaveBeenCalledWith({ vaultId: "v1", grantId: "g1" }, expect.anything());
       fireEvent.click(within(card).getByRole("button", { name: "Review" }));
       expect(await screen.findByRole("dialog", { name: "MCP access" })).toHaveTextContent("g1");
+    });
+
+    it("shows a waiting tool change with its size and opens the review", () => {
+      const original = items[0];
+      items[0] = { ...original, type: "mcp_catalog_pending", metadata: { vaultId: "v1", entryId: "e1", changeId: "c1", agentId: "a1" } };
+      try {
+        renderPage();
+        const card = screen.getByRole("article", { name: "Catalog change" });
+        expect(card).toHaveTextContent("Analytics · Production");
+        expect(card).toHaveTextContent("3 changes");
+        expect(within(card).queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
+        fireEvent.click(within(card).getByRole("button", { name: "Review" }));
+        expect(screen.getByRole("dialog", { name: "Catalog change" })).toHaveTextContent("v1/e1");
+      } finally { items[0] = original; }
     });
 
     it("says so instead of failing when the request was decided on another device", async () => {

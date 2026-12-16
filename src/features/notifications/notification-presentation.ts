@@ -203,6 +203,8 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.mcpAccessPending'
     case MCP_SUBMISSION_PENDING:
       return 'notifications.type.mcpSubmissionPending'
+    case 'mcp_catalog_pending':
+      return 'notifications.type.mcpCatalogPending'
     default:
       return 'notifications.type.generic'
   }
@@ -372,6 +374,20 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
           metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
+        ],
+      }
+
+    case 'mcp_catalog_pending':
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpCatalogPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          metaRow(item, 'notifications.card.rowMcpChanges', 'mcpChanges'),
         ],
       }
 

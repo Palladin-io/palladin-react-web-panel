@@ -61,7 +61,10 @@ import {
   notificationGrantContext,
   type NotificationGrantContext,
 } from "./notification-grant-context";
-import { mcpAccessItem, mcpSubmissionItem } from "./mcp-inbox-item";
+import { McpCatalogReviewDialog } from "../vaults/mcp/components/mcp-catalog-review-dialog";
+import { useMcpChangeCounts } from "../vaults/mcp/use-mcp-server";
+import { mcpEntryHead } from "../vaults/mcp/use-mcp-entry-head";
+import { mcpAccessItem, mcpCatalogItem, mcpSubmissionItem } from "./mcp-inbox-item";
 import { MCP_ACCESS_PENDING, MCP_SUBMISSION_PENDING } from "./notification-presentation";
 import type { NotificationItem } from "./notifications-api";
 import {
@@ -268,6 +271,13 @@ export function NotificationCenterPage({
       ),
     [notifications.data, memberVaults, agentsById, submissionsById],
   );
+  const mcpChangeHeads = useMemo(() => {
+    const pending = items.filter((item) => item.type === "mcp_catalog_pending" && item.actionState === "pending");
+    const heads = pending.flatMap((item) => mcpEntryHead(memberVaults, item.metadata?.vaultId, item.metadata?.entryId) ?? []);
+    return [...new Map(heads.map((head) => [head.entryId, head])).values()];
+  }, [items, memberVaults]);
+  const mcpChangeCounts = useMcpChangeCounts(mcpChangeHeads);
+  const [mcpChangeTarget, setMcpChangeTarget] = useState<{ vaultId: string; entryId: string } | null>(null);
   const grantHistoryCoordinates = useMemo(
     () =>
       items.flatMap((item) => {
@@ -302,6 +312,9 @@ export function NotificationCenterPage({
               }),
             )
           : undefined;
+        if (item.type === "mcp_catalog_pending") {
+          return mcpCatalogItem(item, memberVaults, mcpChangeCounts[item.metadata?.entryId ?? ""], t);
+        }
         const mcpSubmission = item.type === "submission_pending"
           ? mcpSubmissions.find(({ submissionId }) => submissionId === item.metadata?.submissionId)
           : undefined;
@@ -332,7 +345,7 @@ export function NotificationCenterPage({
             }
           : item;
       }),
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, mcpSubmissions, memberVaults, pendingGrantReasons, t],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, mcpSubmissions, mcpChangeCounts, memberVaults, pendingGrantReasons, t],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -638,6 +651,7 @@ export function NotificationCenterPage({
                           onDenySubmission={handleDenySubmission}
                           onReviewMcp={openMcpReview}
                           onDenyMcp={handleDenyMcp}
+                          onReviewMcpChange={setMcpChangeTarget}
                           onView={handleView}
                         />
                       }
@@ -784,6 +798,16 @@ export function NotificationCenterPage({
         />
       )}
 
+      {mcpChangeTarget && (
+        <McpCatalogReviewDialog
+          {...mcpChangeTarget}
+          onClose={() => {
+            setMcpChangeTarget(null);
+            refreshFeed();
+          }}
+        />
+      )}
+
       {mcpReviewTarget && (
         <McpAccessReviewDialog grant={mcpReviewTarget} onClose={() => setMcpReviewTarget(null)} />
       )}
@@ -864,6 +888,7 @@ function ActionFooter({
   onDenySubmission,
   onReviewMcp,
   onDenyMcp,
+  onReviewMcpChange,
   onView,
 }: {
   item: NotificationItem;
@@ -885,6 +910,7 @@ function ActionFooter({
   onDenySubmission: (submissionId: string) => void;
   onReviewMcp: (grantId: string) => void;
   onDenyMcp: (vaultId: string, grantId: string) => void;
+  onReviewMcpChange: (server: { vaultId: string; entryId: string }) => void;
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
@@ -913,6 +939,15 @@ function ActionFooter({
           {t("notifications.center.reviewSubmission")}
         </Button>
       </>
+    );
+  }
+
+  const { vaultId, entryId } = item.metadata ?? {};
+  if (item.type === "mcp_catalog_pending" && vaultId && entryId) {
+    return (
+      <Button variant="positive" size="sm" className="flex-1" disabled={busy} onClick={() => onReviewMcpChange({ vaultId, entryId })}>
+        {t("notifications.center.reviewSubmission")}
+      </Button>
     );
   }
 
@@ -1065,6 +1100,7 @@ const FILTERABLE_TYPES = [
   "submission_pending",
   MCP_SUBMISSION_PENDING,
   MCP_ACCESS_PENDING,
+  "mcp_catalog_pending",
   "entry_share_received",
   "agent_pending",
   "grant_pending",

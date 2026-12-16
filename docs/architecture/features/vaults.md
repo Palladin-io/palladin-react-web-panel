@@ -77,7 +77,13 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   approval off approves exactly the shown catalog; switching it on re-seals a waiting proposal as the catalog.
   Requests and audit name a tool only by `toolRef`.
 
-Reconnecting, editing, creating, grants, Inbox decisions, named audit rows and deletion are not implemented yet.
+- A waiting tool change is shown by `McpCatalogChangeReview` in the Tools tab and in the Inbox dialog, with one decision
+  hook. `openMcpCatalogDiff` decides what differs for the member and never relies only on the Agent's marks. Approval seals
+  the proposal unchanged as the next catalog with a policy that accepts exactly it; an outdated decision reloads the server
+  instead of saving. "Used by" comes from the latest tool calls in the audit log.
+- List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
+
+Reconnecting, editing, creating and deletion are not implemented yet.
 
 ### Entry types added by a newer client
 

@@ -31,3 +31,10 @@ export function mcpSubmissionItem(
     ...item.metadata, ...(vaultName ? { vaultName } : {}), mcpServer: submission.name, mcpHost: submission.host, mcpTools: t('mcp.detail.toolCount', { count: submission.toolCount }),
   } }
 }
+
+/** The card of a tool change that waits for approval; `changes` is unknown until the change was opened. */
+export function mcpCatalogItem(item: NotificationItem, vaults: ReadonlyMap<string, DecryptedMemberVault>, changes: number | undefined, t: TFunction): NotificationItem {
+  return { ...item, metadata: {
+    ...item.metadata, ...serverMetadata(item, vaults), ...(changes === undefined ? {} : { mcpChanges: t('mcp.catalog.changeCount', { count: changes }) }),
+  } }
+}

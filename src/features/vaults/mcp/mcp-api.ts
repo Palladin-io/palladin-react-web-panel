@@ -15,6 +15,9 @@ export interface McpServerResponse extends SealedMcpServer {
 }
 
 export interface McpCatalogProposal {
+  changeId: string
+  detectedByAgentId: string | null
+  detectedAt: string
   baseCatalogRevision: string
   proposal: McpObjectEnvelope
 }
@@ -46,6 +49,40 @@ export async function publishMcpCatalog(vaultId: string, entryId: string, public
   changes: McpCatalogChanges
 }): Promise<void> {
   await api.put(`${serverPath(vaultId, entryId)}/catalog`, { json: publication })
+}
+
+export async function approveMcpCatalogChange(vaultId: string, entryId: string, changeId: string, approval: {
+  expectedCatalogRevision: string
+  catalogRef: string
+  catalog: McpObjectEnvelope
+  expectedPolicyRevision: string
+  policy: McpObjectEnvelope
+}): Promise<void> {
+  await api.post(`${serverPath(vaultId, entryId)}/catalog-changes/${changeId}/approve`, { json: approval })
+}
+
+export async function rejectMcpCatalogChange(vaultId: string, entryId: string, changeId: string): Promise<void> {
+  await api.post(`${serverPath(vaultId, entryId)}/catalog-changes/${changeId}/reject`, { json: {} })
+}
+
+export interface McpServerState {
+  vaultId: string
+  entryId: string
+  connectionState: McpConnectionState
+  pendingCatalogChange: boolean
+}
+
+/** The state of every MCP server this member can reach; it has no name or host. */
+export async function listMcpServerStates(signal?: AbortSignal): Promise<McpServerState[]> {
+  const states: McpServerState[] = []
+  for (;;) {
+    const last = states.at(-1)
+    const { items, hasMore } = await api.get('api/mcp-servers', {
+      signal, ...(last ? { searchParams: { afterVaultId: last.vaultId, afterEntryId: last.entryId } } : {}),
+    }).json<{ items: McpServerState[]; hasMore: boolean }>()
+    states.push(...items)
+    if (!hasMore || items.length === 0) return states
+  }
 }
 
 /** At most one of both limits; neither means until revoked. */

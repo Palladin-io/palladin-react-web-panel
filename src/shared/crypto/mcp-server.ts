@@ -140,6 +140,48 @@ export function sealMcpProposalAsCatalog(
   }
 }
 
+export interface McpCatalogDiff {
+  next: McpCatalogV1
+  added: McpCatalogTool[]
+  changed: { before: McpCatalogTool; after: McpCatalogTool }[]
+  removed: McpCatalogTool[]
+}
+
+/**
+ * What a waiting proposal changes for a member. An Agent wrote the proposal, so its own marks are not
+ * enough: a different visible title or description is a change too, even with an equal digest.
+ */
+export function openMcpCatalogDiff(
+  { scope, keys }: McpServerMaterial, stored: McpCatalogV1, proposal: { baseCatalogRevision: string; proposal: McpObjectEnvelope },
+): McpCatalogDiff {
+  const next = openMcpCatalogProposal(keys.catalogKey, { ...scope, baseCatalogRevision: proposal.baseCatalogRevision }, proposal.proposal)
+  const before = new Map(stored.tools.map((tool) => [tool.name, tool]))
+  const diff: McpCatalogDiff = { next, added: [], changed: [], removed: [] }
+  for (const tool of next.tools) {
+    const known = before.get(tool.name)
+    before.delete(tool.name)
+    if (!known) diff.added.push(tool)
+    else if (isMarkedAsChanged(known, tool) || known.title !== tool.title || known.description !== tool.description) diff.changed.push({ before: known, after: tool })
+  }
+  return { ...diff, removed: [...before.values()] }
+}
+
+/** The proposal unchanged as the next catalog, with a policy that accepts exactly that catalog. */
+export function sealMcpCatalogApproval(
+  material: McpServerMaterial, stored: { catalog: McpCatalogV1; policy: McpToolPolicyV1; policyRevision: string },
+  proposal: { baseCatalogRevision: string; proposal: McpObjectEnvelope },
+): { catalog: McpObjectEnvelope; catalogRef: string; policy: McpObjectEnvelope } {
+  const { next } = openMcpCatalogDiff(material, stored.catalog, proposal)
+  const { scope, keys } = material
+  return {
+    catalogRef: next.catalogRef,
+    catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: nextRevision(proposal.baseCatalogRevision) }, next),
+    policy: sealNextMcpPolicy(material, stored.policyRevision, {
+      ...stored.policy, approvedCatalogRef: next.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(next.tools),
+    }),
+  }
+}
+
 /** With an equal digest a new mark reports a false shortened text. A different reduction alone is no change. */
 function isMarkedAsChanged(known: McpCatalogTool, tool: McpCatalogTool): boolean {
   return known.toolDigest !== tool.toolDigest || known.change?.kind !== tool.change?.kind || known.change?.at !== tool.change?.at

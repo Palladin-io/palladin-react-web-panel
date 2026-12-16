@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { openMcpMemberScope } from '../../shared/crypto/mcp-grant'
 import { useAuthStore } from '../auth'
+import { mcpEntryHead } from '../vaults/mcp/use-mcp-entry-head'
 import { withMcpServerMaterial } from '../vaults/mcp/mcp-material'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
 import { GRANT_TYPE_MCP_ACCESS, type OrgGrant } from './api/org-grants-api'
@@ -20,12 +21,9 @@ export function useMcpGrantScopes(grants: readonly OrgGrant[]): ReadonlyMap<stri
   const session = useAuthStore((state) => state.cryptoSessionGeneration)
   const vaults = useMemberSyncStore((state) => state.vaults)
   const sources = useMemo(() => grants.flatMap((grant) => {
-    const record = grant.type === GRANT_TYPE_MCP_ACCESS && grant.memberScope && grant.packageRevision && grant.entryId
-      ? vaults.get(grant.vaultId)?.entries.get(grant.entryId) : undefined
-    return record && !record.corrupt && record.payload?.entryType === 'mcp' ? [{
-      grantId: grant.id, packageRevision: grant.packageRevision!, envelope: grant.memberScope!,
-      head: { vaultId: grant.vaultId, entryId: record.entryId, currentRevision: record.currentRevision, currentKeyVersion: record.currentKeyVersion },
-    }] : []
+    const { type, memberScope, packageRevision } = grant
+    const head = type === GRANT_TYPE_MCP_ACCESS && memberScope && packageRevision ? mcpEntryHead(vaults, grant.vaultId, grant.entryId) : null
+    return head && memberScope && packageRevision ? [{ grantId: grant.id, packageRevision, envelope: memberScope, head }] : []
   }), [grants, vaults])
   const query = useQuery({
     queryKey: [...MCP_GRANT_SCOPES_QUERY_KEY, session, sources.map(({ grantId, packageRevision, head }) =>

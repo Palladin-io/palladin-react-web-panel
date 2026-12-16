@@ -6,6 +6,7 @@ import { useAuthStore } from '../../auth'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { getMcpServer } from './mcp-api'
 import { withMcpServerMaterial, type McpEntryHead } from './mcp-material'
+import { mcpEntryHead } from './use-mcp-entry-head'
 
 const MCP_TOOL_NAMES_QUERY_KEY = ['mcp', 'tool-names'] as const
 
@@ -29,9 +30,8 @@ export function useMcpToolNames(rows: readonly { vaultId?: string | null; entryI
   const vaults = useMemberSyncStore((state) => state.vaults)
   const heads = new Map<string, McpEntryHead>()
   for (const { vaultId, entryId } of rows) {
-    const record = vaultId && entryId ? vaults.get(vaultId)?.entries.get(entryId) : undefined
-    if (!vaultId || !record || record.corrupt || record.state !== 'active' || record.payload?.entryType !== 'mcp') continue
-    heads.set(record.entryId, { vaultId, entryId: record.entryId, currentRevision: record.currentRevision, currentKeyVersion: record.currentKeyVersion })
+    const head = mcpEntryHead(vaults, vaultId, entryId)
+    if (head) heads.set(head.entryId, head)
   }
   const names = useQueries({
     queries: [...heads.values()].map((head) => ({

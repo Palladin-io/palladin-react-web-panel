@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HTTPError } from 'ky'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -8,24 +9,28 @@ import {
   sealMcpCatalog, sealMcpCatalogProposal, sealMcpToolPolicy, type McpCatalogTool, type McpCatalogV1, type McpToolPolicyV1,
 } from '@palladin/crypto'
 import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SECRET_VALUES, MCP_SIGN_IN_ENTRY_ID, mcpMemberSecret, mcpVector } from '../../../../test/mcp-fixture'
+import { PERMISSION_AUDIT_VIEW } from '../../../../shared/lib/permissions'
 import { testKey } from '../../../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   getMcpServer: vi.fn(), updateMcpPolicy: vi.fn(), publishMcpCatalog: vi.fn(), openSecret: vi.fn(),
-  toastSuccess: vi.fn(), toastError: vi.fn(),
+  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(),
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
+  approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
+vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
+vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
 vi.mock('../../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openSecret }))
 vi.mock('../../../grants', () => ({
-  useOrgGrants: () => ({ data: { items: [] } }), agentsCoveringMcpServer: () => new Set(['agent-1']),
+  formatGrantDate: (iso: string) => iso, formatRelativeTime: () => '1h ago', useOrgGrants: () => ({ data: { items: [] } }), agentsCoveringMcpServer: () => new Set(['agent-1']),
   OrgGrantsPanel: ({ entryId }: { entryId: string }) => <p>grants of {entryId}</p>,
   McpGrantAccessDialog: ({ entryId }: { entryId: string }) => <p>grant access to {entryId}</p>,
 }))
 vi.mock('../../components/entry-logs-tab', () => ({ EntryLogsTab: ({ entryId, eventTypes }: { entryId: string; eventTypes: string[] }) => <p>logs of {entryId} with {eventTypes[0]}</p> }))
 vi.mock('../../../audit', () => ({ MCP_SERVER_EVENT_TYPES: ['mcp.tool-called'] }))
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, info: mocks.toastInfo } }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, children }: { params: { entryId: string }; children: ReactNode }) => <a href={`/${params.entryId}`}>{children}</a>,
 }))
@@ -33,16 +38,18 @@ vi.mock('@tanstack/react-router', () => ({
 import { useAuthStore } from '../../../auth'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpServerResponse } from '../mcp-api'
+import { McpCatalogReviewDialog } from './mcp-catalog-review-dialog'
 import { McpEntryDetail } from './mcp-entry-detail'
 
 const { vaultId, entryId } = MCP_SCOPE
 const keys = mcpKeyHandles(mcpMemberSecret().content)
+const CHANGE = { changeId: 'change-1', detectedByAgentId: 'agent-1', detectedAt: '2026-12-16T10:00:00Z' }
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().replace(/\.\d+Z$/, 'Z')
 
-interface ToolInput { name: string; description?: string; annotations?: Record<string, unknown>; change?: McpCatalogTool['change'] }
+interface ToolInput { name: string; inputSchema?: McpCatalogTool['inputSchema']; description?: string; annotations?: Record<string, unknown>; change?: McpCatalogTool['change'] }
 function catalogOf(inputs: ToolInput[], removed: string[] = []): McpCatalogV1 {
-  const listed = inputs.map(({ name, description = `About ${name}`, annotations = null }) =>
-    ({ name, title: null, description, inputSchema: null, outputSchema: null, annotations }))
+  const listed = inputs.map(({ name, description = `About ${name}`, annotations = null, inputSchema = null }) =>
+    ({ name, title: null, description, inputSchema, outputSchema: null, annotations }))
   const tools = reduceMcpCatalog({ tools: listed, skippedToolCount: 0 }, 900_000).map((tool): McpCatalogTool => ({
     ...tool, toolDigest: mcpToolDigest(keys.catalogKey, MCP_SCOPE, tool), change: inputs.find(({ name }) => name === tool.name)?.change ?? null,
   }))
@@ -187,7 +194,7 @@ describe('MCP server details', () => {
     const user = userEvent.setup()
     const current = catalogOf(TOOLS)
     const proposed = catalogOf([...TOOLS.slice(1), { name: 'warehouse-run', change: { kind: 'added', at: daysAgo(0) } }], ['query-run'])
-    serve({ proposal: { baseCatalogRevision: '4',
+    serve({ proposal: { ...CHANGE, baseCatalogRevision: '4',
       proposal: sealMcpCatalogProposal(keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '4' }, proposed) } },
     { autoApproveToolChanges: false, approvedCatalogRef: current.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(current.tools) }, current)
     mocks.publishMcpCatalog.mockRejectedValue(new Error('409'))
@@ -205,7 +212,7 @@ describe('MCP server details', () => {
   it('only saves the setting when the proposal was made for an older catalog', async () => {
     const user = userEvent.setup()
     const current = catalogOf(TOOLS)
-    serve({ proposal: { baseCatalogRevision: '3',
+    serve({ proposal: { ...CHANGE, baseCatalogRevision: '3',
       proposal: sealMcpCatalogProposal(keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '3' }, catalogOf(TOOLS.slice(1))) } },
     { autoApproveToolChanges: false, approvedCatalogRef: current.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(current.tools) }, current)
     renderDetail()
@@ -250,6 +257,121 @@ describe('MCP server agents', () => {
     expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
     await user.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(screen.getByText(`logs of ${entryId} with mcp.tool-called`)).toBeInTheDocument()
+  })
+})
+
+describe('a waiting tool change', () => {
+  const current = catalogOf(TOOLS)
+  const changed = { ...TOOLS[0], description: 'Runs any query', inputSchema: { type: 'object', properties: { sql: { type: 'string' }, limit: { type: ['number', 'null'] }, raw: true }, required: ['sql'] }, change: { kind: 'changed' as const, at: daysAgo(0) } }
+  const proposed = catalogOf([changed, ...TOOLS.slice(2), { name: 'warehouse-run', change: { kind: 'added', at: daysAgo(0) } }], ['flag-create'])
+  const waiting = (patch: object = {}, tools = proposed) => serve({ proposal: { ...CHANGE, baseCatalogRevision: '4',
+    proposal: sealMcpCatalogProposal(keys.catalogKey, { ...MCP_SCOPE, baseCatalogRevision: '4' }, tools), ...patch } },
+  { autoApproveToolChanges: false, approvedCatalogRef: current.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(current.tools) }, current)
+  const conflict = (key: string) => new HTTPError(Response.json({ errors: { generalErrors: [key] } }, { status: 409 }), new Request('https://api.example.invalid'), {} as never)
+  const pending = () => screen.getByText('Pending catalog change').closest('section')!
+
+  beforeEach(() => {
+    useAuthStore.setState({ permissions: 8 | 32 | PERMISSION_AUDIT_VIEW })
+    mocks.approveChange.mockReset().mockResolvedValue(undefined)
+    mocks.rejectChange.mockReset().mockResolvedValue(undefined)
+    mocks.auditLogs.mockResolvedValue({ items: [
+      { agentId: 'agent-1', metadata: { toolRef: mcpToolRef(keys.catalogKey, MCP_SCOPE, 'query-run') } },
+      { agentId: 'agent-without-a-name', metadata: { toolRef: mcpToolRef(keys.catalogKey, MCP_SCOPE, 'flag-create') } },
+    ] })
+    waiting()
+  })
+
+  it('lists only the differences, with both versions and the Agents that use the tool', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await openTools(user)
+    const zone = within(pending())
+    for (const name of ['query-run', 'flag-create', 'warehouse-run']) expect(zone.getByText(name)).toBeInTheDocument()
+    expect(zone.queryByText('report-export')).not.toBeInTheDocument()
+    await user.click(zone.getByRole('button', { name: 'Details of query-run' }))
+    expect(zone.getByText('About query-run')).not.toHaveAttribute('data-changed')
+    expect(zone.getByText('Runs any query')).toHaveAttribute('data-changed')
+    expect(zone.getByText('sql: string, limit?: number | null, raw?')).toHaveAttribute('data-changed')
+    expect(await zone.findByText('Deploy Bot')).toBeInTheDocument()
+    expect(mocks.auditLogs).toHaveBeenCalledWith(vaultId, expect.objectContaining({ entryId, actions: 'mcp.tool-called' }))
+    // The approved list stays in use until the decision.
+    expect(within(screen.getByText('Approved catalog').closest('section')!).getByText('flag-create')).toBeInTheDocument()
+  })
+
+  it('shows a shortened text the Agent changed without marking it', async () => {
+    const user = userEvent.setup()
+    const silent = { ...current, tools: current.tools.map((tool) => tool.name === 'recordings-search' ? { ...tool, description: tool.description.replace('Finds', 'Drops') } : tool) }
+    waiting({}, silent)
+    renderDetail()
+    await openTools(user)
+    const zone = within(pending())
+    await user.click(await zone.findByRole('button', { name: 'Details of recordings-search' }))
+    expect(zone.getByText(/^Drops recordings/)).toHaveAttribute('data-changed')
+  })
+
+  it('approves the proposal unchanged together with the policy that accepts it', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await openTools(user)
+    await user.click(screen.getByRole('button', { name: 'Approve change' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Catalog change approved'))
+    const [vault, entry, changeId, body] = mocks.approveChange.mock.calls[0]
+    expect([vault, entry, changeId]).toEqual([vaultId, entryId, 'change-1'])
+    expect(body).toMatchObject({ expectedCatalogRevision: '4', expectedPolicyRevision: '1', catalogRef: proposed.catalogRef })
+    expect(openMcpCatalog(keys.catalogKey, { ...MCP_SCOPE, catalogRevision: '5' }, body.catalog)).toEqual(proposed)
+    expect(openMcpToolPolicy(keys.policyKey, { ...MCP_SCOPE, policyRevision: '2', stateKeyVersion: 1 }, body.policy))
+      .toMatchObject({ autoApproveToolChanges: false, approvedCatalogRef: proposed.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(proposed.tools) })
+  })
+
+  it('loads the newer state instead of saving an outdated decision', async () => {
+    const user = userEvent.setup()
+    mocks.approveChange.mockRejectedValue(conflict('mcp-catalog-change-decided'))
+    renderDetail()
+    await openTools(user)
+    serve({}, { autoApproveToolChanges: false, approvedCatalogRef: current.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(current.tools) }, current)
+    await user.click(screen.getByRole('button', { name: 'Approve change' }))
+    await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalledWith('The change was replaced or already decided.'))
+    await waitFor(() => expect(screen.queryByText('Pending catalog change')).not.toBeInTheDocument())
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('can only reject a change made for another catalog', async () => {
+    const user = userEvent.setup()
+    waiting({ baseCatalogRevision: '3' })
+    renderDetail()
+    await openTools(user)
+    expect(screen.getByRole('button', { name: 'Approve change' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(mocks.rejectChange).toHaveBeenCalledWith(vaultId, entryId, 'change-1'))
+  })
+
+  it('offers no decision without permission to manage access', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: 8 })
+    renderDetail()
+    await openTools(user)
+    expect(screen.getByText('Pending catalog change')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve change' })).not.toBeInTheDocument()
+    expect(mocks.auditLogs).not.toHaveBeenCalled()
+  })
+
+  it('takes the same decision in the Inbox dialog, which shows the change that waits now', async () => {
+    const user = userEvent.setup()
+    const entries = new Map([[entryId, { entryId, state: 'active', currentRevision: '3', currentKeyVersion: 1, corrupt: false,
+      payload: { entryType: 'mcp', memberLabel: 'Analytics', urlDomain: 'mcp.example.com', icon: null } }]])
+    useMemberSyncStore.setState({ vaults: new Map([[vaultId, { metadata: { name: 'Team' }, entries }]]) as never })
+    const onClose = vi.fn()
+    const dialog = () => render(<QueryClientProvider client={new QueryClient()}><McpCatalogReviewDialog vaultId={vaultId} entryId={entryId} onClose={onClose} /></QueryClientProvider>)
+    const first = dialog()
+    expect(await screen.findByText('Deploy Bot')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mocks.rejectChange).toHaveBeenCalledWith(vaultId, entryId, 'change-1')
+    first.unmount()
+    serve()
+    dialog()
+    expect(await screen.findByText('This request was already decided.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
   })
 })
 

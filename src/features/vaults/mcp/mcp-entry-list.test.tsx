@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as renderBare, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, children }: { params: { entryId: string }; children: ReactNode }) => <a href={`/${params.entryId}`}>{children}</a>,
 }))
+const listStates = vi.hoisted(() => vi.fn())
+vi.mock('./mcp-api', () => ({ listMcpServerStates: listStates }))
 vi.mock('../use-recently-deleted-entries', () => ({
   useRecentlyDeletedEntries: () => ({ data: undefined, isLoading: false, isError: false }), useDestroyEntry: () => ({ isPending: false }),
 }))
@@ -14,13 +17,16 @@ vi.mock('../components/create-entry-modal', () => ({ CreateEntryModal: () => nul
 vi.mock('../components/global-create-entry', () => ({ GlobalCreateEntry: () => null }))
 vi.mock('../../../shared/components/load-more-sentinel', () => ({ LoadMoreSentinel: () => null }))
 
+import { useAuthStore } from '../../auth'
 import { searchLocalVaults } from '../../search/use-global-search'
+import { testKey } from '../../../test/test-keys'
 import { VaultEntriesPanel } from '../components/vault-entries-panel'
 import { VaultEntriesTab } from '../components/vault-entries-tab'
 import { GlobalEntriesPanel } from '../global-entries-page'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import type { Vault } from '../types'
 
+const render = (node: ReactNode) => renderBare(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>)
 const VAULT = { id: 'v1', name: 'Team' } as Vault
 const record = (entryId: string, state: string, payload: object) => [entryId, {
   entryId, state, updatedAt: '', currentRevision: '1', memberIndexRevision: '1', currentKeyVersion: 1, corrupt: false,
@@ -42,6 +48,18 @@ afterEach(() => useMemberSyncStore.getState().clear())
 const glyph = (name: RegExp) => screen.getByRole('link', { name }).querySelector('[data-icon]')?.getAttribute('data-icon')
 
 describe('an MCP server in the Entry lists', () => {
+  it.each([
+    ['reconnectRequired', true, 'Reconnect'], ['connected', true, 'Catalog change'], ['reconnectRecommended', false, null],
+  ])('marks %s with a waiting change %s as %s', async (connectionState, pendingCatalogChange, badge) => {
+    useAuthStore.setState({ privateKey: testKey(1) })
+    listStates.mockResolvedValue([{ vaultId: 'v1', entryId: 'mcp', connectionState, pendingCatalogChange }])
+    render(<VaultEntriesPanel vault={VAULT} />)
+    await waitFor(() => expect(listStates).toHaveBeenCalled())
+    if (badge) expect(await screen.findByText(badge)).toBeInTheDocument()
+    for (const other of ['Reconnect', 'Catalog change'].filter((text) => text !== badge)) expect(screen.queryByText(other)).not.toBeInTheDocument()
+    useAuthStore.getState().logout()
+  })
+
   it('shows its name, host and server glyph in the Vault panel', () => {
     render(<VaultEntriesPanel vault={VAULT} />)
     expect(screen.getByRole('link', { name: /Analytics/ })).toHaveTextContent('mcp.example.com')

@@ -4,11 +4,11 @@ import fixture from '../../../shared/crypto/fixtures/mcp-access-v1/http-fixture.
 const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: client }))
 
-import { approveMcpGrant, changeMcpGrantScope, createMcpGrant, getMcpDependents, getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
+import { approveMcpCatalogChange, approveMcpGrant, listMcpServerStates, rejectMcpCatalogChange, changeMcpGrantScope, createMcpGrant, getMcpDependents, getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
 
 interface Route { id: string; path: string; cases: { name: string; request: unknown; response: { body: unknown } }[] }
 const route = (id: string) => (fixture.routes as unknown as Route[]).find((item) => item.id === id)!
-const path = (id: string) => route(id).path.replace('{vaultId}', 'vault-1').replace('{entryId}', 'entry-1').replace('{grantId}', 'grant-1')
+const path = (id: string) => route(id).path.replace('{vaultId}', 'vault-1').replace('{entryId}', 'entry-1').replace('{grantId}', 'grant-1').replace('{changeId}', 'change-1')
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -34,6 +34,22 @@ describe('mcp-access v1 HTTP contract', () => {
     const { request } = route('publish-catalog').cases[0]
     await publishMcpCatalog('vault-1', 'entry-1', request as never)
     expect(client.put).toHaveBeenCalledWith(path('publish-catalog'), { json: request })
+  })
+
+  it('sends a decision about a tool change', async () => {
+    const { request } = route('approve-catalog-change').cases[0]
+    await approveMcpCatalogChange('vault-1', 'entry-1', 'change-1', request as never)
+    expect(client.post).toHaveBeenLastCalledWith(path('approve-catalog-change'), { json: request })
+    await rejectMcpCatalogChange('vault-1', 'entry-1', 'change-1')
+    expect(client.post).toHaveBeenLastCalledWith(path('reject-catalog-change'), { json: {} })
+  })
+
+  it('reads every page of server states', async () => {
+    const { items } = route('list-servers').cases[0].response.body as { items: { vaultId: string; entryId: string }[] }
+    client.get.mockReturnValueOnce({ json: async () => ({ items, hasMore: true }) }).mockReturnValueOnce({ json: async () => ({ items: [items[0]], hasMore: false }) })
+    expect(await listMcpServerStates()).toHaveLength(items.length + 1)
+    const last = items[items.length - 1]
+    expect(client.get).toHaveBeenLastCalledWith('api/mcp-servers', expect.objectContaining({ searchParams: { afterVaultId: last.vaultId, afterEntryId: last.entryId } }))
   })
 
   it('sends a grant and a changed scope, and reads what depends on an Entry', async () => {

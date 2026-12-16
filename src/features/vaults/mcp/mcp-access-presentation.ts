@@ -7,7 +7,8 @@ export const MCP_ACCESS_COLOR: Record<McpToolAccess, string | undefined> = {
   unknown: undefined,
 }
 
-export const MCP_CHANGE_COLOR: Record<'added' | 'changed', string> = {
+export const MCP_CHANGE_COLOR: Record<'added' | 'changed' | 'removed', string | undefined> = {
+  removed: undefined,
   added: 'var(--cv-info)',
   changed: 'var(--cv-change)',
 }
