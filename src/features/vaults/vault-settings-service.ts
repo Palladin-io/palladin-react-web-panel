@@ -9,6 +9,7 @@ import {
 import { memberKeyFor, useAuthStore } from '../auth'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
+import { retrySupersededAssetKey, SupersededAssetKeyError } from './assets/superseded-asset-key'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { api } from '../../shared/api/client'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -76,12 +77,19 @@ async function observeMetadataWrite(
   }
 }
 
-export async function updateEncryptedVaultSettings(input: {
+interface VaultSettingsUpdate {
   vaultId: string
   expectedMetadata: EditableVaultMetadata
   nextMetadata: EditableVaultMetadata
   iconFile?: File
-}): Promise<EditableVaultMetadata> {
+}
+
+export async function updateEncryptedVaultSettings(input: VaultSettingsUpdate): Promise<EditableVaultMetadata> {
+  const iconAssetId = randomUuid()
+  return retrySupersededAssetKey(() => attemptSettingsUpdate(input, iconAssetId))
+}
+
+async function attemptSettingsUpdate(input: VaultSettingsUpdate, iconAssetId: string): Promise<EditableVaultMetadata> {
   const auth = useAuthStore.getState()
   if (!auth.privateKey || !auth.userId || !auth.accessToken) throw new VaultSettingsLockedError()
   const organizationId = parseJwtPayload(auth.accessToken)['org_id']
@@ -105,7 +113,7 @@ export async function updateEncryptedVaultSettings(input: {
 
     let nextMetadata = input.nextMetadata
     if (input.iconFile) {
-      uploadedAssetId = randomUuid()
+      uploadedAssetId = iconAssetId
       const uploaded = await encryptAndUploadPresentationAsset({
         file: input.iconFile,
         scope: {
@@ -117,6 +125,10 @@ export async function updateEncryptedVaultSettings(input: {
           memberKeyGeneration: fresh.memberKeyGeneration,
         },
         baseKey: vaultKey,
+      }).catch((error: unknown) => {
+        // Already dropped by the backend; deleting it could block the retry of the same id.
+        if (error instanceof SupersededAssetKeyError) uploadedAssetId = null
+        throw error
       })
       nextMetadata = { ...nextMetadata, iconReference: uploaded.iconReference }
     }

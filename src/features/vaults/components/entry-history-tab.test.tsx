@@ -16,6 +16,7 @@ vi.mock('../use-update-canonical-entry', () => ({
   useUpdateCanonicalEntry: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
 }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({
+  openHistoricalMemberSecret: (...args: unknown[]) => mocks.decryptHistory(...args),
   openMemberSecret: (...args: unknown[]) => mocks.decryptHistory(...args),
 }))
 vi.mock('../../../shared/crypto/entry-draft', () => ({

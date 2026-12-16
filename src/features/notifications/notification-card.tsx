@@ -121,12 +121,14 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
             {subtitle}
           </p>
         </div>
-        <span
-          className="shrink-0 whitespace-nowrap text-micro text-[var(--cv-t3)]"
-          title={formatGrantDate(item.occurredAt)}
-        >
-          {formatRelativeTime(item.occurredAt, t)}
-        </span>
+        {item.occurredAt ? (
+          <span
+            className="shrink-0 whitespace-nowrap text-micro text-[var(--cv-t3)]"
+            title={formatGrantDate(item.occurredAt)}
+          >
+            {formatRelativeTime(item.occurredAt, t)}
+          </span>
+        ) : null}
       </div>
 
       {/* Detail rows — grow to fill so the footer pins to the card bottom */}

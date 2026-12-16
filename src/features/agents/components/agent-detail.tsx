@@ -25,6 +25,7 @@ import { AgentApprovalRequiresUnlockError, useApproveAgent } from '../use-approv
 import { useDeactivateAgent } from '../use-deactivate-agent'
 import { useReactivateAgent } from '../use-reactivate-agent'
 import { useDeleteAgent } from '../use-delete-agent'
+import { useAccessRemovedPrompt } from '../../vaults/rotation/use-key-rotation'
 import { OrgGrantsPanel } from '../../grants'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { AgentAvatar } from './agent-avatar'
@@ -69,6 +70,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
   const deactivate = useDeactivateAgent()
   const reactivate = useReactivateAgent()
   const del = useDeleteAgent()
+  const promptRotation = useAccessRemovedPrompt()
   const navigate = useNavigate()
 
   const [activeTab, setActiveTab] = useState<AgentDetailTab>('details')
@@ -115,6 +117,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
       onSuccess: () => {
         analytics.capture('agents', 'agent-deactivated')
         setDeactivateOpen(false)
+        void promptRotation('deactivated', agent.agentId, name)
       },
       onError: () => {
         setDeactivateOpen(false)
@@ -139,6 +142,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
       onSuccess: () => {
         analytics.capture('agents', 'agent-deleted')
         setDeleteOpen(false)
+        void promptRotation('deleted', agent.agentId, name)
         // The agent no longer exists — leave the (now-dangling) detail panel.
         navigate({ to: '/agents' })
       },

@@ -30,6 +30,7 @@ vi.mock('./assets/encrypted-asset-api', () => ({ deleteEncryptedAsset: mocks.del
 vi.mock('../../shared/api/client', () => ({ api: { put: mocks.put } }))
 
 import { presentationIconReference } from '@palladin/crypto'
+import { SupersededAssetKeyError } from './assets/superseded-asset-key'
 import { updateEncryptedVaultSettings, VaultMetadataConflictError } from './vault-settings-service'
 
 const vaultId = '22222233-4455-4677-8899-aabbccddeeff'
@@ -169,5 +170,33 @@ describe('encrypted Vault settings transaction', () => {
     })).rejects.toThrow('network response lost')
 
     expect(mocks.deleteAsset).not.toHaveBeenCalledWith(vaultId, generatedAssetId)
+  })
+
+  it('re-reads the Vault and retries the same asset id when a rotation superseded the key', async () => {
+    const rotated = { ...summary, memberKeyGeneration: 4, currentKeyEpoch: { vaultKeyVersion: 8 } }
+    mocks.getEncryptedVault.mockResolvedValueOnce(summary).mockResolvedValueOnce(rotated)
+    mocks.upload.mockRejectedValueOnce(new SupersededAssetKeyError())
+      .mockImplementation(async ({ scope }) => ({ assetId: scope.assetId, iconReference: `vault-asset:${scope.assetId}` }))
+
+    await updateEncryptedVaultSettings({
+      vaultId, expectedMetadata: current, nextMetadata: next, iconFile: new File(['image'], 'icon.png', { type: 'image/png' }),
+    })
+
+    const scopes = mocks.upload.mock.calls.map(([call]) => call.scope)
+    expect(scopes).toMatchObject([{ keyVersion: 7, memberKeyGeneration: 3 }, { keyVersion: 8, memberKeyGeneration: 4 }])
+    expect(scopes[1].assetId).toBe(scopes[0].assetId)
+    expect(mocks.encryptMemberVaultMetadata).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ memberKeyGeneration: 4 }), expect.anything(), expect.anything(), expect.anything(),
+    )
+    expect(mocks.deleteAsset).not.toHaveBeenCalledWith(vaultId, scopes[0].assetId)
+  })
+
+  it('gives up after three superseded uploads', async () => {
+    mocks.upload.mockRejectedValue(new SupersededAssetKeyError())
+    await expect(updateEncryptedVaultSettings({
+      vaultId, expectedMetadata: current, nextMetadata: next, iconFile: new File(['image'], 'icon.png', { type: 'image/png' }),
+    })).rejects.toBeInstanceOf(SupersededAssetKeyError)
+    expect(mocks.upload).toHaveBeenCalledTimes(3)
+    expect(mocks.put).not.toHaveBeenCalled()
   })
 })
