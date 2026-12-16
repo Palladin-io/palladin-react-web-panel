@@ -67,7 +67,7 @@ Such an Entry is listed with a neutral icon and can only be deleted: `useDeleteE
 bytes through `resealUnsupportedEntryForDeletion` without reading them. Its MemberSecret never
 opens, so edit, reveal, share, grant, approval, restore and import overwrite fail closed, and
 `openCurrentMemberEntrySecret` refuses it before a failed open could discard the ciphertext cache.
-Export leaves it out and shows the count; Palladin JSON import skips an unknown type
+Export leaves it out and shows the count; Palladin JSON and CSV import skip an unknown type
 (`unsupportedType`). An index that fails authentication stays `corrupt`, never `unsupported`.
 
 ### Entry Details: read-only first, explicit edit
