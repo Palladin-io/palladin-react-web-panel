@@ -11,8 +11,9 @@ import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpEntryHead } from '../mcp-material'
 import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
+import { McpToolsTab } from './mcp-tools-tab'
 
-type McpDetailTab = 'details'
+type McpDetailTab = 'details' | 'tools'
 
 export interface McpEntryDetailProps {
   head: McpEntryHead
@@ -37,6 +38,7 @@ export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDeta
   }
   const tabs: { id: McpDetailTab; label: string }[] = [
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
+    { id: 'tools', label: t('mcp.detail.toolsTab') },
   ]
   return (
     <div>
@@ -45,7 +47,7 @@ export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDeta
       )}
       <DetailTabBar tabs={tabs} active={tab} onChange={setTab} ariaLabel={t('vault.entry.detail.tabsLabel')} wide={hideHeader} />
       {detail.data ? (
-        <McpDetailsTab server={detail.data} entry={entry} />
+        tab === 'details' ? <McpDetailsTab server={detail.data} entry={entry} /> : <McpToolsTab server={detail.data} onReload={reload} />
       ) : detail.isError ? (
         <ErrorState message={t('vault.entry.detail.loadError')} onRetry={reload} />
       ) : (

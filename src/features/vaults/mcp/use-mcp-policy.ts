@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  sealMcpProposalAsCatalog, sealNextMcpPolicy, withAutoApproveToolChanges,
+  mcpAuditToolRef, sealMcpProposalAsCatalog, sealNextMcpPolicy, withAutoApproveToolChanges, withToolClassification,
+  type McpToolClassification,
 } from '../../../shared/crypto/mcp-server'
 import { publishMcpCatalog, updateMcpPolicy } from './mcp-api'
 import { withMcpServerMaterial } from './mcp-material'
-import { mcpServerQueryKey, type McpServerDetail } from './use-mcp-server'
+import { mcpServerQueryKey, type McpServerDetail, type McpToolView } from './use-mcp-server'
 
 export async function setAgentsCanReconnect({ head, shown }: McpServerDetail, enabled: boolean): Promise<void> {
   const policy = { ...shown.policy, agentsCanReconnect: enabled }
@@ -37,6 +38,20 @@ export async function setAutoApproveToolChanges({ head, shown }: McpServerDetail
   })
 }
 
+/** `access: null` returns the tool to the server's own hints. */
+export async function classifyMcpTool({ head, shown }: McpServerDetail, tool: McpToolView, access: McpToolClassification | null): Promise<void> {
+  const policy = withToolClassification(shown.policy, tool.name, access)
+  const to = access ?? tool.serverAccess
+  await withMcpServerMaterial(head, (material) => updateMcpPolicy(head.vaultId, head.entryId, {
+    expectedPolicyRevision: shown.policyRevision,
+    policy: sealNextMcpPolicy(material, shown.policyRevision, policy),
+    autoApproveToolChanges: policy.autoApproveToolChanges,
+    agentsCanReconnect: policy.agentsCanReconnect,
+    // The same class chosen by hand changes nothing that the audit log compares.
+    ...(to === tool.access ? {} : { classificationChange: { toolRef: mcpAuditToolRef(material, tool.name), from: tool.access, to } }),
+  }))
+}
+
 function useMcpPolicyMutation<T>(server: McpServerDetail, mutationFn: (input: T) => Promise<void>) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -49,4 +64,9 @@ function useMcpPolicyMutation<T>(server: McpServerDetail, mutationFn: (input: T)
 export function useMcpServerSettings(server: McpServerDetail) {
   return useMcpPolicyMutation(server, (input: { setting: 'agentsCanReconnect' | 'autoApproveToolChanges'; enabled: boolean }) =>
     (input.setting === 'agentsCanReconnect' ? setAgentsCanReconnect : setAutoApproveToolChanges)(server, input.enabled))
+}
+
+export function useClassifyMcpTool(server: McpServerDetail) {
+  return useMcpPolicyMutation(server, (input: { tool: McpToolView; access: McpToolClassification | null }) =>
+    classifyMcpTool(server, input.tool, input.access))
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,6 +85,12 @@ function renderDetail() {
     </QueryClientProvider>,
   ) }
 }
+const openTools = async (user: ReturnType<typeof userEvent.setup>) => {
+  await screen.findByText('Connected')
+  await user.click(screen.getByRole('tab', { name: 'Tools' }))
+}
+const toolRow = (name: string) => screen.getByText(name).closest('.px-4') as HTMLElement
+
 beforeEach(() => {
   vi.clearAllMocks()
   const claims = btoa(JSON.stringify({ org_id: MCP_SCOPE.organizationId }))
@@ -205,5 +211,87 @@ describe('MCP server details', () => {
     expect(await screen.findByText('OAuth')).toBeInTheDocument()
     act(() => useAuthStore.setState({ privateKey: null }))
     await waitFor(() => expect(screen.queryByText('OAuth')).not.toBeInTheDocument())
+  })
+})
+
+describe('MCP server tools', () => {
+  it('searches and filters, with the number of results', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await openTools(user)
+    expect(screen.getByText('9 of 9')).toBeInTheDocument()
+    expect(screen.getByText('2 tools skipped')).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox'), 'flag')
+    expect(screen.getByText('2 of 9')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Access' }))
+    await user.click(screen.getByRole('option', { name: 'Destructive' }))
+    expect(screen.getByText('1 of 9')).toBeInTheDocument()
+    expect(screen.getByText('flag-delete')).toBeInTheDocument()
+    expect(screen.queryByText('flag-create')).not.toBeInTheDocument()
+  })
+
+  it('marks only changes of the last 7 days and a cut description', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await openTools(user)
+    expect(within(toolRow('query-run')).getByText('Changed')).toBeInTheDocument()
+    expect(within(toolRow('flag-create')).getByText('New')).toBeInTheDocument()
+    expect(within(toolRow('flag-delete')).queryByText('New')).not.toBeInTheDocument()
+    expect(within(toolRow('recordings-search')).getByText('Shortened description, not verified')).toBeInTheDocument()
+    expect(screen.getAllByText('Shortened description, not verified')).toHaveLength(1)
+  })
+
+  it('classifies a tool without naming it to the server, then returns it to the server label', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await openTools(user)
+    await user.click(screen.getByRole('button', { name: 'Change classification of report-export' }))
+    expect(screen.queryByText(/Server label/)).not.toBeInTheDocument()
+    await user.click(screen.getByText('Destructive', { selector: '[role=menuitem] *, [role=menuitem]' }))
+    await waitFor(() => expect(within(toolRow('report-export')).getByRole('button')).toHaveTextContent('Destructive'))
+    const [route0, route1, body] = mocks.updateMcpPolicy.mock.calls[0]
+    expect([route0, route1]).toEqual([vaultId, entryId])
+    expect(body.classificationChange).toEqual({ toolRef: mcpToolRef(keys.catalogKey, MCP_SCOPE, 'report-export'), from: 'unknown', to: 'destructive' })
+    expect(JSON.stringify(body)).not.toContain('report-export')
+    expect(policy.classifications).toEqual([{ tool: 'report-export', access: 'destructive' }])
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change classification of report-export' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Change classification of report-export' }))
+    await user.click(screen.getByText('Server label: Unknown'))
+    await waitFor(() => expect(policy.classifications).toEqual([]))
+    expect(mocks.updateMcpPolicy.mock.calls[1][2]).toMatchObject({ expectedPolicyRevision: '2', classificationChange: { from: 'destructive', to: 'unknown' } })
+  })
+
+  it('keeps the previous classification and shows an error when it is not saved', async () => {
+    const user = userEvent.setup()
+    mocks.updateMcpPolicy.mockRejectedValue(new Error('409'))
+    renderDetail()
+    await openTools(user)
+    await user.click(screen.getByRole('button', { name: 'Change classification of query-run' }))
+    await user.click(screen.getByText('Write', { selector: '[role=menuitem] *, [role=menuitem]' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Could not change the classification. Try again.'))
+    expect(within(toolRow('query-run')).getByRole('button')).toHaveTextContent('Read')
+  })
+
+  it('leaves the policy read-only without permission to manage access', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: 8 })
+    renderDetail()
+    expect(await screen.findByRole('switch', { name: 'Agents can reconnect' })).toBeDisabled()
+    await openTools(user)
+    expect(screen.queryByRole('button', { name: /Change classification/ })).not.toBeInTheDocument()
+    expect(within(toolRow('query-run')).getByText('Read')).toBeInTheDocument()
+  })
+
+  it('shows no tool of a catalog that was not approved, while the details stay usable', async () => {
+    const user = userEvent.setup()
+    const approved = catalogOf(TOOLS)
+    serve({}, { autoApproveToolChanges: false, approvedCatalogRef: approved.catalogRef,
+      approvedToolsDigest: mcpApprovedToolsDigest(approved.tools) }, catalogOf([...TOOLS, { name: 'forged' }]))
+    renderDetail()
+    expect(await screen.findByRole('switch', { name: 'Auto-approve tool changes' })).not.toBeChecked()
+    await openTools(user)
+    expect(screen.getByText('Could not load entry. Please reload the page.')).toBeInTheDocument()
+    expect(screen.queryByText('forged')).not.toBeInTheDocument()
   })
 })
