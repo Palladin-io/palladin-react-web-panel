@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   rotateVault: vi.fn(),
   startRotation: vi.fn(),
   pending: vi.fn(),
+  pendingQuery: vi.fn(),
+  refetch: vi.fn(),
   others: vi.fn(),
   recent: vi.fn(),
   members: vi.fn(),
@@ -22,7 +24,7 @@ vi.mock('../../../shared/api/organization-members-api', async (actual) => ({
 vi.mock('../use-pending-rotations', () => ({
   rotationsQueryKey: ['vault-key-rotations'],
   pendingRotationsQueryKey: ['vault-key-rotations', 'pending'],
-  usePendingRotations: () => ({ data: mocks.pending() }),
+  usePendingRotations: () => mocks.pendingQuery() ?? { data: mocks.pending(), isError: false, refetch: mocks.refetch },
 }))
 vi.mock('../use-vaults', () => ({ VAULTS_QUERY_KEY: ['vaults'] }))
 vi.mock('../sync/member-sync-api', () => ({ authenticatedOrganizationId: () => 'org-1' }))
@@ -40,7 +42,7 @@ vi.mock('../../auth', () => {
 })
 
 import { RotationHost } from './rotation-dialog'
-import { openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
+import { closeRotation, openManualRotation, openRotation, showAccessRemoved, useRotationStore } from './rotation-store'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { useRotationNotifications } from './use-key-rotation'
 
@@ -69,6 +71,7 @@ describe('RotationHost', () => {
     mocks.others.mockReturnValue([])
     mocks.recent.mockReturnValue([])
     mocks.members.mockReturnValue([])
+    mocks.pendingQuery.mockReturnValue(undefined)
   })
 
   it('lists the removed principals and the Vaults to rotate without starting anything', () => {
@@ -227,6 +230,69 @@ describe('RotationHost', () => {
     expect(screen.queryByText('Vaults you cannot rotate')).not.toBeInTheDocument()
   })
 
+  it('offers a new rotation for a Vault this tab already rotated for an earlier removal', async () => {
+    let finish = () => {}
+    mocks.rotateVault.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    act(() => openRotation())
+    renderHost()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+    await waitFor(() => expect(mocks.rotateVault).toHaveBeenCalled())
+    act(() => closeRotation())
+    await act(async () => finish())
+    await waitFor(() => expect(useRotationStore.getState()).toMatchObject({ running: false, steps: {} }))
+
+    mocks.pending.mockReturnValue([rotation('rotation-later', 'vault-a')])
+    act(() => openRotation())
+
+    expect(screen.getByText('To rotate')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rotate 1 vault' })).toBeEnabled()
+  })
+
+  it('drops finished progress when another removal arrives while the dialog is open', async () => {
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([rotation('rotation-later', 'vault-a')]) })
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    act(() => openRotation())
+    renderHost()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    expect(await screen.findByRole('button', { name: 'Rotate 1 vault' })).toBeEnabled()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('reports nothing as rotated until the pending rotations are known', () => {
+    mocks.pendingQuery.mockReturnValue({ data: undefined, isError: false, refetch: mocks.refetch })
+    act(() => openRotation())
+    renderHost()
+
+    expect(screen.queryByText(/of 0 rotated/)).not.toBeInTheDocument()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the pending rotations cannot be loaded', () => {
+    mocks.pendingQuery.mockReturnValue({ data: undefined, isError: true, refetch: mocks.refetch })
+    act(() => openRotation())
+    renderHost()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection lost.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(mocks.refetch).toHaveBeenCalledOnce()
+    expect(mocks.rotateVault).not.toHaveBeenCalled()
+  })
+
+  it('does not claim completion while the other Vaults are unknown', async () => {
+    mocks.others.mockImplementation(() => { throw new Error('offline') })
+    mocks.rotateVault.mockImplementation(async () => { mocks.pending.mockReturnValue([]) })
+    mocks.pending.mockReturnValue([rotation('rotation-a', 'vault-a')])
+    act(() => openRotation())
+    renderHost()
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 1 vault' }))
+
+    await waitFor(() => expect(screen.getByText('1 of 1 rotated')).toBeInTheDocument())
+    await waitFor(() => expect(useRotationStore.getState().running).toBe(false))
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
   it('leaves a manual rotation free of other Members\' work', async () => {
     mocks.pending.mockReturnValue([])
     mocks.recent.mockReturnValue([{ ...rotation('rotation-old', 'vault-a'), committedAt: '2026-12-15T11:00:00Z' }])
@@ -253,6 +319,7 @@ describe('useRotationNotifications', () => {
     useMemberSyncStore.setState({ vaults: new Map([vault('vault-a', 'Team')]) as never })
     mocks.pending.mockReturnValue([])
     mocks.others.mockReturnValue([])
+    mocks.pendingQuery.mockReturnValue(undefined)
     mocks.recent.mockReturnValue([committed, { ...committed, id: 'manual', reasons: [] }])
   })
 
@@ -262,6 +329,15 @@ describe('useRotationNotifications', () => {
     await waitFor(() => expect(result.current).toMatchObject([{
       type: 'key_rotation_completed', occurredAt: '2026-12-15T11:00:00Z', metadata: { removed: 'Build bot, Anna Kowalska', vaults: 'Team' },
     }]))
+  })
+
+  it('shows no completed card while the pending rotations are unknown', async () => {
+    mocks.pendingQuery.mockReturnValue({ data: undefined, isError: true, refetch: mocks.refetch })
+    const { result } = cards()
+
+    await waitFor(() => expect(mocks.recent).toHaveBeenCalled())
+    await act(async () => { await Promise.resolve() })
+    expect(result.current).toEqual([])
   })
 
   it('marks the card when only Vaults without a remaining Member are left', async () => {

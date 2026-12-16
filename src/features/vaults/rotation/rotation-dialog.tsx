@@ -5,6 +5,7 @@ import { DangerZone } from '../../../shared/components/danger-zone'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { EncryptionNotice } from '../../../shared/components/encryption-notice'
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
+import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { VaultIconCircle } from '../components/vault-icon-circle'
 import {
@@ -44,9 +45,12 @@ function RotationDialog() {
   const { t } = useTranslation()
   const overview = useKeyRotationOverview()
   const rotate = useRotateVaults()
-  const { rows, ready, running, manual, removedNames, others } = overview
+  const { rows, ready, running, manual, removedNames, others, known, pendingFailed } = overview
   const failed = rows.some((row) => row.step === 'failed')
   const ownDone = !running && ready.length === 0
+  const unloaded = rows.length === 0 && !known
+  const completion = !ownDone || !known ? null
+    : !others ? 'rotation.allDone' : others.waitingCount > 0 ? 'rotation.partialDone' : null
   return (
     <ModalShell ariaLabel={t('rotation.title')} title={t('rotation.title')} width={560} trapFocus onClose={closeRotation}
       footer={(
@@ -54,7 +58,9 @@ function RotationDialog() {
           <Button variant="subtle" size="sm" className="flex-1" onClick={closeRotation}>
             {t(ownDone || running ? 'rotation.close' : 'rotation.later')}
           </Button>
-          {ownDone ? null : (
+          {unloaded && pendingFailed ? (
+            <Button variant="accent" size="sm" className="flex-[2]" onClick={() => void overview.retryPending()}>{t('rotation.retry')}</Button>
+          ) : ownDone ? null : (
             <Button variant="accent" size="sm" className="flex-[2]" disabled={running}
               onClick={() => void rotate(ready, overview.pendingByVault, manual ? [] : removedNames)}>
               {running ? t('rotation.running') : failed ? t('rotation.retry') : t('rotation.start', { count: ready.length })}
@@ -68,18 +74,19 @@ function RotationDialog() {
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-meta font-semibold text-[var(--cv-t3)]">{t('rotation.yourVaults')}</h3>
             <span className="text-meta tabular-nums text-[var(--cv-t3)]">
-              {t('rotation.progress', { done: rows.filter((row) => row.step === 'done').length, total: rows.length })}
+              {unloaded ? null : t('rotation.progress', { done: rows.filter((row) => row.step === 'done').length, total: rows.length })}
             </span>
           </div>
-          <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
+          {unloaded && !pendingFailed ? <SkeletonBlock height="3.5rem" rounded="xl" /> : null}
+          {unloaded ? null : <ul className="max-h-[20rem] overflow-y-auto rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
             {rows.map((row) => <VaultStatusRow key={row.id} vault={row} />)}
-          </ul>
+          </ul>}
         </section>
         {others ? <OtherVaultsSection {...others} /> : null}
-        {failed && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
+        {(failed || (unloaded && pendingFailed)) && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
         {running ? <p className="text-meta text-[var(--cv-t3)]">{t('rotation.keepOpen')}</p>
-          : ownDone ? others?.waitingCount === 0 ? null : <EncryptionNotice>{t(others ? 'rotation.partialDone' : 'rotation.allDone')}</EncryptionNotice>
-            : failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
+          : completion ? <EncryptionNotice>{t(completion)}</EncryptionNotice>
+            : ownDone || failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
       </div>
     </ModalShell>
   )

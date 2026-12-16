@@ -3,15 +3,16 @@ import { Button } from '../../../shared/components/button'
 import { DangerZone } from '../../../shared/components/danger-zone'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
-import { openKeyHistory, openManualRotation, openRotation, useRotationStore } from './rotation-store'
+import { isRotatedHere, openKeyHistory, openManualRotation, openRotation, useRotationStore } from './rotation-store'
 import { useKeyHistory, useKeyRotationOverview, useRotationDate } from './use-key-rotation'
 
 /** Vault header action, shown only to a Member who can rotate a Vault with a pending rotation. */
 export function RotationVaultAction({ vaultId }: { vaultId: string }) {
   const { t } = useTranslation()
   const { canRotate, pendingByVault } = useKeyRotationOverview()
-  const done = useRotationStore((state) => state.steps[vaultId] === 'done')
-  if (!canRotate || !pendingByVault.has(vaultId) || done) return null
+  const rotation = pendingByVault.get(vaultId)
+  const done = useRotationStore((state) => rotation !== undefined && isRotatedHere(state, rotation))
+  if (!canRotate || !rotation || done) return null
   return (
     <Tooltip always content={t('rotation.tooltip')}>
       <Button variant="subtle" size="sm" aria-label={t('rotation.tooltip')} onClick={openRotation} className="!w-action !px-0">
