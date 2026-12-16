@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
 import { ErrorState } from '../../../shared/components/error-state'
 import { Icon } from '../../../shared/components/icon'
-import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
+import { openHistoricalMemberSecret, openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type EntryDraft, type MemberSecretView } from '../../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { type MemberSecretV1 } from '@palladin/crypto'
@@ -124,7 +124,7 @@ function ScopedEntryHistoryTab({ detail }: EntryHistoryTabProps) {
         throw new Error('Vault lock session changed')
       }
       const revealed = await withVaultKey(async (vaultKey) => {
-        const canonicalSecret = await openMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
+        const canonicalSecret = await openHistoricalMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
           organizationId: detail.organizationId, vaultId: detail.vaultId,
           entryId: detail.id, revision: item.revision,
         })
@@ -132,7 +132,7 @@ function ScopedEntryHistoryTab({ detail }: EntryHistoryTabProps) {
         if (useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration) {
           throw new Error('Vault lock session changed')
         }
-        const previousCanonicalSecret = await openMemberSecret(
+        const previousCanonicalSecret = await openHistoricalMemberSecret(
           previousItem.entryKey, previousItem.memberSecret, vaultKey, {
             organizationId: detail.organizationId, vaultId: detail.vaultId,
             entryId: detail.id, revision: previousItem.revision,

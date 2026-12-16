@@ -1,6 +1,6 @@
 import {
   createVaultProtocolPayload, defaultCredentialAgentFieldAccess, generateRecipientKeyPairHandle, openEntryKey,
-  openCurrentMemberSecret, openMemberVaultKeyHandle, openVaultDerivedKey, sealCurrentCanonicalEntry, toBase64,
+  openCurrentMemberSecret, openHistoricalMemberSecret, openMemberVaultKeyHandle, resealCurrentCanonicalEntry, openVaultDerivedKey, sealCurrentCanonicalEntry, toBase64,
   toBase64Url, verifyAgentWrappedVaultKey, vaultSigningPublication, type MemberSecretV1, type SecretKeyHandle,
 } from '@palladin/crypto'
 import { generateAgentKeyPair } from '@palladin/crypto-testing'
@@ -29,6 +29,8 @@ const rotationId = '33333333-3333-4333-8333-333333333333'
 const claimantId = '44444444-4444-4444-8444-444444444444'
 const remainingId = '55555555-5555-4555-8555-555555555555'
 const entryId = '66666666-6666-4666-8666-666666666666'
+// Edited on mobile: both revisions share key version 1 and its DEK.
+const sharedEntryId = '99999999-9999-4999-8999-999999999999'
 const agentId = '77777777-7777-4777-8777-777777777777'
 const grantId = '88888888-8888-4888-8888-888888888888'
 const epoch = (version: number) => ({
@@ -51,6 +53,9 @@ interface Fixture {
   claimant: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
   remaining: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
   oldDek: SecretKeyHandle
+  headDek: SecretKeyHandle
+  sharedHistory: { memberSecret: never }
+  history: { memberSecret: never }
   batches: RotationBatch[]
   free(): void
 }
@@ -72,6 +77,14 @@ async function backend(): Promise<Fixture> {
     ...coordinates, revision: '2', entryKeyRevision: '1', entryKeyVersion: 2, memberIndexRevision: '2', agentDiscoveryRevision: '2',
   }, secret('new'), vaultKey, vdk, 2)
   const oldDek = openEntryKey(history.entryKey, vaultKey, { organizationId, vaultId, entryId })
+  const headDek = openEntryKey(head.entryKey, vaultKey, { organizationId, vaultId, entryId })
+  const sharedCoordinates = { ...coordinates, entryId: sharedEntryId }
+  const sharedHistory = await sealCurrentCanonicalEntry({ ...sharedCoordinates, revision: '1' }, secret('mobile-old'), vaultKey, vdk, 1)
+  const sharedDek = openEntryKey(sharedHistory.entryKey, vaultKey, { organizationId, vaultId, entryId: sharedEntryId })
+  const sharedHead = await resealCurrentCanonicalEntry({
+    ...sharedCoordinates, revision: '2', entryKeyRevision: '1', entryKeyVersion: 1, memberIndexRevision: '2', agentDiscoveryRevision: '2',
+  }, secret('mobile-new'), sharedDek, vaultKey, vdk, 2)
+  sharedDek.free()
   vdk.free()
   vaultKey.free()
   const agent = generateAgentKeyPair()
@@ -99,11 +112,15 @@ async function backend(): Promise<Fixture> {
   api.getRotationFullGrants.mockResolvedValue(page([{
     grantId, agentId, agentAccessEpoch: 1, recipientKeyVersion: 1, keySuiteId: agent.keySuiteId, publicKey: toBase64Url(agent.publicKey),
   }]))
-  api.getRotationEntryKeys.mockResolvedValue(page([history.entryKey, head.entryKey]))
-  api.getRotationEntryHeads.mockResolvedValue(page([{
-    entryId, currentRevision: '2', currentKeyVersion: 2, memberIndex: head.memberIndex, memberSecret: head.memberSecret,
-  }]))
-  api.getRotationDiscoveries.mockResolvedValue(page([{ sourceRevision: '2', envelope: head.agentDiscovery }]))
+  api.getRotationEntryKeys.mockResolvedValue(page([history.entryKey, head.entryKey, sharedHead.entryKey]))
+  api.getRotationEntryHeads.mockResolvedValue(page([
+    { entryId, currentRevision: '2', currentKeyVersion: 2, memberIndex: head.memberIndex, memberSecret: head.memberSecret },
+    { entryId: sharedEntryId, currentRevision: '2', currentKeyVersion: 1, memberIndex: sharedHead.memberIndex, memberSecret: sharedHead.memberSecret },
+  ]))
+  api.getRotationDiscoveries.mockResolvedValue(page([
+    { sourceRevision: '2', envelope: head.agentDiscovery },
+    { sourceRevision: '2', envelope: sharedHead.agentDiscovery },
+  ]))
   api.getAgentDiscoveryProvisioning.mockResolvedValue({ items: [{
     agentId, agentName: 'Build bot', encryptionPublicKey: toBase64(agent.publicKey), encryptionKeySuiteId: agent.keySuiteId,
     recipientKeyVersion: 1, status: 'current', manifestRevision: '3', agentSigningKey: fixture.agentKeySets.hybridCurrent.current,
@@ -134,14 +151,15 @@ async function backend(): Promise<Fixture> {
     const heads = prepared('entryMemberHeads') as { memberIndex: typeof head.memberIndex }[]
     const keys = prepared('entryKeys') as (typeof head.entryKey)[]
     return { items: [{
-      kind: 'head', entryId, memberIndexRevision: '2', memberIndex: heads.at(-1)!.memberIndex,
-      entryKey: keys.filter((key) => key.descriptor.keyVersion === 2).at(-1)!,
+      kind: 'head', entryId, memberIndexRevision: '2',
+      memberIndex: heads.filter((item) => item.memberIndex.descriptor.scope.entryId === entryId).at(-1)!.memberIndex,
+      entryKey: keys.filter((key) => key.descriptor.scope.entryId === entryId && key.descriptor.keyVersion === 2).at(-1)!,
     }] }
   })
 
   return {
-    claimant, remaining, oldDek, batches,
-    free: () => { claimantPair.privateKey.free(); remainingPair.privateKey.free(); oldDek.free() },
+    claimant, remaining, oldDek, headDek, sharedHistory: sharedHistory as never, history: history as never, batches,
+    free: () => { claimantPair.privateKey.free(); remainingPair.privateKey.free(); oldDek.free(); headDek.free() },
   }
 }
 
@@ -176,14 +194,19 @@ describe('rotateVault', () => {
     expect(other.matches(own)).toBe(true)
 
     const entryKeys = preparedList(world, 'entryKeys') as Parameters<typeof openEntryKey>[0][]
-    const historical = entryKeys.find((key) => key.descriptor.keyVersion === 1)!
-    const dek = openEntryKey(historical, other, { organizationId, vaultId, entryId })
+    const keyOf = (id: string, version: number) => entryKeys.find((key) =>
+      key.descriptor.scope.entryId === id && key.descriptor.keyVersion === version)!
+    const dek = openEntryKey(keyOf(entryId, 1), other, { organizationId, vaultId, entryId })
     expect(dek.matches(world.oldDek)).toBe(true)
+    const currentDek = openEntryKey(keyOf(entryId, 2), other, { organizationId, vaultId, entryId })
+    expect(currentDek.matches(world.headDek)).toBe(true)
     const head = (preparedList(world, 'entryMemberHeads') as { memberSecret: never }[])[0]
-    const current = entryKeys.find((key) => key.descriptor.keyVersion === 2)!
-    await expect(openCurrentMemberSecret(current, head.memberSecret, other, { organizationId, vaultId, entryId, revision: '2' }))
+    await expect(openCurrentMemberSecret(keyOf(entryId, 2), head.memberSecret, other, { organizationId, vaultId, entryId, revision: '2' }))
       .resolves.toMatchObject({ content: { password: 'new' } })
-    expect(preparedList(world, 'entryDiscoveries')).toHaveLength(1)
+    await expect(openHistoricalMemberSecret(keyOf(entryId, 1), world.history.memberSecret, other,
+      { organizationId, vaultId, entryId, revision: '1' })).resolves.toMatchObject({ content: { password: 'old' } })
+    expect(preparedList(world, 'entryDiscoveries')).toHaveLength(2)
+    currentDek.free()
 
     const agents = preparedList(world, 'agentDiscoveries') as { envelope: { vdkVersion: number } }[]
     expect(agents.map((agent) => agent.envelope.vdkVersion)).toEqual([2])
@@ -235,5 +258,24 @@ describe('rotateVault', () => {
 
     await expect(run(world)).rejects.toThrow('Member Vault key does not match the rotation base')
     expect(api.prepareRotationBatch).not.toHaveBeenCalled()
+  })
+
+  it('keeps a revision that shares the current key version readable (mobile edits reuse the Entry key)', async () => {
+    await run(world)
+
+    const wrappers = preparedList(world, 'memberVaultKeys') as { wrappedVaultKey: { descriptor: { scope: { memberId: string } } } }[]
+    const vaultKey = await openMemberVaultKeyHandle(
+      wrappers.find((w) => w.wrappedVaultKey.descriptor.scope.memberId === claimantId) as never, world.claimant)
+    const entryKeys = preparedList(world, 'entryKeys') as Parameters<typeof openEntryKey>[0][]
+    const shared = entryKeys.filter((key) => key.descriptor.scope.entryId === sharedEntryId)
+    expect(shared.map((key) => key.descriptor.keyVersion)).toEqual([1])
+    const heads = preparedList(world, 'entryMemberHeads') as { memberSecret: never; memberIndex: { descriptor: { scope: { entryId: string } } } }[]
+    const sharedHead = heads.find((item) => item.memberIndex.descriptor.scope.entryId === sharedEntryId)!
+    const expected = { organizationId, vaultId, entryId: sharedEntryId }
+    await expect(openCurrentMemberSecret(shared[0], sharedHead.memberSecret, vaultKey, { ...expected, revision: '2' }))
+      .resolves.toMatchObject({ content: { password: 'mobile-new' } })
+    await expect(openHistoricalMemberSecret(shared[0], world.sharedHistory.memberSecret, vaultKey, { ...expected, revision: '1' }))
+      .resolves.toMatchObject({ content: { password: 'mobile-old' } })
+    vaultKey.free()
   })
 })

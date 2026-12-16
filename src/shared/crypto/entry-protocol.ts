@@ -1,3 +1,4 @@
 export {
-  openCurrentMemberSecret as openMemberSecret, openMemberIndex, sealCanonicalEntry, type CanonicalEntryEnvelopes,
+  openCurrentMemberSecret as openMemberSecret, openHistoricalMemberSecret, openMemberIndex, sealCanonicalEntry,
+  type CanonicalEntryEnvelopes,
 } from '@palladin/crypto'

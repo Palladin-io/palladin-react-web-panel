@@ -2,7 +2,7 @@ import {
   buildAgentWrappedVaultKey, createAgentDiscoveryMaterial, createVaultProtocolPayload, encodeMemberVaultMetadata,
   ENVELOPE_PURPOSE, fromBase64Url, generateHybridVaultSigningKey, KEY_WRAPPER_PURPOSE, openCurrentMemberSecret,
   openEntryKey, openMemberIndex, openMemberVaultKeyHandle, openMemberVaultMetadata, openVaultAgentMessagePrivateKeyHandle,
-  openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, sealCurrentCanonicalEntry, sealEntryKey,
+  openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, resealCurrentCanonicalEntry, sealEntryKey,
   sealVaultDerivedEnvelope, sealVaultDerivedKey, signVaultSigningKeyContinuity, toBase64, vaultSigningPublication,
   vaultSigningPublicKeyContract, verifyAgentWrappedVaultKey, wrapKeyForRecipient,
   type AgentDiscoveryMaterial, type AgentWrappedVaultKeyContract, type CanonicalEntryEnvelopes, type DiscoveryAgent,
@@ -344,9 +344,9 @@ export interface RotationEntryHead {
 
 /**
  * Re-encrypts one current Entry head for the target generation at its unchanged
- * revision and key version. The core seals Entry projections only together with
- * a fresh Entry DEK, so the current key version receives a new DEK and wrapper;
- * every other retained version keeps its DEK through {@link rewrapEntryKey}.
+ * revision and key version under its existing Entry DEK, so earlier revisions that
+ * share that key version stay readable. The returned Entry key is that DEK
+ * re-wrapped under the target Vault key.
  */
 export async function reencryptEntryHead(
   keyring: RotationKeyring,
@@ -360,17 +360,22 @@ export async function reencryptEntryHead(
     'Entry key does not match the current Entry head')
   const secret = await openCurrentMemberSecret(currentEntryKey, head.memberSecret, keyring.current.vaultKey,
     { ...coordinates, revision: head.currentRevision })
-  return sealCurrentCanonicalEntry({
-    ...coordinates,
-    revision: head.currentRevision,
-    entryKeyRevision: nextRevision(currentEntryKey.descriptor.resourceRevision),
-    entryKeyVersion: head.currentKeyVersion,
-    memberIndexRevision: head.currentRevision,
-    agentDiscoveryRevision: agentDiscoveryRevision ?? head.currentRevision,
-    vaultKeyVersion: plan.targetEpoch.vaultKeyVersion,
-    vdkVersion: plan.targetEpoch.vdkVersion,
-    memberKeyGeneration: plan.targetMemberKeyGeneration,
-  }, secret, keyring.target.vaultKey, keyring.target.vdk, head.memberSecret.descriptor.binding.operation)
+  const dek = openEntryKey(currentEntryKey, keyring.current.vaultKey, coordinates)
+  try {
+    return await resealCurrentCanonicalEntry({
+      ...coordinates,
+      revision: head.currentRevision,
+      entryKeyRevision: nextRevision(currentEntryKey.descriptor.resourceRevision),
+      entryKeyVersion: head.currentKeyVersion,
+      memberIndexRevision: head.currentRevision,
+      agentDiscoveryRevision: agentDiscoveryRevision ?? head.currentRevision,
+      vaultKeyVersion: plan.targetEpoch.vaultKeyVersion,
+      vdkVersion: plan.targetEpoch.vdkVersion,
+      memberKeyGeneration: plan.targetMemberKeyGeneration,
+    }, secret, dek, keyring.target.vaultKey, keyring.target.vdk, head.memberSecret.descriptor.binding.operation)
+  } finally {
+    dek.free()
+  }
 }
 
 /** Discovery provisioning for one active Agent under the target VDK, Agent Message and signing keys. */
