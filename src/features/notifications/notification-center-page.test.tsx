@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationItem } from "./notifications-api";
@@ -370,6 +370,22 @@ describe("NotificationCenterPage", () => {
     expect(screen.getByText(/Old Bot/)).toBeInTheDocument();
     expect(screen.getByText("Deploy production")).toBeInTheDocument();
     expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+  });
+
+  it("counts a pending key rotation in the To-do tab", () => {
+    renderPage();
+    const before = Number(screen.getByRole("tab", { name: /^To-do/ }).textContent?.replace(/\D/g, ""));
+    cleanup();
+    rotationCards.items = [{
+      id: "key-rotation-required", type: "key_rotation_required", category: "actionRequired", titleKey: "key_rotation",
+      metadata: { ready: "1", vaults: "Team" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "pending",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByRole("tab", { name: /^To-do/ })).toHaveTextContent(`To-do${before + 1}`);
+    } finally {
+      rotationCards.items = [];
+    }
   });
 
   it("filters the Inbox down to the key rotation card", () => {

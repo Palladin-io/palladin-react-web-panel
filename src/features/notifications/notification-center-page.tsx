@@ -44,7 +44,7 @@ import {
 } from "../agents";
 import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
 import { RotationCardFooter } from "../vaults/rotation/rotation-actions";
-import { useRotationNotifications } from "../vaults/rotation/use-key-rotation";
+import { pendingRotationCount, useRotationNotifications } from "../vaults/rotation/use-key-rotation";
 import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
@@ -504,7 +504,7 @@ export function NotificationCenterPage({
           <SegmentTabs
             segment={segment}
             onChange={setSegment}
-            todoCount={summary.data?.pendingActionCount ?? 0}
+            todoCount={(summary.data?.pendingActionCount ?? 0) + pendingRotationCount(rotationItems)}
           />
           <Button
             variant="subtle"

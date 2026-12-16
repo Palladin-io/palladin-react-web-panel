@@ -40,7 +40,7 @@ import {
   useNotificationsSummary,
   useWebPush,
 } from '../features/notifications'
-import { MemberSyncProvider, RotationHost } from '../features/vaults'
+import { MemberSyncProvider, pendingRotationCount, RotationHost, useRotationNotifications } from '../features/vaults'
 import { ApproverKeyReconciler } from '../features/submissions'
 import { ExtensionConnectedToast } from '../features/extension-connect'
 
@@ -291,9 +291,10 @@ function AppSidebar({ currentPath }: AppSidebarProps) {
 
   // Attention badges reuse the keys SignalR invalidates, so counts update live.
   const notificationsSummary = useNotificationsSummary()
+  const rotationItems = useRotationNotifications()
   const agents = useAgents()
   const navBadges: Record<string, number> = {
-    inbox: notificationsSummary.data?.unreadCount ?? 0,
+    inbox: (notificationsSummary.data?.unreadCount ?? 0) + pendingRotationCount(rotationItems),
     agents:
       agents.data?.filter((a) => a.status === AGENT_STATUS_PENDING).length ?? 0,
   }

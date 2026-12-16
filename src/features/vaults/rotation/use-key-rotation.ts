@@ -275,3 +275,8 @@ export function useRotationNotifications(): RotationNotification[] {
     }]
   }, [canRotate, memberVaults, others, ready.length, recent, recentNames, removedNames, rotations, rows])
 }
+
+/** Rotation cards the backend notification summary cannot count. */
+export function pendingRotationCount(items: readonly RotationNotification[]): number {
+  return items.filter((item) => item.actionState === 'pending').length
+}
