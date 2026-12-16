@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '../../shared/components/button'
+import { DialogFooter } from '../../shared/components/dialog-footer'
 import { ErrorState } from '../../shared/components/error-state'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
 import { FormSelect } from '../../shared/components/form-select'
 import { Icon } from '../../shared/components/icon'
-import { DialogFooter } from '../../shared/components/dialog-footer'
-import { KeyProtectionInfo, KeyProtectionValue } from './components/agent-key-protection'
+import { AgentApprovalSummary } from './components/agent-approval-summary'
+import { KeyProtectionInfo } from './components/agent-key-protection'
 import { ModalShell } from '../../shared/components/modal-shell'
 import { analytics } from '../../shared/lib/analytics'
 import { firstError, required } from '../../shared/lib/validation'
@@ -24,7 +25,6 @@ import {
 import { typeLabel } from './components/agent-type-combobox'
 import { AgentAvatar } from './components/agent-avatar'
 import { AgentIconBrowser } from './components/agent-icon-picker'
-import { formatAgentDateTime } from './components/agent-presentation'
 import {
   createFriendlyAgentName,
   FRIENDLY_AGENT_NAME_COUNT,
@@ -246,18 +246,18 @@ export function AgentPairingPage({
           <Button variant="outline" size="sm" className="min-w-0 flex-1" onClick={handleReject} disabled={actionPending}>
             {t('agents.pairing.reject')}
           </Button>
-          <Button variant="accent" size="sm" className="min-w-0 flex-[2]" type="submit" form="agent-pairing-approval" disabled={!canApprove || actionPending}>
+          <Button variant="accent" size="sm" className="min-w-0 flex-1" type="submit" form="agent-pairing-approval" disabled={!canApprove || actionPending}>
             {approve.isPending ? t('agents.pairing.approving') : t('agents.pairing.approve')}
           </Button>
         </DialogFooter>
       }
     >
-      <form id="agent-pairing-approval" className="flex w-full min-w-0 flex-col gap-3" onSubmit={(event) => {
+      <form id="agent-pairing-approval" className="flex w-full min-w-0 flex-col gap-4" onSubmit={(event) => {
         event.preventDefault()
         if (canApprove && !actionPending) handleApprove()
       }}>
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex min-w-0 items-start gap-3">
+        <AgentApprovalSummary
+          avatar={(
             <button
               ref={iconButtonRef}
               type="button"
@@ -272,31 +272,19 @@ export function AgentPairingPage({
                 <Icon name="edit" size={12} />
               </span>
             </button>
-            <div className="flex min-h-12 min-w-0 flex-1 flex-col justify-between gap-1 self-stretch">
-              <p className="break-words text-heading font-semibold text-[var(--cv-t1)]">{displayName || t('agents.pairing.displayName')}</p>
-              <dl className="min-w-0 self-end break-words text-right text-meta text-[var(--cv-t2)]">
-                <dt className="sr-only">{t('agents.pairing.type')}</dt>
-                <dd className="break-words">{claim.data.type ? typeLabel(claim.data.type, t) : t('agents.pairing.typeAbsent')}</dd>
-              </dl>
-            </div>
-          </div>
-          <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-micro text-[var(--cv-t3)]">
-            <dt>{t('agents.pairing.hostname')}</dt>
-            <dd className="break-words text-right">{claim.data.hostname || '—'}</dd>
-            <dt>{t('agents.pairing.ip')}</dt>
-            <dd className="break-words text-right">{claim.data.ip || '—'}</dd>
-            <dt>{t('agents.pairing.publicKey')}</dt>
-            <dd className="break-words text-right">{claim.data.publicKeyHint}</dd>
-            <dt>{t('agents.pairing.expiresLabel')}</dt>
-            <dd className="break-words text-right">{formatAgentDateTime(claim.data.expiresAt)}</dd>
-            {claim.data.keyProtection ? (
-              <>
-                <dt>{t('agents.keyProtection.label')}</dt>
-                <dd className="break-words text-right"><KeyProtectionValue value={claim.data.keyProtection} /></dd>
-              </>
-            ) : null}
-          </dl>
-        </div>
+          )}
+          name={displayName || t('agents.pairing.displayName')}
+          type={claim.data.type ? typeLabel(claim.data.type, t) : t('agents.pairing.typeAbsent')}
+          details={{
+            hostnameLabel: t('agents.pairing.hostname'),
+            hostname: claim.data.hostname,
+            ipLabel: t('agents.pairing.ip'),
+            ip: claim.data.ip,
+            publicKey: claim.data.publicKeyHint,
+            expiresAt: claim.data.expiresAt,
+            keyProtection: claim.data.keyProtection,
+          }}
+        />
         {showIconBrowser && (
           <AgentIconBrowser
             currentIcon={iconKey}
@@ -407,6 +395,7 @@ function PairingShell({ children, footer, onClose }: { children: React.ReactNode
       ariaLabel={t('agents.pairing.title')}
       title={t('agents.pairing.title')}
       width={560}
+      surfaceClassName="dialog-brand-chrome"
       onClose={onClose}
       trapFocus
       footer={footer}

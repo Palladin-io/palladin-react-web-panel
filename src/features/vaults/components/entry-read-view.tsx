@@ -31,7 +31,6 @@ import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
 import { useTotp } from '../../../shared/hooks/use-totp'
 import { parseOtpauthUri } from '@palladin/crypto'
-import { expectedAgentPhrase, expectedExecFingerprint } from '../../../shared/crypto/agent-test'
 
 export interface EntryReadViewProps {
   vaultId: string
@@ -92,8 +91,6 @@ export function EntryReadView({
   const renderedSignInIds = new Set(signIn.map(({ fieldId }) => fieldId))
   const otherFields = customFields.filter((field) => field !== pinnedTotp && !renderedSignInIds.has(field.id))
   const notes = content.notes?.trim() ?? ''
-  const agentPhrase = expectedAgentPhrase(content)
-  const execFingerprint = expectedExecFingerprint(content)
   const description = content.type === ENTRY_TYPE_SCRIPT
     ? content.execution?.description ?? secret.description
     : secret.description
@@ -142,16 +139,12 @@ export function EntryReadView({
               </Row>
             ))}
             {totpParams ? <TotpRow label={t('vault.entries.totp.section')} params={totpParams} /> : null}
-            {agentPhrase ? <ValueRow label={t('vault.agentTests.expectedAgentPhrase')} value={agentPhrase} /> : null}
           </>
         ) : null}
         {content.type === ENTRY_TYPE_KEY ? (
           <>
             <SecretRow label={t('vault.entries.valueLabel')} value={content.value} copyLabel={t('vault.entry.copyKey')} monospace />
             {url ? <ValueRow label={t('vault.entries.urlLabel')} value={url} copyLabel={t('vault.entry.copyUrl')} /> : null}
-            {execFingerprint ? (
-              <ValueRow label={t('vault.agentTests.expectedExecFingerprint')} value={execFingerprint} />
-            ) : null}
           </>
         ) : null}
         {content.type === ENTRY_TYPE_CREDIT_CARD ? (
