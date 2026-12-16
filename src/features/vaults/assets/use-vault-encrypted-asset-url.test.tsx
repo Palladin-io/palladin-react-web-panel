@@ -47,7 +47,7 @@ describe('useVaultEncryptedAssetUrl', () => {
     mocks.openKey.mockResolvedValue(new Uint8Array(32).fill(8))
     mocks.download.mockResolvedValue({ ciphertext: new Uint8Array([1]), mediaType: 'image/png', target: 1 })
     mocks.decrypt.mockResolvedValue({ bytes: new Uint8Array([1, 2]), mediaType: 'image/png' })
-    mocks.dimensions.mockResolvedValue(undefined)
+    mocks.dimensions.mockResolvedValue({ width: 64, height: 64 })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:vault-icon')
   })
   afterEach(() => {
@@ -67,6 +67,14 @@ describe('useVaultEncryptedAssetUrl', () => {
 
   it('fails closed when ciphertext authentication fails', async () => {
     mocks.decrypt.mockRejectedValue(new Error('authentication failed'))
+    const { result } = renderHook(() => useVaultEncryptedAssetUrl(vaultId, assetId))
+    await waitFor(() => expect(result.current.corrupt).toBe(true))
+    expect(result.current.url).toBeNull()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('treats the 1x1 placeholder left by a key rotation as an unreadable icon', async () => {
+    mocks.dimensions.mockResolvedValue({ width: 1, height: 1 })
     const { result } = renderHook(() => useVaultEncryptedAssetUrl(vaultId, assetId))
     await waitFor(() => expect(result.current.corrupt).toBe(true))
     expect(result.current.url).toBeNull()
