@@ -123,10 +123,7 @@ describe('AgentDetail', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), {
       target: { value: 'Test Bot' },
     })
-    const confirm = within(dialog).getByRole('button', {
-      name: /^approve agent$/i,
-    })
-    fireEvent.click(confirm)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }))
 
     expect(approveMutate).toHaveBeenCalledWith(
       { agentId: 'agent-1', input: expect.any(Object) },
