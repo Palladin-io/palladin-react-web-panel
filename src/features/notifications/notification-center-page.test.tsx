@@ -121,6 +121,7 @@ const submissionsState = vi.hoisted(() => ({
   canReview: false,
   pending: [] as unknown[],
   trashed: [] as unknown[],
+  mcp: [] as unknown[],
   deny: vi.fn(),
   restore: vi.fn(),
 }));
@@ -130,6 +131,7 @@ vi.mock("../submissions", () => ({
     data: state === "trashed" ? submissionsState.trashed : submissionsState.pending,
   }),
   useSubmissionSites: () => new Map(),
+  useMcpSubmissionSummaries: () => submissionsState.mcp,
   useDenySubmission: () => ({ mutate: submissionsState.deny, isPending: false }),
   useRestoreSubmission: () => ({ mutate: submissionsState.restore, isPending: false }),
   SubmissionReviewDialog: ({ item }: { item: { submissionId: string } }) => (
@@ -281,6 +283,19 @@ describe("NotificationCenterPage", () => {
       expect(screen.queryByText("Submissions")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Review" }));
       expect(navigateMock).toHaveBeenCalledWith({ to: "/inbox", search: { review: submissionId }, replace: true });
+    });
+
+    it("shows a submitted MCP server from its verified payload and opens the same review", () => {
+      submissionsState.mcp = [{ submissionId, name: "Analytics", host: "mcp.example.com", toolCount: 12, suggestedVaultId: "v9" }];
+      useMemberSyncStore.setState({ vaults: new Map([["v9", { metadata: { name: "Ops" }, entries: new Map() }]]) as never });
+      try {
+        renderPage();
+        const card = screen.getByRole("article", { name: "New MCP server" });
+        expect(card).toHaveTextContent("Form Bot proposed an MCP server");
+        for (const text of ["Analytics · Ops", "mcp.example.com", "12 tools"]) expect(card).toHaveTextContent(text);
+        fireEvent.click(within(card).getByRole("button", { name: "Review" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/inbox", search: { review: submissionId }, replace: true });
+      } finally { submissionsState.mcp = []; useMemberSyncStore.getState().clear(); }
     });
 
     it("renders the review dialog for a deep-linked pending submission only", () => {

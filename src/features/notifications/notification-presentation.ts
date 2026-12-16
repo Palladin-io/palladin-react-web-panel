@@ -75,6 +75,8 @@ export interface CardPresentation {
 
 /** An access request for an MCP server: a `grant_pending` item whose pending grant has the type `mcpAccess`. */
 export const MCP_ACCESS_PENDING = 'mcp_access_pending'
+/** A `submission_pending` item whose verified submission is an MCP server. */
+export const MCP_SUBMISSION_PENDING = 'mcp_submission_pending'
 
 const FALLBACK = '—'
 
@@ -144,7 +146,8 @@ function submissionKindLabelKey(kind: string | undefined): string | undefined {
 }
 
 function submissionTypeLabelKey(entryType: string | undefined): string | undefined {
-  return entryType === '1' ? 'submissions.typeCredential' : entryType === '0' ? 'submissions.typeKey' : undefined
+  return entryType === '1' ? 'submissions.typeCredential' : entryType === '0' ? 'submissions.typeKey'
+    : entryType === '5' ? 'mcp.type' : undefined
 }
 
 /**
@@ -198,6 +201,8 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.submissionResolved'
     case MCP_ACCESS_PENDING:
       return 'notifications.type.mcpAccessPending'
+    case MCP_SUBMISSION_PENDING:
+      return 'notifications.type.mcpSubmissionPending'
     default:
       return 'notifications.type.generic'
   }
@@ -367,6 +372,20 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
           metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
+        ],
+      }
+
+    case MCP_SUBMISSION_PENDING:
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpSubmissionPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          metaRow(item, 'notifications.card.rowMcpHost', 'mcpHost'),
+          metaRow(item, 'notifications.card.rowMcpTools', 'mcpTools'),
         ],
       }
 

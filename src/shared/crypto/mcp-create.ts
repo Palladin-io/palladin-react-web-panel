@@ -1,0 +1,100 @@
+import {
+  generateMcpKeys, mcpCatalogRef, mcpServerOrigin, mcpToolAccess, mcpToolDigest, openMcpTokenState, parsePublicAssetIconReference,
+  sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, type McpAuth, type McpTokenStateV1, type MemberSecretV1,
+} from '@palladin/crypto'
+import { ENTRY_TYPE_KEY } from '../types/entry-type'
+import { toMemberSecret } from './entry-draft'
+import { takeMcpServerMaterial, type McpCatalogTool, type McpEntryScope, type McpObjectEnvelope, type McpToolAccess } from './mcp-server'
+
+/** The plaintext of an MCP submission (`palladin.agent-submission-payload.v3`); the core checked it when it was opened. */
+export interface McpSubmissionPayload {
+  label: string
+  description?: string
+  content: {
+    server: { url: string; host: string }
+    auth: Extract<McpAuth, { kind: 'oauth' }> | Omit<Extract<McpAuth, { kind: 'header' }>, 'keyEntryId'>
+    extraHeaders: { name: string; value: string }[]
+    apiKey?: { value: string }
+    tokenState?: McpTokenStateV1
+    catalog: { protocolVersion: string; tools: McpSubmittedTool[]; skippedToolCount: number }
+  }
+}
+
+/** A submitted tool has no digest or change mark: the Agent has no catalog key. */
+export type McpSubmittedTool = Omit<McpCatalogTool, 'toolDigest' | 'change'>
+
+const MCP_SUBMISSION_SCHEMA = 'palladin.agent-submission-payload.v3'
+
+export function asMcpSubmission(payload: { schema: string; identity: Record<string, unknown> }): McpSubmissionPayload | null {
+  return payload.schema === MCP_SUBMISSION_SCHEMA && payload.identity.entryType === 5 ? payload as unknown as McpSubmissionPayload : null
+}
+
+/** The server's own hints: a submitted server has no member classification yet. */
+export function submittedToolAccess(tool: McpSubmittedTool): McpToolAccess {
+  return mcpToolAccess(tool.annotations, null)
+}
+
+/** The Key Entry for a submitted API key. Agents reach the key only through the server. */
+export function newMcpKeySecret(label: string, value: string): MemberSecretV1 {
+  return toMemberSecret({
+    label, agentLabel: label, type: ENTRY_TYPE_KEY,
+    payload: { type: ENTRY_TYPE_KEY, value, fields: [] }, policy: { discoverable: false, fields: {} },
+  })
+}
+
+/** A new MCP MemberSecret with fresh state, catalog and policy keys. */
+export function newMcpServerSecret(
+  { label, description, content }: McpSubmissionPayload, options: { iconReference?: string; keyEntryId?: string },
+): MemberSecretV1 {
+  const { server, auth, extraHeaders } = content
+  if (auth.kind === 'header' && !options.keyEntryId) throw new Error('The API key of this MCP server is missing')
+  const name = label.trim().normalize('NFC')
+  return {
+    schema: 'palladin.member-secret.v1', entryType: 'mcp', memberLabel: name, agentLabel: name, discoverable: true,
+    description: description?.normalize('NFC') ?? null, icon: parsePublicAssetIconReference(options.iconReference) ?? null, color: null,
+    agentFieldAccess: {
+      memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never', entryType: 'discovery', notes: 'never',
+      'mcp.host': 'discovery', 'mcp.authKind': 'discovery', 'mcp.catalogKey': 'discovery', 'mcp.connection': 'onGrantRuntime',
+    },
+    content: {
+      server, auth: auth.kind === 'header' ? { ...auth, keyEntryId: options.keyEntryId! } : auth, extraHeaders,
+      ...generateMcpKeys(), signInEntryId: null, notes: null, customFields: [],
+    },
+  }
+}
+
+export interface NewMcpObjects {
+  catalog: McpObjectEnvelope
+  catalogRef: string
+  policy: McpObjectEnvelope
+  tokenState?: McpObjectEnvelope
+}
+
+/** The first catalog, default policy and token state of a new server, all at revision 1. */
+export function sealNewMcpObjects(secret: MemberSecretV1, scope: McpEntryScope, content: McpSubmissionPayload['content']): NewMcpObjects {
+  const { keys, auth, serverUrl, stateKeyVersion, release } = takeMcpServerMaterial(secret, scope)
+  try {
+    const tools = content.catalog.tools.map((tool): McpCatalogTool => ({ ...tool, toolDigest: mcpToolDigest(keys.catalogKey, scope, tool), change: null }))
+    const catalogRef = mcpCatalogRef(keys.catalogKey, scope, tools)
+    const objects: NewMcpObjects = {
+      catalogRef,
+      catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: '1' }, {
+        schema: 'palladin.mcp-catalog.v1', catalogRef, protocolVersion: content.catalog.protocolVersion, tools,
+        skippedToolCount: content.catalog.skippedToolCount, removedTools: [],
+      }),
+      policy: sealMcpToolPolicy(keys.policyKey, { ...scope, policyRevision: '1', stateKeyVersion }, {
+        schema: 'palladin.mcp-tool-policy.v1', autoApproveToolChanges: true, agentsCanReconnect: true,
+        approvedCatalogRef: null, approvedToolsDigest: null, classifications: [],
+      }),
+    }
+    if (auth.kind !== 'oauth' || !content.tokenState) return objects
+    const tokenState = sealMcpTokenState(keys.stateKey, { ...scope, stateRevision: '1', stateKeyVersion }, content.tokenState)
+    // Proves that the Agent's tokens belong to the issuer and the server the member has just approved.
+    openMcpTokenState(keys.stateKey, {
+      ...scope, stateRevision: '1', stateKeyVersion, issuer: auth.issuer, serverOrigin: mcpServerOrigin(serverUrl),
+    }, tokenState)
+    return { ...objects, tokenState }
+  } finally {
+    release()
+  }
+}

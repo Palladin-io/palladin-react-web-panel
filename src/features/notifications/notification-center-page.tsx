@@ -50,6 +50,7 @@ import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
   useDenySubmission,
+  useMcpSubmissionSummaries,
   useRestoreSubmission,
   useSubmissionSites,
   useSubmissions,
@@ -60,8 +61,8 @@ import {
   notificationGrantContext,
   type NotificationGrantContext,
 } from "./notification-grant-context";
-import { mcpAccessItem } from "./mcp-inbox-item";
-import { MCP_ACCESS_PENDING } from "./notification-presentation";
+import { mcpAccessItem, mcpSubmissionItem } from "./mcp-inbox-item";
+import { MCP_ACCESS_PENDING, MCP_SUBMISSION_PENDING } from "./notification-presentation";
 import type { NotificationItem } from "./notifications-api";
 import {
   NOTIFICATIONS_QUERY_KEY,
@@ -134,6 +135,9 @@ export function NotificationCenterPage({
     [pendingSubmissions.data],
   );
   const submissionSites = useSubmissionSites(
+    canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
+  );
+  const mcpSubmissions = useMcpSubmissionSummaries(
     canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
   );
   const submissionsById = useMemo(
@@ -298,6 +302,10 @@ export function NotificationCenterPage({
               }),
             )
           : undefined;
+        const mcpSubmission = item.type === "submission_pending"
+          ? mcpSubmissions.find(({ submissionId }) => submissionId === item.metadata?.submissionId)
+          : undefined;
+        if (mcpSubmission) return mcpSubmissionItem(item, mcpSubmission, memberVaults, t);
         const mcpGrant = item.type === "grant_pending" && grantId ? mcpGrantsById.get(grantId) : undefined;
         if (mcpGrant) {
           return mcpAccessItem(item, memberVaults, pendingGrantReasons.get(grantReasonCoordinateKey(mcpGrant)), t);
@@ -324,7 +332,7 @@ export function NotificationCenterPage({
             }
           : item;
       }),
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, memberVaults, pendingGrantReasons, t],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, mcpSubmissions, memberVaults, pendingGrantReasons, t],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -883,7 +891,7 @@ function ActionFooter({
   const ctx = notificationGrantContext(item);
   const submissionId = item.metadata?.submissionId;
 
-  if (item.type === "submission_pending" && submissionId && canReviewSubmissions) {
+  if ((item.type === "submission_pending" || item.type === MCP_SUBMISSION_PENDING) && submissionId && canReviewSubmissions) {
     return (
       <>
         <Button
@@ -1055,6 +1063,7 @@ function ViewFooter({
 /** Notification types offered in the filter dropdown (matches the taxonomy). */
 const FILTERABLE_TYPES = [
   "submission_pending",
+  MCP_SUBMISSION_PENDING,
   MCP_ACCESS_PENDING,
   "entry_share_received",
   "agent_pending",

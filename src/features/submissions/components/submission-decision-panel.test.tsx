@@ -9,6 +9,7 @@ import { analytics } from '../../../shared/lib/analytics'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { useAuthStore } from '../../auth'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberIndexRecord } from '../../vaults/sync/member-sync-store'
+import { mcpSubmission } from '../../../test/mcp-submission-fixture'
 import type { SubmissionListItem } from '../api/submissions-api'
 import { StaleSubmissionTargetError } from '../submission-approval'
 
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   review: {} as Record<string, unknown>,
   coverage: 'none' as string,
   approveMutate: vi.fn(),
+  approveMcpMutate: vi.fn(),
   denyMutate: vi.fn(),
   rebootstrapMutate: vi.fn(),
   getAgent: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock('../use-approver-keys', () => ({
 vi.mock('../use-submissions', () => ({
   SUBMISSIONS_QUERY_KEY: ['submissions'],
   useSubmissionReview: () => mocks.review,
+  useApproveMcpSubmission: () => ({ mutate: mocks.approveMcpMutate, isPending: false }),
   useApproveSubmission: () => ({ mutate: mocks.approveMutate, isPending: false }),
   useDenySubmission: () => ({ mutate: mocks.denyMutate, isPending: false }),
   useExistingAgentAccess: () => ({ data: mocks.coverage, isPending: false, refetch: vi.fn() }),
@@ -457,4 +460,75 @@ it.each([{}, { username: 'captured-user' }])('blocks saving incomplete v2 sparse
   await clickApproveWhenReady()
   expect(await screen.findByRole('button', { name: 'Save as new entry' })).toBeDisabled()
   expect(screen.queryByRole('combobox', { name: 'Vault' })).not.toBeInTheDocument()
+})
+
+describe('a submitted MCP server', () => {
+  const item: SubmissionListItem = { ...listItem('new'), entryType: 5 }
+  const renderMcp = (kind: 'oauth' | 'header') => {
+    mocks.review = { isSuccess: true, data: { submission: { target: item.target, entryType: 5 }, payload: mcpSubmission(kind) } }
+    const onClose = vi.fn()
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SubmissionReviewDialog item={item} onClose={onClose} />
+    </QueryClientProvider>)
+    return onClose
+  }
+  const ready = () => waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+
+  beforeEach(() => {
+    mocks.approveMcpMutate.mockReset()
+    mocks.keyPresentation = 'ready'
+    mocks.websiteIcon = 'public-asset:icon'
+    mocks.getAgent.mockResolvedValue({ agentId: AGENT, status: 'active', publicKey: 'key', name: 'Deploy Bot' })
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
+    useMemberSyncStore.setState({ vaults: new Map([[VAULT, vault(VAULT, 'Personal')], [OTHER_VAULT, vault(OTHER_VAULT, 'Team')], [BROKEN_VAULT, vault(BROKEN_VAULT, 'Broken', [], 'error')]]) })
+  })
+
+  it('approves with access to all tools and without a time limit by default', async () => {
+    renderMcp('oauth')
+    await ready()
+    expect(screen.getByRole('dialog', { name: 'New MCP server' })).toHaveTextContent('Analytics · mcp.example.com')
+    expect(screen.getByText('OAuth')).toBeInTheDocument()
+    expect(screen.getByText('query-run')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Grant access to Deploy Bot' })).toBeChecked()
+    expect(screen.queryByText(/may have seen this API key/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0]).toMatchObject({
+      vaultId: OTHER_VAULT, agentId: AGENT, iconReference: 'public-asset:icon', grant: { scope: { kind: 'all' }, policy: {} },
+    })
+  })
+
+  it('masks the API key, warns that the Agent saw it and saves the chosen Vault, scope and time', async () => {
+    renderMcp('header')
+    await ready()
+    expect(document.body.innerHTML).not.toContain('synthetic-api-key')
+    expect(screen.getByText('Deploy Bot may have seen this API key.')).toBeInTheDocument()
+    const choose = (name: string, option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name }))
+      fireEvent.mouseDown(screen.getByRole('option', { name: option }))
+    }
+    fireEvent.click(screen.getByRole('combobox', { name: 'Vault' }))
+    expect(screen.queryByRole('option', { name: 'Broken' })).not.toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Personal' }))
+    choose('Scope', 'Read only')
+    choose('Duration', '6h')
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    const { vaultId, keyLabel, grant } = mocks.approveMcpMutate.mock.calls[0][0]
+    expect([vaultId, keyLabel, grant.scope]).toEqual([VAULT, 'Analytics API key', { kind: 'readOnly' }])
+    expect(Date.parse(grant.policy.expiresAt)).toBeGreaterThan(Date.now())
+  })
+
+  it('creates no access when it is switched off or the Agent is inactive', async () => {
+    renderMcp('oauth')
+    await ready()
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0].grant).toBeNull()
+  })
+
+  it('denies without creating anything', async () => {
+    renderMcp('oauth')
+    fireEvent.click(await screen.findByRole('button', { name: 'Deny' }))
+    expect(mocks.denyMutate).toHaveBeenCalledWith(item.submissionId, expect.anything())
+    expect(mocks.approveMcpMutate).not.toHaveBeenCalled()
+  })
 })

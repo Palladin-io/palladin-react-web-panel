@@ -6,6 +6,7 @@ import {
   type AgentEntrySubmission,
   type AgentSubmissionPayload,
 } from '../../shared/crypto/agent-submission'
+import { asMcpSubmission } from '../../shared/crypto/mcp-create'
 import { useAuthStore } from '../auth'
 import { GRANT_STATUS_ACTIVE, GRANT_TYPE_FULL, GRANT_TYPE_GRANULAR, getOrgGrants } from '../grants'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from '../grants/query-keys'
@@ -16,12 +17,14 @@ import {
   getSubmission,
   listSubmissions,
   restoreSubmission,
+  type ApproveSubmissionResponse,
   type SubmissionListItem,
   type SubmissionListState,
 } from './api/submissions-api'
 import { loadOwnApproverKeys } from './approver-keys'
 import { hostOf } from './submission-presentation'
 import { approveAsNewEntry, approveAsUpdate, type ApproveAsNewEntryInput, type ApproveAsUpdateInput } from './submission-approval'
+import { approveAsMcpServer } from './mcp-submission-approval'
 import { useCanReviewSubmissions } from './use-approver-keys'
 
 export const SUBMISSIONS_QUERY_KEY = ['submissions'] as const
@@ -95,6 +98,24 @@ export function useSubmissionSites(items: readonly SubmissionListItem[]): Readon
   )
 }
 
+export interface McpSubmissionSummary { submissionId: string; name: string; host: string; toolCount: number; suggestedVaultId?: string }
+
+/** What an Inbox card of a submitted MCP server shows, from its verified payload. */
+export function useMcpSubmissionSummaries(items: readonly SubmissionListItem[]): readonly McpSubmissionSummary[] {
+  const sessionKey = useReviewSession()
+  const generation = useAuthStore((state) => state.cryptoSessionGeneration)
+  return useQueries({
+    queries: items.map((item) => submissionReviewQuery(item, sessionKey, generation)),
+    combine: (results) => results.flatMap(({ data }): McpSubmissionSummary[] => {
+      const payload = data && asMcpSubmission(data.payload)
+      return payload ? [{
+        submissionId: data.submission.submissionId, name: payload.label, host: payload.content.server.host, toolCount: payload.content.catalog.tools.length,
+        suggestedVaultId: data.submission.target.suggestedVaultId,
+      }] : []
+    }),
+  })
+}
+
 function useReviewSession() {
   const queryClient = useQueryClient()
   const sessionKey = useAuthStore((state) => state.privateKey)
@@ -148,11 +169,17 @@ function useInvalidateAfterDecision() {
 }
 
 export function useApproveSubmission() {
+  return useApproval((input: ({ kind: 'new' } & ApproveAsNewEntryInput) | ({ kind: 'update' } & ApproveAsUpdateInput)) =>
+    input.kind === 'new' ? approveAsNewEntry(input) : approveAsUpdate(input))
+}
+
+export const useApproveMcpSubmission = () => useApproval(approveAsMcpServer)
+
+function useApproval<T>(mutationFn: (input: T) => Promise<ApproveSubmissionResponse>) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateAfterDecision()
   return useMutation({
-    mutationFn: (input: ({ kind: 'new' } & ApproveAsNewEntryInput) | ({ kind: 'update' } & ApproveAsUpdateInput)) =>
-      input.kind === 'new' ? approveAsNewEntry(input) : approveAsUpdate(input),
+    mutationFn,
     onSuccess: () => {
       for (const queryKey of GRANT_MUTATION_INVALIDATION_KEYS) void queryClient.invalidateQueries({ queryKey })
       useMemberSyncStore.getState().retry()

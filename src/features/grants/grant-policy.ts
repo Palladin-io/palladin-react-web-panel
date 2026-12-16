@@ -86,3 +86,10 @@ export function grantPolicyToBody(input: GrantPolicyInput): GrantPolicyBody {
       return {}
   }
 }
+
+/** `lifetime` or a quick interval in minutes, as offered by the full policy fields. */
+export type GrantDurationChoice = 'lifetime' | `${number}`
+
+export function grantDurationToPolicy(choice: GrantDurationChoice): GrantPolicyBody {
+  return choice === 'lifetime' ? {} : { expiresAt: new Date(Date.now() + Number(choice) * 60_000).toISOString() }
+}

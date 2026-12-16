@@ -2431,5 +2431,18 @@
   "notifications.card.rowMcpScope": "Scope",
   "notifications.center.filterType.mcp_access_pending": "MCP access request",
   "mcp.review.alreadyDecided": "This request was already decided.",
-  "mcp.review.missingTools": "Not offered by the server"
+  "mcp.review.missingTools": "Not offered by the server",
+  "mcp.create.toolsTitle": "Tools · {{count}}",
+  "mcp.review.submissionTitle": "New MCP server",
+  "mcp.review.grantToAgent": "Grant access to {{agent}}",
+  "mcp.review.submissionApproved": "MCP server added",
+  "notifications.type.mcpSubmissionPending": "New MCP server",
+  "notifications.sub.mcpSubmissionPending": "{{agent}} proposed an MCP server",
+  "notifications.card.rowMcpTools": "Tools",
+  "notifications.center.filterType.mcp_submission_pending": "New MCP server",
+  "mcp.review.scope": "Scope",
+  "mcp.review.duration": "Duration",
+  "mcp.review.access": "Access",
+  "mcp.review.keySeenByAgent": "{{agent}} may have seen this API key.",
+  "mcp.review.keyName": "{{name}} API key"
 }

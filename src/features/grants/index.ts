@@ -60,3 +60,5 @@ export type { GrantSummary } from "./api/grant-summary-api";
 // recent presentation from the unlocked synchronized MemberIndex.
 export { useRecentEntries } from "./use-recent-entries";
 export type { EntrySearchItem } from "./use-local-entry-search";
+export { GrantDurationSelect } from './components/grant-duration-select'
+export { grantDurationToPolicy, type GrantDurationChoice } from './grant-policy'

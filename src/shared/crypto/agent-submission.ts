@@ -18,7 +18,7 @@ import { urlCredentialHost } from '../lib/credential-host'
 const SUBMISSION_PAYLOAD_V2_SCHEMA = 'palladin.agent-submission-payload.v2'
 
 export const SUBMISSION_KIND = { new: 1, update: 2 } as const
-export const SUBMISSION_ENTRY_TYPE = { key: 0, credential: 1 } as const
+export const SUBMISSION_ENTRY_TYPE = { key: 0, credential: 1, mcp: 5 } as const
 
 export const SUBMISSION_TRANSPORT_FIELDS = [
   'schema', 'contractVersion', 'protocolVersion', 'organizationId', 'submissionId', 'agentId',

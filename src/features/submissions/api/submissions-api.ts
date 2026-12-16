@@ -7,6 +7,9 @@ import type {
   OrganizationApproverManifest,
 } from '../../../shared/crypto/agent-submission'
 import type { CanonicalEntryEnvelopes } from '../../../shared/crypto/entry-protocol'
+import type { NewMcpObjects } from '../../../shared/crypto/mcp-create'
+import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
+import type { McpGrantLimits } from '../../vaults/mcp/mcp-api'
 import type { EntryUpdateMaterial } from '../../vaults/api/vault-api'
 
 export const APPROVER_KEY_STATUS_ABSENT = 'absent'
@@ -139,6 +142,24 @@ export function approveSubmissionAsUpdate(
   body: ApproveAsUpdateBody,
 ): Promise<ApproveSubmissionResponse> {
   return api.post(`api/submissions/${submissionId}/approve-update`, { json: { submissionId, ...body }, retry: 0 })
+    .json<ApproveSubmissionResponse>()
+}
+
+export interface ApproveAsMcpServerBody {
+  vaultId: string
+  server: NewMcpObjects & {
+    entry: { vaultId: string; entryId: string; deliveryPolicy: 'callOnly' } & CanonicalEntryEnvelopes
+    /** Created together with the server when the submission carries an API key. */
+    keyEntry?: { vaultId: string; entryId: string; deliveryPolicy: 'standard' } & CanonicalEntryEnvelopes
+  }
+  grant?: McpGrantPackage & McpGrantLimits & { grantId: string }
+}
+
+export function approveSubmissionAsMcpServer(
+  submissionId: string,
+  body: ApproveAsMcpServerBody,
+): Promise<ApproveSubmissionResponse> {
+  return api.post(`api/submissions/${submissionId}/approve-new-mcp`, { json: body, retry: 0 })
     .json<ApproveSubmissionResponse>()
 }
 

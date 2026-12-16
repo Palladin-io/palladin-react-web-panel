@@ -32,6 +32,12 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
   A password update shows Entry and Vault read-only instead. The website icon comes
   from `useWebsiteIcon` (public hostname only) and is stored on the approved Entry
   as its public-asset icon reference.
+- A submitted MCP server (`entryType` 5, payload v3) keeps the same card and review route with its own content:
+  `McpSubmissionReview` shows Agent, host, sign-in method, masked API key with a pinned `DangerZone` that the Agent may
+  have seen it, the Vault picker, and one access choice (on by default: all tools, until revoked) next to the tool list.
+  `mcp-submission-approval.ts` sends the server, the Key Entry of an API key and the optional access in one request.
+  `shared/crypto/mcp-create.ts` generates the state, catalog and policy keys, computes every digest itself and reopens the
+  sealed token state against the approved issuer and server before anything is sent.
 - `ApproverKeyReconciler` (mounted in the authenticated shell) maintains the
   organization approver key set without clicks: bootstrap when absent, wrap the
   current keys for new approvers, rotate after a removed approver, a changed

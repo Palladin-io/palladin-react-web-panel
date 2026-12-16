@@ -2497,5 +2497,18 @@
   "notifications.card.rowMcpScope": "Zakres",
   "notifications.center.filterType.mcp_access_pending": "Prośba o dostęp do MCP",
   "mcp.review.alreadyDecided": "Ta prośba została już rozpatrzona.",
-  "mcp.review.missingTools": "Serwer ich nie udostępnia"
+  "mcp.review.missingTools": "Serwer ich nie udostępnia",
+  "mcp.create.toolsTitle": "Narzędzia · {{count}}",
+  "mcp.review.submissionTitle": "Nowy serwer MCP",
+  "mcp.review.grantToAgent": "Daj dostęp: {{agent}}",
+  "mcp.review.submissionApproved": "Dodano serwer MCP",
+  "notifications.type.mcpSubmissionPending": "Nowy serwer MCP",
+  "notifications.sub.mcpSubmissionPending": "Zgłoszenie serwera MCP · {{agent}}",
+  "notifications.card.rowMcpTools": "Narzędzia",
+  "notifications.center.filterType.mcp_submission_pending": "Nowy serwer MCP",
+  "mcp.review.scope": "Zakres",
+  "mcp.review.duration": "Czas",
+  "mcp.review.access": "Dostęp",
+  "mcp.review.keySeenByAgent": "{{agent}} mógł zobaczyć ten klucz API.",
+  "mcp.review.keyName": "Klucz API {{name}}"
 }
