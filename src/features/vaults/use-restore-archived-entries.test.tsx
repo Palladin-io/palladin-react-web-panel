@@ -96,6 +96,8 @@ describe('useRestoreArchivedEntries', () => {
     expect(mocks.getEntry.mock.calls.map((call) => call[1])).toEqual(['entry-a', 'entry-b', 'entry-c'])
     expect(mocks.restoreEntry.mock.calls.map((call) => call[1])).toEqual(['entry-a', 'entry-b', 'entry-c'])
     expect(maximumActive).toBe(1)
+    expect(mocks.createMaterial).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1', entryKeyVersion: 2 }),
+      expect.anything(), expect.anything(), expect.anything(), 4)
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
   })
 

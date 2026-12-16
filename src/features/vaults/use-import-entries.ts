@@ -478,7 +478,7 @@ export function useImportEntries() {
               const envelopes = await sealCanonicalEntry({
                 organizationId: detail.organizationId, vaultId: detail.vaultId, entryId,
                 revision: (BigInt(detail.currentRevision) + 1n).toString(),
-                entryKeyRevision: (BigInt(detail.entryKey.descriptor.resourceRevision) + 1n).toString(),
+                entryKeyRevision: '1',
                 entryKeyVersion: detail.currentKeyVersion + 1,
                 memberIndexRevision: (BigInt(detail.memberIndexRevision) + 1n).toString(),
                 vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
@@ -512,7 +512,7 @@ export function useImportEntries() {
           const envelopes = await sealCanonicalEntry({
             organizationId: detail.organizationId, vaultId: detail.vaultId, entryId,
             revision: nextRevision,
-            entryKeyRevision: (BigInt(detail.entryKey.descriptor.resourceRevision) + 1n).toString(),
+            entryKeyRevision: '1',
             entryKeyVersion: detail.currentKeyVersion + 1,
             memberIndexRevision: (BigInt(detail.memberIndexRevision) + 1n).toString(),
             agentDiscoveryRevision: (BigInt(detail.agentDiscoveryRevisionHighWatermark) + 1n).toString(),
