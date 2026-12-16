@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { AUTH_STEP_ERROR_ID, AuthStepShell, AuthTextLink } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
 import { FormInput } from '../../../shared/components/form-field'
+import { useFocusAfterFailure } from '../../../shared/hooks/use-focus-after-failure'
 
 export interface TotpChallengeStepProps {
   isPending: boolean
-  errorMessage: string | null
+  /** The last verification failed; the page reports why in a toast. */
+  hasError: boolean
   onSubmit: (code: string) => void
   onBack: () => void
   onFieldChange: () => void
@@ -22,7 +24,7 @@ const TOTP_CODE_LENGTH = 6
  */
 export function TotpChallengeStep({
   isPending,
-  errorMessage,
+  hasError,
   onSubmit,
   onBack,
   onFieldChange,
@@ -31,7 +33,7 @@ export function TotpChallengeStep({
   const [useRecoveryCode, setUseRecoveryCode] = useState(false)
   const [code, setCode] = useState('')
   const [attempted, setAttempted] = useState(false)
-  const hasError = errorMessage !== null
+  const codeRef = useFocusAfterFailure(hasError, isPending)
 
   const trimmed = code.trim()
   const canSubmit =
@@ -55,7 +57,7 @@ export function TotpChallengeStep({
   return (
     <AuthStepShell
       issues={attempted && !trimmed ? [t('auth.issues.codeRequired')] : []}
-      error={errorMessage ?? (attempted && trimmed ? t('totpChallenge.errorInvalid') : null)}
+      error={attempted && trimmed ? t('totpChallenge.errorInvalid') : null}
       title={t('totpChallenge.title')}
       onSubmit={() => { if (canSubmit) onSubmit(trimmed); else if (!isPending) setAttempted(true) }}
       onBack={isPending ? undefined : onBack}
@@ -68,6 +70,7 @@ export function TotpChallengeStep({
     >
       <div>
         <FormInput
+          ref={codeRef}
           id="totp-code"
           label={useRecoveryCode ? t('totpChallenge.recoveryLabel') : t('totpChallenge.codeLabel')}
           type="text"
@@ -81,7 +84,7 @@ export function TotpChallengeStep({
           disabled={isPending}
           error={hasError || attempted}
           aria-invalid={hasError || attempted}
-          aria-describedby={hasError || attempted ? AUTH_STEP_ERROR_ID : undefined}
+          aria-describedby={attempted ? AUTH_STEP_ERROR_ID : undefined}
         />
       </div>
     </AuthStepShell>
