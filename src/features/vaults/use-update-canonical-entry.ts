@@ -97,6 +97,8 @@ export async function prepareCanonicalEntryUpdate(
   if (detail.vaultId !== vaultId || detail.id !== targetEntryId) {
     throw new Error('Canonical Entry update scope mismatch')
   }
+  const { deliveryPolicy } = detail
+  if (deliveryPolicy === 'callOnly') throw new Error('An MCP server has its own update')
   if (cryptoSessionGeneration !== undefined
     && useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration) {
     throw new Error('Vault lock session changed')
@@ -163,7 +165,7 @@ export async function prepareCanonicalEntryUpdate(
       memberIndex: envelopes.memberIndex,
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
-      deliveryPolicy: detail.deliveryPolicy,
+      deliveryPolicy,
       grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }
@@ -196,7 +198,7 @@ export async function prepareCanonicalEntryUpdate(
             memberKeyGeneration: vault.memberKeyGeneration,
             recipientKeyVersion: grant.recipientAgentKeyVersion,
             approvedMethods,
-            deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
+            deliveryPolicy: GRANT_DELIVERY_POLICY[deliveryPolicy],
             ...(grant.expiresAt ? { expiresAt: grant.expiresAt } : {}),
             ...(grant.queryLimit !== null && grant.queryLimit !== undefined
               ? { remainingUses: grant.queryLimit - (grant.queryCount ?? 0) }

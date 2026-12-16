@@ -2401,5 +2401,22 @@
   "mcp.tools.shortened": "Shortened description, not verified",
   "mcp.tools.skipped_one": "{{count}} tool skipped",
   "mcp.tools.skipped_other": "{{count}} tools skipped",
-  "mcp.detail.refresh": "Refresh"
+  "mcp.detail.refresh": "Refresh",
+  "mcp.scope.label": "Tools",
+  "mcp.scope.all": "All tools",
+  "mcp.scope.readOnly": "Read only",
+  "mcp.scope.readWrite": "Read & write (no delete)",
+  "mcp.scope.selectedOption": "Selected tools",
+  "mcp.scope.selected_one": "{{count}} selected",
+  "mcp.scope.selected_other": "{{count}} selected",
+  "mcp.scope.toolsRequired": "Select at least one tool.",
+  "mcp.scope.toolCount": "{{count}} of {{total}} tools",
+  "mcp.tools.selectAll": "Select all shown",
+  "mcp.tools.selectedCount": "{{count}} of {{total}} selected",
+  "mcp.scope.change": "Change scope",
+  "mcp.scope.changeTitle": "Change scope for {{agent}}",
+  "mcp.scope.changed": "Scope changed",
+  "mcp.scope.changeFailed": "Could not change the scope. Try again.",
+  "mcp.scope.changedElsewhere": "The access changed in the meantime. Check it and try again.",
+  "grants.approve.untilRevoked": "Until revoked"
 }

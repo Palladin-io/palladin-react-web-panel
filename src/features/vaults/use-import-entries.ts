@@ -506,6 +506,8 @@ export function useImportEntries() {
           grants: OrgGrant[],
         ) => {
           const entryId = detail.id
+          const { deliveryPolicy } = detail
+          if (deliveryPolicy === 'callOnly') throw new ImportRefusal('typeMismatch')
           const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
           const agentDiscoveryChanged = JSON.stringify(projectAgentDiscovery(previous))
             !== JSON.stringify(projectAgentDiscovery(nextSecret))
@@ -527,7 +529,7 @@ export function useImportEntries() {
             memberIndex: envelopes.memberIndex,
             agentDiscoveryChanged,
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
-            deliveryPolicy: detail.deliveryPolicy,
+            deliveryPolicy,
             grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
           }
           const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
@@ -556,7 +558,7 @@ export function useImportEntries() {
               memberKeyGeneration: vault.memberKeyGeneration,
               recipientKeyVersion: grant.recipientAgentKeyVersion,
               approvedMethods: grantMethodsMask(methods),
-              deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
+              deliveryPolicy: GRANT_DELIVERY_POLICY[deliveryPolicy],
               ...(grant.expiresAt ? { expiresAt: grant.expiresAt } : {}),
               ...(grant.queryLimit !== null && grant.queryLimit !== undefined
                 ? { remainingUses: grant.queryLimit - (grant.queryCount ?? 0) }

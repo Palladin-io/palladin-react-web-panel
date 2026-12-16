@@ -15,6 +15,7 @@ import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import {
   GRANT_TYPE_FULL,
   GRANT_TYPE_GRANULAR,
+  GRANT_TYPE_MCP_ACCESS,
   GRANT_TYPE_SCRIPT_EXECUTION,
   type GrantType,
   type OrgGrant,
@@ -34,13 +35,17 @@ import {
   validateGrantPolicy,
   type GrantPolicyKind,
 } from '../grant-policy'
+import { isMcpScopeComplete } from '../mcp-scope-presentation'
 import { useCreateGrant } from '../use-create-grant'
+import { useCreateMcpGrant } from '../use-mcp-grants'
 import { useOrgGrants } from '../use-org-grants'
 import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, type GrantMethod } from '../grant-methods'
 import { EntityCombobox, type ComboboxOption } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import type { McpScope } from '../../../shared/crypto/mcp-grant'
+import { McpServerScopeFields } from './mcp-server-scope-fields'
 import { ScriptGrantSummary } from './script-grant-summary'
 
 /**
@@ -61,7 +66,7 @@ export interface GrantAccessDialogProps {
 interface ResolvedSubject {
   vaultId: string
   agentId: string
-  type: GrantType
+  type: GrantType | typeof GRANT_TYPE_MCP_ACCESS
   entryId?: string
   constraintsUnavailable?: boolean
 }
@@ -100,6 +105,8 @@ function entryGrantType(vaultId: string, entryId: string): GrantType | null {
 export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
   const { t } = useTranslation()
   const createGrant = useCreateGrant()
+  const createMcpGrant = useCreateMcpGrant()
+  const isPending = createGrant.isPending || createMcpGrant.isPending
 
   // Shared policy state.
   const [kind, setKind] = useState<GrantPolicyKind>(DEFAULT_GRANT_POLICY_KIND)
@@ -123,7 +130,9 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
   })
   const fieldTarget = currentSubject ? `${currentSubject.vaultId}:${currentSubject.entryId}:${currentSubject.agentId}` : ''
   const fieldSelection: GrantFieldSelection = fieldChoice?.target === fieldTarget ? fieldChoice.value : { mode: 'all' }
-  const fieldsValid = currentSubject?.type !== GRANT_TYPE_GRANULAR
+  const [mcpScope, setMcpScope] = useState<McpScope>({ kind: 'readOnly' })
+  const isMcp = currentSubject?.type === GRANT_TYPE_MCP_ACCESS
+  const fieldsValid = isMcp ? isMcpScopeComplete(mcpScope) : currentSubject?.type !== GRANT_TYPE_GRANULAR
     || fieldSelection.mode === 'all' || fieldSelection.fieldIds.length > 0
   const fullVaultId = currentSubject?.type === GRANT_TYPE_FULL
     ? currentSubject.vaultId
@@ -150,6 +159,16 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
     const validationError = validateGrantPolicy(policyInput)
     if (validationError) {
       setPolicyError(POLICY_ERROR_KEY[validationError])
+      return
+    }
+    const onSuccess = () => {
+      toast.success(t('grants.create.success'))
+      onClose()
+    }
+    if (currentSubject.type === GRANT_TYPE_MCP_ACCESS) {
+      const { vaultId, agentId, entryId } = currentSubject
+      if (entryId) createMcpGrant.mutate({ vaultId, agentId, entryId, scope: mcpScope, policy: grantPolicyToBody(policyInput) },
+        { onSuccess, onError: () => toast.error(t('grants.create.error')) })
       return
     }
     if (effectiveMethods.length === 0) {
@@ -188,10 +207,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
         methods: effectiveMethods,
       },
       {
-        onSuccess: () => {
-          toast.success(t('grants.create.success'))
-          onClose()
-        },
+        onSuccess,
         onError: (error) => toast.error(t(error instanceof ScriptAgentKeyUpgradeRequiredError
           ? 'grants.vaultSigningUpgrade.agentUpdateRequired'
           : 'grants.create.error')),
@@ -201,20 +217,20 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
 
   return (
     <ModalShell
-      onClose={createGrant.isPending ? undefined : onClose}
+      onClose={isPending ? undefined : onClose}
       ariaLabel={t('grants.create.title')}
       title={t('grants.create.title')}
       width={460}
       footer={
         <DialogFooter>
-          <Button variant="subtle" size="sm" onClick={onClose} disabled={createGrant.isPending} className="flex-1">
+          <Button variant="subtle" size="sm" onClick={onClose} disabled={isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
           <Button variant="positive" size="sm" onClick={handleConfirm}
-            disabled={createGrant.isPending || !fieldsValid || currentSubject?.constraintsUnavailable
+            disabled={isPending || !fieldsValid || currentSubject?.constraintsUnavailable
               || (currentSubject?.type === GRANT_TYPE_SCRIPT_EXECUTION && !reviewedScriptRevision)}
             className="flex-[2]">
-            {createGrant.isPending ? t('grants.create.granting') : t('grants.create.confirm')}
+            {isPending ? t('grants.create.granting') : t('grants.create.confirm')}
           </Button>
         </DialogFooter>
       }
@@ -240,10 +256,11 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
         <div>
           <SubjectSegment
             mode={mode}
-            disabled={createGrant.isPending}
+            disabled={isPending}
             onSubjectChange={(s) => {
               setSubject(s)
               setReviewedScriptRevision(null)
+              setMcpScope({ kind: 'readOnly' })
               setSubjectError(false)
             }}
           />
@@ -264,7 +281,12 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
         {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId ? (
           <EntryGrantFieldSelection key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
             value={fieldSelection} onChange={(value) => setFieldChoice({ target: fieldTarget, value })}
-            disabled={createGrant.isPending} />
+            disabled={isPending} />
+        ) : null}
+
+        {isMcp && currentSubject.entryId ? (
+          <McpServerScopeFields key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
+            value={mcpScope} onChange={setMcpScope} disabled={isPending} />
         ) : null}
 
         {currentSubject?.type === GRANT_TYPE_SCRIPT_EXECUTION && currentSubject.entryId ? (
@@ -279,7 +301,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           expiresAt={expiresAt}
           queryLimit={queryLimit}
           error={policyError}
-          disabled={createGrant.isPending}
+          disabled={isPending}
           onKindChange={(k) => {
             setKind(k)
             resetPolicyError()
@@ -294,10 +316,10 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           }}
         />
 
-        {currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantMethodsSelect
+        {currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION && !isMcp ? <GrantMethodsSelect
           idPrefix="create-grant"
           value={effectiveMethods}
-          disabled={createGrant.isPending}
+          disabled={isPending}
           error={methodsError}
           onChange={(m) => {
             setMethods(m)
@@ -581,11 +603,13 @@ function CrossVaultEntryPicker({
       .filter(
         (e) =>
           e.type !== ENTRY_TYPE_CREDIT_CARD &&
-          isGenericEntryType(e.type) &&
+          (e.type === ENTRY_TYPE_MCP || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT
             ? coverage.fullExecCoveredVaultIds.has(e.vaultId)
-            : coverage.fullCoveredVaultIds.has(e.vaultId)),
+            : e.type === ENTRY_TYPE_MCP
+              ? coverage.fullMcpCoveredVaultIds.has(e.vaultId)
+              : coverage.fullCoveredVaultIds.has(e.vaultId)),
       )
       .map((e) => ({ id: e.id, label: e.label, sublabel: e.vaultName }))
   }, [entries, coverage])
@@ -626,7 +650,7 @@ function CrossVaultEntryPicker({
         setQuery('')
         onPick({ vaultId, agentId, type: type === ENTRY_TYPE_SCRIPT
           ? GRANT_TYPE_SCRIPT_EXECUTION
-          : GRANT_TYPE_GRANULAR, entryId: opt.id,
+          : type === ENTRY_TYPE_MCP ? GRANT_TYPE_MCP_ACCESS : GRANT_TYPE_GRANULAR, entryId: opt.id,
           ...targetReadiness(vaultId, opt.id) })
       }}
     />

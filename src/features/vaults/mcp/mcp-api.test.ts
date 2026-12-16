@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../shared/crypto/fixtures/mcp-access-v1/http-fixture.json'
 
-const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: client }))
 
-import { getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
+import { changeMcpGrantScope, createMcpGrant, getMcpDependents, getMcpServer, publishMcpCatalog, updateMcpPolicy } from './mcp-api'
 
 interface Route { id: string; path: string; cases: { name: string; request: unknown; response: { body: unknown } }[] }
 const route = (id: string) => (fixture.routes as unknown as Route[]).find((item) => item.id === id)!
-const path = (id: string) => route(id).path.replace('{vaultId}', 'vault-1').replace('{entryId}', 'entry-1')
+const path = (id: string) => route(id).path.replace('{vaultId}', 'vault-1').replace('{entryId}', 'entry-1').replace('{grantId}', 'grant-1')
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -34,5 +34,21 @@ describe('mcp-access v1 HTTP contract', () => {
     const { request } = route('publish-catalog').cases[0]
     await publishMcpCatalog('vault-1', 'entry-1', request as never)
     expect(client.put).toHaveBeenCalledWith(path('publish-catalog'), { json: request })
+  })
+
+  it('sends a grant and a changed scope, and reads what depends on an Entry', async () => {
+    for (const { request } of route('create-grant').cases) {
+      await createMcpGrant('vault-1', 'entry-1', request as never)
+      expect(client.post).toHaveBeenLastCalledWith(path('create-grant'), { json: request })
+    }
+    const { request } = route('update-grant-scope').cases[0]
+    await changeMcpGrantScope('vault-1', 'entry-1', 'grant-1', request as never)
+    expect(client.put).toHaveBeenLastCalledWith(path('update-grant-scope'), { json: request })
+    client.get.mockReturnValue({ json: async () => route('dependents').cases[0].response.body })
+    const { grants } = await getMcpDependents('vault-1', 'entry-1')
+    expect(client.get).toHaveBeenLastCalledWith(path('dependents'))
+    for (const field of ['grantId', 'agentId', 'mcpEntryId', 'packageRevision', 'recipientPublicKey', 'recipientKeySuiteId'] as const) {
+      expect(grants[0][field]).toEqual(expect.any(String))
+    }
   })
 })

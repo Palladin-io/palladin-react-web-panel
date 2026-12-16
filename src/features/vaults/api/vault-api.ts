@@ -130,7 +130,7 @@ const canonicalEntryDetailSchema = z.object({
   agentDiscoveryRevision: canonicalU64Schema.nullable(),
   agentDiscoveryRevisionHighWatermark: canonicalU64Schema,
   currentKeyVersion: u32Schema,
-  deliveryPolicy: z.enum(['standard', 'execOnly', 'injectOnly']),
+  deliveryPolicy: z.enum(['standard', 'execOnly', 'injectOnly', 'callOnly']),
   createdAt: z.string(),
   createdBy: canonicalUuidSchema,
   updatedAt: z.string(),

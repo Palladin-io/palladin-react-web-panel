@@ -57,9 +57,17 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
         />
       ) : <MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}
     </>}>
-      <p className="truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}>{tool.name}</p>
-      {tool.description ? <p className="mt-0.5 text-meta text-[var(--cv-t3)]">{tool.description}</p> : null}
-      {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
+      <McpToolText tool={tool} />
     </ReadRow>
   )
+}
+
+/** Spans only, so a checklist can wrap the text in its label. */
+export function McpToolText({ tool }: { tool: McpToolView }) {
+  const { t } = useTranslation()
+  return <>
+    <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}>{tool.name}</span>
+    {tool.description ? <span className="mt-0.5 block text-meta text-[var(--cv-t3)]">{tool.description}</span> : null}
+    {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
+  </>
 }

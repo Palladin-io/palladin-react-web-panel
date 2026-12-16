@@ -1,4 +1,5 @@
 import { api } from '../../../shared/api/client'
+import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
 import type { McpCatalogChanges, McpObjectEnvelope, McpToolAccess, SealedMcpServer } from '../../../shared/crypto/mcp-server'
 
 export type McpConnectionState = 'connected' | 'reconnectRecommended' | 'reconnectRequired'
@@ -45,4 +46,36 @@ export async function publishMcpCatalog(vaultId: string, entryId: string, public
   changes: McpCatalogChanges
 }): Promise<void> {
   await api.put(`${serverPath(vaultId, entryId)}/catalog`, { json: publication })
+}
+
+/** At most one of both limits; neither means until revoked. */
+export interface McpGrantLimits { expiresAt?: string; queryLimit?: number }
+
+export async function createMcpGrant(
+  vaultId: string, entryId: string, body: McpGrantPackage & McpGrantLimits & { grantId: string; agentId: string },
+): Promise<void> {
+  await api.post(`${serverPath(vaultId, entryId)}/grants`, { json: body })
+}
+
+export async function changeMcpGrantScope(
+  vaultId: string, entryId: string, grantId: string, body: McpGrantPackage & { expectedPackageRevision: string },
+): Promise<void> {
+  await api.put(`${serverPath(vaultId, entryId)}/grants/${grantId}/scope`, { json: body })
+}
+
+export interface McpDependentGrant {
+  grantId: string
+  agentId: string
+  agentAccessEpoch: number
+  recipientKeyVersion: number
+  recipientPublicKey: string
+  recipientKeySuiteId: string
+  mcpEntryId: string
+  packageRevision: string
+  memberScope: McpObjectEnvelope
+}
+
+/** What depends on an MCP server or on its Key Entry. */
+export function getMcpDependents(vaultId: string, entryId: string): Promise<{ mcpEntryIds: string[]; grants: McpDependentGrant[] }> {
+  return api.get(`api/vaults/${vaultId}/entries/${entryId}/mcp-dependents`).json()
 }

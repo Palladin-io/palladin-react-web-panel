@@ -17,7 +17,7 @@ export interface McpObjectVector {
 type McpMemberSecret = Extract<MemberSecretV1, { entryType: 'mcp' }>
 
 const fixture = fixtureJson as unknown as {
-  entry: { memberSecrets: Record<'oauth' | 'header', McpMemberSecret> }
+  entry: { memberSecrets: Record<'oauth' | 'header', McpMemberSecret> & { key: MemberSecretV1 } }
   objects: { positive: McpObjectVector[]; negative: McpObjectVector[] }
 }
 
@@ -40,6 +40,9 @@ export function mcpMemberSecret(kind: 'oauth' | 'header' = 'oauth', stateKeyVers
   secret.content.stateKey.version = stateKeyVersion
   return secret
 }
+
+/** The Key Entry of the server with an API key. */
+export const mcpKeySecret = (): MemberSecretV1 => structuredClone(fixture.entry.memberSecrets.key)
 
 /** Every key value and token of the vectors; none may reach a view, a request or a log. */
 export const MCP_SECRET_VALUES = [

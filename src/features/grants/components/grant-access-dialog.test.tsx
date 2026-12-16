@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,6 +12,10 @@ vi.mock('../use-create-grant', () => ({
     },
   }),
 }))
+
+const mcpMutate = vi.hoisted(() => vi.fn())
+vi.mock('../use-mcp-grants', () => ({ useCreateMcpGrant: () => ({ mutate: mcpMutate, isPending: false }) }))
+vi.mock('./mcp-server-scope-fields', () => ({ McpServerScopeFields: ({ entryId }: { entryId: string }) => <p>tools of {entryId}</p> }))
 
 const getAgent = vi.hoisted(() => vi.fn())
 vi.mock('../../agents', () => ({
@@ -245,7 +249,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it('excludes credit cards, MCP servers and unsupported types from cross-vault granular targets', async () => {
+  it('excludes credit cards and unsupported types from cross-vault targets, and grants an MCP server its tools', async () => {
     localSearch.entries = [
       { id: 'card', vaultId: 'v2', vaultName: 'Vault', label: 'Company card', type: 3 },
       { id: 'future', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy future', type: -1 },
@@ -259,8 +263,14 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Company card')).not.toBeInTheDocument()
-    expect(screen.queryByText('Deploy server')).not.toBeInTheDocument()
     expect(screen.queryByText('Deploy future')).not.toBeInTheDocument()
+    act(() => useMemberSyncStore.setState({ vaults: new Map([['v2', { entries: new Map([['mcp', { state: 'active', corrupt: false, payload: { entryType: 'mcp' } }]]), structure: {}, status: 'ready' }]]) as never }))
+    await user.click(screen.getByText('Deploy server'))
+    expect(screen.getByText('tools of mcp')).toBeInTheDocument()
+    expect(screen.queryByText('Allowed methods')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /grant access/i }))
+    expect(mcpMutate).toHaveBeenCalledWith(expect.objectContaining({ vaultId: 'v2', entryId: 'mcp', agentId: 'a1', scope: { kind: 'readOnly' } }), expect.anything())
+    expect(mutateMock).not.toHaveBeenCalled()
   })
 
   it('summarizes a direct Script grant and fixes it to one Exec authorization', async () => {

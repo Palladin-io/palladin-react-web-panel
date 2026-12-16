@@ -1,10 +1,11 @@
 import {
   GRANT_STATUS_ACTIVE,
   GRANT_TYPE_FULL,
+  GRANT_TYPE_MCP_ACCESS,
   GRANT_TYPE_SCRIPT_EXECUTION,
   type OrgGrant,
 } from './api/org-grants-api'
-import { GRANT_METHOD_EXEC, parseGrantMethods } from './grant-methods'
+import { allowsMcpCalls, GRANT_METHOD_EXEC, parseGrantMethods } from './grant-methods'
 
 /** Only ACTIVE grants count as existing coverage. */
 function activeGrants(grants: OrgGrant[]): OrgGrant[] {
@@ -40,6 +41,13 @@ export function agentsCoveringEntry(grants: OrgGrant[], entryId: string): Set<st
     }
   }
   return covered
+}
+
+/** Agents that can already call this MCP server; the backend refuses a second grant for them. */
+export function agentsCoveringMcpServer(grants: readonly OrgGrant[], entryId: string): Set<string> {
+  return new Set(grants.filter((grant) => grant.status === GRANT_STATUS_ACTIVE
+    && (grant.type === GRANT_TYPE_FULL ? allowsMcpCalls(grant.methods) : grant.type === GRANT_TYPE_MCP_ACCESS && grant.entryId === entryId))
+    .flatMap((grant) => grant.agentId ? [grant.agentId] : []))
 }
 
 /** Script execution is covered only by direct ScriptExecution or FULL with Exec. */
@@ -80,16 +88,19 @@ export function entryCoverageByAgent(grants: OrgGrant[]): {
   coveredEntryIds: Set<string>
   fullCoveredVaultIds: Set<string>
   fullExecCoveredVaultIds: Set<string>
+  fullMcpCoveredVaultIds: Set<string>
 } {
   const coveredEntryIds = new Set<string>()
   const fullCoveredVaultIds = new Set<string>()
   const fullExecCoveredVaultIds = new Set<string>()
+  const fullMcpCoveredVaultIds = new Set<string>()
   for (const g of activeGrants(grants)) {
     if (g.type === GRANT_TYPE_FULL) {
       fullCoveredVaultIds.add(g.vaultId)
       if (parseGrantMethods(g.methods).includes(GRANT_METHOD_EXEC)) {
         fullExecCoveredVaultIds.add(g.vaultId)
       }
+      if (allowsMcpCalls(g.methods)) fullMcpCoveredVaultIds.add(g.vaultId)
     }
     else if (g.entryId) coveredEntryIds.add(g.entryId)
     else if (g.type === GRANT_TYPE_SCRIPT_EXECUTION) {
@@ -97,5 +108,5 @@ export function entryCoverageByAgent(grants: OrgGrant[]): {
       if (parent) coveredEntryIds.add(parent.entryId)
     }
   }
-  return { coveredEntryIds, fullCoveredVaultIds, fullExecCoveredVaultIds }
+  return { coveredEntryIds, fullCoveredVaultIds, fullExecCoveredVaultIds, fullMcpCoveredVaultIds }
 }

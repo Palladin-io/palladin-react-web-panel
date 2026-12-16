@@ -41,6 +41,8 @@ export {
 // Promoted for the Entry Detail · Agents tab: the header needs the
 // active-agent count, computed from the same (deduped) org-grants query the
 // embedded panel already runs.
+export { agentsCoveringMcpServer } from './grant-eligibility'
+export { McpGrantAccessDialog } from './components/mcp-grant-access-dialog'
 export { useOrgGrants } from "./use-org-grants";
 export {
   grantHistoryCoordinateKey,
