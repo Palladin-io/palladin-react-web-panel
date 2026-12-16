@@ -261,6 +261,7 @@ export function useRotationNotifications(): RotationNotification[] {
           vaults: rows.filter((row) => row.step !== 'done').map((row) => row.name).join(', '),
           ready: String(ready.length),
           ...(others?.rotators.length ? { waitingFor: others.rotators.join(', ') } : {}),
+          ...(others?.waitingCount === 0 && rows.every((row) => row.step === 'done') ? { orphaned: 'true' } : {}),
         },
         occurredAt, readAt: occurredAt, actionState: 'pending',
       }]

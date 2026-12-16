@@ -78,7 +78,7 @@ function RotationDialog() {
         {others ? <OtherVaultsSection {...others} /> : null}
         {failed && !running ? <p role="alert" className="text-meta text-[var(--cv-primary)]">{t('rotation.failed')}</p> : null}
         {running ? <p className="text-meta text-[var(--cv-t3)]">{t('rotation.keepOpen')}</p>
-          : ownDone ? <EncryptionNotice>{t(others ? 'rotation.partialDone' : 'rotation.allDone')}</EncryptionNotice>
+          : ownDone ? others?.waitingCount === 0 ? null : <EncryptionNotice>{t(others ? 'rotation.partialDone' : 'rotation.allDone')}</EncryptionNotice>
             : failed || manual ? null : <p className="text-meta text-[var(--cv-t2)]">{t('rotation.batch')}</p>}
       </div>
     </ModalShell>

@@ -203,6 +203,30 @@ describe('RotationHost', () => {
     expect(screen.queryByText('Notified')).not.toBeInTheDocument()
   })
 
+  it('does not claim that Members are still rotating Vaults nobody can open', async () => {
+    mocks.others.mockReturnValue([elsewhere({ pendingVaultCount: 0, rotatorMemberIds: [], vaultsWithoutRotatorCount: 1 })])
+    mocks.rotateVault.mockResolvedValue(undefined)
+    act(() => openRotation())
+    renderHost()
+    await screen.findByText('No remaining member has access.')
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate 2 vaults' }))
+
+    await waitFor(() => expect(screen.getAllByText('Rotated')).toHaveLength(2))
+    expect(await screen.findByText('2 of 2 rotated')).toBeInTheDocument()
+    expect(screen.queryByText(/waiting for other members/)).not.toBeInTheDocument()
+    expect(screen.queryByText('All vaults use new keys.')).not.toBeInTheDocument()
+  })
+
+  it('shows no section for a removal that affects no other Vault', async () => {
+    mocks.others.mockReturnValue([elsewhere({ pendingVaultCount: 0, rotatorMemberIds: [] })])
+    act(() => openRotation())
+    renderHost()
+
+    await waitFor(() => expect(mocks.others).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Rotate 2 vaults' })).toBeInTheDocument()
+    expect(screen.queryByText('Vaults you cannot rotate')).not.toBeInTheDocument()
+  })
+
   it('leaves a manual rotation free of other Members\' work', async () => {
     mocks.pending.mockReturnValue([])
     mocks.recent.mockReturnValue([{ ...rotation('rotation-old', 'vault-a'), committedAt: '2026-12-15T11:00:00Z' }])
@@ -238,6 +262,16 @@ describe('useRotationNotifications', () => {
     await waitFor(() => expect(result.current).toMatchObject([{
       type: 'key_rotation_completed', occurredAt: '2026-12-15T11:00:00Z', metadata: { removed: 'Build bot, Anna Kowalska', vaults: 'Team' },
     }]))
+  })
+
+  it('marks the card when only Vaults without a remaining Member are left', async () => {
+    mocks.others.mockReturnValue([{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 0, rotatorMemberIds: [], vaultsWithoutRotatorCount: 1,
+    }])
+    const { result } = cards()
+
+    await waitFor(() => expect(result.current).toMatchObject([{ type: 'key_rotation_required', metadata: { ready: '0', orphaned: 'true' } }]))
+    expect(result.current[0].metadata).not.toHaveProperty('waitingFor')
   })
 
   it('waits for other Members instead of reporting completion', async () => {
