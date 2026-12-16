@@ -1,4 +1,5 @@
 import { api } from '../../../shared/api/client'
+import type { EntryUpdateMaterial } from '../api/vault-api'
 import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
 import type { McpCatalogChanges, McpObjectEnvelope, McpToolAccess, SealedMcpServer } from '../../../shared/crypto/mcp-server'
 
@@ -36,6 +37,16 @@ const serverPath = (vaultId: string, entryId: string) => `api/vaults/${vaultId}/
 
 export function getMcpServer(vaultId: string, entryId: string, signal?: AbortSignal): Promise<McpServerResponse> {
   return api.get(serverPath(vaultId, entryId), { signal }).json()
+}
+
+export async function updateMcpServer(vaultId: string, entryId: string, change: {
+  update: EntryUpdateMaterial
+  /** The current Key Entry of a server with an API key; absent for OAuth. */
+  keyEntryId?: string
+  /** True when the address or the authentication changed: the stored token state must not reach the new address. */
+  resetConnection: boolean
+}): Promise<void> {
+  await api.put(serverPath(vaultId, entryId), { json: { ...change, update: { vaultId, entryId, ...change.update } } })
 }
 
 export async function updateMcpPolicy(vaultId: string, entryId: string, update: McpPolicyUpdate): Promise<void> {

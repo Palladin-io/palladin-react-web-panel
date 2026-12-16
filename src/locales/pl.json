@@ -2641,5 +2641,14 @@
   "notifications.card.rowMcpStatus": "Status",
   "notifications.center.filterType.mcp_reconnect_required": "Wymagane ponowne połączenie",
   "notifications.center.filterType.mcp_reconnected": "Połączono ponownie serwer MCP",
-  "notifications.mcpServer.body": "<b>{{entry}}</b> w <b>{{vault}}</b>"
+  "notifications.mcpServer.body": "<b>{{entry}}</b> w <b>{{vault}}</b>",
+  "mcp.create.headerName": "Nagłówek",
+  "mcp.create.keyEntry": "Wpis klucza",
+  "mcp.detail.url": "Adres URL serwera",
+  "mcp.host.changeTitle": "Zmienić host dla {{name}}?",
+  "mcp.host.current": "Obecny host",
+  "mcp.host.new": "Nowy host",
+  "mcp.host.keyWarning": "Klucz API zostanie wysłany do {{host}}.",
+  "mcp.edit.changedElsewhere": "Serwer zmienił się w międzyczasie. Sprawdź dane i zapisz ponownie.",
+  "mcp.edit.accessPermission": "Agenci używają tego serwera. Może go zmienić tylko osoba zarządzająca dostępem."
 }

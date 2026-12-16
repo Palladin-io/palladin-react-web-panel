@@ -34,7 +34,7 @@ import {
 } from './types'
 import { VaultLockedError } from './use-create-entry'
 import { isScriptReferenceFieldSelectable, validateScriptRefs } from './script-refs'
-import { resealMcpGrantsOfKey } from './mcp/mcp-grant-material'
+import { resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
 import { prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { entriesQueryKey } from './use-entries'
@@ -532,7 +532,7 @@ export function useImportEntries() {
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
             deliveryPolicy,
             grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
-            mcpGrantPackages: await resealMcpGrantsOfKey({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey }, privateKey,
+            mcpGrantPackages: await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey }, privateKey,
               { entryId, revision: nextRevision, secret: nextSecret }),
           }
           const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))

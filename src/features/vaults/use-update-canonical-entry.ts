@@ -18,7 +18,7 @@ import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
 import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMaterial } from './api/vault-api'
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
-import { resealMcpGrantsOfKey } from './mcp/mcp-grant-material'
+import { McpGrantPermissionError, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -99,7 +99,6 @@ export async function prepareCanonicalEntryUpdate(
     throw new Error('Canonical Entry update scope mismatch')
   }
   const { deliveryPolicy } = detail
-  if (deliveryPolicy === 'callOnly') throw new Error('An MCP server has its own update')
   if (cryptoSessionGeneration !== undefined
     && useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration) {
     throw new Error('Vault lock session changed')
@@ -136,6 +135,7 @@ export async function prepareCanonicalEntryUpdate(
       type: previous!.entryType, payload: previous!.content,
       policy: previous!.agentVisibilityPolicy, vaultId,
     })
+    if ((nextSecret.entryType === 'mcp') !== (deliveryPolicy === 'callOnly')) throw new Error('Canonical Entry update changes the Entry type')
     const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
     const granularGrants = grants.filter((grant) => grant.type === GRANT_TYPE_GRANULAR
       && grant.entryId === targetEntryId)
@@ -173,6 +173,8 @@ export async function prepareCanonicalEntryUpdate(
     if (granularGrants.length > 0) {
       const grantEnvelopes = []
       const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
+      // A server has no field grants; the backend refuses them for `callOnly`.
+      if (deliveryPolicy === 'callOnly') throw new ActiveGrantRefreshRequiredError()
       for (const grant of granularGrants) {
         const scope = grant.entryScopes.find((candidate) => candidate.entryId === targetEntryId)
         const methods = parseGrantMethods(grant.methods)
@@ -250,8 +252,10 @@ export async function prepareCanonicalEntryUpdate(
         wipeVaultSigningKey(signing)
       }
     }
-    const mcpGrantPackages = await resealMcpGrantsOfKey({ organizationId: detail.organizationId, vaultId, vaultKey }, privateKey,
-      { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }).catch(() => { throw new ActiveGrantRefreshRequiredError() })
+    const mcpGrantPackages = await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId, vaultKey }, privateKey,
+      { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }).catch((error: unknown) => {
+        throw error instanceof McpGrantPermissionError ? error : new ActiveGrantRefreshRequiredError()
+      })
     // Ciphertext prepared by an invalidated unlock session must never be
     // submitted, even when the user has already unlocked again.
     if (useAuthStore.getState().privateKey !== privateKey

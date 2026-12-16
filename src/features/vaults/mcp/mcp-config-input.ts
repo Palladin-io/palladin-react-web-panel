@@ -62,7 +62,7 @@ function readServer(name: string | null, value: Record<string, unknown>): McpInp
   }
   for (const header of headers) {
     if (header === key) continue
-    if (!HEADER_NAME.test(header.name) || TRANSPORT_HEADER.test(header.name)) server.droppedHeaders.push({ name: header.name, reason: 'forbidden' })
+    if (!isMcpHeaderName(header.name)) server.droppedHeaders.push({ name: header.name, reason: 'forbidden' })
     else if (PLACEHOLDER.test(header.value)) server.droppedHeaders.push({ name: header.name, reason: 'placeholder' })
     else server.extraHeaders.push(header)
   }
@@ -109,6 +109,10 @@ export function defaultMcpServerName(host: string): string {
   const labels = host.split('.').filter((label) => label !== 'mcp' && label !== 'www')
   const base = labels.length > 1 ? labels[labels.length - 2] : labels[0] ?? host
   return base.charAt(0).toUpperCase() + base.slice(1)
+}
+
+export function isMcpHeaderName(name: string): boolean {
+  return HEADER_NAME.test(name) && !TRANSPORT_HEADER.test(name)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

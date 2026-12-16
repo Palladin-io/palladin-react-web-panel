@@ -2573,5 +2573,14 @@
   "notifications.card.rowMcpStatus": "Status",
   "notifications.center.filterType.mcp_reconnect_required": "Reconnect required",
   "notifications.center.filterType.mcp_reconnected": "MCP server reconnected",
-  "notifications.mcpServer.body": "<b>{{entry}}</b> in <b>{{vault}}</b>"
+  "notifications.mcpServer.body": "<b>{{entry}}</b> in <b>{{vault}}</b>",
+  "mcp.create.headerName": "Header",
+  "mcp.create.keyEntry": "Key entry",
+  "mcp.detail.url": "Server URL",
+  "mcp.host.changeTitle": "Change the host for {{name}}?",
+  "mcp.host.current": "Current host",
+  "mcp.host.new": "New host",
+  "mcp.host.keyWarning": "The API key will be sent to {{host}}.",
+  "mcp.edit.changedElsewhere": "This server changed in the meantime. Check the details and save again.",
+  "mcp.edit.accessPermission": "Agents use this server. Only a member who can manage access can change it."
 }

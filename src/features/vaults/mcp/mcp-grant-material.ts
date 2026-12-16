@@ -110,21 +110,31 @@ async function resealGrants(
   return result
 }
 
+/** Agents use the server, and only a member who manages access can give them the new revision. */
+export class McpGrantPermissionError extends Error {
+  constructor() {
+    super('Changing this Entry needs permission to manage access')
+    this.name = 'McpGrantPermissionError'
+  }
+}
+
 /** Whether this Vault has an MCP server at all, so other Entry updates do not ask for dependents. */
 function hasMcpServer(vaultId: string): boolean {
   return [...useMemberSyncStore.getState().vaults.get(vaultId)?.entries.values() ?? []].some((record) => record.payload?.entryType === 'mcp')
 }
 
 /**
- * The packages an update of a Key must carry: one for every active grant of a server that uses it. The
- * backend saves the Key only together with the complete set.
+ * The packages an update of an MCP server or a Key must carry: one for every active grant of that server, or
+ * of the servers that use the Key. The backend saves the Entry only together with the complete set.
  */
-export async function resealMcpGrantsOfKey(
+export async function resealMcpGrantsOfEntry(
   context: Omit<McpPackageContext, 'vaultSigning'>, privateKey: SecretKeyHandle, changed: McpPackageEntry,
 ): Promise<McpGrantPackage[]> {
-  if (changed.secret.entryType !== 'key' || !hasMcpServer(context.vaultId)) return []
+  const { entryType } = changed.secret
+  if (entryType !== 'mcp' && (entryType !== 'key' || !hasMcpServer(context.vaultId))) return []
   const { grants } = await getMcpDependents(context.vaultId, changed.entryId)
   if (grants.length === 0) return []
+  if ((useAuthStore.getState().permissions & PERMISSION_GRANT_MANAGE) === 0) throw new McpGrantPermissionError()
   const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
   try {
     return (await resealGrants({ ...context, vaultSigning: signing }, grants, changed)).map(({ material }) => material)

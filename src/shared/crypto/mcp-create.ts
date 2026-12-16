@@ -4,7 +4,7 @@ import {
 } from '@palladin/crypto'
 import { ENTRY_TYPE_KEY } from '../types/entry-type'
 import { toMemberSecret } from './entry-draft'
-import { takeMcpServerMaterial, type McpCatalogTool, type McpEntryScope, type McpObjectEnvelope, type McpToolAccess } from './mcp-server'
+import { mcpServerHost, takeMcpServerMaterial, type McpCatalogTool, type McpEntryScope, type McpObjectEnvelope, type McpToolAccess } from './mcp-server'
 
 /** The plaintext of an MCP submission (`palladin.agent-submission-payload.v3`); the core checked it when it was opened. */
 export interface McpSubmissionPayload {
@@ -97,4 +97,61 @@ export function sealNewMcpObjects(secret: MemberSecretV1, scope: McpEntryScope, 
   } finally {
     release()
   }
+}
+
+/** The parts of a saved server that change without a new sign-in. */
+export interface McpServerEdit {
+  label: string
+  description: string
+  /** Undefined leaves the saved icon and colour. */
+  icon?: { reference: string | null; color: string | null }
+  /** Only for a server with an API key. */
+  header?: { url: string; headerName: string; keyEntryId: string }
+}
+
+/** What an edit form needs from a saved server; the address can hold private parameters, so it is read only for editing. */
+export interface McpServerConnection {
+  url: string
+  host: string
+  authKind: McpAuth['kind']
+  headerName: string | null
+  keyEntryId: string | null
+}
+
+export function mcpServerConnection(secret: MemberSecretV1): McpServerConnection {
+  if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
+  const { server, auth } = secret.content
+  return {
+    url: server.url, host: server.host, authKind: auth.kind,
+    headerName: auth.kind === 'header' ? auth.headerName : null, keyEntryId: auth.kind === 'header' ? auth.keyEntryId : null,
+  }
+}
+
+/** The next MemberSecret with the same state, catalog and policy keys. */
+export function editMcpServerSecret(secret: MemberSecretV1, { label, description, icon, header }: McpServerEdit): MemberSecretV1 {
+  if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
+  const name = label.trim().normalize('NFC')
+  const { content } = secret
+  let connection = { server: content.server, auth: content.auth }
+  if (header) {
+    if (content.auth.kind !== 'header') throw new Error('A new sign-in is needed to change this server')
+    const host = mcpServerHost(header.url)
+    if (!host) throw new Error('The MCP server address is not allowed')
+    const isSameHeader = header.headerName.toLowerCase() === content.auth.headerName.toLowerCase()
+    connection = {
+      server: { url: header.url, host },
+      // A scheme such as `Bearer ` belongs to the header it was entered for.
+      auth: { ...content.auth, headerName: header.headerName, keyEntryId: header.keyEntryId, prefix: isSameHeader ? content.auth.prefix : '' },
+    }
+  }
+  return {
+    ...secret, memberLabel: name, agentLabel: secret.discoverable ? name : null, description: description.trim().normalize('NFC') || null,
+    ...(icon ? { icon: entryIcon(icon.reference), color: icon.color } : {}), content: { ...content, ...connection },
+  }
+}
+
+function entryIcon(reference: string | null): MemberSecretV1['icon'] {
+  if (!reference) return null
+  if (reference.startsWith('vault-asset:')) return { kind: 'encryptedAsset', assetId: reference.slice('vault-asset:'.length) }
+  return parsePublicAssetIconReference(reference) ?? { kind: 'glyph', value: reference.replace(/^builtin:/, '') }
 }

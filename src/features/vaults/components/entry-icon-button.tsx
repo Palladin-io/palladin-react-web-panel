@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { EntryIcon } from './entry-icon'
 import { EntryIconPicker } from './entry-icon-picker'
-import type { EntryType } from '../types'
+import type { ReadEntryType } from '../types'
 
 export interface EntryIconButtonProps {
   icon: string | undefined
   color: string
-  type: EntryType
+  type: ReadEntryType
   onChange: (icon: string | undefined) => void
   onColorChange: (color: string) => void
   onFileSelected?: (file: File, previewUrl: string) => void

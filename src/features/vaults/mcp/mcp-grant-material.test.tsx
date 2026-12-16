@@ -22,7 +22,7 @@ vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({ loadOwn
 
 import { useAuthStore } from '../../auth'
 import { useMemberSyncStore } from '../sync/member-sync-store'
-import { repairMcpGrants, resealMcpGrantsOfKey } from './mcp-grant-material'
+import { repairMcpGrants, resealMcpGrantsOfEntry } from './mcp-grant-material'
 import { useMcpDependencyWarning } from './use-mcp-dependents'
 import { useRepairMcpGrants } from './use-repair-mcp-grants'
 
@@ -44,7 +44,7 @@ const nextKey = (): MemberSecretV1 => {
   if (secret.entryType === 'key') secret.content.value = 'synthetic-next-key'
   return secret
 }
-const reseal = (secret = nextKey()) => resealMcpGrantsOfKey({ organizationId, vaultId, vaultKey: testKey(3) }, testKey(1), { entryId: MCP_KEY_ENTRY_ID, revision: '8', secret })
+const reseal = (secret = nextKey()) => resealMcpGrantsOfEntry({ organizationId, vaultId, vaultKey: testKey(3) }, testKey(1), { entryId: MCP_KEY_ENTRY_ID, revision: '8', secret })
 const record = (id: string, entryType: string, memberLabel: string) => [id, {
   entryId: id, state: 'active', currentRevision: '3', currentKeyVersion: 1, corrupt: false, payload: { entryType, memberLabel },
 }] as const
@@ -85,6 +85,18 @@ describe('changing the Key of an MCP server', () => {
   it('fails as a whole when one scope does not open at its revision', async () => {
     mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'all' }, { packageRevision: '9' })] })
     await expect(reseal()).rejects.toThrow()
+  })
+
+  it('gives every grant of a changed server a package of the new revision', async () => {
+    const secret = { ...mcpMemberSecret('header'), memberLabel: 'Renamed' }
+    const packages = await resealMcpGrantsOfEntry({ organizationId, vaultId, vaultKey: testKey(3) }, testKey(1), { entryId, revision: '8', secret })
+    expect(packages).toHaveLength(GRANTS.length)
+  })
+
+  it('refuses a member who cannot manage access, before anything is sealed', async () => {
+    useAuthStore.setState({ permissions: 1 })
+    await expect(reseal()).rejects.toThrow('needs permission to manage access')
+    expect(mocks.loadSigning).not.toHaveBeenCalled()
   })
 
   it('asks for nothing in a Vault without an MCP server', async () => {

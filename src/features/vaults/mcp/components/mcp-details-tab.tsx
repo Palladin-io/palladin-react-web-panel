@@ -30,22 +30,32 @@ export interface McpEntryPresentation {
   color?: string
 }
 
-export function McpDetailsTab({ server, entry }: { server: McpServerDetail; entry: McpEntryPresentation }) {
+export interface McpDetailsTabProps {
+  server: McpServerDetail
+  entry: McpEntryPresentation
+  /** The edit form above takes the place of the identity card. */
+  isEditing: boolean
+  onEdit: () => void
+}
+
+export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTabProps) {
   const { t } = useTranslation()
   const { vaultId, entryId } = server.head
   const canChangeSettings = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
   const settings = useMcpServerSettings(server)
-  const canReconnect = useAuthStore((state) => (state.permissions & PERMISSION_VAULT_MANAGE) !== 0) && server.connectionState !== 'connected'
+  const canEdit = useAuthStore((state) => (state.permissions & PERMISSION_VAULT_MANAGE) !== 0)
+  const canReconnect = canEdit && server.connectionState !== 'connected'
   const { handOver, isPending, failure } = useMcpHandover()
   const reconnect = () => void handOver({ type: 'open', vaultId, entryId, purpose: 'reconnect' })
   return (
     <div className="flex flex-col gap-3.5">
-      <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
+      {isEditing ? null : <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
+        {canEdit ? <Button variant="subtle" size="sm" icon="edit" onClick={onEdit}>{t('vault.entry.detail.edit')}</Button> : null}
         {canReconnect ? (
           <Button variant="accent" size="sm" icon="refresh" disabled={isPending} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
         ) : null}
-      </EntryIdentityCard>
-      {failure ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} onRetry={reconnect} /> : null}
+      </EntryIdentityCard>}
+      {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} onRetry={reconnect} /> : null}
       <ReadCard>
         {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}>{server.description}</ReadRow> : null}
         <ReadValueRow label={t('mcp.detail.server')} value={entry.host} />

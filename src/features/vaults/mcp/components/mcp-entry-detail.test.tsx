@@ -267,6 +267,19 @@ describe('reconnecting an MCP server', () => {
   })
 })
 
+describe('the Edit action of an MCP server', () => {
+  it('is offered only to a member who manages Vaults', async () => {
+    const { unmount } = renderDetail()
+    await screen.findByText('Connected')
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    unmount()
+    useAuthStore.setState({ permissions: 32 })
+    renderDetail()
+    await screen.findByText('Connected')
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
+})
+
 describe('MCP server agents', () => {
   it('lists access and opens the MCP grant dialog, also when the server cannot be read', async () => {
     const user = userEvent.setup()

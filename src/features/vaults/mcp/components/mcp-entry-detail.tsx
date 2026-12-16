@@ -17,6 +17,7 @@ import type { McpEntryHead } from '../mcp-material'
 import { useMcpServer } from '../use-mcp-server'
 import { useRepairMcpGrants } from '../use-repair-mcp-grants'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
+import { McpEntryEditForm } from './mcp-entry-edit-form'
 import { McpToolsTab } from './mcp-tools-tab'
 
 type McpDetailTab = 'details' | 'tools' | 'agents' | 'logs'
@@ -33,6 +34,8 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const { t } = useTranslation()
   const [tab, setTab] = useState<McpDetailTab>('details')
   const [grantOpen, setGrantOpen] = useState(false)
+  // Above the server query: a newer revision reloads the server but must not discard what was typed.
+  const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
   useRepairMcpGrants(head)
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
@@ -64,10 +67,15 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
         <VaultDetailHeader title={entry.name} subtitle={t('vault.entry.detail.subtitleAgents', { count: agentCount })} onBack={onBack} />
       )}
       <DetailTabBar tabs={tabs} active={tab} onChange={setTab} ariaLabel={t('vault.entry.detail.tabsLabel')} wide={hideHeader} actions={actions} />
+      {editing && tab === 'details' ? (
+        <div className="mb-3.5">
+          <McpEntryEditForm head={head} entry={entry} description={detail.data ? detail.data.description ?? '' : editing.description} onDone={() => setEditing(null)} />
+        </div>
+      ) : null}
       {tab === 'agents' ? <OrgGrantsPanel entryId={head.entryId} mcpServerVaultId={head.vaultId} />
         : tab === 'logs' ? <EntryLogsTab vaultId={head.vaultId} entryId={head.entryId} entryName={entry.name} eventTypes={MCP_SERVER_EVENT_TYPES} />
         : detail.data ? (
-        tab === 'details' ? <McpDetailsTab server={detail.data} entry={entry} /> : <McpToolsTab server={detail.data} onReload={reload} />
+        tab === 'details' ? <McpDetailsTab server={detail.data} entry={entry} isEditing={editing !== null} onEdit={() => setEditing({ description: detail.data?.description ?? '' })} /> : <McpToolsTab server={detail.data} onReload={reload} />
       ) : detail.isError ? (
         <ErrorState message={t('vault.entry.detail.loadError')} onRetry={reload} />
       ) : (
