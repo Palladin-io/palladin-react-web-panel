@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
-import { openMemberSecret } from '../../shared/crypto/entry-protocol'
+import { openHistoricalMemberSecret, openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { wipe, type SecretKeyHandle } from '@palladin/crypto'
@@ -162,7 +162,7 @@ async function loadHistory(
       if (rows.length >= MAXIMUM_HISTORY_VERSIONS_PER_ENTRY) {
         throw new ExportProjectionUnavailableError()
       }
-      const secret = await openMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
+      const secret = await openHistoricalMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
         organizationId: detail.organizationId, vaultId: detail.vaultId,
         entryId: detail.id, revision: item.revision,
       })

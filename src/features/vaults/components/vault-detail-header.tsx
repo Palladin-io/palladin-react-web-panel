@@ -4,7 +4,7 @@ import { Icon } from '../../../shared/components/icon'
 
 export interface VaultDetailHeaderProps {
   title: string
-  subtitle: string
+  subtitle?: string
   /** Optional icon/avatar rendered between the back button and the title. */
   iconElement?: ReactNode
   /** Action buttons rendered on the right side of the header. */
@@ -47,7 +47,7 @@ export function VaultDetailHeader({
           <div className="truncate text-page-title font-bold leading-tight text-[var(--cv-t1)]">
             {title}
           </div>
-          <div className="mt-1 text-ui text-[var(--cv-t3)]">{subtitle}</div>
+          {subtitle ? <div className="mt-1 text-ui text-[var(--cv-t3)]">{subtitle}</div> : null}
         </div>
       </div>
       {actions ? (

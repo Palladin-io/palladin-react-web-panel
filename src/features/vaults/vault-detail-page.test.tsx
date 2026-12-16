@@ -39,6 +39,7 @@ vi.mock('./components/vault-detail-tabs', () => ({
   VaultDetailTabs: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
 }))
 vi.mock('./components/vault-list-panel', () => ({ VaultListPanel: () => null }))
+vi.mock('./rotation/rotation-actions', () => ({ RotationVaultAction: () => null }))
 vi.mock('./components/vault-entries-tab', () => ({ VaultEntriesTab: () => null }))
 vi.mock('./components/vault-agents-tab', () => ({ VaultAgentsTab: () => null }))
 vi.mock('./components/vault-detail-audit-log', () => ({ VaultDetailAuditLog: () => null }))

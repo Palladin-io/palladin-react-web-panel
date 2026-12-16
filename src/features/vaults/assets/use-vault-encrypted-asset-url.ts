@@ -61,7 +61,9 @@ export function useVaultEncryptedAssetUrl(
         plaintext = decrypted.bytes
         if (decrypted.mediaType !== remote.mediaType) throw new Error('Vault asset media type mismatch')
         const blob = new Blob([new Uint8Array(plaintext)], { type: decrypted.mediaType })
-        await validatePresentationAssetDimensions(blob)
+        const { width, height } = await validatePresentationAssetDimensions(blob)
+        // A key rotation replaces an icon no key opens with a 1x1 image; keep showing the default glyph for it.
+        if (width === 1 && height === 1) throw new Error('Encrypted presentation asset is a placeholder')
         if (controller.signal.aborted) return
         objectUrl = URL.createObjectURL(blob)
         setState({ requestKey, url: objectUrl, corrupt: false })

@@ -26,8 +26,8 @@ vi.mock('./api/vault-api', () => ({
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
-  openMemberSecret: (entryKey: { entryId?: string; historical?: boolean }, memberSecret: unknown) =>
-    entryKey.historical ? mocks.decryptHistorical(undefined, memberSecret) : mocks.decryptCurrent({ id: entryKey.entryId }),
+  openMemberSecret: (entryKey: { entryId?: string }) => mocks.decryptCurrent({ id: entryKey.entryId }),
+  openHistoricalMemberSecret: (_entryKey: unknown, memberSecret: unknown) => mocks.decryptHistorical(undefined, memberSecret),
 }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ fromMemberSecret: (value: unknown) => value }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({

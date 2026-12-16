@@ -9,6 +9,7 @@ import { FormTextarea } from '../../../shared/components/form-textarea'
 import { analytics } from '../../../shared/lib/analytics'
 import { firstError, required } from '../../../shared/lib/validation'
 import { DeleteConfirmDialog } from './delete-confirm-dialog'
+import { VaultKeyZone } from '../rotation/rotation-actions'
 import { VaultIconPicker } from './vault-icon-picker'
 import {
   DEFAULT_VAULT_COLOR,
@@ -232,6 +233,8 @@ export function VaultSettingsForm({
           </Button>
         </div>
       </form>
+
+      <VaultKeyZone vaultId={vault.id} />
 
       <DangerZone className="mt-4" title={t('vault.deleteVault')} description={t('vault.deleteVaultDescription')}>
         <Button
