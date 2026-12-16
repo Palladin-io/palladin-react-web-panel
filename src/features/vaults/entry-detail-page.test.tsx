@@ -91,6 +91,8 @@ type EntryPlaintextLite =
       expiryYear: string
     }
 
+const mcpDependency = vi.hoisted(() => ({ isChecking: false, warning: null as string | null }))
+vi.mock('./mcp/use-mcp-dependents', () => ({ useMcpDependencyWarning: () => mcpDependency }))
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
   useBlocker: (options: { shouldBlockFn: () => boolean }) => {
@@ -1145,6 +1147,26 @@ describe('EntryDetailPage — DetailsTab', () => {
     expect(navigateMock).toHaveBeenCalledWith(fromEntries
       ? { to: '/entries' }
       : { to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
+  })
+
+  it.each([
+    [{ isChecking: true, warning: null }, true],
+    [{ isChecking: false, warning: 'Without this key, the connection to Analytics will stop working.' }, false],
+  ])('waits for the MCP check and shows what stops working before deleting (%o)', async (dependency, waits) => {
+    const user = userEvent.setup()
+    Object.assign(mcpDependency, dependency)
+    try {
+      unlockedAuthStore()
+      state.decryptResult = { type: ENTRY_TYPE_KEY, value: 'sk_live_123' }
+      useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+      useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: KEY_ENTRY })
+      await renderEditing(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
+      await user.click(screen.getByRole('button', { name: /^delete entry$/i }))
+      const dialog = within(screen.getByRole('dialog'))
+      if (waits) expect(dialog.getByRole('button', { name: /^delete entry$/i })).toBeDisabled()
+      else expect(dialog.getByRole('button', { name: /^delete entry$/i })).toBeEnabled()
+      if (dependency.warning) expect(dialog.getByText(dependency.warning)).toBeInTheDocument()
+    } finally { Object.assign(mcpDependency, { isChecking: false, warning: null }) }
   })
 
   it('shows an error toast when the delete mutation fails', async () => {

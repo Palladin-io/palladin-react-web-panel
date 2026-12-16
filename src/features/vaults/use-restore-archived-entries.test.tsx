@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 import { useAuthStore } from '../auth'
 import { useRestoreArchivedEntries } from './use-restore-archived-entries'
 
@@ -16,12 +17,14 @@ const mocks = vi.hoisted(() => ({
   wipe: vi.fn(),
   retry: vi.fn(),
   reconcile: vi.fn(),
+  repair: vi.fn(),
 }))
 
 vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
   const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
   return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
 })
+vi.mock('./mcp/mcp-grant-material', async (original) => ({ ...await original<typeof import('./mcp/mcp-grant-material')>(), repairMcpGrants: mocks.repair }))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./api/vault-api', () => ({
   getCanonicalEntry: mocks.getEntry,
@@ -99,6 +102,18 @@ describe('useRestoreArchivedEntries', () => {
     expect(mocks.createMaterial).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1', entryKeyVersion: 2 }),
       expect.anything(), expect.anything(), expect.anything(), 4)
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
+  })
+
+  it('repairs the access of a restored MCP server only with both permissions, and stays restored when that fails', async () => {
+    mocks.decrypt.mockResolvedValue({ entryType: 'mcp' })
+    mocks.repair.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
+    for (const permissions of [PERMISSION_VAULT_MANAGE, PERMISSION_VAULT_MANAGE | PERMISSION_GRANT_MANAGE]) {
+      useAuthStore.setState({ permissions })
+      await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: ['server'], failed: [] }) })
+    }
+    expect(mocks.repair).toHaveBeenCalledTimes(1)
+    expect(mocks.repair).toHaveBeenCalledWith('vault', 'server')
   })
 
   it('never posts material prepared by a crypto session invalidated by lock and re-unlock', async () => {

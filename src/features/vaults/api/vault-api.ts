@@ -1,3 +1,4 @@
+import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
 import { api } from '../../../shared/api/client'
 import { z } from 'zod'
 import type { buildCanonicalGrantEnvelopeV3, ScriptExecutionEncryptedPackageV1, CreateVaultProtocolPayload } from '@palladin/crypto'
@@ -165,6 +166,8 @@ export interface EntryUpdateMaterial {
   deliveryPolicy: 'standard' | 'execOnly' | 'injectOnly'
   grantEnvelopes: CanonicalGrantEnvelope[]
   scriptGrantPackages?: ScriptExecutionEncryptedPackageV1[]
+  /** Required for a Key that an MCP server with active grants uses. */
+  mcpGrantPackages?: McpGrantPackage[]
 }
 export interface EntryLifecycleMaterial {
   baseRevision: string

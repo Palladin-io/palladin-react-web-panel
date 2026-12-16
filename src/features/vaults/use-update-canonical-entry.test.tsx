@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   })),
   produce: vi.fn(async () => ({ grantId: 'grant', entryId: 'entry' })),
   buildScriptPackage: vi.fn(async () => ({ grantId: 'script-grant', packageRevision: '10' })),
+  resealMcp: vi.fn(async (): Promise<object[]> => []),
   update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(),
 }))
 vi.mock('../grants', () => ({
@@ -51,6 +52,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
 vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
+vi.mock('./mcp/mcp-grant-material', () => ({ resealMcpGrantsOfKey: mocks.resealMcp }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
@@ -97,6 +99,21 @@ describe('useUpdateCanonicalEntry', () => {
     }))
     expect(mocks.update.mock.calls[0][2].deliveryPolicy).toBe('execOnly')
     expect(mocks.update.mock.calls[0][2].grantEnvelopes).toEqual([{ grantId: 'grant', entryId: 'entry' }])
+  })
+
+  it('saves a Key together with new packages for the MCP servers that use it, or not at all', async () => {
+    mocks.resealMcp.mockResolvedValueOnce([{ package: { packageRevision: '5' }, memberScope: {} }])
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    result.current.mutate(input as never)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mocks.resealMcp).toHaveBeenCalledWith(expect.objectContaining({ vaultId: 'vault' }), expect.anything(),
+      expect.objectContaining({ entryId: 'entry', revision: '2' }))
+    expect(mocks.update.mock.calls[0][2].mcpGrantPackages).toEqual([{ package: { packageRevision: '5' }, memberScope: {} }])
+    mocks.update.mockClear()
+    mocks.resealMcp.mockRejectedValueOnce(new Error('one package failed'))
+    result.current.mutate(input as never)
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ActiveGrantRefreshRequiredError))
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 
   it('includes subsequently added fields for an all-fields grant', async () => {

@@ -61,7 +61,7 @@ Entry Sharing lists each link as a compact, responsive table row with recipient,
 
 An MCP server (`entryType: 'mcp'`, `ENTRY_TYPE_MCP`) is a separate slice in `mcp/`, not a variant of the
 generic Entry editor. `isGenericEntryType` keeps it out of edit, reveal, copy, share, per-field grants,
-Script references, restore, import and export; `fromMemberSecret` refuses it, because its content carries keys.
+Script references, import and export; `fromMemberSecret` refuses it, because its content carries keys.
 List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `dns` glyph as the fallback.
 
 - `shared/crypto/mcp-server.ts` is the only place that touches MCP keys. `takeMcpServerMaterial` turns the
@@ -83,7 +83,13 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   instead of saving. "Used by" comes from the latest tool calls in the audit log.
 - List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
 
-Reconnecting, editing, creating and deletion are not implemented yet.
+- A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them
+  again with the same scope: in the same request when a Key changes (one failure saves nothing), and after a restore.
+  Grants marked `needsRefresh` are repaired by the next member with `VaultManage` and `GrantManage` who opens the server.
+- Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
+  only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
+
+Reconnecting, editing and creating are not implemented yet.
 
 ### Entry types added by a newer client
 

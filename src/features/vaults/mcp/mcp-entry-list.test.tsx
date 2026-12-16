@@ -8,11 +8,12 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, children }: { params: { entryId: string }; children: ReactNode }) => <a href={`/${params.entryId}`}>{children}</a>,
 }))
 const listStates = vi.hoisted(() => vi.fn())
+const restore = vi.hoisted(() => vi.fn(async (entryIds: string[]) => ({ restored: entryIds, failed: [] })))
 vi.mock('./mcp-api', () => ({ listMcpServerStates: listStates }))
 vi.mock('../use-recently-deleted-entries', () => ({
   useRecentlyDeletedEntries: () => ({ data: undefined, isLoading: false, isError: false }), useDestroyEntry: () => ({ isPending: false }),
 }))
-vi.mock('../use-restore-archived-entries', () => ({ useRestoreArchivedEntries: () => ({ isPending: false }) }))
+vi.mock('../use-restore-archived-entries', () => ({ useRestoreArchivedEntries: () => ({ isPending: false, mutateAsync: restore }) }))
 vi.mock('../components/create-entry-modal', () => ({ CreateEntryModal: () => null }))
 vi.mock('../components/global-create-entry', () => ({ GlobalCreateEntry: () => null }))
 vi.mock('../../../shared/components/load-more-sentinel', () => ({ LoadMoreSentinel: () => null }))
@@ -74,7 +75,7 @@ describe('an MCP server in the Entry lists', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
-  it('offers no reveal, copy, share or restore', async () => {
+  it('offers no reveal, copy or share, and restores an archived server', async () => {
     const user = userEvent.setup()
     render(<VaultEntriesTab vault={VAULT} />)
     await user.type(screen.getByRole('textbox'), 'example.com')
@@ -83,7 +84,8 @@ describe('an MCP server in the Entry lists', () => {
     await user.click(screen.getByRole('button', { name: /entry lifecycle/i }))
     await user.click(screen.getByRole('option', { name: /Archived/ }))
     expect(screen.getByText('Old server')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /restore/i })).not.toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: /restore/i }).at(-1)!)
+    expect(restore).toHaveBeenCalledWith(['mcp-old'])
   })
 
   it('carries the host only for an MCP server in the global search', () => {

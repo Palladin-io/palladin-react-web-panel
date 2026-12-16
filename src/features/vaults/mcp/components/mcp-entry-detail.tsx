@@ -5,14 +5,17 @@ import { DetailTabBar } from '../../../../shared/components/detail-tab-bar'
 import { ErrorState } from '../../../../shared/components/error-state'
 import { SkeletonBlock } from '../../../../shared/components/skeleton-block'
 import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
+import { ENTRY_TYPE_MCP } from '../../../../shared/types/entry-type'
 import { MCP_SERVER_EVENT_TYPES } from '../../../audit'
 import { useAuthStore } from '../../../auth'
 import { agentsCoveringMcpServer, McpGrantAccessDialog, OrgGrantsPanel, useOrgGrants } from '../../../grants'
+import { EntryDeletion } from '../../components/entry-deletion'
 import { EntryLogsTab } from '../../components/entry-logs-tab'
 import { VaultDetailHeader } from '../../components/vault-detail-header'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpEntryHead } from '../mcp-material'
 import { useMcpServer } from '../use-mcp-server'
+import { useRepairMcpGrants } from '../use-repair-mcp-grants'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
 import { McpToolsTab } from './mcp-tools-tab'
 
@@ -22,14 +25,16 @@ export interface McpEntryDetailProps {
   head: McpEntryHead
   entry: McpEntryPresentation
   onBack: () => void
+  onDeleted: () => void
   hideHeader: boolean
 }
 
-export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDetailProps) {
+export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: McpEntryDetailProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<McpDetailTab>('details')
   const [grantOpen, setGrantOpen] = useState(false)
   const detail = useMcpServer(head)
+  useRepairMcpGrants(head)
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
   const grants = useOrgGrants({ entryId: head.entryId }, canManageGrants)
   // Whole-Vault access can allow tool calls too, and only the Vault list has it.
@@ -68,6 +73,11 @@ export function McpEntryDetail({ head, entry, onBack, hideHeader }: McpEntryDeta
       ) : (
         <div className="flex flex-col gap-3.5"><SkeletonBlock className="h-20" /><SkeletonBlock className="h-48" /></div>
       )}
+      {tab === 'details' ? (
+        <div className="mt-3.5">
+          <EntryDeletion vaultId={head.vaultId} entryId={head.entryId} entryType={ENTRY_TYPE_MCP} label={entry.name} onDeleted={onDeleted} />
+        </div>
+      ) : null}
       {grantOpen ? <McpGrantAccessDialog vaultId={head.vaultId} entryId={head.entryId} onClose={() => setGrantOpen(false)} /> : null}
     </div>
   )

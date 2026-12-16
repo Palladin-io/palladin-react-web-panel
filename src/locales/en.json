@@ -2540,5 +2540,8 @@
   "mcp.catalog.details": "Details of {{tool}}",
   "mcp.catalog.outdated": "The change was replaced or already decided.",
   "mcp.catalog.toolTitle": "Title",
-  "mcp.catalog.output": "Output"
+  "mcp.catalog.output": "Output",
+  "vault.entry.detail.deleteKeyUsedByMcp": "Without this key, the connection to {{servers}} will stop working.",
+  "vault.entry.detail.deleteCredentialUsedByMcp": "Without this entry, Agents can no longer sign in to {{servers}}.",
+  "vault.entry.detail.deleteMcpUnchecked": "Could not check whether an MCP server uses this entry."
 }

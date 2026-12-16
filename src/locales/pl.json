@@ -2608,5 +2608,8 @@
   "mcp.catalog.details": "Szczegóły {{tool}}",
   "mcp.catalog.outdated": "Zmiana została zastąpiona albo już rozpatrzona.",
   "mcp.catalog.toolTitle": "Tytuł",
-  "mcp.catalog.output": "Wynik"
+  "mcp.catalog.output": "Wynik",
+  "vault.entry.detail.deleteKeyUsedByMcp": "Bez tego klucza połączenie z {{servers}} przestanie działać.",
+  "vault.entry.detail.deleteCredentialUsedByMcp": "Bez tego wpisu Agenci nie zalogują się już do {{servers}}.",
+  "vault.entry.detail.deleteMcpUnchecked": "Nie udało się sprawdzić, czy ten wpis jest używany przez serwer MCP."
 }

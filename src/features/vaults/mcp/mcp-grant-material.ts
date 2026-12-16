@@ -5,12 +5,15 @@ import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { openMcpMemberScope, sealMcpGrantPackage, type McpGrantPackage, type McpPackageEntry } from '../../../shared/crypto/mcp-grant'
 import { takeMcpServerMaterial } from '../../../shared/crypto/mcp-server'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
+import { hasApiErrorKey } from '../../../shared/api/error-response'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
 import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../api/vault-api'
 import { loadOwnedVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
 import { getEncryptedVault } from '../sync/member-sync-api'
-import { getMcpDependents, type McpDependentGrant } from './mcp-api'
+import { useMemberSyncStore } from '../sync/member-sync-store'
+import { changeMcpGrantScope, getMcpDependents, type McpDependentGrant } from './mcp-api'
 
 interface McpPackageContext {
   organizationId: string
@@ -93,20 +96,63 @@ function resealGrant(
   }
 }
 
-/**
- * Fresh packages for every active grant that depends on `entryId`, an MCP server or its Key Entry.
- * `changed` is the revision of that Entry which the caller is about to save.
- */
-export async function resealDependentMcpGrants(
-  context: McpPackageContext, entryId: string, changed?: McpPackageEntry,
-): Promise<{ grant: McpDependentGrant; package: McpGrantPackage }[]> {
-  const { grants } = await getMcpDependents(context.vaultId, entryId)
+/** New packages with unchanged scopes for `grants`. `changed` is the Entry revision the caller is about to save. */
+async function resealGrants(
+  context: McpPackageContext, grants: readonly McpDependentGrant[], changed?: McpPackageEntry,
+): Promise<{ grant: McpDependentGrant; material: McpGrantPackage }[]> {
   const servers = new Map<string, Awaited<ReturnType<typeof openMcpPackageEntries>>>()
-  const result: { grant: McpDependentGrant; package: McpGrantPackage }[] = []
+  const result: { grant: McpDependentGrant; material: McpGrantPackage }[] = []
   for (const grant of grants) {
     const entries = servers.get(grant.mcpEntryId) ?? await openMcpPackageEntries(context, grant.mcpEntryId, changed)
     servers.set(grant.mcpEntryId, entries)
-    result.push({ grant, package: resealGrant(context, entries, grant) })
+    result.push({ grant, material: resealGrant(context, entries, grant) })
   }
   return result
+}
+
+/** Whether this Vault has an MCP server at all, so other Entry updates do not ask for dependents. */
+function hasMcpServer(vaultId: string): boolean {
+  return [...useMemberSyncStore.getState().vaults.get(vaultId)?.entries.values() ?? []].some((record) => record.payload?.entryType === 'mcp')
+}
+
+/**
+ * The packages an update of a Key must carry: one for every active grant of a server that uses it. The
+ * backend saves the Key only together with the complete set.
+ */
+export async function resealMcpGrantsOfKey(
+  context: Omit<McpPackageContext, 'vaultSigning'>, privateKey: SecretKeyHandle, changed: McpPackageEntry,
+): Promise<McpGrantPackage[]> {
+  if (changed.secret.entryType !== 'key' || !hasMcpServer(context.vaultId)) return []
+  const { grants } = await getMcpDependents(context.vaultId, changed.entryId)
+  if (grants.length === 0) return []
+  const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
+  try {
+    return (await resealGrants({ ...context, vaultSigning: signing }, grants, changed)).map(({ material }) => material)
+  } finally {
+    wipeVaultSigningKey(signing)
+  }
+}
+
+/**
+ * Seals again the packages an Agent cannot use any more, for example after its server was restored. A grant
+ * that another client repaired first is left as it is. Returns how many grants were outdated.
+ */
+export async function repairMcpGrants(vaultId: string, entryId: string): Promise<number> {
+  const outdated = (await getMcpDependents(vaultId, entryId)).grants.filter((grant) => grant.needsRefresh)
+  if (outdated.length === 0) return 0
+  await withMcpGrantSession(vaultId, async (session) => {
+    for (const { grant, material } of await resealGrants(session, outdated)) {
+      session.assertSession()
+      try {
+        await changeMcpGrantScope(vaultId, grant.mcpEntryId, grant.grantId, { expectedPackageRevision: grant.packageRevision, ...material })
+      } catch (error) {
+        if (!await hasApiErrorKey(error, 'mcp-package-stale')) throw error
+      }
+    }
+  })
+  return outdated.length
+}
+
+export function canRepairMcpGrants(permissions: number): boolean {
+  return (permissions & PERMISSION_GRANT_MANAGE) !== 0 && (permissions & PERMISSION_VAULT_MANAGE) !== 0
 }

@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
-  approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
+  getMcpDependents: async () => ({ mcpEntryIds: [], grants: [] }), approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))

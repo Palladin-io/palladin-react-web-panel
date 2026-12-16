@@ -1,0 +1,145 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook, waitFor } from '@testing-library/react'
+import { HTTPError } from 'ky'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  generateSigningKeyPairHandle, mcpKeyHandles, openMcpGrantScope, sealMcpGrantScope, SIGNATURE_SUITE, toBase64, toBase64Url, type McpScope, type MemberSecretV1,
+} from '@palladin/crypto'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
+import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SIGN_IN_ENTRY_ID, mcpKeySecret, mcpMemberSecret } from '../../../test/mcp-fixture'
+import { memberKeyPair, testKey } from '../../../test/test-keys'
+
+const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn() }))
+vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: vi.fn() }))
+vi.mock('./mcp-api', () => ({ getMcpDependents: mocks.getDependents, changeMcpGrantScope: mocks.changeScope }))
+vi.mock('../api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
+vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId }) }))
+vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => testKey(3) }))
+vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
+vi.mock('../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openLocal }))
+vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
+
+import { useAuthStore } from '../../auth'
+import { useMemberSyncStore } from '../sync/member-sync-store'
+import { repairMcpGrants, resealMcpGrantsOfKey } from './mcp-grant-material'
+import { useMcpDependencyWarning } from './use-mcp-dependents'
+import { useRepairMcpGrants } from './use-repair-mcp-grants'
+
+const { organizationId, vaultId, entryId } = MCP_SCOPE
+const policyKey = mcpKeyHandles(mcpMemberSecret('header').content).policyKey
+const scopeContext = (grantId: string, packageRevision: string) => ({ ...MCP_SCOPE, grantId, packageRevision, stateKeyVersion: 1 })
+let recipient: Awaited<ReturnType<typeof memberKeyPair>>
+
+function grant(grantId: string, scope: McpScope, patch: object = {}) {
+  return {
+    grantId, agentId: '3a5e0000-0000-4000-8000-0000000000a6', agentAccessEpoch: 2, recipientKeyVersion: 4, recipientPublicKey: toBase64(recipient.publicKey),
+    recipientKeySuiteId: recipient.keySuiteId, mcpEntryId: entryId, packageRevision: '4', needsRefresh: true,
+    memberScope: sealMcpGrantScope(policyKey, scopeContext(grantId, '4'), { schema: 'palladin.mcp-grant-scope.v1', ...scope }), ...patch,
+  }
+}
+const GRANTS = ['3a5e0000-0000-4000-8000-0000000000b1', '3a5e0000-0000-4000-8000-0000000000b2']
+const nextKey = (): MemberSecretV1 => {
+  const secret = mcpKeySecret()
+  if (secret.entryType === 'key') secret.content.value = 'synthetic-next-key'
+  return secret
+}
+const reseal = (secret = nextKey()) => resealMcpGrantsOfKey({ organizationId, vaultId, vaultKey: testKey(3) }, testKey(1), { entryId: MCP_KEY_ENTRY_ID, revision: '8', secret })
+const record = (id: string, entryType: string, memberLabel: string) => [id, {
+  entryId: id, state: 'active', currentRevision: '3', currentKeyVersion: 1, corrupt: false, payload: { entryType, memberLabel },
+}] as const
+
+beforeEach(async () => {
+  vi.resetAllMocks()
+  recipient = await memberKeyPair()
+  const signing = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519MlDsa65)
+  mocks.loadSigning.mockResolvedValue({ vault: {}, signing: { privateKey: signing.privateKey,
+    publication: { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: 3, keyVersion: 1, publicKey: toBase64Url(signing.publicKey) } } })
+  mocks.getEntry.mockImplementation(async (_vault: string, id: string) => ({ organizationId, vaultId, id, currentRevision: id === entryId ? '3' : '7', entryKey: {}, memberSecret: {} }))
+  mocks.openSecret.mockImplementation(async (_key: unknown, _secret: unknown, _vaultKey: unknown, expected: { entryId: string }) =>
+    expected.entryId === entryId ? mcpMemberSecret('header') : mcpKeySecret())
+  mocks.openLocal.mockImplementation(async () => mcpMemberSecret())
+  mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'readOnly' }), grant(GRANTS[1], { kind: 'selected', tools: ['query-run'] })] })
+  useAuthStore.setState({ userId: 'member-1', memberKeyVersion: 1, privateKey: testKey(1), accessToken: `x.${btoa(JSON.stringify({ org_id: organizationId }))}.x`,
+    permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
+  useMemberSyncStore.setState({ vaults: new Map([[vaultId, { entries: new Map([record(entryId, 'mcp', 'Analytics'), record(MCP_KEY_ENTRY_ID, 'key', 'Analytics key')]) }]]) as never })
+})
+afterEach(() => {
+  useAuthStore.getState().logout()
+  useMemberSyncStore.getState().clear()
+})
+
+describe('changing the Key of an MCP server', () => {
+  it('gives every grant a package with the new Key revision and the same scope', async () => {
+    const packages = await reseal()
+    expect(packages).toHaveLength(2)
+    packages.forEach((item, index) => {
+      expect(item.package).toMatchObject({ grantId: GRANTS[index], packageRevision: '5', mcpRevision: '3' })
+      expect(item.package.scopes.find(({ isMcp }) => !isMcp)).toMatchObject({ entryId: MCP_KEY_ENTRY_ID, entryRevision: '8' })
+    })
+    expect(openMcpGrantScope(policyKey, scopeContext(GRANTS[1], '5'), packages[1].memberScope)).toMatchObject({ kind: 'selected', tools: ['query-run'] })
+    // The new value is not saved yet, so only the server is read again.
+    expect(mocks.getEntry).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails as a whole when one scope does not open at its revision', async () => {
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'all' }, { packageRevision: '9' })] })
+    await expect(reseal()).rejects.toThrow()
+  })
+
+  it('asks for nothing in a Vault without an MCP server', async () => {
+    useMemberSyncStore.setState({ vaults: new Map([[vaultId, { entries: new Map([record(MCP_KEY_ENTRY_ID, 'key', 'Key')]) }]]) as never })
+    expect(await reseal()).toEqual([])
+    expect(mocks.getDependents).not.toHaveBeenCalled()
+  })
+})
+
+describe('access kept by a restored server', () => {
+  it('repairs only outdated packages and accepts that another client was faster', async () => {
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [
+      grant(GRANTS[0], { kind: 'readOnly' }), grant(GRANTS[1], { kind: 'all' }, { needsRefresh: false }),
+    ] })
+    mocks.changeScope.mockRejectedValue(new HTTPError(Response.json({ code: 'mcp-package-stale' }, { status: 409 }), new Request('https://api.example.invalid'), {} as never))
+    expect(await repairMcpGrants(vaultId, entryId)).toBe(1)
+    expect(mocks.changeScope).toHaveBeenCalledTimes(1)
+    expect(mocks.changeScope).toHaveBeenCalledWith(vaultId, entryId, GRANTS[0], expect.objectContaining({ expectedPackageRevision: '4' }))
+  })
+
+  it('runs when a member with both permissions opens the server, and not for others', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    const head = { vaultId, entryId, currentRevision: '3', currentKeyVersion: 1 }
+    useAuthStore.setState({ permissions: PERMISSION_VAULT_MANAGE })
+    const other = renderHook(() => useRepairMcpGrants(head), { wrapper })
+    expect(mocks.getDependents).not.toHaveBeenCalled()
+    other.unmount()
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
+    renderHook(() => useRepairMcpGrants(head), { wrapper })
+    await waitFor(() => expect(mocks.changeScope).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('deleting an Entry an MCP server relies on', () => {
+  const warningFor = (id: string, type: number) => renderHook(() => useMcpDependencyWarning(vaultId, id, type as 0 | 1, true), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>,
+  })
+  const settled = async (hook: ReturnType<typeof warningFor>) => {
+    await waitFor(() => expect(hook.result.current.isChecking).toBe(false))
+    return hook.result.current.warning
+  }
+
+  it('names the servers that lose their Key', async () => {
+    expect(await settled(warningFor(MCP_KEY_ENTRY_ID, 0))).toBe('Without this key, the connection to Analytics will stop working.')
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [], grants: [] })
+    expect(await settled(warningFor('unused-key', 0))).toBeNull()
+    mocks.getDependents.mockRejectedValue(new Error('500'))
+    expect(await settled(warningFor(MCP_KEY_ENTRY_ID, 0))).toBe('Could not check whether an MCP server uses this entry.')
+  })
+
+  it('finds the servers that sign in with a Credential on this device only', async () => {
+    expect(await settled(warningFor(MCP_SIGN_IN_ENTRY_ID, 1))).toBe('Without this entry, Agents can no longer sign in to Analytics.')
+    expect(await settled(warningFor('another-login', 1))).toBeNull()
+    mocks.openLocal.mockRejectedValue(new Error('not in the cache'))
+    expect(await settled(warningFor('another-login', 1))).toBe('Could not check whether an MCP server uses this entry.')
+    expect(mocks.getDependents).not.toHaveBeenCalled()
+  })
+})
