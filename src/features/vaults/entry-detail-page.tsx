@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '../../shared/components/button'
 import { AddButton } from '../../shared/components/add-button'
 import { DetailTabBar } from '../../shared/components/detail-tab-bar'
+import { EmptyState } from '../../shared/components/empty-state'
 import { ErrorState } from '../../shared/components/error-state'
 import { Icon } from '../../shared/components/icon'
 import { FeedbackSlot, FormInput } from '../../shared/components/form-field'
@@ -54,11 +55,14 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
+  normalizeEntryType,
   type CustomField,
   type TotpParams,
   type EntryDetail,
   type EntryPlaintext,
+  type EntryType,
   type ScriptInterpreter,
   type ScriptRef,
   type Vault,
@@ -91,7 +95,7 @@ import { validateScriptRefs } from './script-refs'
 import { ScriptParametersEditor } from './components/script-parameters-editor'
 import { ScriptResultToggle } from './components/script-result-toggle'
 import { SectionHeader } from './components/section-header'
-import { EntryReadView } from './components/entry-read-view'
+import { EntryIdentityCard, EntryReadView } from './components/entry-read-view'
 import { discoveryAction } from './components/discovery-toggle'
 import { useDeleteEntry } from './use-delete-entry'
 import {
@@ -142,6 +146,7 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
   const canonical = useCanonicalEntryDetail(vaultId, entryId, canonicalNeeded)
   const [addAgentOpen, setAddAgentOpen] = useState(false)
   const isWide = useWideScreen()
+  const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
 
   const handleBack = () => fromEntries ? navigate({ to: '/entries' }) : navigate({ to: '/vaults/$vaultId', params: { vaultId } })
   const onDeleted = handleBack
@@ -166,11 +171,21 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
       message={t('vault.entry.detail.loadError')}
       onRetry={async () => { useMemberSyncStore.getState().retry() }}
     />
+  ) : entryType === ENTRY_TYPE_UNSUPPORTED ? (
+    <UnsupportedEntry
+      key={entryId}
+      vault={vault.data}
+      entryId={entryId}
+      label={memberEntry.payload.memberLabel}
+      onBack={handleBack}
+      onDeleted={onDeleted}
+      hideHeader={isWide}
+    />
   ) : (
     <>
       <DetailBody
         vault={vault.data}
-        entry={toEntryView(memberEntry)}
+        entry={toEntryView(memberEntry, entryType)}
         canonical={canonical.data ?? null}
         canonicalPending={canonical.isPending}
         canonicalError={canonical.isError}
@@ -218,21 +233,18 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
 }
 
 interface CurrentEntryView extends EntryDetail {
+  type: EntryType
   currentRevision: string
   currentKeyVersion: number
 }
 
-function toEntryView(record: MemberIndexRecord): CurrentEntryView {
+function toEntryView(record: MemberIndexRecord, type: EntryType): CurrentEntryView {
   const index = record.payload!
   const iconReference = presentationIconReference(index?.icon ?? null)
-  const entryType = index?.entryType === 'key'
-    ? ENTRY_TYPE_KEY
-    : index?.entryType === 'script' ? ENTRY_TYPE_SCRIPT
-      : index?.entryType === 'creditCard' ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_CREDENTIAL
   return {
     id: record.entryId,
     label: index.memberLabel,
-    type: entryType,
+    type,
     ...(iconReference ? { icon: iconReference } : {}),
     ...(index.description ? { description: index.description } : {}),
     ...(index.color ? { color: index.color } : {}),
@@ -437,6 +449,28 @@ function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsPro
   )
 }
 
+/** Written by a newer client; opening or saving it here could drop fields this version does not know. */
+function UnsupportedEntry({ vault, entryId, label, onBack, onDeleted, hideHeader }: {
+  vault: Vault
+  entryId: string
+  label: string
+  onBack: () => void
+  onDeleted: () => void
+  hideHeader: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {hideHeader ? null : <VaultDetailHeader title={label} subtitle={t('entries.type.unsupported')} onBack={onBack} />}
+      <div className={`flex flex-col gap-3.5${hideHeader ? '' : ' mt-3'}`}>
+        <EntryIdentityCard label={label} vaultName={vault.name} entryType={ENTRY_TYPE_UNSUPPORTED} />
+        <EmptyState title={t('vault.entry.detail.unsupportedType')} />
+        <EntryDeletion vaultId={vault.id} entryId={entryId} label={label} onDeleted={onDeleted} />
+      </div>
+    </>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Details tab
 // ---------------------------------------------------------------------------
@@ -455,7 +489,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const permissions = useAuthStore((state) => state.permissions)
   const update = useUpdateCanonicalEntry(vault.id, entry.id)
-  const remove = useDeleteEntry(vault.id)
   const repairIcon = useRepairMissingWebsiteIcons(vault.id, entry.id)
 
   // Editable metadata — initialise from server values, reset to the
@@ -474,7 +507,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   )
   const [urlError, setUrlError] = useState(false)
   const [labelError, setLabelError] = useState(false)
-  const [showDelete, setShowDelete] = useState(false)
 
   // Encrypted field state — populated after decrypt.
   const [secretValue, setSecretValue] = useState('') // KEY only
@@ -617,7 +649,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const saveInFlight = useRef(false)
   const [preparingSave, setPreparingSave] = useState(false)
   const isSaving = update.isPending || preparingSave || repairIcon.isPending
-  const isRemoving = remove.isPending
 
   const defaultColor =
     entry.color ?? (ENTRY_ICON_COLORS[entry.icon ?? ''] ?? (entry.type === ENTRY_TYPE_KEY ? '#10B981' : '#60A5FA'))
@@ -936,19 +967,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     submitUpdate(current, detail)
   }
 
-  const handleDelete = () => {
-    remove.mutate(entry.id, {
-      onSuccess: () => {
-        toast.success(t('vault.entry.detail.deleteSuccess'))
-        setShowDelete(false)
-        onDeleted()
-      },
-      onError: () => {
-        toast.error(t('vault.entry.detail.deleteError'))
-        setShowDelete(false)
-      },
-    })
-  }
+  const deletion = <EntryDeletion vaultId={vault.id} entryId={entry.id} label={entry.label} onDeleted={onDeleted} />
 
   const discardDialog = (
     <DiscardChangesDialog
@@ -968,25 +987,16 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   if (!editing && !decryptError) {
     if (!originalSecret) return <PageSkeleton />
     return (
-      <>
-        <EntryReadView
-          vaultId={vault.id}
-          vaultName={vault.name}
-          entryType={entry.type}
-          icon={icon}
-          color={entry.color}
-          secret={originalSecret}
-          onEdit={() => setEditing(true)}
-          footer={<EntryDangerZone onDelete={() => setShowDelete(true)} disabled={isRemoving} />}
-        />
-        <DeleteEntryDialog
-          open={showDelete}
-          entryLabel={entry.label}
-          isPending={isRemoving}
-          onConfirm={handleDelete}
-          onCancel={() => setShowDelete(false)}
-        />
-      </>
+      <EntryReadView
+        vaultId={vault.id}
+        vaultName={vault.name}
+        entryType={entry.type}
+        icon={icon}
+        color={entry.color}
+        secret={originalSecret}
+        onEdit={() => setEditing(true)}
+        footer={deletion}
+      />
     )
   }
 
@@ -1381,20 +1391,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         </div>
       </div>
 
-      <div className="mt-3.5">
-        <EntryDangerZone
-          onDelete={() => setShowDelete(true)}
-          disabled={isRemoving}
-        />
-      </div>
-
-      <DeleteEntryDialog
-        open={showDelete}
-        entryLabel={entry.label}
-        isPending={isRemoving}
-        onConfirm={handleDelete}
-        onCancel={() => setShowDelete(false)}
-      />
+      <div className="mt-3.5">{deletion}</div>
       <ScriptAccessImpactDialog
         open={scriptImpact !== null && pendingScriptSave !== null}
         impact={scriptImpact}
@@ -1440,20 +1437,43 @@ function DiscardChangesDialog({ open, onKeepEditing, onDiscard }: {
 // Danger zone
 // ---------------------------------------------------------------------------
 
-function EntryDangerZone({
-  onDelete,
-  disabled,
-}: {
-  onDelete: () => void
-  disabled: boolean
+function EntryDeletion({ vaultId, entryId, label, onDeleted }: {
+  vaultId: string
+  entryId: string
+  label: string
+  onDeleted: () => void
 }) {
   const { t } = useTranslation()
+  const remove = useDeleteEntry(vaultId)
+  const [confirming, setConfirming] = useState(false)
+  const handleDelete = () => {
+    remove.mutate(entryId, {
+      onSuccess: () => {
+        toast.success(t('vault.entry.detail.deleteSuccess'))
+        setConfirming(false)
+        onDeleted()
+      },
+      onError: () => {
+        toast.error(t('vault.entry.detail.deleteError'))
+        setConfirming(false)
+      },
+    })
+  }
   return (
-    <DangerZone title={t('vault.entry.detail.deleteTitle')} description={t('vault.entry.detail.deleteSubtitle')}>
-      <Button variant="accent" size="sm" onClick={onDelete} disabled={disabled}>
-        {t('vault.entry.detail.deleteButton')}
-      </Button>
-    </DangerZone>
+    <>
+      <DangerZone title={t('vault.entry.detail.deleteTitle')} description={t('vault.entry.detail.deleteSubtitle')}>
+        <Button variant="accent" size="sm" onClick={() => setConfirming(true)} disabled={remove.isPending}>
+          {t('vault.entry.detail.deleteButton')}
+        </Button>
+      </DangerZone>
+      <DeleteEntryDialog
+        open={confirming}
+        entryLabel={label}
+        isPending={remove.isPending}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
   )
 }
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 import { EntryRow } from './entry-row'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, type EntryListItem } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_UNSUPPORTED, type EntryListItem } from '../types'
 
 const {
   openCurrentEntryMock,
@@ -63,6 +63,12 @@ describe('EntryRow — copy vs reveal', () => {
       isVaultLocked: false,
     })
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: writeTextMock } })
+  })
+
+  it('offers no action on an unsupported type', () => {
+    render(<EntryRow vaultId="vault-1" entry={{ ...KEY_ENTRY, type: ENTRY_TYPE_UNSUPPORTED, urlDomain: 'example.com' }} />)
+    expect(screen.getByText('Unsupported type')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('copies the secret WITHOUT opening the reveal panel', async () => {

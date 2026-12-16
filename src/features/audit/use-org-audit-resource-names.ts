@@ -3,7 +3,7 @@ import { shortenKey } from '../../shared/lib/shorten-key'
 import { useMemberSyncStore } from '../vaults/sync/member-sync-store'
 import { memberEntryPresentation } from '../vaults/sync/member-entry-list'
 import { buildMemberVaultList } from '../vaults/sync/member-vault-list'
-import type { EntryType } from '../vaults/types'
+import type { ReadEntryType } from '../vaults/types'
 import type { AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
 
@@ -17,7 +17,7 @@ export interface AuditEntryLogin {
 export interface AuditEntryIcon {
   vaultId: string
   icon: string | null
-  type: EntryType
+  type: ReadEntryType
 }
 
 export interface AuditVaultIcon {

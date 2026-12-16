@@ -10,7 +10,6 @@ import {
 } from '../../grants'
 import {
   EntryIcon,
-  type EntryType,
   normalizeEntryType,
 } from '../../vaults'
 
@@ -64,7 +63,7 @@ export function RecentEntriesSection() {
 function RecentEntryRow({ entry }: { entry: EntrySearchItem }) {
   const { t } = useTranslation()
 
-  const type: EntryType = normalizeEntryType(entry.type)
+  const type = normalizeEntryType(entry.type)
 
   const meta = [entry.vaultName, formatRelativeTime(entry.updatedAt, t)]
     .filter(Boolean)

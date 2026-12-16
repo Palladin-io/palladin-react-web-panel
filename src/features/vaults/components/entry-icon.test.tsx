@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_UNSUPPORTED } from '../types'
 import { EntryIcon } from './entry-icon'
 
 vi.mock('../../../shared/api/public-assets-api', () => ({
@@ -21,6 +21,12 @@ describe('EntryIcon', () => {
     // Credential default glyph is "language"; the broken image is gone.
     expect(document.querySelector('img')).toBeNull()
     expect(document.querySelector('svg[data-icon="language"]')).toBeInTheDocument()
+  })
+
+  it('shows the neutral glyph for an unsupported type, whatever icon it carries', () => {
+    render(<EntryIcon icon="vpn_key" color="#FF0000" type={ENTRY_TYPE_UNSUPPORTED} />)
+    expect(document.querySelector('svg[data-icon="help"]')).toBeInTheDocument()
+    expect(document.querySelector('svg[data-icon="vpn_key"]')).toBeNull()
   })
 
   it('renders a local SVG directly for a non-URL icon', () => {

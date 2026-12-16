@@ -199,6 +199,23 @@ describe('VaultEntriesTab', () => {
     expect(destroyMutate).toHaveBeenCalledWith('entry-c')
   })
 
+  it('offers only permanent deletion for an unsupported type outside Active', async () => {
+    const user = userEvent.setup()
+    const unsupported = { payload: {
+      schema: 'palladin.member-index.v1', memberLabel: 'Future entry', entryType: 'unsupported',
+      description: null, icon: null, color: null, username: null, urlDomain: null, customIndex: [],
+    } } as const
+    publish([record('entry-a', 'Future entry', 'archived', unsupported), record('entry-c', 'Future entry', 'deleted', unsupported)])
+    render(<VaultEntriesTab vault={VAULT} />)
+    await user.click(screen.getByRole('button', { name: /entry lifecycle/i }))
+    await user.click(screen.getByRole('option', { name: /Archived \(1\)/ }))
+    await user.click(screen.getByRole('option', { name: /Recently Deleted \(1\)/i }))
+    expect(screen.getAllByText(/Unsupported type/)).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /restore/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /delete permanently/i })).toBeInTheDocument()
+  })
+
   it('restores one or selected Archived Entries through the lifecycle mutation', async () => {
     const user = userEvent.setup()
     restoreMutate.mockImplementation(async (ids: string[]) => ({ restored: ids, failed: [] }))

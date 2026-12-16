@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PendingGrantsPanel } from './pending-grants-panel'
+import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 
 const grant = {
   type: 'granular',
@@ -48,6 +49,20 @@ describe('PendingGrantsPanel — carousel variant', () => {
       expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled()
     } finally { grant.type = 'granular' }
+  })
+  it('lets a request for an unsupported Entry type only be denied', () => {
+    Object.assign(grant, { entryId: 'e1' })
+    useMemberSyncStore.setState({ vaults: new Map([['v1', { entries: new Map([['e1', {
+      corrupt: false, payload: { memberLabel: 'Future entry', entryType: 'unsupported' } }]]) }]]) as never })
+    try {
+      render(<PendingGrantsPanel />)
+      expect(screen.getByText(/Unsupported type/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled()
+    } finally {
+      Object.assign(grant, { entryId: undefined })
+      useMemberSyncStore.getState().clear()
+    }
   })
   it('renders the view-all link and reuses the pending grant card', () => {
     render(<PendingGrantsPanel variant="carousel" viewAllTo="/inbox" />)

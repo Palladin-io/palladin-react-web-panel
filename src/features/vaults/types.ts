@@ -11,8 +11,10 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
   type EntryType,
+  type ReadEntryType,
 } from '../../shared/types/entry-type'
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
 
@@ -21,8 +23,10 @@ export {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   normalizeEntryType,
   type EntryType,
+  type ReadEntryType,
 }
 
 export const GRANT_MODE_FULL = 1 as const
@@ -179,7 +183,7 @@ export interface EntryListItem {
   description?: string
   icon?: string
   color?: string
-  type: EntryType
+  type: ReadEntryType
   username?: string
   urlDomain?: string
   createdAt: string
