@@ -7,6 +7,7 @@ import { AUTH_STEP_ERROR_ID, AuthStepShell, AUTH_TEXT_LINK_CLASSES } from '../..
 import { Button } from '../../shared/components/button'
 import { QrSignInCard } from '../auth/components/qr-sign-in-card'
 import { FormInput } from '../../shared/components/form-field'
+import { useFocusAfterFailure } from '../../shared/hooks/use-focus-after-failure'
 import { analytics } from '../../shared/lib/analytics'
 import { logoutAndReload, SecretKeyRequiredStep, useAuthStore } from '../auth'
 import { AccountRecreationRequiredError, SecretKeyRequiredError } from '../../shared/crypto/identity-kdf'
@@ -117,7 +118,7 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   const navigate = useNavigate()
   const unlock = useUnlock()
   const [password, setPassword] = useState('')
-  const [hasError, setHasError] = useState(false)
+  const [failure, setFailure] = useState<'incorrect' | 'technical' | null>(null)
   const [missing, setMissing] = useState(false)
   const [secretKeyAccountId, setSecretKeyAccountId] = useState<string | null>(null)
   const [qrUnlock, setQrUnlock] = useState(false)
@@ -130,9 +131,11 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   }
 
   const isPending = unlock.isPending
+  const invalid = failure === 'incorrect' || missing
+  const passwordRef = useFocusAfterFailure(failure !== null, isPending)
 
   const submitUnlock = () => {
-    setHasError(false)
+    setFailure(null)
     unlock.mutate({ password }, {
       onSuccess: () => {
         analytics.capture('unlock', 'vault-unlocked')
@@ -144,8 +147,9 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
           return
         }
         analytics.capture('unlock', 'unlock-failed')
+        setFailure(err instanceof IncorrectMasterPasswordError ? 'incorrect' : 'technical')
         if (err instanceof IncorrectMasterPasswordError) {
-          setHasError(true)
+          toast.error(t('unlock.errorIncorrect'))
         } else if (err instanceof AccountRecreationRequiredError) {
           toast.error(t('auth.errorAccountRecreationRequired'))
         } else {
@@ -187,7 +191,6 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   return (
     <AuthStepShell
       issues={missing ? [t('auth.issues.masterPasswordRequired')] : []}
-      error={hasError ? t('unlock.errorIncorrect') : null}
       below={<Link to="/recovery" className={AUTH_TEXT_LINK_CLASSES}>{t('unlock.forgotPassword')}</Link>}
       title={t('unlock.title')}
       onSubmit={handleSubmit}
@@ -199,6 +202,7 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
     >
       <div>
         <FormInput
+          ref={passwordRef}
           id="unlock-password"
           label={t('unlock.passwordLabel')}
           type="password"
@@ -208,13 +212,13 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
           onChange={(e) => {
             setPassword(e.target.value)
             setMissing(false)
-            if (hasError) setHasError(false)
+            setFailure(null)
           }}
           placeholder={t('unlock.passwordPlaceholder')}
           disabled={isPending}
-          aria-invalid={hasError || missing}
-          aria-describedby={hasError || missing ? AUTH_STEP_ERROR_ID : undefined}
-          error={hasError || missing}
+          aria-invalid={invalid}
+          aria-describedby={missing ? AUTH_STEP_ERROR_ID : undefined}
+          error={invalid}
         />
       </div>
     </AuthStepShell>

@@ -9,7 +9,7 @@ function setup(props: Partial<React.ComponentProps<typeof TotpChallengeStep>> = 
   render(
     <TotpChallengeStep
       isPending={false}
-      errorMessage={null}
+      hasError={false}
       onSubmit={onSubmit}
       onBack={onBack}
       onFieldChange={vi.fn()}
@@ -59,8 +59,8 @@ describe('TotpChallengeStep', () => {
     expect(onSubmit).toHaveBeenCalledWith('ABCD-1234')
   })
 
-  it('surfaces an error message', () => {
-    setup({ errorMessage: 'Invalid code. Please try again.' })
-    expect(screen.getByText(/invalid code/i)).toBeInTheDocument()
+  it('marks the code invalid after a failed verification', () => {
+    setup({ hasError: true })
+    expect(screen.getByLabelText(/authentication code/i)).toHaveAttribute('aria-invalid', 'true')
   })
 })

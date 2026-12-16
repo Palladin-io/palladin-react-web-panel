@@ -1,10 +1,13 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { toast } from 'sonner'
 import { AuthRateLimitError } from '../api/auth-api'
 import { SecretKeyRequiredError } from '../../../shared/crypto/identity-kdf'
 import { LoginPage } from './login-page'
 import { useAuthStore } from '../stores/auth-store'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 // Controllable mock for the password-login handshake.
 const pending = vi.hoisted(() => ({ password: false, totp: false, manual: false }))
@@ -56,6 +59,7 @@ describe('LoginPage', () => {
   beforeEach(() => {
     pending.password = pending.totp = pending.manual = false
     useAuthStore.getState().logout()
+    vi.mocked(toast.error).mockReset()
     startMutate.mockReset()
     totpMutate.mockReset()
     navigateMock.mockReset()
@@ -195,7 +199,9 @@ describe('LoginPage', () => {
       options.onSettled()
     })
     view.rerender(<LoginPage />)
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Incorrect email or password')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(screen.getByLabelText(/email/i)).toHaveValue('jan@example.com')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(startMutate).toHaveBeenCalledTimes(3)
@@ -271,7 +277,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText(/master password/i), 'hunter2hunter2')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
-    expect(screen.getByText('Too many attempts. Try again later.')).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Too many attempts. Try again later.')
   })
 
   it('keeps the TOTP challenge active when verification is rate-limited', async () => {
@@ -290,7 +296,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText(/authentication code/i), '123456')
     await user.click(screen.getByRole('button', { name: /^verify$/i }))
 
-    expect(screen.getByText('Too many attempts. Try again later.')).toBeInTheDocument()
-    expect(screen.getByLabelText(/authentication code/i)).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Too many attempts. Try again later.')
+    expect(screen.getByLabelText(/authentication code/i)).toHaveFocus()
   })
 })
