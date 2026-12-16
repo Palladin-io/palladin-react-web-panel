@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../../shared/api/client'
+import { encryptedAssetMetadataSchema } from '../assets/encrypted-asset-api'
 import { readBoundedJson } from '../sync/member-sync-api'
 import {
   agentDiscoveryEnvelopeSchema,
@@ -75,14 +76,47 @@ const discoverySourceSchema = z.object({
   nextAfterId: uuid.nullable(),
 })
 
+const assetSourceSchema = z.object({
+  items: z.array(encryptedAssetMetadataSchema.extend({ downloadUrl: z.string().url() })).max(100),
+  nextAfterId: uuid.nullable(),
+})
+const preparedItemSchema = z.object({
+  kindCode: z.number().int().min(1).max(0xffff), subjectId: uuid, subjectVersion: u64,
+  payload: z.string().min(1), assetDownloadUrl: z.string().url().nullable(),
+})
+const preparedItemCursorSchema = preparedItemSchema.pick({ kindCode: true, subjectId: true, subjectVersion: true })
+const preparedItemPageSchema = z.object({
+  items: z.array(preparedItemSchema).max(100), next: preparedItemCursorSchema.nullable(),
+})
+
 export type VaultRotation = z.infer<typeof rotationSchema>
 export type RotationClaim = z.infer<typeof claimSchema>
 export type RotationPublicKeySource = z.infer<typeof publicKeySourceSchema>
 export type RotationMemberSource = z.infer<typeof memberSourceSchema>['items'][number]
 export type RotationFullGrantSource = z.infer<typeof fullGrantSourceSchema>['items'][number]
+export type RotationAssetSource = z.infer<typeof assetSourceSchema>['items'][number]
+export type RotationPreparedItem = z.infer<typeof preparedItemSchema>
+export type RotationPreparedItemCursor = z.infer<typeof preparedItemCursorSchema>
 export type RotationEntryKey = z.infer<typeof vaultEntryKeyEnvelopeSchema>
 export type RotationEntryHeadSource = z.infer<typeof entryHeadSourceSchema>['items'][number]
 export type RotationDiscoverySource = z.infer<typeof discoverySourceSchema>['items'][number]
+
+/** The same removal elsewhere: opaque counts and who can rotate, never which Vaults. */
+export interface OtherVaultRotations {
+  principalType: string
+  principalId: string
+  principalName: string | null
+  pendingVaultCount: number
+  rotatorMemberIds: string[]
+  vaultsWithoutRotatorCount: number
+}
+
+export interface MemberRemovalPreflight {
+  memberId: string
+  vaultCount: number
+  lastMemberVaultCount: number
+  blockedByLastMember: boolean
+}
 
 export interface VaultRotationHistory {
   vaultCreatedBy: string
@@ -112,6 +146,18 @@ export async function listPendingRotations(signal?: AbortSignal): Promise<VaultR
   return (await parse(response, z.object({ items: z.array(rotationSchema).max(1_000) }))).items
 }
 
+export async function listOtherVaultRotations(signal?: AbortSignal): Promise<OtherVaultRotations[]> {
+  return (await api.get('api/vault-key-rotations/pending/other-vaults', { signal }).json<{ items: OtherVaultRotations[] }>()).items
+}
+
+export async function listRecentRotations(signal?: AbortSignal): Promise<VaultRotation[]> {
+  return (await api.get('api/vault-key-rotations/recent', { signal }).json<{ items: VaultRotation[] }>()).items
+}
+
+export function getMemberRemovalPreflight(memberId: string, signal?: AbortSignal): Promise<MemberRemovalPreflight> {
+  return api.get(`api/vault-memberships/${memberId}/removal-preflight`, { signal }).json<MemberRemovalPreflight>()
+}
+
 export async function startRotation(vaultId: string, signal?: AbortSignal): Promise<VaultRotation> {
   const response = await api.post(`api/vaults/${vaultId}/key-rotations`, { json: { vaultId }, signal, throwHttpErrors: false })
   return parse(response, rotationSchema)
@@ -133,7 +179,7 @@ export async function claimRotation(vaultId: string, rotationId: string, signal:
   return parse(response, claimSchema)
 }
 
-interface FencedPage {
+export interface RotationFence {
   vaultId: string
   rotationId: string
   fencingToken: string
@@ -141,7 +187,7 @@ interface FencedPage {
 }
 
 function source<T>(path: string, schema: z.ZodType<T>, pageSize = 100) {
-  return async (fence: FencedPage, afterId: string | null = null, afterVersion: number | null = null): Promise<T> => {
+  return async (fence: RotationFence, afterId: string | null = null, afterVersion: number | null = null): Promise<T> => {
     const response = await api.get(`${base(fence.vaultId, fence.rotationId)}/source/${path}`, {
       searchParams: {
         fencingToken: fence.fencingToken, pageSize,
@@ -159,6 +205,28 @@ export const getRotationFullGrants = source('full-grants', fullGrantSourceSchema
 export const getRotationEntryKeys = source('entry-keys', entryKeySourceSchema)
 export const getRotationEntryHeads = source('entry-member-heads', entryHeadSourceSchema, 10)
 export const getRotationDiscoveries = source('discoveries', discoverySourceSchema)
+export const getRotationAssets = source('assets', assetSourceSchema)
+
+export async function getRotationPreparedItems(fence: RotationFence, after: RotationPreparedItemCursor | null) {
+  const response = await api.get(`${base(fence.vaultId, fence.rotationId)}/prepared-items`, {
+    searchParams: {
+      fencingToken: fence.fencingToken, pageSize: 100,
+      ...(after ? { afterKindCode: after.kindCode, afterSubjectId: after.subjectId, afterSubjectVersion: after.subjectVersion } : {}),
+    },
+    signal: fence.signal, throwHttpErrors: false,
+  })
+  return parse(response, preparedItemPageSchema)
+}
+
+export async function putRotationAsset(fence: RotationFence, assetId: string, ciphertext: string, ciphertextSha256: string): Promise<void> {
+  const { vaultId, rotationId, fencingToken } = fence
+  const response = await api.put(`${base(vaultId, rotationId)}/assets/${assetId}`, {
+    json: { vaultId, rotationId, assetId, fencingToken, ciphertext, ciphertextSha256 },
+    signal: fence.signal, throwHttpErrors: false,
+  })
+  if (!response.ok) throw new RotationHttpError(response.status)
+  await response.body?.cancel().catch(() => undefined)
+}
 
 export interface RotationBatch {
   memberVaultMetadata?: unknown
@@ -175,7 +243,7 @@ export interface RotationBatch {
   vaultManifestSigningKeyContinuitySignature?: string
 }
 
-export async function prepareRotationBatch(fence: FencedPage, batch: RotationBatch): Promise<void> {
+export async function prepareRotationBatch(fence: RotationFence, batch: RotationBatch): Promise<void> {
   const response = await api.put(`${base(fence.vaultId, fence.rotationId)}/batch`, {
     json: { vaultId: fence.vaultId, rotationId: fence.rotationId, fencingToken: fence.fencingToken, ...batch },
     signal: fence.signal, throwHttpErrors: false,
@@ -184,10 +252,10 @@ export async function prepareRotationBatch(fence: FencedPage, batch: RotationBat
   await response.body?.cancel().catch(() => undefined)
 }
 
-/** `true` once committed; `false` when the backend returned a structural 409 reconciliation. */
-export async function commitRotation(fence: FencedPage): Promise<boolean> {
+/** `true` once committed; `false` on a 409: the set is incomplete or stale, or differs from the one read back. */
+export async function commitRotation(fence: RotationFence, preparedSetDigest: string): Promise<boolean> {
   const response = await api.post(`${base(fence.vaultId, fence.rotationId)}/commit`, {
-    json: { vaultId: fence.vaultId, rotationId: fence.rotationId, fencingToken: fence.fencingToken },
+    json: { vaultId: fence.vaultId, rotationId: fence.rotationId, fencingToken: fence.fencingToken, preparedSetDigest },
     signal: fence.signal, throwHttpErrors: false,
   })
   await response.body?.cancel().catch(() => undefined)

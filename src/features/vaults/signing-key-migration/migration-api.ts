@@ -44,7 +44,7 @@ const wrappedKeySchema = z.object({
   encodedSealedKeyPackage: z.string().min(1),
 })
 
-const agentWrappedVaultKeySchema = z.object({
+export const agentWrappedVaultKeySchema = z.object({
   wrappedVaultKey: wrappedKeySchema,
   vaultSigningKeyVersion: u32,
   vaultSigningKeyFingerprint: z.string(),
@@ -52,7 +52,7 @@ const agentWrappedVaultKeySchema = z.object({
   signatureSuiteId: z.string().nullable().optional(),
 }).transform((value) => definedEntries(value) as unknown as AgentWrappedVaultKeyContract)
 
-const discoveryEnvelopeSchema = z.object({
+export const discoveryEnvelopeSchema = z.object({
   protocolVersion: z.number().int(),
   organizationId: uuid,
   vaultId: uuid,

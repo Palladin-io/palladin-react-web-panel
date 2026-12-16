@@ -3,8 +3,10 @@ import {
   ENVELOPE_PURPOSE, fromBase64Url, generateHybridVaultSigningKey, KEY_WRAPPER_PURPOSE, openCurrentMemberSecret,
   openEntryKey, openMemberIndex, openMemberVaultKeyHandle, openMemberVaultMetadata, openVaultAgentMessagePrivateKeyHandle,
   openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, resealCurrentCanonicalEntry, sealEntryKey,
-  sealVaultDerivedEnvelope, sealVaultDerivedKey, signVaultSigningKeyContinuity, toBase64, vaultSigningPublication,
+  concatBytes, decodeUuid, decryptPresentationAsset, encodeU16, encodeU64, encodeUtf8, encryptPresentationAsset, pinSigningKey,
+  PresentationAssetError, sealVaultDerivedEnvelope, sealVaultDerivedKey, sha256Digest, toBase64Url, verifyVaultObjectWithSuite, signVaultSigningKeyContinuity, toBase64, vaultSigningPublication,
   vaultSigningPublicKeyContract, verifyAgentWrappedVaultKey, wrapKeyForRecipient,
+  type CanonicalJson, type EncryptedAssetMediaType, type EncryptedAssetScope,
   type AgentDiscoveryMaterial, type AgentWrappedVaultKeyContract, type CanonicalEntryEnvelopes, type DiscoveryAgent,
   type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract, type SecretKeyHandle, type VaultEnvelopeContract,
   type VaultPublicKeyContract, type VaultSigningKey, type VaultSigningPublicKeyContract,
@@ -425,12 +427,71 @@ export function sealRotatedFullGrant(
   })
 }
 
+export type RotationAsset = Pick<EncryptedAssetScope, 'assetId' | 'target' | 'entryId'>
+
+function assetScope(plan: RotationPlan, asset: RotationAsset, epoch: 'base' | 'target'): EncryptedAssetScope {
+  return {
+    ...plan.scope, assetId: asset.assetId, target: asset.target, ...(asset.entryId ? { entryId: asset.entryId } : {}),
+    keyVersion: plan[`${epoch}Epoch`].vaultKeyVersion, memberKeyGeneration: plan[`${epoch}MemberKeyGeneration`],
+  }
+}
+
 /**
- * Client-side self-check of what this client produced, before upload: each
- * target envelope must open with the target keys for the plan's coordinates.
- * It detects local faults; it is not a proof for anyone else.
+ * One icon re-encrypted for the target generation under its stable id. `null` when the stored icon
+ * does not open with the current Vault key: it is already unreadable and must not block the rotation.
  */
-export const rotationSelfCheck = {
+export function reencryptRotationAsset(
+  keyring: RotationKeyring,
+  plan: RotationPlan,
+  asset: RotationAsset & { mediaType: EncryptedAssetMediaType },
+  ciphertext: Uint8Array,
+): Uint8Array | null {
+  let plaintext: Uint8Array
+  try {
+    plaintext = decryptPresentationAsset(ciphertext, assetScope(plan, asset, 'base'), keyring.current.vaultKey, asset.mediaType).bytes
+  } catch (error) {
+    if (error instanceof PresentationAssetError) return null
+    throw error
+  }
+  try {
+    return encryptPresentationAsset(plaintext, asset.mediaType, assetScope(plan, asset, 'target'), keyring.target.vaultKey).ciphertext
+  } finally {
+    plaintext.fill(0)
+  }
+}
+
+export interface PreparedItemDigestInput {
+  kindCode: number
+  subjectId: string
+  subjectVersion: string
+  payload: Uint8Array
+}
+
+const PREPARED_SET_DOMAIN = 'PLDNV2DG:ROTATION-PREPARED-SET:'
+
+/** One record of the prepared-set digest, with its canonical (kind, subject, version) sort position. */
+export function preparedItemRecord({ kindCode, subjectId, subjectVersion, payload }: PreparedItemDigestInput): Uint8Array {
+  return concatBytes(encodeU16(kindCode), decodeUuid(subjectId), encodeU64(subjectVersion), sha256Digest(payload))
+}
+
+/**
+ * `preparedSetDigest` of the commit: the records are fixed-width big-endian, so byte order is the
+ * backend's canonical item order. An integrity check of what was read back, not a proof of origin.
+ */
+export function preparedSetDigest(records: readonly Uint8Array[]): string {
+  const ordered = [...records].sort((left, right) => {
+    const at = left.findIndex((byte, index) => byte !== right[index])
+    return at < 0 ? 0 : left[at] - right[at]
+  })
+  return toBase64Url(sha256Digest(concatBytes(encodeUtf8(PREPARED_SET_DOMAIN), ...ordered, encodeU64(BigInt(ordered.length)))))
+}
+
+/**
+ * Trial-opens the prepared set the server stored, before commit: each target
+ * envelope must open with the target keys for the plan's coordinates. It
+ * detects client and transport faults; it is not a proof for anyone else.
+ */
+export const rotationTrialOpen = {
   async ownMemberVaultKey(keyring: RotationKeyring, envelope: MemberVaultKeyEnvelopeContract, memberKey: MemberKeyAuthority) {
     const opened = await openMemberVaultKeyHandle(envelope, memberKey)
     try {
@@ -440,28 +501,26 @@ export const rotationSelfCheck = {
     }
   },
 
-  keyMaterial(keyring: RotationKeyring, plan: RotationPlan, material: RotatedKeyMaterial) {
+  keyMaterial(keyring: RotationKeyring, plan: RotationPlan, envelope: KeyEnvelope) {
     const { scope, targetEpoch } = plan
-    const opened: SecretKeyHandle[] = []
+    const { vaultKey, vdk, agentMessagePrivateKey, signing } = keyring.target
+    const open = (): [SecretKeyHandle, SecretKeyHandle] => {
+      switch (envelope.descriptor.purpose) {
+        case ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk:
+          return [openVaultDerivedKey(envelope, vaultKey, { ...scope, keyVersion: targetEpoch.vdkVersion }, 'vault-discovery-key'), vdk]
+        case ENVELOPE_PURPOSE.agentMessagePrivateByVk:
+          return [openVaultAgentMessagePrivateKeyHandle(envelope, vaultKey,
+            { ...scope, keyVersion: targetEpoch.agentMessageKeyVersion }), agentMessagePrivateKey]
+        default:
+          return [openVaultSigningKey(envelope, vaultKey,
+            { ...scope, keyVersion: targetEpoch.manifestSigningKeyVersion }, signing.publication), signing.privateKey]
+      }
+    }
+    const [opened, expected] = open()
     try {
-      if (material.discoveryKey) {
-        opened.push(openVaultDerivedKey(material.discoveryKey, keyring.target.vaultKey,
-          { ...scope, keyVersion: targetEpoch.vdkVersion }, 'vault-discovery-key'))
-        bound(opened.at(-1)!.matches(keyring.target.vdk), 'Target Discovery key does not open')
-      }
-      for (const envelope of material.vaultPrivateKeys) {
-        if (envelope.descriptor.purpose === ENVELOPE_PURPOSE.agentMessagePrivateByVk) {
-          opened.push(openVaultAgentMessagePrivateKeyHandle(envelope, keyring.target.vaultKey,
-            { ...scope, keyVersion: targetEpoch.agentMessageKeyVersion }))
-          bound(opened.at(-1)!.matches(keyring.target.agentMessagePrivateKey), 'Target Agent Message key does not open')
-        } else {
-          opened.push(openVaultSigningKey(envelope, keyring.target.vaultKey,
-            { ...scope, keyVersion: targetEpoch.manifestSigningKeyVersion }, keyring.target.signing.publication))
-          bound(opened.at(-1)!.matches(keyring.target.signing.privateKey), 'Target signing key does not open')
-        }
-      }
+      bound(opened.matches(expected), 'Target Vault key material does not open the target key')
     } finally {
-      freeAll(opened)
+      opened.free()
     }
   },
 
@@ -469,13 +528,13 @@ export const rotationSelfCheck = {
     keyring: RotationKeyring,
     plan: RotationPlan,
     envelope: VaultEnvelopeContract<Record<string, never>>,
-    ownMemberVaultKey: MemberVaultKeyEnvelopeContract,
   ) {
     await openMemberVaultMetadata({
       id: plan.scope.vaultId, organizationId: plan.scope.organizationId,
       metadataRevision: envelope.descriptor.resourceRevision, memberKeyGeneration: plan.targetMemberKeyGeneration,
       currentKeyEpoch: { vaultKeyVersion: plan.targetEpoch.vaultKeyVersion }, memberVaultMetadata: envelope,
-      memberVaultKey: ownMemberVaultKey,
+      // Metadata opens with the key handle alone; the projection type only carries the wrapper along.
+      memberVaultKey: undefined as never,
     }, keyring.target.vaultKey)
   },
 
@@ -483,8 +542,13 @@ export const rotationSelfCheck = {
     openEntryKey(envelope, keyring.target.vaultKey, entryCoordinates(plan, envelope)).free()
   },
 
-  async entryHead(keyring: RotationKeyring, plan: RotationPlan, head: RotationEntryHead, envelopes: CanonicalEntryEnvelopes) {
-    const expected = { ...plan.scope, entryId: head.entryId, revision: head.currentRevision }
+  async entryHead(
+    keyring: RotationKeyring,
+    plan: RotationPlan,
+    head: { entryId: string; revision: string },
+    envelopes: Omit<CanonicalEntryEnvelopes, 'agentDiscovery'>,
+  ) {
+    const expected = { ...plan.scope, ...head }
     await openMemberIndex(envelopes.entryKey, envelopes.memberIndex, keyring.target.vaultKey, expected)
     await openCurrentMemberSecret(envelopes.entryKey, envelopes.memberSecret, keyring.target.vaultKey, expected)
   },
@@ -493,17 +557,30 @@ export const rotationSelfCheck = {
     return verifyAgentWrappedVaultKey(keyring.target.signing.publication, wrapper)
   },
 
-  /** Whether a seed another claim returned is the one this keyring produced. */
-  ownsSeed(keyring: RotationKeyring, plan: RotationPlan, pendingDiscoveryKey: KeyEnvelope | null): boolean {
-    if (!pendingDiscoveryKey) return false
-    try {
-      openVaultDerivedKey(pendingDiscoveryKey, keyring.target.vaultKey,
-        { ...plan.scope, keyVersion: plan.targetEpoch.vdkVersion }, 'vault-discovery-key').free()
-      return true
-    } catch {
-      return false
-    }
+  agentManifest(keyring: RotationKeyring, manifest: Record<string, unknown>) {
+    const { signature, ...unsigned } = manifest
+    const publication = keyring.target.signing.publication
+    return verifyVaultObjectWithSuite({
+      pinned: pinSigningKey(publication), publication, signatureSuiteId: String(manifest.signatureSuiteId),
+      domainPrefix: 'PLDNV2SIG:VAULT-MANIFEST:', unsignedObject: unsigned as CanonicalJson, signature: String(signature),
+    })
   },
+
+  asset(keyring: RotationKeyring, plan: RotationPlan, asset: RotationAsset, ciphertext: Uint8Array) {
+    decryptPresentationAsset(ciphertext, assetScope(plan, asset, 'target'), keyring.target.vaultKey).bytes.fill(0)
+  },
+}
+
+/** Whether the pending seed a renewed claim returned is the one this keyring produced. */
+export function ownsRotationSeed(keyring: RotationKeyring, plan: RotationPlan, pendingDiscoveryKey: KeyEnvelope | null): boolean {
+  if (!pendingDiscoveryKey) return false
+  try {
+    openVaultDerivedKey(pendingDiscoveryKey, keyring.target.vaultKey,
+      { ...plan.scope, keyVersion: plan.targetEpoch.vdkVersion }, 'vault-discovery-key').free()
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**

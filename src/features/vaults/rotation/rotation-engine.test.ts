@@ -2,6 +2,7 @@ import {
   createVaultProtocolPayload, defaultCredentialAgentFieldAccess, generateRecipientKeyPairHandle, openEntryKey,
   openCurrentMemberSecret, openHistoricalMemberSecret, openMemberVaultKeyHandle, resealCurrentCanonicalEntry, openVaultDerivedKey, sealCurrentCanonicalEntry, toBase64,
   toBase64Url, verifyAgentWrappedVaultKey, vaultSigningPublication, type MemberSecretV1, type SecretKeyHandle,
+  decryptPresentationAsset, encryptPresentationAsset,
 } from '@palladin/crypto'
 import { generateAgentKeyPair } from '@palladin/crypto-testing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,16 +13,23 @@ const api = vi.hoisted(() => ({
   claimRotation: vi.fn(), commitRotation: vi.fn(), prepareRotationBatch: vi.fn(),
   getRotationPublicKeys: vi.fn(), getRotationMembers: vi.fn(), getRotationFullGrants: vi.fn(),
   getRotationEntryKeys: vi.fn(), getRotationEntryHeads: vi.fn(), getRotationDiscoveries: vi.fn(),
+  getRotationAssets: vi.fn(), putRotationAsset: vi.fn(), getRotationPreparedItems: vi.fn(), downloadAssetCiphertext: vi.fn(),
   getAgentDiscoveryProvisioning: vi.fn(), getEncryptedVault: vi.fn(), getMemberSnapshotPage: vi.fn(),
 }))
 vi.mock('./rotation-api', async (actual) => ({ ...await actual<typeof import('./rotation-api')>(), ...api }))
-vi.mock('../api/agent-discovery-api', () => ({ getAgentDiscoveryProvisioning: api.getAgentDiscoveryProvisioning }))
+vi.mock('../assets/encrypted-asset-api', async (actual) => ({
+  ...await actual<typeof import('../assets/encrypted-asset-api')>(), downloadAssetCiphertext: api.downloadAssetCiphertext,
+}))
+vi.mock('../api/agent-discovery-api', async (actual) => ({
+  ...await actual<typeof import('../api/agent-discovery-api')>(), getAgentDiscoveryProvisioning: api.getAgentDiscoveryProvisioning,
+}))
 vi.mock('../sync/member-sync-api', () => ({
   getEncryptedVault: api.getEncryptedVault, getMemberSnapshotPage: api.getMemberSnapshotPage,
 }))
 
 import { RotationHttpError } from './rotation-api'
 import { rotateVault, type RotationStep } from './rotation-engine'
+import { createRotationStore, ICON } from './__fixtures__/prepared-store'
 
 const organizationId = '11111111-1111-4111-8111-111111111111'
 const vaultId = '22222222-2222-4222-8222-222222222222'
@@ -31,6 +39,9 @@ const remainingId = '55555555-5555-4555-8555-555555555555'
 const entryId = '66666666-6666-4666-8666-666666666666'
 // Edited on mobile: both revisions share key version 1 and its DEK.
 const sharedEntryId = '99999999-9999-4999-8999-999999999999'
+const vaultIconId = 'a1111111-1111-4111-8111-111111111111'
+const entryIconId = 'a2222222-2222-4222-8222-222222222222'
+const brokenIconId = 'a3333333-3333-4333-8333-333333333333'
 const agentId = '77777777-7777-4777-8777-777777777777'
 const grantId = '88888888-8888-4888-8888-888888888888'
 const epoch = (version: number) => ({
@@ -49,7 +60,9 @@ const secret = (password: string): MemberSecretV1 => ({
   entryType: 'credential', content: { username: 'alice', password, url: null, urlDomain: null, totp: null, notes: null, customFields: [] },
 } as MemberSecretV1)
 
+type Store = ReturnType<typeof createRotationStore>
 interface Fixture {
+  store: Store
   claimant: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
   remaining: { keySuiteId: string; keyVersion: number; privateKey: SecretKeyHandle }
   oldDek: SecretKeyHandle
@@ -85,6 +98,14 @@ async function backend(): Promise<Fixture> {
     ...sharedCoordinates, revision: '2', entryKeyRevision: '1', entryKeyVersion: 1, memberIndexRevision: '2', agentDiscoveryRevision: '2',
   }, secret('mobile-new'), sharedDek, vaultKey, vdk, 2)
   sharedDek.free()
+  const asset = (assetId: string, keyVersion: number, target: 1 | 2) => encryptPresentationAsset(ICON, 'image/png', {
+    organizationId, vaultId, assetId, target, ...(target === 2 ? { entryId } : {}), keyVersion, memberKeyGeneration: keyVersion,
+  }, vaultKey).ciphertext
+  const store = createRotationStore(vaultId)
+  store.addAsset({ assetId: vaultIconId, target: 1, entryId: null }, asset(vaultIconId, 1, 1))
+  store.addAsset({ assetId: entryIconId, target: 2, entryId }, asset(entryIconId, 1, 2))
+  // Sealed for another generation: already unreadable before this rotation.
+  store.addAsset({ assetId: brokenIconId, target: 1, entryId: null }, asset(brokenIconId, 7, 1))
   vdk.free()
   vaultKey.free()
   const agent = generateAgentKeyPair()
@@ -125,9 +146,16 @@ async function backend(): Promise<Fixture> {
     agentId, agentName: 'Build bot', encryptionPublicKey: toBase64(agent.publicKey), encryptionKeySuiteId: agent.keySuiteId,
     recipientKeyVersion: 1, status: 'current', manifestRevision: '3', agentSigningKey: fixture.agentKeySets.hybridCurrent.current,
   }], nextAfterId: null })
-  api.prepareRotationBatch.mockImplementation(async (_fence: unknown, batch: RotationBatch) => { batches.push(batch) })
+  api.prepareRotationBatch.mockImplementation(async (_fence: unknown, batch: RotationBatch) => { batches.push(batch); store.prepare(batch) })
+  api.getRotationAssets.mockImplementation(async () => page(store.assets()))
+  api.downloadAssetCiphertext.mockImplementation(async ({ downloadUrl }: { downloadUrl: string }) => store.download(downloadUrl))
+  api.putRotationAsset.mockImplementation(async (_fence: unknown, id: string, ciphertext: string, sha: string) => store.putAsset(id, ciphertext, sha))
+  api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never) => store.readBack(after))
   let committed = false
-  api.commitRotation.mockImplementation(async () => { committed = true; return true })
+  api.commitRotation.mockImplementation(async (_fence: unknown, digest: string) => {
+    committed = digest === store.digest()
+    return committed
+  })
   const prepared = <K extends keyof RotationBatch>(key: K) => batches.flatMap((batch) => {
     const value = batch[key]
     return value === undefined ? [] : Array.isArray(value) ? value : [value]
@@ -158,7 +186,7 @@ async function backend(): Promise<Fixture> {
   })
 
   return {
-    claimant, remaining, oldDek, headDek, sharedHistory: sharedHistory as never, history: history as never, batches,
+    store, claimant, remaining, oldDek, headDek, sharedHistory: sharedHistory as never, history: history as never, batches,
     free: () => { claimantPair.privateKey.free(); remainingPair.privateKey.free(); oldDek.free(); headDek.free() },
   }
 }
@@ -277,5 +305,59 @@ describe('rotateVault', () => {
     await expect(openHistoricalMemberSecret(shared[0], world.sharedHistory.memberSecret, vaultKey, { ...expected, revision: '1' }))
       .resolves.toMatchObject({ content: { password: 'mobile-old' } })
     vaultKey.free()
+  })
+
+  async function rotatedVaultKey() {
+    const wrappers = preparedList(world, 'memberVaultKeys') as { wrappedVaultKey: { descriptor: { scope: { memberId: string } } } }[]
+    return openMemberVaultKeyHandle(wrappers.find((w) => w.wrappedVaultKey.descriptor.scope.memberId === claimantId) as never, world.claimant)
+  }
+
+  it('re-encrypts custom icons under their stable ids and carries an already unreadable one over', async () => {
+    await run(world)
+
+    const vaultKey = await rotatedVaultKey()
+    const scope = { organizationId, vaultId, keyVersion: 2, memberKeyGeneration: 2 }
+    expect(decryptPresentationAsset(world.store.pendingAsset(vaultIconId), { ...scope, assetId: vaultIconId, target: 1 }, vaultKey).bytes).toEqual(ICON)
+    expect(decryptPresentationAsset(world.store.pendingAsset(entryIconId), { ...scope, assetId: entryIconId, target: 2, entryId }, vaultKey).bytes).toEqual(ICON)
+    expect(world.store.pendingAsset(brokenIconId)).toEqual(world.store.currentAsset(brokenIconId))
+    vaultKey.free()
+  })
+
+  it('reads the stored set back in pages and commits exactly its digest', async () => {
+    world.store.pageSize = 3
+    await run(world)
+
+    expect(api.getRotationPreparedItems.mock.calls.length).toBeGreaterThan(3)
+    expect(api.commitRotation).toHaveBeenCalledExactlyOnceWith(expect.anything(), world.store.digest())
+  })
+
+  it.each([
+    ['an item differs from what was sent', (store: Store) => store.corrupt(3)],
+    ['an uploaded item is missing', (store: Store) => store.drop(9)],
+    ['a stored icon was altered', (store: Store) => store.corrupt(10)],
+  ])('prepares again instead of committing when %s', async (_name, damage) => {
+    api.getRotationPreparedItems.mockImplementationOnce(async () => { damage(world.store); return world.store.readBack(null) })
+
+    await run(world)
+
+    expect(api.claimRotation).toHaveBeenCalledTimes(2)
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the current keys when the stored set never matches', async () => {
+    api.getRotationPreparedItems.mockImplementation(async (_fence: unknown, after: never) => { world.store.corrupt(1); return world.store.readBack(after) })
+
+    await expect(run(world)).rejects.toThrow('Prepared rotation set does not match the uploaded material')
+    expect(api.claimRotation).toHaveBeenCalledTimes(3)
+    expect(api.commitRotation).not.toHaveBeenCalled()
+  })
+
+  it('binds leftovers of vanished subjects into the digest without opening them', async () => {
+    world.store.leaveBehind(3, 'b1111111-1111-4111-8111-111111111111', '1')
+
+    await run(world)
+
+    expect(api.claimRotation).toHaveBeenCalledTimes(1)
+    expect(api.commitRotation).toHaveBeenCalledTimes(1)
   })
 })

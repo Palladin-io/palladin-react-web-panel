@@ -4,7 +4,7 @@ import { api } from '../../../shared/api/client'
 import { encodeBase64Url, type EncryptedAssetMediaType, type EncryptedAssetTarget } from '@palladin/crypto'
 
 const canonicalUuid = z.string().uuid().refine((value) => value === value.toLowerCase())
-const metadataSchema = z.object({
+export const encryptedAssetMetadataSchema = z.object({
   assetId: canonicalUuid,
   target: z.union([z.literal(1), z.literal(2)]),
   entryId: canonicalUuid.nullable(),
@@ -64,20 +64,29 @@ async function readBoundedCiphertext(response: Response, expectedLength: number)
   return result
 }
 
+/** Downloads private ciphertext and accepts it only at the declared length and digest. */
+export async function downloadAssetCiphertext(
+  source: { downloadUrl: string; ciphertextLength: number; ciphertextSha256: string },
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const url = new URL(source.downloadUrl)
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('Encrypted asset download URL must use HTTPS')
+  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+  const ciphertext = await readBoundedCiphertext(response, source.ciphertextLength)
+  if (sha256Base64Url(ciphertext) !== source.ciphertextSha256) throw new Error('Encrypted asset digest mismatch')
+  return ciphertext
+}
+
 export async function downloadEncryptedAsset(vaultId: string, assetId: string, signal?: AbortSignal): Promise<{
   ciphertext: Uint8Array
   mediaType: EncryptedAssetMediaType
   target: EncryptedAssetTarget
   entryId?: string
 }> {
-  const metadata = metadataSchema.parse(await api.get(`api/vaults/${vaultId}/assets/${assetId}`, { signal }).json())
+  const metadata = encryptedAssetMetadataSchema.parse(await api.get(`api/vaults/${vaultId}/assets/${assetId}`, { signal }).json())
   if (metadata.assetId !== assetId) throw new Error('Encrypted asset identifier mismatch')
   if (!metadata.downloadUrl) throw new Error('Encrypted asset download URL is missing')
-  const url = new URL(metadata.downloadUrl)
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('Encrypted asset download URL must use HTTPS')
-  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
-  const ciphertext = await readBoundedCiphertext(response, metadata.ciphertextLength)
-  if (sha256Base64Url(ciphertext) !== metadata.ciphertextSha256) throw new Error('Encrypted asset digest mismatch')
+  const ciphertext = await downloadAssetCiphertext({ ...metadata, downloadUrl: metadata.downloadUrl }, signal)
   return {
     ciphertext,
     mediaType: metadata.mediaType,

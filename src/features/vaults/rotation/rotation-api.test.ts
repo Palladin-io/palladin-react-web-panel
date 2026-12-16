@@ -30,8 +30,8 @@ describe('rotation transport', () => {
 
   it('reports a structural commit conflict as a reconciliation, not a failure', async () => {
     apiMock.post.mockResolvedValueOnce(response({ missingMemberIds: [id] }, 409))
-    await expect(commitRotation(fence)).resolves.toBe(false)
+    await expect(commitRotation(fence, 'digest')).resolves.toBe(false)
     apiMock.post.mockResolvedValueOnce(response({}, 500))
-    await expect(commitRotation(fence)).rejects.toMatchObject({ status: 500 })
+    await expect(commitRotation(fence, 'digest')).rejects.toMatchObject({ status: 500 })
   })
 })
