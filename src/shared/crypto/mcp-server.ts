@@ -191,3 +191,12 @@ function isMarkedAsChanged(known: McpCatalogTool, tool: McpCatalogTool): boolean
 export function mcpToolAccessOf(tool: McpCatalogTool, classification: McpToolClassification | null): McpToolAccess {
   return mcpToolAccess(tool.annotations, classification)
 }
+
+/** The ASCII host of a server URL by the rules of the core, which refuse IP literals and local names; null when it refuses. */
+export function mcpServerHost(url: string): string | null {
+  try {
+    return mcpServerOrigin(url).slice('https://'.length).replace(/:\d+$/, '')
+  } catch {
+    return null
+  }
+}

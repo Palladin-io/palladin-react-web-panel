@@ -1,4 +1,5 @@
 import type { RequiredClientEnvKey } from './required-client-env'
+import { extensionInstallLink } from './extension-install-link'
 import { selectSharedUnlockExtension } from './shared-unlock-extension-id'
 
 function requireEnv(key: RequiredClientEnvKey): string {
@@ -21,6 +22,8 @@ export const env = {
   googlePlayStoreUrl: optionalEnv('VITE_GOOGLE_PLAY_STORE_URL'),
   sharedUnlockExtensionId: sharedUnlock.extensionId,
   sharedUnlockTransport: sharedUnlock.transport,
+  extensionInstallUrl: extensionInstallLink(globalThis.navigator?.userAgent ?? '',
+    optionalEnv('VITE_SHARED_UNLOCK_EXTENSION_ID'), optionalEnv('VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID')),
   apiUrl: requireEnv('VITE_API_URL'),
   publicAssetUrl: optionalEnv('VITE_PUBLIC_ASSET_URL').trim(),
   signalrHubUrl: requireEnv('VITE_SIGNALR_HUB_URL'),

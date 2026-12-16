@@ -8,3 +8,6 @@ when that contract is merged.
 
 Every key, token and identifier is deterministic synthetic test data and must never
 be imported by production code. Do not edit values by hand.
+
+`config-inputs.json` comes from commit `5af6ead` of the same branch. It describes client behaviour and may change
+without a new contract version.

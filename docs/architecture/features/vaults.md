@@ -89,7 +89,14 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 
-Reconnecting, editing and creating are not implemented yet.
+- Adding a server (`CreateMcpEntryModal`, its own form behind the shared type selector) reads the address or a pasted
+  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's) and
+  continues in the extension, because the panel's CSP allows no connection to an arbitrary server. `mcp-extension-handover.ts`
+  is the only sender of `palladin.mcp.handover.v1`: an address and a name for a new server, opaque IDs for a saved one. Headers
+  and keys of a pasted configuration are never sent; the form lists the headers to enter again.
+- **Reconnect** in Details uses the same handover. Without the extension both show its store page and the CLI command.
+
+Editing is not implemented yet.
 
 ### Entry types added by a newer client
 
