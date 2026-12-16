@@ -198,6 +198,7 @@ describe('LoginPage', () => {
     })
     view.rerender(<LoginPage />)
     expect(toast.error).toHaveBeenCalledWith('Incorrect email or password')
+    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Incorrect email or password')
     expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription('Incorrect email or password')
     expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(screen.getByLabelText(/email/i)).toHaveValue('jan@example.com')

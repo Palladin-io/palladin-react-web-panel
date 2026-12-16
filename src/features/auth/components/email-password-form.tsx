@@ -71,7 +71,8 @@ export function EmailPasswordForm({
         disabled={isPending}
         error={hasError || emailError !== null}
         aria-invalid={hasError || emailError !== null}
-        aria-describedby={emailError ? 'login-email-error' : undefined}
+        // A rejected pair has one shared reason, shown under the password.
+        aria-describedby={emailError ? 'login-email-error' : hasError ? 'login-password-error' : undefined}
       />
       <FieldError id="login-email-error" message={emailError} />
       </div>
