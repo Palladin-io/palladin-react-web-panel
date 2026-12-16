@@ -170,6 +170,7 @@ function RowValue({ value }: { value: DetailRowValue }) {
       <span className="block truncate">
         <span className="font-semibold text-[var(--cv-t1)]">{value.entry}</span>
         {value.passkeyAccount ? <span> · {t('entries.type.passkey')} · {value.passkeyAccount}</span> : null}
+        {value.unsupported ? <span> · {t('entries.type.unsupported')}</span> : null}
         {value.vault ? <span> · {value.vault}</span> : null}
       </span>
     )

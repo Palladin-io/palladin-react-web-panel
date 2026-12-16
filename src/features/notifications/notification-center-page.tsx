@@ -42,7 +42,7 @@ import {
   useDeactivateAgent,
   type ApproveAgentInput,
 } from "../agents";
-import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
+import { isUnsupportedEntry, useMemberSyncStore } from "../vaults/sync/member-sync-store";
 import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
@@ -577,6 +577,7 @@ export function NotificationCenterPage({
                           busy={busy}
                           grantType={pendingGrants.data?.find((grant) => grant.id === item.metadata?.grantId
                             && grant.vaultId === item.metadata?.vaultId)?.type}
+                          unsupported={isUnsupportedEntry(memberVaults, item.metadata?.vaultId ?? "", item.metadata?.entryId)}
                           onApprove={openGrantApproval}
                           onDeny={setDenyTarget}
                           onApproveAgent={setAgentApproveTarget}
@@ -796,6 +797,7 @@ function ActionFooter({
   item,
   busy,
   grantType,
+  unsupported,
   onApprove,
   onDeny,
   onApproveAgent,
@@ -808,6 +810,7 @@ function ActionFooter({
   item: NotificationItem;
   busy: boolean;
   grantType?: string;
+  unsupported: boolean;
   onApprove: (ctx: NotificationGrantContext) => void;
   onDeny: (ctx: NotificationGrantContext) => void;
   onApproveAgent: (target: AgentTarget) => void;
@@ -868,7 +871,7 @@ function ActionFooter({
           variant="positive"
           size="sm"
           className="flex-1"
-          disabled={busy || !isApprovableGrantType(grantType ?? "")}
+          disabled={busy || unsupported || !isApprovableGrantType(grantType ?? "")}
           onClick={() => onApprove(ctx)}
         >
           {t("grants.approve.action")}

@@ -25,7 +25,7 @@ import type { NotificationItem } from './notifications-api'
  */
 export type DetailRowValue =
   | { kind: 'text'; text: string }
-  | { kind: 'entry'; entry: string; vault: string | null; passkeyAccount?: string }
+  | { kind: 'entry'; entry: string; vault: string | null; passkeyAccount?: string; unsupported?: boolean }
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'site'; host: string }
@@ -105,7 +105,8 @@ function entryRow(item: NotificationItem): DetailRow {
     ?? (meta(item, 'vaultId') ? shortenKey(meta(item, 'vaultId')!) : null)
   const passkeyAccount = meta(item, 'passkeyAccount')
   return { labelKey: 'notifications.card.rowEntry', value: { kind: 'entry', entry, vault,
-    ...(passkeyAccount ? { passkeyAccount } : {}) } }
+    ...(passkeyAccount ? { passkeyAccount } : {}),
+    ...(meta(item, 'entryUnsupported') ? { unsupported: true } : {}) } }
 }
 
 /**
