@@ -56,6 +56,7 @@ export interface McpServerDetail {
   address: string
   /** Where members sign in, when that is another host than the server. */
   signInHost: string | null
+  extraHeaderNames: string[]
   authKind: 'oauth' | 'header'
   /** Entries of the same Vault, named in the encrypted MemberSecret. */
   apiKeyEntryId: string | null
@@ -105,6 +106,7 @@ export async function loadMcpServer(head: McpEntryHead, signal?: AbortSignal): P
       description: material.description,
       address: maskedMcpAddress(material.serverUrl),
       signInHost: otherSignInHost(material.auth, mcpServerHost(material.serverUrl)),
+      extraHeaderNames: material.extraHeaderNames,
       authKind: material.auth.kind,
       apiKeyEntryId: material.auth.kind === 'header' ? material.auth.keyEntryId : null,
       signInEntryId: material.signInEntryId,

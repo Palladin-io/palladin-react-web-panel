@@ -145,6 +145,7 @@ describe('MCP server details', () => {
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.getByText('mcp.example.com')).toBeInTheDocument()
     expect(screen.getByText('https://mcp.example.com/mcp?tenant=…')).toBeInTheDocument()
+    expect(screen.getByText('X-Region')).toBeInTheDocument()
     expect(screen.getByText('Sign-in host').closest('.px-4')).toHaveTextContent('auth.example.com')
     expect(screen.getByText('OAuth')).toBeInTheDocument()
     expect(screen.getByText('9 tools')).toBeInTheDocument()
@@ -152,7 +153,7 @@ describe('MCP server details', () => {
     expect(screen.queryByText('No automatic refresh')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /share/i })).not.toBeInTheDocument()
     const cached = JSON.stringify(client.getQueryCache().getAll().map(({ queryKey, state }) => [queryKey, state]))
-    for (const secret of [...MCP_SECRET_VALUES, 'tenant=1', 'X-Region']) {
+    for (const secret of [...MCP_SECRET_VALUES, 'tenant=1', '"eu"', '>eu<']) {
       expect(container.innerHTML).not.toContain(secret)
       expect(cached).not.toContain(secret)
     }
@@ -261,8 +262,9 @@ describe('reconnecting an MCP server', () => {
     await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
     expect(mocks.handOver).toHaveBeenCalledWith({ type: 'open', vaultId, entryId, purpose: 'reconnect' })
     expect(await screen.findByText(`palladin mcp reconnect ${entryId}`)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Continued in the Palladin extension'))
+    expect(screen.queryByRole('button', { name: 'Continue in extension' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reconnect' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Continue in the Palladin extension'))
     expect(screen.queryByText(`palladin mcp reconnect ${entryId}`)).not.toBeInTheDocument()
   })
 

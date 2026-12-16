@@ -60,7 +60,7 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose }: CreateMcpEnt
         </div>
         {isConnecting && server ? <>
           <ReadCard><ServerRow host={server.host} /><NotTransferredRow server={server} /></ReadCard>
-          <McpHandoverNotice failure={failure} command={`palladin mcp add ${shellQuote(server.url)}`} onRetry={handleHandover} />
+          <McpHandoverNotice failure={failure} command={`palladin mcp add ${shellQuote(server.url)}`} />
         </> : <>
           <div>
             <FormTextarea id="mcp-entry-source" label={t('mcp.create.sourceLabel')} placeholder={t('mcp.create.sourcePlaceholder')} value={input}

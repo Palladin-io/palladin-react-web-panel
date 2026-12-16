@@ -50,7 +50,7 @@ describe('adding an MCP server', () => {
     await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
     expect(mocks.handOver).toHaveBeenCalledWith({ type: 'add', server: { url: 'https://mcp.example.com/mcp', name: 'analytics' } })
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Continued in the Palladin extension')
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Continue in the Palladin extension')
   })
 
   it('lets the member choose between several remote servers', async () => {
@@ -83,6 +83,7 @@ describe('adding an MCP server', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
     expect(await screen.findByText('The Palladin extension was not found.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Continue in extension' })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Install the Palladin extension' })).toHaveAttribute('href', mocks.installUrl)
     expect(onClose).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Back' }))

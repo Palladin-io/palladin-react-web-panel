@@ -2616,7 +2616,7 @@
   "mcp.create.sourcePlaceholder": "https://mcp.example.com/mcp",
   "mcp.create.continue": "Dalej",
   "mcp.create.continueInExtension": "Kontynuuj we wtyczce",
-  "mcp.create.handedOff": "Kontynuowano we wtyczce Palladin",
+  "mcp.create.handedOff": "Kontynuuj we wtyczce Palladin",
   "mcp.create.error.empty": "Wpisz URL lub konfigurację JSON.",
   "mcp.create.error.invalidUrl": "Wpisz poprawny URL.",
   "mcp.create.error.insecureUrl": "Obsługiwane są tylko serwery HTTPS.",
@@ -2664,5 +2664,7 @@
   "mcp.catalog.usedByRecently": "Używają (ostatnie wywołania: {{count}})",
   "mcp.catalog.noRecentCalls": "Brak ostatnich wywołań",
   "mcp.catalog.replaced": "Zmiana została zastąpiona w trakcie przeglądu.",
-  "mcp.catalog.reviewReplacement": "Przejrzyj nową zmianę"
+  "mcp.catalog.reviewReplacement": "Przejrzyj nową zmianę",
+  "mcp.host.headers.keep": "Zachowaj",
+  "mcp.host.headers.remove": "Usuń"
 }

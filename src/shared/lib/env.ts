@@ -23,7 +23,7 @@ export const env = {
   sharedUnlockExtensionId: sharedUnlock.extensionId,
   sharedUnlockTransport: sharedUnlock.transport,
   extensionInstallUrl: extensionInstallLink(globalThis.navigator?.userAgent ?? '',
-    optionalEnv('VITE_SHARED_UNLOCK_EXTENSION_ID'), optionalEnv('VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID')),
+    optionalEnv('VITE_SHARED_UNLOCK_EXTENSION_ID')),
   apiUrl: requireEnv('VITE_API_URL'),
   publicAssetUrl: optionalEnv('VITE_PUBLIC_ASSET_URL').trim(),
   signalrHubUrl: requireEnv('VITE_SIGNALR_HUB_URL'),

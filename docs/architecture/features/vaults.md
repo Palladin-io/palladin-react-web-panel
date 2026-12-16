@@ -105,7 +105,8 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - **Edit** (`McpEntryEditForm`, `use-update-mcp-server.ts`) saves name, description, icon and, for a server with an API key,
   the address, header and Key Entry. The state, catalog and policy keys stay; every active grant gets a package of the new
   revision, so a member without `GrantManage` cannot save a server that agents use. The same key at another host needs a
-  confirmation that names both hosts. A new address of a signed-in server, or another kind of sign-in, continues in the
+  confirmation that names both hosts. Extra headers need an answer, keep or remove, before the server moves to another
+  origin; `editMcpServerSecret` refuses to save without it. A new address of a signed-in server, or another kind of sign-in, continues in the
   extension. A save is based on the revision the form was opened with; after a conflict the typed text stays.
 - Palladin JSON export holds the configuration of a server (`mcpServerConfig`): address, sign-in settings, headers, notes and
   custom fields, and the Key or sign-in Entry only when it is in the same file. Keys, token state, catalog and tool

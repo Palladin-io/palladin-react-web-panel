@@ -2548,7 +2548,7 @@
   "mcp.create.sourcePlaceholder": "https://mcp.example.com/mcp",
   "mcp.create.continue": "Continue",
   "mcp.create.continueInExtension": "Continue in extension",
-  "mcp.create.handedOff": "Continued in the Palladin extension",
+  "mcp.create.handedOff": "Continue in the Palladin extension",
   "mcp.create.error.empty": "Enter a URL or JSON configuration.",
   "mcp.create.error.invalidUrl": "Enter a valid URL.",
   "mcp.create.error.insecureUrl": "Only HTTPS servers are supported.",
@@ -2597,5 +2597,7 @@
   "mcp.catalog.usedByRecently": "Used by (latest {{count}} calls)",
   "mcp.catalog.noRecentCalls": "No recent calls",
   "mcp.catalog.replaced": "The change was replaced while you were reviewing it.",
-  "mcp.catalog.reviewReplacement": "Review the new change"
+  "mcp.catalog.reviewReplacement": "Review the new change",
+  "mcp.host.headers.keep": "Keep",
+  "mcp.host.headers.remove": "Remove"
 }

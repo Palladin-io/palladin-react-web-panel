@@ -17,6 +17,8 @@ export interface McpServerMaterial {
   keys: ReturnType<typeof mcpKeyHandles>
   serverUrl: string
   auth: McpAuth
+  /** Names only: a value can be a secret. */
+  extraHeaderNames: string[]
   description: string | null
   signInEntryId: string | null
   release: () => void
@@ -50,6 +52,7 @@ export function takeMcpServerMaterial(secret: MemberSecretV1, scope: McpEntrySco
   const keys = mcpKeyHandles(content)
   return {
     scope, keys, stateKeyVersion: content.stateKey.version, serverUrl: content.server.url, auth: content.auth,
+    extraHeaderNames: content.extraHeaders.map(({ name }) => name),
     description: secret.description, signInEntryId: content.signInEntryId,
     release: () => { for (const key of Object.values(keys)) releaseKey(key) },
   }

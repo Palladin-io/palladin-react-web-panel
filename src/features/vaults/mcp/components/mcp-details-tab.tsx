@@ -56,7 +56,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
           <Button variant="accent" size="sm" icon="refresh" disabled={isPending} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
         ) : null}
       </EntryIdentityCard>}
-      {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} onRetry={reconnect} /> : null}
+      {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} /> : null}
       <ReadCard>
         {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}>{server.description}</ReadRow> : null}
         <ReadValueRow label={t('mcp.detail.host')} value={entry.host} multiline />
@@ -66,6 +66,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
         {server.apiKeyEntryId ? (
           <ReadRow label={t('mcp.detail.apiKey')}><LinkedEntry vaultId={vaultId} entryId={server.apiKeyEntryId} /></ReadRow>
         ) : null}
+        {server.extraHeaderNames.length > 0 ? <McpAddressRow label={t('mcp.create.extraHeaders')} value={server.extraHeaderNames.join(', ')} /> : null}
         <ReadRow label={t('mcp.detail.status')}>
           <span className={server.connectionState === 'reconnectRequired' ? 'text-[var(--cv-primary)]' : undefined}>
             {t(`mcp.status.${server.connectionState}`)}

@@ -7,7 +7,7 @@ import { ErrorState } from '../../../../shared/components/error-state'
 import { FeedbackSlot, FormInput } from '../../../../shared/components/form-field'
 import { FormSelect } from '../../../../shared/components/form-select'
 import { IconSelect } from '../../../../shared/components/icon-select'
-import { READ_CARD_CLASSES } from '../../../../shared/components/read-rows'
+import { READ_CARD_CLASSES, ReadCard, ReadRow } from '../../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../../shared/components/skeleton-block'
 import type { McpServerConnection } from '../../../../shared/crypto/mcp-create'
 import { EntryIcon } from '../../components/entry-icon'
@@ -61,6 +61,7 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
   const [chosenKeyEntryId, setKeyEntryId] = useState<string | null>(null)
   const [urlError, setUrlError] = useState<McpInputError | null>(null)
   const [confirmHost, setConfirmHost] = useState<string | null>(null)
+  const [extraHeaders, setExtraHeaders] = useState<'keep' | 'remove' | null>(null)
   const { handOver, isPending: isHandingOver, failure } = useMcpHandover(onDone)
 
   const name = typedName ?? entry.name
@@ -76,13 +77,14 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
   const headerChanged = keepsApiKey && (urlChanged || keyChanged || headerName.trim() !== saved.headerName)
   // Only a new sign-in needs the service itself; a server with an API key stays connected.
   const needsConnection = authKind !== saved.authKind || (authKind === 'oauth' && urlChanged)
+  const hasExtraHeaders = saved.extraHeaderNames.length > 0
   const presentationChanged = name.trim() !== entry.name || description.trim() !== savedDescription || icon !== null
   const isComplete = name.trim() !== '' && (!keepsApiKey || (isMcpHeaderName(headerName.trim()) && keyEntryId !== null))
   const shownIcon = icon ? icon.reference ?? undefined : entry.icon
   const iconColor = icon?.color ?? entry.color ?? presentationForType(ENTRY_TYPE_MCP).iconColor
 
   const save = (header: { url: string; headerName: string; keyEntryId: string } | undefined, onSaved: () => void) => update.mutate({
-    head: knowsOfChange ? head : openedHead, label: name, description, icon: icon ?? undefined, header,
+    head: knowsOfChange ? head : openedHead, label: name, description, icon: icon ?? undefined, header, extraHeaders: extraHeaders ?? undefined,
   }, {
     onSuccess: onSaved,
     onError: (error) => {
@@ -105,9 +107,10 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
       setUrlError(mcpInputError(url, parsed) ?? 'invalidUrl')
       return
     }
-    // The same key would reach a host the member has not approved it for; a port is part of the decision.
+    // The same key or extra headers would reach a host the member has not approved them for; a port is part of the decision.
     const nextHost = new URL(next.url).host
-    if (!keyChanged && !confirmHost && nextHost !== new URL(saved.url).host) {
+    if ((!keyChanged || hasExtraHeaders) && confirmHost !== nextHost && nextHost !== new URL(saved.url).host) {
+      setExtraHeaders(null)
       setConfirmHost(nextHost)
       return
     }
@@ -154,7 +157,7 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
           </div>
         ) : null}
         {needsConnection && failure ? (
-          <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${head.entryId}`} onRetry={continueInExtension} />
+          <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${head.entryId}`} />
         ) : null}
       </div>
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--cv-divider)] pt-4">
@@ -171,8 +174,24 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
         <McpChangeDialog title={t('mcp.host.changeTitle', { name: entry.name })}
           current={{ label: t('mcp.host.current'), value: new URL(saved.url).host }} next={{ label: t('mcp.host.new'), value: confirmHost }}
           confirmLabel={update.isPending ? t('vault.entry.detail.saving') : t('vault.entry.detail.save')} isPending={update.isPending}
-          onConfirm={handleSave} onCancel={() => setConfirmHost(null)}>
-          <DangerZone className="mt-4" title={t('mcp.detail.apiKey')} description={t('mcp.host.keyWarning', { host: confirmHost })} />
+          confirmDisabled={hasExtraHeaders && !extraHeaders} onConfirm={handleSave} onCancel={() => setConfirmHost(null)}>
+          {hasExtraHeaders ? (
+            <div className="mt-4">
+              <ReadCard>
+                <ReadRow label={t('mcp.create.extraHeaders')} actionsAlign="center" actions={(
+                  <div className="flex gap-2" role="group" aria-label={t('mcp.create.extraHeaders')}>
+                    {(['keep', 'remove'] as const).map((choice) => (
+                      <Button key={choice} variant={extraHeaders === choice ? 'subtle' : 'ghost'} size="sm" aria-pressed={extraHeaders === choice}
+                        disabled={busy} onClick={() => setExtraHeaders(choice)}>{t(`mcp.host.headers.${choice}`)}</Button>
+                    ))}
+                  </div>
+                )}>
+                  <span className="block break-all">{saved.extraHeaderNames.join(', ')}</span>
+                </ReadRow>
+              </ReadCard>
+            </div>
+          ) : null}
+          {keyChanged ? null : <DangerZone className="mt-4" title={t('mcp.detail.apiKey')} description={t('mcp.host.keyWarning', { host: confirmHost })} />}
         </McpChangeDialog>
       ) : null}
     </div>

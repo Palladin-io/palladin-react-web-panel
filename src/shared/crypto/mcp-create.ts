@@ -153,6 +153,16 @@ export interface McpServerEdit {
   icon?: { reference: string | null; color: string | null }
   /** Only for a server with an API key. */
   header?: { url: string; headerName: string; keyEntryId: string }
+  /** The member's answer about extra headers when the server moves to another origin; their values can be secrets. */
+  extraHeaders?: 'keep' | 'remove'
+}
+
+/** The server would move to another origin with extra headers the member has not decided about. */
+export class McpExtraHeadersUndecidedError extends Error {
+  constructor() {
+    super('The extra headers of this server need a decision')
+    this.name = 'McpExtraHeadersUndecidedError'
+  }
 }
 
 /** What an edit form needs from a saved server; the address can hold private parameters, so it is read only for editing. */
@@ -162,30 +172,34 @@ export interface McpServerConnection {
   authKind: McpAuth['kind']
   headerName: string | null
   keyEntryId: string | null
+  extraHeaderNames: string[]
 }
 
 export function mcpServerConnection(secret: MemberSecretV1): McpServerConnection {
   if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
-  const { server, auth } = secret.content
+  const { server, auth, extraHeaders } = secret.content
   return {
-    url: server.url, host: server.host, authKind: auth.kind,
+    extraHeaderNames: extraHeaders.map(({ name }) => name), url: server.url, host: server.host, authKind: auth.kind,
     headerName: auth.kind === 'header' ? auth.headerName : null, keyEntryId: auth.kind === 'header' ? auth.keyEntryId : null,
   }
 }
 
 /** The next MemberSecret with the same state, catalog and policy keys. */
-export function editMcpServerSecret(secret: MemberSecretV1, { label, description, icon, header }: McpServerEdit): MemberSecretV1 {
+export function editMcpServerSecret(secret: MemberSecretV1, { label, description, icon, header, extraHeaders }: McpServerEdit): MemberSecretV1 {
   if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
   const name = label.trim().normalize('NFC')
   const { content } = secret
-  let connection = { server: content.server, auth: content.auth }
+  let connection = { server: content.server, auth: content.auth, extraHeaders: content.extraHeaders }
   if (header) {
     if (content.auth.kind !== 'header') throw new Error('A new sign-in is needed to change this server')
     const host = mcpServerHost(header.url)
     if (!host) throw new Error('The MCP server address is not allowed')
+    const changesOrigin = mcpServerOrigin(header.url) !== mcpServerOrigin(content.server.url)
+    if (changesOrigin && content.extraHeaders.length > 0 && !extraHeaders) throw new McpExtraHeadersUndecidedError()
     const isSameHeader = header.headerName.toLowerCase() === content.auth.headerName.toLowerCase()
     connection = {
       server: { url: header.url, host },
+      extraHeaders: changesOrigin && extraHeaders === 'remove' ? [] : content.extraHeaders,
       // A scheme such as `Bearer ` belongs to the header it was entered for.
       auth: { ...content.auth, headerName: header.headerName, keyEntryId: header.keyEntryId, prefix: isSameHeader ? content.auth.prefix : '' },
     }

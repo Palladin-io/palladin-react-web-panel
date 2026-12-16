@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,7 @@ vi.mock('../../use-update-canonical-entry', () => ({ prepareCanonicalEntryUpdate
 vi.mock('../../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => testKey(3) }))
 vi.mock('../../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../../../../shared/api/public-assets-api', async (original) => ({ ...await original<object>(), ensureWebsiteIconsWithin: mocks.icons }))
-vi.mock('../use-mcp-key-entries', () => ({ useMcpKeyEntries: () => [{ id: MCP_KEY_ENTRY_ID, label: 'Server key', type: 0 }] }))
+vi.mock('../use-mcp-key-entries', () => ({ useMcpKeyEntries: () => [{ id: MCP_KEY_ENTRY_ID, label: 'Server key', type: 0 }, { id: 'other-key', label: 'Other key', type: 0 }] }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }))
 
 import { useAuthStore } from '../../../auth'
@@ -91,10 +91,30 @@ describe('editing an MCP server', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(url).toHaveValue('https://new.example.com/mcp')
     await user.click(save())
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save Changes' }))
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Save Changes' })
+    expect(confirm).toBeDisabled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('X-Region')
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('eu')
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    await user.click(confirm)
     await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(savedSecret().content.extraHeaders).toEqual(mcpMemberSecret('header').content.extraHeaders)
     expect(mocks.updateServer.mock.calls[0][2]).toMatchObject({ keyEntryId: MCP_KEY_ENTRY_ID, resetConnection: true })
     expect(savedSecret().content.server).toEqual({ url: 'https://new.example.com/mcp', host: 'new.example.com' })
+  })
+
+  it('asks about extra headers also when another key is chosen, without a warning about the old one', async () => {
+    const { user } = renderForm()
+    const url = await address()
+    await user.clear(url)
+    await user.type(url, 'https://new.example.com/mcp')
+    await user.click(screen.getByRole('combobox', { name: 'Key entry' }))
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Other key' }))
+    await user.click(save())
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
+    expect(dialog.queryByText(/The API key will be sent/)).not.toBeInTheDocument()
+    expect(mocks.updateServer).not.toHaveBeenCalled()
   })
 
   it('does not save an address that cannot be used', async () => {
@@ -118,6 +138,16 @@ describe('editing an MCP server', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(mocks.handOver).toHaveBeenCalledWith({ type: 'open', vaultId, entryId, purpose: 'edit' })
     expect(mocks.updateServer).not.toHaveBeenCalled()
+  })
+
+  it('has one way to continue after a failed handover', async () => {
+    kind = 'oauth'
+    mocks.handOver.mockResolvedValue('locked')
+    const { user } = renderForm()
+    await user.type(await address(), '2')
+    await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
+    expect(await screen.findByText('Unlock the Palladin extension and try again.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Continue in extension' })).toHaveLength(1)
   })
 
   it('refuses to overwrite a newer revision, keeps the typed text and follows the other fields', async () => {
@@ -180,8 +210,10 @@ describe('editing an MCP server', () => {
       await user.clear(url)
       await user.type(url, 'https://new.example.com/mcp')
       await user.click(save())
+      await user.click(screen.getByRole('button', { name: 'Remove' }))
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save Changes' }))
       await waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(savedSecret().content.extraHeaders).toEqual([])
       expect(savedSecret().icon).toEqual(icon(expected ?? saved))
     })
 })
