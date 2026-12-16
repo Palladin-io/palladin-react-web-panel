@@ -20,7 +20,7 @@ import {
 import { rotateVault, RotationUncheckedError } from './rotation-engine'
 import { isRotationForbidden, rotationListPolicy } from './rotation-query-policy'
 import {
-  bindVaultStep, finishRun, isRotatedHere, setVaultStep, setVaultUnchecked, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
+  bindVaultStep, finishRun, isRotatedHere, refreshRotationsQuickly, setVaultStep, setVaultUnchecked, showAccessRemoved, useRotationStore, type AccessRemovalKind, type OtherRotationsSummary, type VaultRotationStep,
 } from './rotation-store'
 
 export interface RotationVaultRow {
@@ -206,6 +206,7 @@ export function useRotateVaults() {
     if (!privateKey || !userId || useRotationStore.getState().running) return
     const owner = unlockSessionSignal(privateKey)
     useRotationStore.setState({ running: true, runRemoved })
+    let completed = false
     try {
       const organizationId = authenticatedOrganizationId()
       for (const { id: vaultId, step } of rows) {
@@ -227,24 +228,25 @@ export function useRotateVaults() {
         } catch (error) {
           if (error instanceof RotationUncheckedError) setVaultUnchecked(vaultId, error.check)
           else setVaultStep(vaultId, 'failed')
-          break
+          return
         }
       }
+      completed = true
     } finally {
       owner.release()
+      const refreshed = queryClient.invalidateQueries({ queryKey: rotationsQueryKey })
+      // Only lists read after the run may say that nothing is left; a Vault can turn up while it is running.
+      if (completed) await refreshed
       finishRun()
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: rotationsQueryKey }),
-        queryClient.invalidateQueries({ queryKey: VAULTS_QUERY_KEY }),
-      ])
+      await Promise.all([refreshed, queryClient.invalidateQueries({ queryKey: VAULTS_QUERY_KEY })])
       // A committed rotation raises the Member retention floor; a sync pass then takes a fresh snapshot.
       emitRealtimeHint('vault-sync')
     }
   }, [queryClient])
 }
 
-/** The backend creates the rotations shortly after it accepts the removal. */
-const REMOVAL_LOOKUP_DELAYS_MS = [0, 500, 1_000, 1_500, 2_000]
+/** The backend creates the rotations after it accepts the removal; with its retries that can take well over 6 s. */
+const REMOVAL_LOOKUP_DELAYS_MS = [0, 500, 1_000, 1_500, 2_000, 2_500, 2_500, 2_500, 2_500, 2_500, 2_500]
 
 /**
  * After an Agent or Member loses access, offers the rotation that removal
@@ -258,6 +260,7 @@ export function useAccessRemovedPrompt() {
     const { privateKey } = useAuthStore.getState()
     if (!canRotate || !privateKey) return
     const owner = unlockSessionSignal(privateKey)
+    refreshRotationsQuickly()
     const requiresRotation = async () => {
       const [pending, others] = await Promise.all([
         queryClient.fetchQuery({
@@ -279,6 +282,7 @@ export function useAccessRemovedPrompt() {
           return false
         })
         if (required && !owner.signal.aborted) {
+          refreshRotationsQuickly()
           showAccessRemoved(kind, name)
           return
         }

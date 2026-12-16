@@ -32,6 +32,8 @@ interface RotationUiState {
   checks: Record<string, RotationCheck>
   running: boolean
   historyVaultId: string | null
+  /** Until then the rotation lists refresh quickly, because a removal's rotations appear one Vault at a time. */
+  refreshQuicklyUntil: number
   /** Whom this run is about; committed rotations leave the pending list while the dialog is open. */
   runRemoved: string[] | null
 }
@@ -46,6 +48,7 @@ export const useRotationStore = create<RotationUiState>(() => ({
   checks: {},
   running: false,
   historyVaultId: null,
+  refreshQuicklyUntil: 0,
   runRemoved: null,
 }))
 
@@ -64,6 +67,7 @@ export const dismissRemoval = () => useRotationStore.setState({ removal: null })
 export const openKeyHistory = (vaultId: string | null) => useRotationStore.setState({ historyVaultId: vaultId })
 export const showAccessRemoved = (kind: AccessRemovalKind, name: string) =>
   useRotationStore.setState({ removal: { kind, name } })
+export const refreshRotationsQuickly = () => useRotationStore.setState({ refreshQuicklyUntil: Date.now() + 20_000 })
 
 /** Opens the chosen Vaults, optionally next to the pending removal rotations; a run in progress is only shown. */
 export function openManualRotation(vaultIds: string[], joinsPending: boolean) {
