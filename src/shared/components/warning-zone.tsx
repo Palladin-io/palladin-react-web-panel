@@ -1,29 +1,24 @@
 import type { ReactNode } from 'react'
+import { Icon } from './icon'
 
 export interface WarningZoneProps {
-  /** Short uppercase heading, e.g. "Warning zone". */
   title: string
   children: ReactNode
 }
 
-/**
- * The app's default "warning zone" callout — an amber section with an uppercase
- * title and a body line. Use it for any in-form caution (risky option selected,
- * irreversible choice, security trade-off). Standardised so every warning reads
- * the same; the reference is the `exec`/`get` method warning and the Lifetime
- * grant warning.
- */
+/** The app's in-form caution callout: a risky option, an irreversible choice or a security trade-off. */
 export function WarningZone({ title, children }: WarningZoneProps) {
   return (
     <section
       role="alert"
-      className="rounded-xl border border-[rgba(212,130,10,0.3)] bg-[rgba(212,130,10,0.06)] p-3
+      className="flex items-start gap-2.5 rounded-xl border border-[rgba(212,130,10,0.35)] bg-[rgba(212,130,10,0.07)] px-3 py-2.5
         dark:border-[rgba(240,192,64,0.3)] dark:bg-[rgba(240,192,64,0.08)]"
     >
-      <h3 className="text-meta font-semibold uppercase tracking-[0.06em] text-[#D4820A] dark:text-[#F0C040]">
-        {title}
-      </h3>
-      <p className="mt-1 text-meta leading-snug text-[var(--cv-t2)]">{children}</p>
+      <Icon name="warning" size={16} className="mt-px text-[#D4820A] dark:text-[#F0C040]" />
+      <div className="min-w-0">
+        <h3 className="text-meta font-semibold text-[var(--cv-t1)]">{title}</h3>
+        <p className="mt-0.5 text-meta leading-snug text-[var(--cv-t2)]">{children}</p>
+      </div>
     </section>
   )
 }

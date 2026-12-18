@@ -148,6 +148,9 @@ export function GrantMethodsSelect({
                     <span className="flex flex-col gap-0.5">
                       <span className="flex items-center gap-1.5 text-ui font-medium text-[var(--cv-t1)]">
                         {t(GRANT_METHOD_LABEL_KEY[method])}
+                        {method === GRANT_METHOD_GET && (
+                          <Icon name="warning" size={14} className="text-[#D4820A] dark:text-[#F0C040]" />
+                        )}
                         {wasRequested && (
                           <MetadataBadge >
                             {t('grants.methods.requested')}
