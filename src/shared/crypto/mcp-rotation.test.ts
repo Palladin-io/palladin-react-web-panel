@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mcpKeyHandles, openMcpTokenState, openMcpToolPolicy } from '@palladin/crypto'
 import { MCP_SCOPE, mcpMemberSecret, mcpVector } from '../../test/mcp-fixture'
-import { rotateMcpServerKeys } from './mcp-rotation'
+import { assertMcpSuccessor, rotateMcpServerKeys } from './mcp-rotation'
 
 const policy = mcpVector('policy')
 const state = mcpVector('token-state')
@@ -34,5 +34,19 @@ describe('rotating the keys of an MCP server', () => {
   it('needs no lease without a token state', () => {
     const rotated = rotateMcpServerKeys({ previous: mcpMemberSecret('header'), scope: MCP_SCOPE, policyRevision: policy.context.revision, policy: policy.envelope })
     expect(rotated.tokenState).toBeUndefined()
+  })
+
+  it('accepts only an unchanged key set or exactly one rotation as the next revision', () => {
+    const previous = mcpMemberSecret()
+    if (previous.entryType !== 'mcp') throw new Error('MCP server expected')
+    const rotate = () => rotateMcpServerKeys({ previous, scope: MCP_SCOPE, policyRevision: policy.context.revision, policy: policy.envelope }).secret
+    expect(() => assertMcpSuccessor(previous, { ...previous, memberLabel: 'Renamed' })).not.toThrow()
+    expect(() => assertMcpSuccessor(previous, rotate())).not.toThrow()
+    const swapped = rotate()
+    if (swapped.entryType !== 'mcp') throw new Error('MCP server expected')
+    const skipped = { ...swapped, content: { ...swapped.content, stateKey: { ...swapped.content.stateKey, version: previous.content.stateKey.version + 2 } } }
+    expect(() => assertMcpSuccessor(previous, skipped)).toThrow('mcp-keys-changed')
+    expect(() => assertMcpSuccessor(previous, { ...previous, content: { ...previous.content, policyKey: swapped.content.policyKey } })).toThrow('mcp-keys-changed')
+    expect(() => assertMcpSuccessor(previous, { ...swapped, content: { ...swapped.content, catalogKey: swapped.content.policyKey } })).toThrow('mcp-keys-changed')
   })
 })

@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 import { useAuthStore } from '../auth'
+import { mcpMemberSecret } from '../../test/mcp-fixture'
 import { useRestoreArchivedEntries } from './use-restore-archived-entries'
 
 const mocks = vi.hoisted(() => ({
@@ -108,7 +109,7 @@ describe('useRestoreArchivedEntries', () => {
   })
 
   it('repairs the access of a restored MCP server only with both permissions, and stays restored when that fails', async () => {
-    mocks.decrypt.mockResolvedValue({ entryType: 'mcp' })
+    mocks.decrypt.mockResolvedValue(mcpMemberSecret())
     mocks.repair.mockRejectedValue(new Error('mcp-recipient-changed'))
     const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
     for (const permissions of [PERMISSION_VAULT_MANAGE, PERMISSION_VAULT_MANAGE | PERMISSION_GRANT_MANAGE]) {

@@ -1,5 +1,5 @@
 import {
-  generateMcpKeys, mcpKeyHandles, mcpServerOrigin, openMcpTokenState, openMcpToolPolicy, sealMcpTokenState, sealMcpToolPolicy,
+  encodeMemberSecret, generateMcpKeys, mcpCheckMemberSecretSuccessor, mcpKeyHandles, mcpServerOrigin, wipe, openMcpTokenState, openMcpToolPolicy, sealMcpTokenState, sealMcpToolPolicy,
   type McpEntryScope, type McpObjectEnvelope, type MemberSecretV1,
 } from '@palladin/crypto'
 import { releaseKey } from './key-lifetime'
@@ -53,5 +53,19 @@ export function rotateMcpServerKeys({ previous, scope, policyRevision, policy, s
     return { secret, newStateKeyVersion: version + 1, policy: nextPolicy, tokenState }
   } finally {
     for (const key of [...Object.values(before), ...Object.values(after ?? {})]) releaseKey(key)
+  }
+}
+
+/**
+ * Before any new revision of an MCP server is sealed: its keys change only through one state key rotation. `previous`
+ * is the current revision, never one below this device's floor. Throws `mcp-keys-changed`.
+ */
+export function assertMcpSuccessor(previous: MemberSecretV1, next: MemberSecretV1): void {
+  if (previous.entryType !== 'mcp' && next.entryType !== 'mcp') return
+  const encoded = [encodeMemberSecret(previous), encodeMemberSecret(next)] as const
+  try {
+    mcpCheckMemberSecretSuccessor(...encoded)
+  } finally {
+    encoded.forEach(wipe)
   }
 }

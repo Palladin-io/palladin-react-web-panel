@@ -25,6 +25,7 @@ import {
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
+import { assertMcpSuccessor } from '../../shared/crypto/mcp-rotation'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class ActiveGrantRefreshRequiredError extends Error {
@@ -142,6 +143,7 @@ export async function prepareCanonicalEntryUpdate(
       policy: previous!.agentVisibilityPolicy, vaultId,
     })
     if ((nextSecret.entryType === 'mcp') !== (storedPolicy === 'callOnly')) throw new Error('Canonical Entry update changes the Entry type')
+    assertMcpSuccessor(previousSecret, nextSecret)
     const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
     const granularGrants = grants.filter((grant) => grant.type === GRANT_TYPE_GRANULAR
       && grant.entryId === targetEntryId)
