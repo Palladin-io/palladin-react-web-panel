@@ -5,7 +5,7 @@ import type {
   MemberSnapshotPage,
   MemberSyncItem,
 } from './member-sync-api'
-import { registerClientProfileCleanup } from '../../../shared/lib/client-profile-cleanup'
+import { registerAccountRemovalCleanup, registerClientProfileCleanup } from '../../../shared/lib/client-profile-cleanup'
 
 export type CachedMemberSyncAuthority = CurrentMemberPageAuthority
 
@@ -78,7 +78,7 @@ export interface MemberSyncCache {
   /** Raises the highest revision of an Entry seen by this account on this device; it never goes down. */
   raiseRevisionFloor(userId: string, vaultId: string, entryId: string, revision: string): Promise<void>
   readRevisionFloor(userId: string, vaultId: string, entryId: string): Promise<string | null>
-  /** Only with the rest of the account's local data, never because of an answer of the server. */
+  /** Only when the member removes the account from this device, never at sign-out or because of an answer of the server. */
   removeRevisionFloors(userId: string): Promise<void>
 }
 
@@ -663,5 +663,7 @@ export const memberSyncCache = typeof indexedDB === 'undefined'
   : new IndexedDbMemberSyncCache()
 
 if (memberSyncCache) {
-  registerClientProfileCleanup((userId) => Promise.all([memberSyncCache.removeUser(userId), memberSyncCache.removeRevisionFloors(userId)]).then(() => undefined))
+  registerClientProfileCleanup((userId) => memberSyncCache.removeUser(userId))
+  // The floor holds only IDs and numbers; after sign-out it still protects the next session against old data.
+  registerAccountRemovalCleanup((userId) => memberSyncCache.removeRevisionFloors(userId))
 }

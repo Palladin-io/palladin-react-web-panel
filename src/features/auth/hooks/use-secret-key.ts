@@ -9,6 +9,7 @@ import {
 } from '../../../shared/crypto/secret-key'
 import { openAccountPrivateKeyHandle, wipe, decodeBase64Url } from '@palladin/crypto'
 import { IncorrectCurrentPasswordError } from './use-change-master-password'
+import { runAccountRemovalCleanups } from '../../../shared/lib/client-profile-cleanup'
 import { logoutAndReload } from '../session/client-session'
 import { clearPushTokenOnLogout } from '../../notifications'
 
@@ -66,6 +67,7 @@ export function useRemoveAccountFromBrowser() {
   return useMutation({
     mutationFn: async (accountId: string) => {
       await deleteDeviceSecretKey(accountId)
+      await runAccountRemovalCleanups(accountId)
       await logoutAndReload('/login', clearPushTokenOnLogout)
     },
   })

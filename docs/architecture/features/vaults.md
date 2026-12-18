@@ -92,7 +92,7 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - `verifiedEntryRevision` (`sync/entry-revision-floor.ts`) decides which server and Key revision may be sealed: the revision of
   the member index, unless this account has seen a higher one on this device. The floor is stored next to the ciphertext
   cache (`entry-revision-floors`), raised when the index of an MCP server or Key opens and after an own save, never lowered
-  by a delta, snapshot or cache reset, and deleted only with the account's local data. An answer with another revision, or
+  by a delta, snapshot or cache reset, and kept at sign-out; deleted only by "Remove account from this browser" (`registerAccountRemovalCleanup`). An answer with another revision, or
   an older index, stops every grant, repair, Key update, edit and MCP or Key
   restore (`McpEntryChangedError`). Such a server stays readable; Details warns and offers no change. New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
