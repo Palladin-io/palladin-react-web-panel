@@ -14,6 +14,9 @@ import type { OrganizationRole } from '../../../shared/api/organization-roles-ap
 import { useWideScreen } from '../../../shared/hooks/use-wide-screen'
 import type { OrganizationMember } from '../api/team-members-api'
 import { useUpdateMemberRoles } from '../use-update-member-roles'
+import { useRemoveMember } from '../use-remove-member'
+import { RemoveMemberZone } from '../../vaults/rotation/remove-member-dialog'
+import { useAccessRemovedPrompt } from '../../vaults/rotation/use-key-rotation'
 
 const GRANT_MANAGE_CUTOVER_ERROR = 'organization-role-grant-manage-cutover-unavailable'
 const ALL_PERMISSIONS_MASK = 2_147_483_647
@@ -85,6 +88,8 @@ function TeamMemberDetailBody({
   const { t, i18n } = useTranslation()
   const isWide = useWideScreen()
   const update = useUpdateMemberRoles()
+  const removal = useRemoveMember()
+  const promptRotation = useAccessRemovedPrompt()
   const [activeTab, setActiveTab] = useState<TeamMemberTab>('general')
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(
     member.roles.map((role) => role.id),
@@ -178,6 +183,22 @@ function TeamMemberDetailBody({
                   <MemberDetailRow label={t('team.details.status')} value={t(`team.status.${member.status.toLowerCase()}`)} />
                 </dl>
               </section>
+            ) : null}
+
+            {activeTab === 'general' && canManage && !member.isOwner ? (
+              <RemoveMemberZone
+                memberId={member.userId}
+                name={displayName}
+                isPending={removal.isPending}
+                onConfirm={async () => {
+                  try {
+                    await removal.mutateAsync(member.userId)
+                    void promptRotation('member', member.userId, displayName)
+                  } catch {
+                    toast.error(t('vault.members.removalError'))
+                  }
+                }}
+              />
             ) : null}
 
             {activeTab === 'roles' ? (

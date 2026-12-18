@@ -56,12 +56,14 @@ export function ReadValueRow({ label, value, copyLabel, multiline }: {
   )
 }
 
-export function ReadSecretRow({ label, value, copyLabel, monospace, display }: {
+export function ReadSecretRow({ label, value, copyLabel, monospace, display, onShownChange }: {
   label: string
   value: string
   copyLabel?: string
   monospace?: boolean
   display?: (shown: boolean) => string
+  /** Lets the parent show a warning beside the revealed value. */
+  onShownChange?: (shown: boolean) => void
 }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(false)
@@ -70,7 +72,7 @@ export function ReadSecretRow({ label, value, copyLabel, monospace, display }: {
     <ReadRow label={label} actions={<>
       <button
         type="button"
-        onClick={() => setShown((current) => !current)}
+        onClick={() => { setShown(!shown); onShownChange?.(!shown) }}
         aria-label={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
         title={shown ? t('vault.entry.hide') : t('vault.entry.reveal')}
         className="inline-flex h-action w-action items-center justify-center rounded text-[var(--cv-t3)] transition-colors hover:text-[var(--cv-t1)]"

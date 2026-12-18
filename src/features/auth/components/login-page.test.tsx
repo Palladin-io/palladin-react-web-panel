@@ -146,17 +146,15 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument()
   })
 
-  it('renders the terms footer and lists every missing field under the card', async () => {
+  it('renders the terms footer and names every missing field under its input', async () => {
     const user = userEvent.setup()
     render(<LoginPage />)
     expect(screen.getByText(/by continuing, you agree to our/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(startMutate).not.toHaveBeenCalled()
-    const issues = screen.getByRole('alert')
-    expect(issues).toHaveTextContent(/email is required/i)
-    expect(issues).toHaveTextContent(/master password is required/i)
-    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-describedby', issues.id)
+    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Email is required')
+    expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription('Master password is required')
   })
 
   it('submits email + password through the login handshake', async () => {
@@ -200,7 +198,8 @@ describe('LoginPage', () => {
     })
     view.rerender(<LoginPage />)
     expect(toast.error).toHaveBeenCalledWith('Incorrect email or password')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Incorrect email or password')
+    expect(screen.getByLabelText(/master password/i)).toHaveAccessibleDescription('Incorrect email or password')
     expect(screen.getByLabelText(/master password/i)).toHaveFocus()
     expect(screen.getByLabelText(/email/i)).toHaveValue('jan@example.com')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))

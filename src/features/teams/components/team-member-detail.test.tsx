@@ -21,6 +21,8 @@ vi.mock('../../../shared/api/error-response', () => ({
   hasApiErrorKey: (...args: unknown[]) => hasApiErrorKeyMock(...args),
 }))
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
+vi.mock('../use-remove-member', () => ({ useRemoveMember: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('../../vaults/rotation/use-key-rotation', () => ({ useAccessRemovedPrompt: () => vi.fn() }))
 
 const auditor: OrganizationRole = {
   id: 'auditor',

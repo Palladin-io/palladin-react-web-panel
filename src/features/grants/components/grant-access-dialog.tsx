@@ -11,7 +11,7 @@ import { WarningZone } from '../../../shared/components/warning-zone'
 import { AGENT_STATUS_ACTIVE, getAgent, useAgents } from '../../agents'
 import { useVaults } from '../../vaults/use-vaults'
 import { ScriptAgentKeyUpgradeRequiredError } from '../../vaults/signing-key-migration/vault-signing-key-migration'
-import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
+import { ungrantableEntryType, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import {
   GRANT_TYPE_FULL,
   GRANT_TYPE_GRANULAR,
@@ -45,7 +45,7 @@ import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, type GrantMethod } from '../g
 import { EntityCombobox, type ComboboxOption } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, isGenericEntryType, isInjectOnlyEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import type { McpScope } from '../../../shared/crypto/mcp-grant'
 import { useAuthStore } from '../../auth'
 import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
@@ -91,8 +91,9 @@ function targetReadiness(
 }
 
 function entryGrantType(vaultId: string, entryId: string): GrantType | null {
-  const entry = useMemberSyncStore.getState().vaults.get(vaultId)?.entries.get(entryId)
-  if (!entry?.payload || entry.payload.entryType === 'creditCard'
+  const vaults = useMemberSyncStore.getState().vaults
+  const entry = vaults.get(vaultId)?.entries.get(entryId)
+  if (!entry?.payload || ungrantableEntryType(vaults, vaultId, entryId)
     || !isGenericEntryType(normalizeEntryType(entry.payload.entryType))) return null
   return entry.payload.entryType === 'script' ? GRANT_TYPE_SCRIPT_EXECUTION : GRANT_TYPE_GRANULAR
 }
@@ -612,7 +613,7 @@ function CrossVaultEntryPicker({
     return entries
       .filter(
         (e) =>
-          e.type !== ENTRY_TYPE_CREDIT_CARD &&
+          !isInjectOnlyEntryType(e.type) &&
           ((e.type === ENTRY_TYPE_MCP && canGrantMcp) || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT

@@ -45,7 +45,9 @@ import {
   useDeactivateAgent,
   type ApproveAgentInput,
 } from "../agents";
-import { isUnsupportedEntry, useMemberSyncStore } from "../vaults/sync/member-sync-store";
+import { ungrantableEntryType, useMemberSyncStore } from "../vaults/sync/member-sync-store";
+import { RotationCardFooter } from "../vaults/rotation/rotation-actions";
+import { pendingRotationCount, useRotationNotifications } from "../vaults/rotation/use-key-rotation";
 import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
@@ -297,9 +299,11 @@ export function NotificationCenterPage({
     [items],
   );
   const grantHistoryMetadata = useGrantHistoryMetadata(grantHistoryCoordinates);
+  const rotationItems = useRotationNotifications();
   const resolvedItems = useMemo(
-    () =>
-      items.map((item) => {
+    () => [
+      ...rotationItems,
+      ...items.map((item) => {
         const grantId = item.metadata?.grantId;
         const metadata = grantId && isGrantHistoryType(item.type)
           ? grantHistoryMetadata.get(
@@ -348,7 +352,8 @@ export function NotificationCenterPage({
             }
           : item;
       }),
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates, mcpGrantsById, mcpSubmissions, mcpChangeCounts, memberVaults, pendingGrantReasons, t],
+    ],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, rotationItems, mcpGrantsById, mcpSubmissions, mcpChangeCounts, memberVaults, pendingGrantReasons, t],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -366,7 +371,7 @@ export function NotificationCenterPage({
   );
   const typeFilterOptions = useMemo(
     () =>
-      FILTERABLE_TYPES.map((type) => ({
+      [...FILTERABLE_TYPES, KEY_ROTATION_FILTER].map((type) => ({
         value: type,
         label: t(`notifications.center.filterType.${type}`),
       })),
@@ -566,7 +571,7 @@ export function NotificationCenterPage({
           <SegmentTabs
             segment={segment}
             onChange={setSegment}
-            todoCount={summary.data?.pendingActionCount ?? 0}
+            todoCount={(summary.data?.pendingActionCount ?? 0) + pendingRotationCount(rotationItems)}
           />
           <Button
             variant="subtle"
@@ -644,7 +649,7 @@ export function NotificationCenterPage({
                           busy={busy}
                           grantType={pendingGrants.data?.find((grant) => grant.id === item.metadata?.grantId
                             && grant.vaultId === item.metadata?.vaultId)?.type}
-                          unsupported={isUnsupportedEntry(memberVaults, item.metadata?.vaultId ?? "", item.metadata?.entryId)}
+                          ungrantable={ungrantableEntryType(memberVaults, item.metadata?.vaultId ?? "", item.metadata?.entryId) !== null}
                           onApprove={openGrantApproval}
                           onDeny={setDenyTarget}
                           onApproveAgent={setAgentApproveTarget}
@@ -861,7 +866,8 @@ function filterItems(
 ): NotificationItem[] {
   const needle = query.trim().toLocaleLowerCase();
   return items.filter((item) => {
-    if (types.size > 0 && !types.has(item.type)) return false;
+    const type = item.type.startsWith("key_rotation_") ? KEY_ROTATION_FILTER : item.type;
+    if (types.size > 0 && !types.has(type)) return false;
     if (!needle) return true;
     const haystack = Object.values(item.metadata ?? {})
       .join(" ")
@@ -881,7 +887,7 @@ function ActionFooter({
   item,
   busy,
   grantType,
-  unsupported,
+  ungrantable,
   onApprove,
   onDeny,
   onApproveAgent,
@@ -897,7 +903,7 @@ function ActionFooter({
   item: NotificationItem;
   busy: boolean;
   grantType?: string;
-  unsupported: boolean;
+  ungrantable: boolean;
   onApprove: (ctx: NotificationGrantContext) => void;
   onDeny: (ctx: NotificationGrantContext) => void;
   onApproveAgent: (target: AgentTarget) => void;
@@ -919,6 +925,8 @@ function ActionFooter({
   const { t } = useTranslation();
   const ctx = notificationGrantContext(item);
   const submissionId = item.metadata?.submissionId;
+
+  if (item.type === "key_rotation_required") return <RotationCardFooter />;
 
   if ((item.type === "submission_pending" || item.type === MCP_SUBMISSION_PENDING) && submissionId && canReviewSubmissions) {
     return (
@@ -983,7 +991,7 @@ function ActionFooter({
           variant="positive"
           size="sm"
           className="flex-1"
-          disabled={busy || unsupported || !isApprovableGrantType(grantType ?? "")}
+          disabled={busy || ungrantable || !isApprovableGrantType(grantType ?? "")}
           onClick={() => onApprove(ctx)}
         >
           {t("grants.approve.action")}
@@ -1087,6 +1095,7 @@ function ViewFooter({
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
+  if (item.type === "key_rotation_required") return <RotationCardFooter />;
   if (!notificationDeepLink(item)) return null;
   return (
     <Button
@@ -1099,6 +1108,9 @@ function ViewFooter({
     </Button>
   );
 }
+
+/** Covers both rotation cards; they come from the rotation endpoints, not from Notification items. */
+const KEY_ROTATION_FILTER = "key_rotation";
 
 /** Notification types offered in the filter dropdown (matches the taxonomy). */
 const FILTERABLE_TYPES = [

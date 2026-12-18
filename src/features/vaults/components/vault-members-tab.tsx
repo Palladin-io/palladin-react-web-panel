@@ -3,11 +3,9 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
-import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { EmptyState } from '../../../shared/components/empty-state'
 import { ErrorState } from '../../../shared/components/error-state'
 import { Icon } from '../../../shared/components/icon'
-import { ModalShell } from '../../../shared/components/modal-shell'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { useInfiniteScroll } from '../../../shared/hooks/use-infinite-scroll'
 import { shortenKey } from '../../../shared/lib/shorten-key'
@@ -19,7 +17,9 @@ import { useAuthStore } from '../../auth'
 import type { VaultMember } from '../api/vault-members-api'
 import { usePendingRotations } from '../use-pending-rotations'
 import { useRequestMemberRemoval, useVaultMembers } from '../use-vault-members'
+import { RemoveMemberDialog } from '../rotation/remove-member-dialog'
 import { useRotationStore } from '../rotation/rotation-store'
+import { useAccessRemovedPrompt } from '../rotation/use-key-rotation'
 
 export function VaultMembersTab({
   vaultId,
@@ -34,7 +34,8 @@ export function VaultMembersTab({
   const canRemove = (permissions & PERMISSION_ORGANIZATION_MANAGEMENT) !== 0
   const members = useVaultMembers(vaultId, canView)
   const rotations = usePendingRotations(canView)
-  const localRotation = useRotationStore()
+  const localStep = useRotationStore((state) => state.steps[vaultId])
+  const promptRotation = useAccessRemovedPrompt()
   const removal = useRequestMemberRemoval(vaultId)
   const [selected, setSelected] = useState<VaultMember | null>(null)
   const [requestedIds, setRequestedIds] = useState<Set<string>>(() => new Set())
@@ -65,7 +66,7 @@ export function VaultMembersTab({
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)
-        toast.info(t('vault.members.removalRequested'))
+        void promptRotation('member', memberId, memberName(selected))
       },
       onError: () => toast.error(t('vault.members.removalError')),
     })
@@ -97,10 +98,10 @@ export function VaultMembersTab({
             && member.deprovisioningStatus === 'Active'
           const status = optimisticPending ? 'Pending' : member.deprovisioningStatus
           const rotation = member.rotationId ? pendingById.get(member.rotationId) : undefined
-          const isLocalRotation = member.rotationId === localRotation.rotationId
+          const isLocalRotation = Boolean(member.rotationId) && localStep !== undefined
           const hasLease = Boolean(rotation?.leaseOwnerId && rotation.leaseExpiresAt)
-          const localRetryRequired = isLocalRotation && localRotation.phase === 'error'
-          const localProcessing = isLocalRotation && isProcessingPhase(localRotation.phase)
+          const localRetryRequired = isLocalRotation && localStep === 'failed'
+          const localProcessing = isLocalRotation && isProcessingStep(localStep)
           const removable = canRemove && status === 'Active' && memberCount > 1
 
           return (
@@ -112,7 +113,7 @@ export function VaultMembersTab({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]">
-                      {member.memberName?.trim() || shortenKey(member.memberId)}
+                      {memberName(member)}
                     </h3>
                     <StatusBadge status={status} />
                   </div>
@@ -153,18 +154,25 @@ export function VaultMembersTab({
         </Button>
       ) : null}
 
-      <RemovalDialog
-        member={selected}
-        pending={removal.isPending}
-        onCancel={() => setSelected(null)}
-        onConfirm={confirmRemoval}
-      />
+      {selected ? (
+        <RemoveMemberDialog
+          memberId={selected.memberId}
+          name={memberName(selected)}
+          isPending={removal.isPending}
+          onCancel={() => setSelected(null)}
+          onConfirm={confirmRemoval}
+        />
+      ) : null}
     </section>
   )
 }
 
-function isProcessingPhase(phase: string): boolean {
-  return phase !== 'idle' && phase !== 'paused' && phase !== 'error'
+function memberName(member: VaultMember): string {
+  return member.memberName?.trim() || shortenKey(member.memberId)
+}
+
+function isProcessingStep(step: string | undefined): boolean {
+  return step === 'prepare' || step === 'verify' || step === 'commit' || step === 'check'
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -203,41 +211,6 @@ function StatusDetail({
   return t(status === 'WaitingForRotation'
     ? 'vault.members.waitingDetail'
     : 'vault.members.pendingDetail')
-}
-
-function RemovalDialog({
-  member,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  member: VaultMember | null
-  pending: boolean
-  onCancel: () => void
-  onConfirm: () => void
-}) {
-  const { t } = useTranslation()
-  if (!member) return null
-  const name = member.memberName?.trim() || shortenKey(member.memberId)
-  return (
-    <ModalShell
-      onClose={pending ? undefined : onCancel}
-      ariaLabel={t('vault.members.confirmTitle', { name })}
-      title={t('vault.members.confirmTitle', { name })}
-      footer={(
-        <DialogFooter>
-          <Button variant="subtle" size="sm" onClick={onCancel} disabled={pending} className="flex-1">
-            {t('vault.cancel')}
-          </Button>
-          <Button variant="danger" size="sm" onClick={onConfirm} disabled={pending} className="flex-[2]">
-            {pending ? t('vault.members.requesting') : t('vault.members.confirm')}
-          </Button>
-        </DialogFooter>
-      )}
-    >
-      <p className="text-ui text-[var(--cv-t2)]">{t('vault.members.confirmText')}</p>
-    </ModalShell>
-  )
 }
 
 function MembersSkeleton() {

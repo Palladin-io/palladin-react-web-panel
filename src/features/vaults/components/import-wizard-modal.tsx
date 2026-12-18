@@ -19,7 +19,7 @@ import {
   type ParseResult,
   type SkippedTally,
 } from '../import'
-import { ENTRY_TYPE_MCP, type Vault } from '../types'
+import { ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, type Vault } from '../types'
 import { useAuthStore } from '../../auth'
 import { useAllEntries } from '../use-entries'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -110,14 +110,15 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     // projection. Plaintext labels must not be required from the backend.
     for (const item of decryptedVault?.entries.values() ?? []) {
       const label = item.payload?.memberLabel?.trim()
-      if (label) map.set(label.toLowerCase(), item.entryId)
+      // A passkey often shares its name with the login to the same service, and an import never replaces it.
+      if (label && item.payload?.entryType !== 'passkey') map.set(label.toLowerCase(), item.entryId)
     }
     for (const item of entriesQuery.data ?? []) {
       // The canonical zero-knowledge list intentionally does not expose a
       // plaintext label. Older/local responses may still contain one, so only
       // use it for conflict matching when it is actually present.
       const label = typeof item.label === 'string' ? item.label.trim() : ''
-      if (label) map.set(label.toLowerCase(), item.id)
+      if (label && item.type !== ENTRY_TYPE_PASSKEY) map.set(label.toLowerCase(), item.id)
     }
     return map
   }, [decryptedVault, entriesQuery.data])

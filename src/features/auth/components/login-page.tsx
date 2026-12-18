@@ -49,11 +49,11 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
   // The credential form remounts after the Secret Key step; it starts from these while the sign-in retries.
   const [retryCredentials, setRetryCredentials] = useState<{ email: string; password: string } | null>(null)
   const [challengeToken, setChallengeToken] = useState('')
-  const [passwordFailed, setPasswordFailed] = useState(false)
-  const [totpFailed, setTotpFailed] = useState(false)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [totpError, setTotpError] = useState<string | null>(null)
 
   const handleCredentials = (email: string, password: string) => {
-    setPasswordFailed(false)
+    setPasswordError(null)
     start.mutate(
       { email, password },
       {
@@ -61,7 +61,7 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
         onSuccess: (result) => {
           if (result.kind === 'totp') {
             setChallengeToken(result.challengeToken)
-            setTotpFailed(false)
+            setTotpError(null)
             setStep('totp')
           } else {
             finishManualLogin()
@@ -73,12 +73,13 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
             setStep('secretKey')
             return
           }
-          setPasswordFailed(true)
-          toast.error(t(
+          const message = t(
             error instanceof AuthRateLimitError ? 'auth.errorRateLimited'
               : error instanceof AccountRecreationRequiredError ? 'auth.errorAccountRecreationRequired'
                 : 'login.errorInvalid',
-          ))
+          )
+          setPasswordError(message)
+          toast.error(message)
         },
       },
     )
@@ -99,16 +100,17 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
   }
 
   const handleTotp = (code: string) => {
-    setTotpFailed(false)
+    setTotpError(null)
     submitTotp.mutate(
       { challengeToken, code },
       {
         onSuccess: finishManualLogin,
         onError: (error) => {
-          setTotpFailed(true)
-          toast.error(t(error instanceof AuthRateLimitError
+          const message = t(error instanceof AuthRateLimitError
             ? 'auth.errorRateLimited'
-            : 'totpChallenge.errorInvalid'))
+            : 'totpChallenge.errorInvalid')
+          setTotpError(message)
+          toast.error(message)
         },
       },
     )
@@ -118,7 +120,7 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     cancel()
     setStep('credentials')
     setChallengeToken('')
-    setTotpFailed(false)
+    setTotpError(null)
   }
 
   if (step === 'qr') {
@@ -139,10 +141,10 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
     return (
       <TotpChallengeStep
         isPending={submitTotp.isPending}
-        hasError={totpFailed}
+        errorMessage={totpError}
         onSubmit={handleTotp}
         onBack={handleBackToCredentials}
-        onFieldChange={() => setTotpFailed(false)}
+        onFieldChange={() => setTotpError(null)}
       />
     )
   }
@@ -153,10 +155,10 @@ export function LoginPage({ redirectTo = '/' }: LoginPageProps) {
       initialEmail={retryCredentials?.email}
       initialPassword={retryCredentials?.password}
       isPending={start.isPending}
-      hasError={passwordFailed}
+      errorMessage={passwordError}
       onSubmit={handleCredentials}
-      onFieldChange={() => setPasswordFailed(false)}
-      onUseQr={() => { cancel(); setPasswordFailed(false); setStep('qr') }}
+      onFieldChange={() => setPasswordError(null)}
+      onUseQr={() => { cancel(); setPasswordError(null); setStep('qr') }}
       legal={<AuthLegalNotice />}
     />
   )

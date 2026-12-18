@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationItem } from "./notifications-api";
@@ -244,6 +244,12 @@ vi.mock("./notification-queries", async () => {
   };
 });
 
+const rotationCards = vi.hoisted(() => ({ items: [] as object[] }));
+vi.mock("../vaults/rotation/use-key-rotation", async (actual) => ({
+  ...await actual<typeof import("../vaults/rotation/use-key-rotation")>(),
+  useRotationNotifications: () => rotationCards.items,
+}));
+
 import { toast } from "sonner";
 import { useMemberSyncStore } from "../vaults/sync/member-sync-store";
 import { NotificationCenterPage } from "./notification-center-page";
@@ -454,6 +460,79 @@ describe("NotificationCenterPage", () => {
     expect(screen.getByText(/Old Bot/)).toBeInTheDocument();
     expect(screen.getByText("Deploy production")).toBeInTheDocument();
     expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+  });
+
+  it("counts a pending key rotation in the To-do tab", () => {
+    renderPage();
+    const before = Number(screen.getByRole("tab", { name: /^To-do/ }).textContent?.replace(/\D/g, ""));
+    cleanup();
+    rotationCards.items = [{
+      id: "key-rotation-required", type: "key_rotation_required", category: "actionRequired", titleKey: "key_rotation",
+      metadata: { ready: "1", vaults: "Team" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "pending",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByRole("tab", { name: /^To-do/ })).toHaveTextContent(`To-do${before + 1}`);
+    } finally {
+      rotationCards.items = [];
+    }
+  });
+
+  it("keeps a rotation that waits for others visible without counting it", () => {
+    renderPage();
+    const before = screen.getByRole("tab", { name: /^To-do/ }).textContent;
+    cleanup();
+    rotationCards.items = [{
+      id: "key-rotation-required", type: "key_rotation_required", category: "update", titleKey: "key_rotation",
+      metadata: { removed: "Report bot", ready: "0", vaults: "", waitingFor: "Ania" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "waiting",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByRole("tab", { name: /^To-do/ }).textContent).toBe(before);
+      const card = screen.getByRole("article", { name: "Key rotation recommended" });
+      expect(card).toHaveTextContent("Waiting for other members");
+      expect(card).toHaveTextContent("Ania");
+      expect(within(card).getByRole("button", { name: "View status" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("tab", { name: /^To-do/ }));
+      expect(screen.queryByRole("article", { name: "Key rotation recommended" })).not.toBeInTheDocument();
+    } finally {
+      rotationCards.items = [];
+    }
+  });
+
+  it("says that nobody can rotate the remaining Vaults instead of reporting progress", () => {
+    rotationCards.items = [{
+      id: "key-rotation-required", type: "key_rotation_required", category: "actionRequired", titleKey: "key_rotation",
+      metadata: { removed: "Build bot", ready: "0", vaults: "", orphaned: "true" }, occurredAt: "", readAt: "1970-01-01T00:00:00.000Z", actionState: "pending",
+    }];
+    try {
+      renderPage();
+      const card = screen.getByRole("article", { name: "Key rotation recommended" });
+      expect(card).toHaveTextContent("No remaining member has access.");
+      expect(card).not.toHaveTextContent(/Rotation in progress|Waiting for|ago|Invalid/);
+    } finally {
+      rotationCards.items = [];
+    }
+  });
+
+  it("filters the Inbox down to the key rotation card", () => {
+    rotationCards.items = [{
+      id: "key-rotation-completed", type: "key_rotation_completed", category: "update", titleKey: "key_rotation",
+      metadata: { removed: "Build bot", vaults: "Team" }, occurredAt: "2026-12-15T11:00:00Z", readAt: "2026-12-15T11:00:00Z", actionState: "resolved",
+    }];
+    try {
+      renderPage();
+      expect(screen.getByText("GitHub Token")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Type" }));
+      fireEvent.click(screen.getByRole("option", { name: "Key rotation" }));
+
+      expect(screen.getByText("Keys rotated")).toBeInTheDocument();
+      expect(screen.queryByText("GitHub Token")).not.toBeInTheDocument();
+    } finally {
+      rotationCards.items = [];
+    }
   });
 
   it.each([

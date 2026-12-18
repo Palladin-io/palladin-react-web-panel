@@ -1,5 +1,5 @@
 import type { Agent } from '../agents'
-import type { DecryptedMemberVault } from '../vaults/sync/member-sync-store'
+import { ungrantableEntryType, type DecryptedMemberVault } from '../vaults/sync/member-sync-store'
 import type { NotificationItem } from './notifications-api'
 import type { NotificationPayload } from './notification-types'
 
@@ -44,7 +44,8 @@ function resolvedMetadata(
 
   if (vault?.metadata?.name) next.vaultName = vault.metadata.name
   if (entry && !entry.corrupt && entry.payload?.memberLabel) next.entryLabel = entry.payload.memberLabel
-  if (entry?.payload?.entryType === 'unsupported') next.entryUnsupported = 'true'
+  const ungrantableType = ungrantableEntryType(sources.vaults, metadata.vaultId ?? '', metadata.entryId)
+  if (ungrantableType) next.entryUngrantableType = ungrantableType
   if (agent?.name) next.agentName = agent.name
   else if (submission?.agentName) next.agentName = submission.agentName
   if (agent?.type) next.agentType = agent.type

@@ -9,6 +9,9 @@ import { useWideScreen } from '../../shared/hooks/use-wide-screen'
 import { CreateEntryModal } from './components/create-entry-modal'
 import { ExportDialog } from './components/export-dialog'
 import { VaultDetailHeader } from './components/vault-detail-header'
+import { KeyHistoryView } from './rotation/key-history-view'
+import { RotationVaultAction } from './rotation/rotation-actions'
+import { useRotationStore } from './rotation/rotation-store'
 import {
   VaultDetailTabs,
   type VaultDetailTab,
@@ -187,6 +190,8 @@ function DetailBody({
 }: DetailBodyProps) {
   const { t } = useTranslation()
   const subtitle = t('vault.subtitle.entryCount', { count: vault.entryCount })
+  const keyHistoryOpen = useRotationStore((state) => state.historyVaultId === vault.id)
+  if (keyHistoryOpen) return <KeyHistoryView vault={vault} />
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -195,15 +200,18 @@ function DetailBody({
           title={vault.name}
           subtitle={subtitle}
           onBack={onBack}
-          actions={
-            <TabActions
-              activeTab={activeTab}
-              onAddEntry={onAddEntry}
-              onImport={onImport}
-              onExport={onExport}
-              onAddAgent={onAddAgent}
-            />
-          }
+          actions={(
+            <>
+              <RotationVaultAction vaultId={vault.id} />
+              <TabActions
+                activeTab={activeTab}
+                onAddEntry={onAddEntry}
+                onImport={onImport}
+                onExport={onExport}
+                onAddAgent={onAddAgent}
+              />
+            </>
+          )}
         />
       ) : null}
       <VaultDetailTabs
@@ -211,13 +219,16 @@ function DetailBody({
         onChange={onTabChange}
         actions={
           showHeader ? undefined : (
-            <TabActions
-              activeTab={activeTab}
-              onAddEntry={onAddEntry}
-              onImport={onImport}
-              onExport={onExport}
-              onAddAgent={onAddAgent}
-            />
+            <>
+              <RotationVaultAction vaultId={vault.id} />
+              <TabActions
+                activeTab={activeTab}
+                onAddEntry={onAddEntry}
+                onImport={onImport}
+                onExport={onExport}
+                onAddAgent={onAddAgent}
+              />
+            </>
           )
         }
       />

@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject, type UIEvent } from 'react'
 import { create } from 'zustand'
 import type { MemberEntryState } from './sync/member-sync-store'
+import type { EntryType } from './types'
+
+const ALL_TYPES: ReadonlySet<EntryType> = new Set()
 
 /**
  * Ephemeral, per-vault UI state for the entries list (search text, lifecycle
@@ -16,21 +19,25 @@ interface EntriesListUiState {
   search: Record<string, string>
   scrollTop: Record<string, number>
   lifecycleState: Record<string, MemberEntryState>
+  types: Record<string, ReadonlySet<EntryType>>
   setSearch: (vaultId: string, search: string) => void
   setScrollTop: (vaultId: string, scrollTop: number) => void
   setLifecycleState: (vaultId: string, state: MemberEntryState) => void
+  setTypes: (vaultId: string, types: ReadonlySet<EntryType>) => void
 }
 
 export const useEntriesListUi = create<EntriesListUiState>((set) => ({
   search: {},
   scrollTop: {},
   lifecycleState: {},
+  types: {},
   setSearch: (vaultId, search) =>
     set((s) => ({ search: { ...s.search, [vaultId]: search } })),
   setScrollTop: (vaultId, scrollTop) =>
     set((s) => ({ scrollTop: { ...s.scrollTop, [vaultId]: scrollTop } })),
   setLifecycleState: (vaultId, lifecycleState) =>
     set((s) => ({ lifecycleState: { ...s.lifecycleState, [vaultId]: lifecycleState } })),
+  setTypes: (vaultId, types) => set((s) => ({ types: { ...s.types, [vaultId]: types } })),
 }))
 
 export interface PersistedEntriesList {
@@ -40,6 +47,8 @@ export interface PersistedEntriesList {
   onScroll: (event: UIEvent<HTMLDivElement>) => void
   lifecycleState: MemberEntryState
   setLifecycleState: (state: MemberEntryState) => void
+  types: ReadonlySet<EntryType>
+  setTypes: (types: ReadonlySet<EntryType>) => void
 }
 
 /**
@@ -55,6 +64,8 @@ export function usePersistedEntriesList(vaultId: string, ready: boolean): Persis
   const setScrollTop = useEntriesListUi((s) => s.setScrollTop)
   const lifecycleState = useEntriesListUi((s) => s.lifecycleState[vaultId] ?? 'active')
   const setLifecycleStateRaw = useEntriesListUi((s) => s.setLifecycleState)
+  const types = useEntriesListUi((s) => s.types[vaultId] ?? ALL_TYPES)
+  const setTypesRaw = useEntriesListUi((s) => s.setTypes)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const restored = useRef(false)
 
@@ -72,10 +83,14 @@ export function usePersistedEntriesList(vaultId: string, ready: boolean): Persis
     (value: MemberEntryState) => setLifecycleStateRaw(vaultId, value),
     [vaultId, setLifecycleStateRaw],
   )
+  const setTypes = useCallback(
+    (value: ReadonlySet<EntryType>) => setTypesRaw(vaultId, value),
+    [vaultId, setTypesRaw],
+  )
   const onScroll = useCallback(
     (e: UIEvent<HTMLDivElement>) => setScrollTop(vaultId, e.currentTarget.scrollTop),
     [vaultId, setScrollTop],
   )
 
-  return { search, setSearch, scrollRef, onScroll, lifecycleState, setLifecycleState }
+  return { search, setSearch, scrollRef, onScroll, lifecycleState, setLifecycleState, types, setTypes }
 }

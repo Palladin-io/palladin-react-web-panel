@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Vault } from '../types'
+import { ENTRY_TYPE_PASSKEY, type Vault } from '../types'
 import { ImportWizardModal } from './import-wizard-modal'
 import { useAuthStore } from '../../auth'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
@@ -155,6 +155,7 @@ describe('ImportWizardModal', () => {
       { ...credential('Archived'), state: 'archived' },
       { ...credential('Deleted'), state: 'deleted' },
       { ...credential('Future'), type: 'futureType' },
+      { ...credential('GitHub passkey'), type: 'passkey' },
     ] }] })
     const { container } = render(
       <ImportWizardModal open vault={VAULT} onClose={vi.fn()} />,
@@ -169,11 +170,20 @@ describe('ImportWizardModal', () => {
     expect(counters).toHaveTextContent('1 archived')
     expect(counters).toHaveTextContent('1 skipped (deleted)')
     expect(counters).toHaveTextContent('1 skipped (older versions)')
-    expect(counters).toHaveTextContent('1 skipped (unsupported type)')
+    expect(counters).toHaveTextContent('2 skipped (unsupported type)')
 
     await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
     expect(importMutate.mock.calls[0][0].creates.map(({ label, archived }: { label: string; archived?: boolean }) =>
       [label, archived ?? false])).toEqual([['Active', false], ['Archived', true]])
+  })
+
+  it('does not match a login against a passkey of the same name', async () => {
+    existingEntries.data = [{ id: 'passkey-entry', label: 'GitHub', type: ENTRY_TYPE_PASSKEY }]
+    const { container } = render(<ImportWizardModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    await uploadCsv(container)
+    await screen.findByText('GitHub')
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'GitHub' }], overwrites: [] })
   })
 
   it('imports Palladin JSON Scripts instead of skipping them and explains a refused Script', async () => {

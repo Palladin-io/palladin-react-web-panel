@@ -26,8 +26,8 @@ vi.mock('./api/vault-api', () => ({
 }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: mocks.openVaultKey }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({
-  openMemberSecret: (entryKey: { entryId?: string; historical?: boolean }, memberSecret: unknown) =>
-    entryKey.historical ? mocks.decryptHistorical(undefined, memberSecret) : mocks.decryptCurrent({ id: entryKey.entryId }),
+  openMemberSecret: (entryKey: { entryId?: string }) => mocks.decryptCurrent({ id: entryKey.entryId }),
+  openHistoricalMemberSecret: (_entryKey: unknown, memberSecret: unknown) => mocks.decryptHistorical(undefined, memberSecret),
 }))
 vi.mock('../../shared/crypto/entry-draft', () => ({ fromMemberSecret: (value: unknown) => value }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
@@ -97,10 +97,10 @@ describe('useExportEntries', () => {
     mocks.getHistory.mockResolvedValue({ items: [], nextBeforeRevision: null })
   })
 
-  it('leaves out an unsupported type without aborting the export', async () => {
+  it.each(['unsupported', 'passkey'])('leaves out the type %s without aborting the export', async (entryType) => {
     const vault = useMemberSyncStore.getState().vaults.get('vault')!
     useMemberSyncStore.setState({ vaults: new Map([['vault', { ...vault, entries: new Map([...vault.entries,
-      ['future', { ...vault.entries.get('active')!, entryId: 'future', payload: { memberLabel: 'future', entryType: 'unsupported' } as never }],
+      ['future', { ...vault.entries.get('active')!, entryId: 'future', payload: { memberLabel: 'future', entryType } as never }],
     ]) }]]) })
     let plaintext = ''
     const { result } = renderHook(useExportEntries, { wrapper })

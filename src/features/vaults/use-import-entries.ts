@@ -1,9 +1,10 @@
+import { deliveryPolicyFor, normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, toStorableImportDraft, type AgentVisibilityPolicy, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV3, encodeMemberSecret, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
+  buildCanonicalGrantEnvelopeV3, encodeMemberSecret, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
   KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
@@ -468,7 +469,7 @@ export function useImportEntries() {
                 encryptedChunk.push({
                   entryId,
                   ...material,
-                  deliveryPolicy: isScript(entry) ? GRANT_DELIVERY_POLICY_NAME.execOnly : GRANT_DELIVERY_POLICY_NAME.standard,
+                  deliveryPolicy: deliveryPolicyFor(entry.type),
                 })
                 labelsByEntryId.set(entryId, entry.label)
                 if (entry.sourceId && resolvableSourceIds.has(entry.sourceId)) {
@@ -528,8 +529,8 @@ export function useImportEntries() {
           grants: OrgGrant[],
         ) => {
           const entryId = detail.id
-          const { deliveryPolicy } = detail
-          if (deliveryPolicy === 'callOnly') throw new ImportRefusal('typeMismatch')
+          const storedPolicy = detail.deliveryPolicy
+          if (storedPolicy === 'callOnly') throw new ImportRefusal('typeMismatch')
           const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
           const agentDiscoveryChanged = JSON.stringify(projectAgentDiscovery(previous))
             !== JSON.stringify(projectAgentDiscovery(nextSecret))
@@ -544,6 +545,7 @@ export function useImportEntries() {
             vdkVersion: vault.currentKeyEpoch.vdkVersion,
             memberKeyGeneration: vault.memberKeyGeneration,
           }, nextSecret, vaultKey, entryDiscoveryKey, 2)
+          const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), storedPolicy)
           const material = {
             baseRevision: detail.currentRevision,
             newEntryKey: envelopes.entryKey,
@@ -607,6 +609,8 @@ export function useImportEntries() {
                 organizationId: detail.organizationId, vaultId: detail.vaultId,
                 entryId: detail.id, revision: detail.currentRevision,
               })
+              // An import never writes a passkey, and replacing one would destroy its key.
+              if (previous.entryType === 'passkey') throw new ImportRefusal('typeMismatch')
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')

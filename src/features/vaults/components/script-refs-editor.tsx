@@ -12,6 +12,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   isGenericEntryType,
   type ScriptRef,
@@ -70,7 +71,8 @@ export function ScriptRefsEditor({
           && !entry.corrupt
           && entry.id !== currentEntryId
           && entry.type !== ENTRY_TYPE_SCRIPT
-          && isGenericEntryType(entry.type),
+          && isGenericEntryType(entry.type)
+          && entry.type !== ENTRY_TYPE_PASSKEY,
       ),
     [memberVault, currentEntryId],
   )

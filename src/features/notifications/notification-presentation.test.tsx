@@ -243,4 +243,32 @@ describe('notificationCardPresentation', () => {
     expect(card.subtitleAgent).toBeNull()
     expect(card.subtitleAgentFallbackKey).toBe('grants.unknownAgent')
   })
+
+  it('presents a pending key rotation with the removed principals, Vaults and ready count', () => {
+    const card = notificationCardPresentation(makeItem({
+      type: 'key_rotation_required',
+      metadata: { removed: 'Build bot', vaults: 'Team, Production', ready: '2' },
+    }))
+    expect(card.titleKey).toBe('rotation.recommended')
+    expect(card.subtitleKey).toBe('rotation.card.readyMany')
+    expect(card.subtitleAgent).toBe('2')
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.vaults', 'rotation.card.tip'])
+  })
+
+  it('names who a finished own part is waiting for', () => {
+    const card = notificationCardPresentation(makeItem({
+      type: 'key_rotation_required', metadata: { removed: 'Build bot', vaults: '', ready: '0', waitingFor: 'Piotr Nowak' },
+    }))
+    expect(card.subtitleKey).toBe('rotation.card.waiting')
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.waitingFor'])
+  })
+
+  it('presents a completed key rotation without the batching tip', () => {
+    const card = notificationCardPresentation(makeItem({
+      type: 'key_rotation_completed', category: 'update', metadata: { vaults: 'Team' },
+    }))
+    expect(card.titleKey).toBe('rotation.card.doneTitle')
+    expect(card.subtitleKey).toBe('rotation.allDone')
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.card.vaults'])
+  })
 })

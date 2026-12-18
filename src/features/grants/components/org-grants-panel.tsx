@@ -42,7 +42,7 @@ import type { ShownMcpScope } from '../use-mcp-grants'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
 import { ENTRY_TYPE_MCP, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
-import { useMemberSyncStore } from '../../vaults/sync/member-sync-store'
+import { ungrantableEntryType, useMemberSyncStore } from '../../vaults/sync/member-sync-store'
 import {
   formatExpiresIn,
   formatGrantDate,
@@ -153,7 +153,8 @@ export function OrgGrantsPanel({
           const entryType = normalizeEntryType(
             memberVault?.entries.get(grant.scriptEntryId ?? grant.entryId ?? '')?.payload?.entryType)
           const canGrantAgain = grant.canGrantAgain
-            && (grant.type === GRANT_TYPE_MCP_ACCESS ? entryType === ENTRY_TYPE_MCP : isGenericEntryType(entryType))
+            && (grant.type === GRANT_TYPE_MCP_ACCESS ? entryType === ENTRY_TYPE_MCP
+              : isGenericEntryType(entryType) && !ungrantableEntryType(memberVaults, grant.vaultId, grant.scriptEntryId ?? grant.entryId))
           return vaultName !== grant.vaultName || entryLabel !== grant.entryLabel || canGrantAgain !== grant.canGrantAgain
             ? { ...grant, vaultName, entryLabel, canGrantAgain }
             : grant

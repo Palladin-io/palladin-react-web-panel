@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AUTH_STEP_ERROR_ID, AuthStepShell, AuthTextLink } from '../../../shared/components/auth-step-shell'
+import { AuthStepShell, AuthTextLink } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
-import { FormInput } from '../../../shared/components/form-field'
+import { FieldError, FormInput } from '../../../shared/components/form-field'
 import { useFocusAfterFailure } from '../../../shared/hooks/use-focus-after-failure'
 
 export interface TotpChallengeStepProps {
   isPending: boolean
-  /** The last verification failed; the page reports why in a toast. */
-  hasError: boolean
+  /** Why the last verification failed; the page also reports it in a toast. */
+  errorMessage: string | null
   onSubmit: (code: string) => void
   onBack: () => void
   onFieldChange: () => void
@@ -24,7 +24,7 @@ const TOTP_CODE_LENGTH = 6
  */
 export function TotpChallengeStep({
   isPending,
-  hasError,
+  errorMessage,
   onSubmit,
   onBack,
   onFieldChange,
@@ -33,9 +33,12 @@ export function TotpChallengeStep({
   const [useRecoveryCode, setUseRecoveryCode] = useState(false)
   const [code, setCode] = useState('')
   const [attempted, setAttempted] = useState(false)
+  const hasError = errorMessage !== null
   const codeRef = useFocusAfterFailure(hasError, isPending)
 
   const trimmed = code.trim()
+  const codeError = attempted && !trimmed ? t('auth.issues.codeRequired')
+    : errorMessage ?? (attempted ? t('totpChallenge.errorInvalid') : null)
   const canSubmit =
     !isPending &&
     (useRecoveryCode ? trimmed.length > 0 : /^\d{6}$/.test(trimmed))
@@ -51,13 +54,12 @@ export function TotpChallengeStep({
   const toggleMethod = () => {
     setUseRecoveryCode((prev) => !prev)
     setCode('')
+    setAttempted(false)
     if (hasError) onFieldChange()
   }
 
   return (
     <AuthStepShell
-      issues={attempted && !trimmed ? [t('auth.issues.codeRequired')] : []}
-      error={attempted && trimmed ? t('totpChallenge.errorInvalid') : null}
       title={t('totpChallenge.title')}
       onSubmit={() => { if (canSubmit) onSubmit(trimmed); else if (!isPending) setAttempted(true) }}
       onBack={isPending ? undefined : onBack}
@@ -82,10 +84,11 @@ export function TotpChallengeStep({
           onChange={(e) => handleChange(e.target.value)}
           placeholder={useRecoveryCode ? t('totpChallenge.recoveryPlaceholder') : t('totpChallenge.codePlaceholder')}
           disabled={isPending}
-          error={hasError || attempted}
-          aria-invalid={hasError || attempted}
-          aria-describedby={attempted ? AUTH_STEP_ERROR_ID : undefined}
+          error={codeError !== null}
+          aria-invalid={codeError !== null}
+          aria-describedby={codeError ? 'totp-code-error' : undefined}
         />
+        <FieldError id="totp-code-error" message={codeError} />
       </div>
     </AuthStepShell>
   )

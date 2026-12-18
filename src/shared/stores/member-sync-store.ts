@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isInjectOnlyEntryType, normalizeEntryType } from '../types/entry-type'
 import { type MemberVaultMetadataV1, type ReadMemberIndexV1, memberIndexSearchValues } from '@palladin/crypto'
 
 interface MemberVaultSummary {
@@ -71,6 +72,16 @@ export function isUnsupportedEntry(
   vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
 ): boolean {
   return Boolean(entryId) && vaults.get(vaultId)?.entries.get(entryId!)?.payload?.entryType === 'unsupported'
+}
+
+/** An Entry type whose access request can only be denied here; also the suffix of its label key. */
+export type UngrantableEntryType = 'unsupported' | 'passkey' | 'creditCard'
+
+export function ungrantableEntryType(
+  vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
+): UngrantableEntryType | null {
+  const type = entryId ? vaults.get(vaultId)?.entries.get(entryId)?.payload?.entryType : null
+  return type === 'unsupported' || (type && isInjectOnlyEntryType(normalizeEntryType(type))) ? type as UngrantableEntryType : null
 }
 
 interface MemberSyncState {

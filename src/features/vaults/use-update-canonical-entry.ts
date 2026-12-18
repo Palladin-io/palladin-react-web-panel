@@ -5,6 +5,7 @@ import {
   buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
+import { normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
@@ -103,7 +104,7 @@ export async function prepareCanonicalEntryUpdate(
   if (detail.vaultId !== vaultId || detail.id !== targetEntryId) {
     throw new Error('Canonical Entry update scope mismatch')
   }
-  const { deliveryPolicy } = detail
+  const storedPolicy = detail.deliveryPolicy
   if (cryptoSessionGeneration !== undefined
     && useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration) {
     throw new Error('Vault lock session changed')
@@ -140,7 +141,7 @@ export async function prepareCanonicalEntryUpdate(
       type: previous!.entryType, payload: previous!.content,
       policy: previous!.agentVisibilityPolicy, vaultId,
     })
-    if ((nextSecret.entryType === 'mcp') !== (deliveryPolicy === 'callOnly')) throw new Error('Canonical Entry update changes the Entry type')
+    if ((nextSecret.entryType === 'mcp') !== (storedPolicy === 'callOnly')) throw new Error('Canonical Entry update changes the Entry type')
     const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
     const granularGrants = grants.filter((grant) => grant.type === GRANT_TYPE_GRANULAR
       && grant.entryId === targetEntryId)
@@ -151,6 +152,8 @@ export async function prepareCanonicalEntryUpdate(
     const nextDiscovery = projectAgentDiscovery(nextSecret)
     const previousDiscovery = projectAgentDiscovery(previousSecret)
     const agentDiscoveryChanged = JSON.stringify(nextDiscovery) !== JSON.stringify(previousDiscovery)
+    const deliveryPolicy = storedPolicy === 'callOnly' ? storedPolicy
+      : updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), storedPolicy)
     const envelopes = await sealCanonicalEntry({
       organizationId: detail.organizationId, vaultId, entryId: targetEntryId,
       revision: nextRevision,

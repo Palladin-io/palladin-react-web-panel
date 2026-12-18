@@ -20,6 +20,7 @@ import {
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { CreateEntryModal } from './create-entry-modal'
 import { EntryRow } from './entry-row'
+import { EntryTypeFilter } from './entry-type-filter'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { EntryIcon } from './entry-icon'
@@ -56,13 +57,15 @@ export function VaultEntriesTab({ vault }: VaultEntriesTabProps) {
   const {
     search,
     setSearch,
+    types,
+    setTypes,
     scrollRef,
     onScroll,
   } = usePersistedEntriesList(vault.id, hasMemberProjection)
   const effectiveStates = new Set(
     (selectedStates.size > 0 ? [...selectedStates] : ['active', 'archived', 'deleted']) as Array<'active' | 'archived' | 'deleted'>,
   )
-  const entries = useMemberEntryList(vault.id, effectiveStates, search, sort)
+  const entries = useMemberEntryList(vault.id, effectiveStates, search, sort, types)
   const includesDeleted = effectiveStates.has('deleted')
   const includesArchived = effectiveStates.has('archived')
   const recentlyDeleted = useRecentlyDeletedEntries(vault.id, includesDeleted)
@@ -77,12 +80,12 @@ export function VaultEntriesTab({ vault }: VaultEntriesTabProps) {
         if (local) return [local]
         // A missing or unauthenticated local projection must not hide an
         // authoritative retained row. Show only a shortened opaque identifier.
-        return search ? [] : [{ id: entryId, state: 'deleted', label: shortenKey(entryId), type: 1,
+        return search || types.size > 0 ? [] : [{ id: entryId, state: 'deleted', label: shortenKey(entryId), type: 1,
           icon: null, username: null, urlDomain: null, searchFields: [], currentRevision: '0',
           currentKeyVersion: 0, corrupt: true }]
       }) : []),
   ]
-  const renderContext = `${search}\u0000${sort}\u0000${[...effectiveStates].sort().join(',')}`
+  const renderContext = `${search}\u0000${sort}\u0000${[...types].join(',')}\u0000${[...effectiveStates].sort().join(',')}`
   const renderLimit = renderWindow.context === renderContext ? renderWindow.limit : 50
   const renderedEntries = visibleEntries.slice(0, renderLimit)
   const restorableArchived = entries.items.filter((entry) => entry.state === 'archived' && !entry.corrupt
@@ -150,6 +153,7 @@ export function VaultEntriesTab({ vault }: VaultEntriesTabProps) {
           placeholder={t('vault.detail.entriesSearchPlaceholder')}
           className="min-w-0 flex-1"
         />
+        <EntryTypeFilter selected={types} onChange={(next) => { setSelectedArchived(new Set()); setTypes(next) }} />
         <TypeFilterDropdown
           options={(['active', 'archived', 'deleted'] as const).map((value) => ({
             value, label: `${t(`vault.entries.state.${value}`)} (${entries.counts[value]})`,

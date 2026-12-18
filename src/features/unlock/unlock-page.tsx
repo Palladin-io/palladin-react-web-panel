@@ -3,10 +3,10 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AUTH_STEP_ERROR_ID, AuthStepShell, AUTH_TEXT_LINK_CLASSES } from '../../shared/components/auth-step-shell'
+import { AuthStepShell, AUTH_TEXT_LINK_CLASSES } from '../../shared/components/auth-step-shell'
 import { Button } from '../../shared/components/button'
 import { QrSignInCard } from '../auth/components/qr-sign-in-card'
-import { FormInput } from '../../shared/components/form-field'
+import { FieldError, FormInput } from '../../shared/components/form-field'
 import { useFocusAfterFailure } from '../../shared/hooks/use-focus-after-failure'
 import { analytics } from '../../shared/lib/analytics'
 import { logoutAndReload, SecretKeyRequiredStep, useAuthStore } from '../auth'
@@ -131,7 +131,8 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
   }
 
   const isPending = unlock.isPending
-  const invalid = failure === 'incorrect' || missing
+  const passwordError = missing ? t('auth.issues.masterPasswordRequired')
+    : failure === 'incorrect' ? t('unlock.errorIncorrect') : null
   const passwordRef = useFocusAfterFailure(failure !== null, isPending)
 
   const submitUnlock = () => {
@@ -190,7 +191,6 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
 
   return (
     <AuthStepShell
-      issues={missing ? [t('auth.issues.masterPasswordRequired')] : []}
       below={<Link to="/recovery" className={AUTH_TEXT_LINK_CLASSES}>{t('unlock.forgotPassword')}</Link>}
       title={t('unlock.title')}
       onSubmit={handleSubmit}
@@ -216,10 +216,11 @@ function UnlockForm({ redirectTo }: { redirectTo: string }) {
           }}
           placeholder={t('unlock.passwordPlaceholder')}
           disabled={isPending}
-          aria-invalid={invalid}
-          aria-describedby={missing ? AUTH_STEP_ERROR_ID : undefined}
-          error={invalid}
+          aria-invalid={passwordError !== null}
+          aria-describedby={passwordError ? 'unlock-password-error' : undefined}
+          error={passwordError !== null}
         />
+        <FieldError id="unlock-password-error" message={passwordError} />
       </div>
     </AuthStepShell>
   )

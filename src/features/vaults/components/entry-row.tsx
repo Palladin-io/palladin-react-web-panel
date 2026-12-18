@@ -12,6 +12,7 @@ import { SELECTED_NAVIGATION_CARD_CLASSES, HOVERABLE_CARD_CLASSES } from '../../
 import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   isGenericEntryType,
@@ -24,6 +25,7 @@ import {
   openCurrentMemberEntrySecret,
 } from '../sync/current-member-entry-reader'
 import { EntryIcon } from './entry-icon'
+import { entrySubtitle } from './entry-presentation'
 import { CustomFieldsView } from './custom-fields-view'
 import { OtpauthTotp } from './totp-display'
 import { EntryShareAction } from '../sharing/entry-share-action'
@@ -123,7 +125,11 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
     setRevealOpen(false)
   }, [cryptoSessionGeneration])
 
-  const meta = entry.type === ENTRY_TYPE_UNSUPPORTED ? t('entries.type.unsupported')
+  const unsupported = entry.type === ENTRY_TYPE_UNSUPPORTED
+  // A passkey's private key is shown only on the detail page, where its warning fits beside it.
+  const passkey = entry.type === ENTRY_TYPE_PASSKEY
+  const meta = unsupported ? t('entries.type.unsupported')
+    : passkey ? entrySubtitle(entry, entry.urlDomain, t)
     : [entry.username, entry.urlDomain].filter(Boolean).join(' · ') || formatLastAccessed(entry, t)
   const isLoadingDetail = revealOpen && decrypting
 
@@ -152,7 +158,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
           </div>
         </Link>
         {!isGenericEntryType(entry.type) ? null : <div className="flex shrink-0 items-center gap-1">
-          <RowAction
+          {passkey ? null : <><RowAction
             icon={revealOpen ? 'visibility_off' : 'visibility'}
             label={revealOpen ? t('vault.entry.hide') : t('vault.entry.reveal')}
             onClick={() => {
@@ -182,7 +188,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
             }}
           />
           {organizationId ? <EntryShareAction iconOnly scope={{ organizationId, vaultId, entryId: entry.id,
-            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} /> : null}
+            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} /> : null}</>}
           {entry.urlDomain ? (
             <RowAction
               icon="open_in_new"
@@ -524,7 +530,7 @@ function copySecret(
   type: EntryListItem['type'],
   t: ReturnType<typeof useTranslation>['t'],
 ) {
-  if (!plaintext) return
+  if (!plaintext || plaintext.type === ENTRY_TYPE_PASSKEY) return
   const value =
     plaintext.type === ENTRY_TYPE_KEY
       ? plaintext.value
