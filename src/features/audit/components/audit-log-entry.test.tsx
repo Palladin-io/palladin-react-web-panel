@@ -13,7 +13,7 @@ vi.mock('@tanstack/react-router', async (importActual) => ({
 // The sentence renders names in their own bold <span>s, so the text spans
 // multiple elements — match against the whole <p>'s textContent.
 const sentence = (re: RegExp) => (_: string, el: Element | null) =>
-  el?.tagName === 'P' && re.test(el.textContent ?? '')
+  el?.tagName === 'P' && re.test((el.textContent ?? '').replace(/[\u2068\u2069]/g, ''))
 
 const detailsToggle = () => screen.getByRole('button', { name: 'Details' })
 const chipRow = () => detailsToggle().previousElementSibling as HTMLElement

@@ -10,6 +10,7 @@ import { schemaParameters, type McpToolParameter } from './mcp-tool-schema'
 import { verifiedEntryRevision } from '../sync/entry-revision-floor'
 import { withMcpServerMaterial, type McpEntryHead } from './mcp-material'
 
+const STANDARD_HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']
 const RECENT_CHANGE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** One version of a tool in a change the member has to decide about. */
@@ -20,8 +21,9 @@ export interface McpToolVersion {
   access: McpToolAccess
   serverAccess: McpToolAccess
   classified: boolean
-  /** The server's own hints as text. */
+  /** The server's standard hints as text; any other annotation only counts. */
   hints: string
+  otherHints: number
   input: McpToolParameter[]
   output: McpToolParameter[]
   /** Digests of the parts this catalog could not hold in full; what is shown of them proves nothing. */
@@ -139,7 +141,8 @@ function catalogChangeView(
   const version = (tool: McpCatalogTool): McpToolVersion => ({
     name: tool.name, title: tool.title, description: tool.description, reduced: tool.reduced ?? {},
     access: mcpToolAccessOf(tool, classification(tool.name)), serverAccess: mcpToolAccessOf(tool, null), classified: classification(tool.name) !== null,
-    hints: Object.entries(tool.annotations ?? {}).map(([hint, value]) => `${hint}: ${JSON.stringify(value)}`).join(', '),
+    hints: STANDARD_HINTS.flatMap((hint) => tool.annotations && hint in tool.annotations ? [`${hint}: ${JSON.stringify(tool.annotations[hint])}`] : []).join(', '),
+    otherHints: Object.keys(tool.annotations ?? {}).filter((key) => !STANDARD_HINTS.includes(key)).length,
     input: schemaParameters(tool.inputSchema), output: schemaParameters(tool.outputSchema),
   })
   let tools: McpCatalogChangeView['tools'] = null

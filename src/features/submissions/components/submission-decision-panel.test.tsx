@@ -557,6 +557,18 @@ describe('a submitted MCP server', () => {
     expect(screen.getByText('Account (Agent-declared)').closest('.px-4')).toHaveTextContent(shown)
   })
 
+  it('shows text of the Agent isolated and without direction controls', async () => {
+    const payload = mcpSubmission('oauth')
+    Object.assign(payload.content.auth, { accountLabel: 'ops@\u202Emoc.elpmaxe' })
+    payload.label = 'Linear\u2067 · mcp.linear.app'
+    renderPayload(payload)
+    await ready()
+    const account = screen.getByText('ops@moc.elpmaxe')
+    expect(account.tagName).toBe('BDI')
+    expect(screen.getByText('Linear · mcp.linear.app').tagName).toBe('BDI')
+    expect(document.body.textContent).not.toMatch(/[\u202E\u2067]/)
+  })
+
   it('hands no secret of the submission to the decision', async () => {
     for (const kind of ['oauth', 'header'] as const) {
       const { unmount } = renderPayload(mcpSubmission(kind))

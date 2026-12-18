@@ -82,7 +82,8 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   the proposal unchanged as the next catalog with a policy that accepts exactly it; an outdated decision reloads the server
   instead of saving. "Used by" comes from the latest tool calls in the audit log. `useDecideMcpCatalog` remembers the change
   that was opened, with its content; another one hides the buttons until the member opens it. `schemaParameters` lists every
-  field and keyword of a schema, so no part of a definition changes unseen.
+  field and keyword of a schema, so no part of a definition changes unseen. Of the annotations only the four standard hints
+  are named; others are counted. Text from Agents and servers is isolated (`Isolated`, `isolatedText`) without direction controls.
 - List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
 
 - A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them

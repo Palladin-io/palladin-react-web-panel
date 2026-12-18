@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { isolatedText } from '../../../shared/lib/isolated-text'
 import type { McpScopeKind } from '../../../shared/crypto/mcp-grant'
 import { MCP_SCOPE_LABEL_KEYS, mcpScopeLabelKey } from '../../grants/mcp-scope-presentation'
 
@@ -23,7 +24,7 @@ export function mcpAuditValues(metadata: Readonly<Record<string, string>>, t: TF
   const { toolRef, scopeKindFrom, scopeKindTo, from, to, code, setting, enabled } = metadata
   const access = (value: string | undefined) => value ? t(`mcp.access.${value}`, { defaultValue: value }) : ''
   return {
-    tool: toolRef ? toolName(toolRef) : '',
+    tool: toolRef ? isolatedText(toolName(toolRef)) : '',
     fromScope: scopeLabel(scopeKindFrom, t), scope: scopeLabel(scopeKindTo, t),
     from: access(from), to: access(to),
     reason: code ? t(`audit.mcpReason.${code}`, { defaultValue: code }) : '',

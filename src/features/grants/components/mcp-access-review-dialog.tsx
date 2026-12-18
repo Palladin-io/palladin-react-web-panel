@@ -8,6 +8,7 @@ import { ModalShell } from '../../../shared/components/modal-shell'
 import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { mcpScopeCovers, type McpScope } from '../../../shared/crypto/mcp-grant'
+import { Isolated } from '../../../shared/components/isolated'
 import { useAuthStore } from '../../auth'
 import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { McpAgentRow, McpServerRows } from '../../vaults/mcp/components/mcp-review-rows'
@@ -124,10 +125,10 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
         <ReadCard>
           <McpAgentRow agentId={grant.agentId} label={t('mcp.review.agent')} />
           <McpServerRows name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={grant} />
-          <ReadRow label={t('notifications.card.rowReason')}><span className="whitespace-pre-wrap break-words">{reason}</span></ReadRow>
+          <ReadRow label={t('notifications.card.rowReason')}><span className="whitespace-pre-wrap break-words"><Isolated text={reason} /></span></ReadRow>
           <ReadRow label={t('mcp.review.requestedScope')}>{mcpScopeLabel(requested, t, tools)}</ReadRow>
           {missing.length > 0 ? (
-            <ReadRow label={t('mcp.review.missingTools')}><span className="break-all font-mono">{missing.join(', ')}</span></ReadRow>
+            <ReadRow label={t('mcp.review.missingTools')}><span className="break-all font-mono"><Isolated text={missing.join(', ')} /></span></ReadRow>
           ) : null}
           <ReadRow label={t('vault.vault')}>{vault?.metadata?.name ?? ''}</ReadRow>
         </ReadCard>

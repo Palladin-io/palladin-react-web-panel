@@ -15,6 +15,8 @@ import { ENTRY_TYPE_MCP } from '../../types'
 import { useMcpHandover } from '../use-mcp-handover'
 import { useMcpServerSettings } from '../use-mcp-policy'
 import type { McpServerDetail } from '../use-mcp-server'
+import { Isolated } from '../../../../shared/components/isolated'
+import { withoutBidiControls } from '../../../../shared/lib/isolated-text'
 import { McpAddressRow } from './mcp-review-rows'
 import { McpHandoverNotice } from './mcp-handover-notice'
 
@@ -51,7 +53,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
   const reconnect = () => void handOver({ type: 'open', vaultId, entryId, purpose: 'reconnect' })
   return (
     <div className="flex flex-col gap-3.5">
-      {isEditing ? null : <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
+      {isEditing ? null : <EntryIdentityCard label={withoutBidiControls(entry.name)} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
         {canEdit ? <Button variant="subtle" size="sm" icon="edit" disabled={server.olderThanSeen} onClick={onEdit}>{t('vault.entry.detail.edit')}</Button> : null}
         {canReconnect ? (
           <Button variant="accent" size="sm" icon="refresh" disabled={isPending || server.olderThanSeen} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
@@ -59,7 +61,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
       </EntryIdentityCard>}
       {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} /> : null}
       <ReadCard>
-        {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}>{server.description}</ReadRow> : null}
+        {server.description ? <ReadRow label={t('vault.entries.descriptionLabel')}><Isolated text={server.description} /></ReadRow> : null}
         <ReadValueRow label={t('mcp.detail.host')} value={entry.host} multiline />
         <McpAddressRow label={t('mcp.detail.url')} value={server.address} />
         {server.signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={server.signInHost} /> : null}

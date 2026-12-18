@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { presentationIconReference } from '@palladin/crypto'
 import { ReadRow } from '../../../../shared/components/read-rows'
+import { Isolated } from '../../../../shared/components/isolated'
 import { Tooltip } from '../../../../shared/components/tooltip'
 import { useWebsiteIcon } from '../../../../shared/hooks/use-website-icon'
 import { ENTRY_TYPE_MCP } from '../../../../shared/types/entry-type'
@@ -47,7 +48,7 @@ export function McpServerRows({ name, host, entry }: { name: string; host: strin
     <ReadRow label={t('mcp.detail.server')} actionsAlign="center" actions={(
       <span className={ROW_ICON_CLASSES}>{entry ? <McpServerIcon {...entry} size={40} /> : <McpHostIcon host={host} size={40} />}</span>
     )}>
-      <Tooltip content={name} className="block truncate font-medium"><bdi>{name}</bdi></Tooltip>
+      <Tooltip content={name} className="block truncate font-medium"><Isolated text={name} /></Tooltip>
     </ReadRow>
     <McpAddressRow label={t('mcp.detail.host')} value={host} />
   </>
@@ -55,5 +56,5 @@ export function McpServerRows({ name, host, entry }: { name: string; host: strin
 
 /** A long value wraps instead of being cut: its end may be the part that matters. */
 export function McpAddressRow({ label, value }: { label: string; value: string }) {
-  return <ReadRow label={label}><span className="block break-all">{value}</span></ReadRow>
+  return <ReadRow label={label}><span className="block break-all"><Isolated text={value} /></span></ReadRow>
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Isolated } from '../../shared/components/isolated'
 import { useTranslation } from 'react-i18next'
 import { useWebsiteIcon } from '../../shared/hooks/use-website-icon'
 import { EntryIcon } from '../vaults/components/entry-icon'
@@ -175,7 +176,7 @@ function RowValue({ value }: { value: DetailRowValue }) {
       <span className="flex min-w-0 items-center gap-1.5">
         {value.entry ? <McpServerIcon {...value.entry} size={MCP_ROW_ICON_SIZE} bare /> : <McpHostIcon host={value.host} size={MCP_ROW_ICON_SIZE} bare />}
         <span className="min-w-0 truncate">
-          <span className="font-semibold text-[var(--cv-t1)]"><bdi>{value.name}</bdi></span>
+          <span className="font-semibold text-[var(--cv-t1)]"><Isolated text={value.name} /></span>
           {value.vault ? <span> · {value.vault}</span> : null}
         </span>
       </span>

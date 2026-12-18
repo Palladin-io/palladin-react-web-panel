@@ -1,3 +1,4 @@
+import { Isolated } from '../../../../shared/components/isolated'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../../shared/components/icon'
 import { MetadataBadge } from '../../../../shared/components/metadata-badge'
@@ -66,8 +67,8 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
 export function McpToolText({ tool }: { tool: McpToolView }) {
   const { t } = useTranslation()
   return <>
-    <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}>{tool.name}</span>
-    {tool.description ? <span className="mt-0.5 block text-meta text-[var(--cv-t3)]">{tool.description}</span> : null}
+    <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}><Isolated text={tool.name} /></span>
+    {tool.description ? <span className="mt-0.5 block text-meta text-[var(--cv-t3)]"><Isolated text={tool.description} /></span> : null}
     {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
   </>
 }

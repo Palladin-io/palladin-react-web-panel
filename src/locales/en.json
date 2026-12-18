@@ -2606,5 +2606,7 @@
   "mcp.review.account": "Account (Agent-declared)",
   "mcp.review.unknownAccount": "Unknown account",
   "mcp.scope.readWriteUnmarked": "Read & write",
-  "mcp.detail.headerPrefix": "Header prefix"
+  "mcp.detail.headerPrefix": "Header prefix",
+  "mcp.catalog.otherHints_one": "+{{count}} other",
+  "mcp.catalog.otherHints_other": "+{{count}} others"
 }

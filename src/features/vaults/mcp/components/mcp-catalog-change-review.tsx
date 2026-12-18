@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { withoutBidiControls } from '../../../../shared/lib/isolated-text'
+import { Isolated } from '../../../../shared/components/isolated'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../shared/components/button'
 import { ErrorState } from '../../../../shared/components/error-state'
@@ -86,7 +88,7 @@ function ChangeRow({ kind, name, shortened, before, after }: {
         <Icon name={open ? 'expand_less' : 'expand_more'} size={16} />
       </button>
     </>}>
-      <p className={`truncate font-mono text-ui font-medium text-[var(--cv-t1)] ${kind === 'removed' ? 'line-through' : ''}`} title={name}>{name}</p>
+      <p className={`truncate font-mono text-ui font-medium text-[var(--cv-t1)] ${kind === 'removed' ? 'line-through' : ''}`} title={name}><Isolated text={name} /></p>
       {/* Expanded, the notice moves to the description it is about. */}
       {shortened && !open ? <ShortenedNotice /> : null}
     </ReadRow>
@@ -116,7 +118,8 @@ function ToolVersion({ tool, previous, next, added = false, usedBy }: { tool: Mc
   const reducedChanged = (key: keyof McpToolVersion['reduced']) => previous !== undefined && previous.reduced[key] !== tool.reduced[key]
   const outputDiffers = other !== undefined && (other.reduced.outputSchema !== tool.reduced.outputSchema || JSON.stringify(other.output) !== JSON.stringify(tool.output))
   const hasOutput = tool.output.length > 0 || tool.reduced.outputSchema !== undefined
-  const hintsDiffer = other !== undefined && other.hints !== tool.hints
+  // Annotations beyond the standard hints only count: their values are free text of the server.
+  const hintsDiffer = other !== undefined && (other.hints !== tool.hints || other.otherHints !== tool.otherHints)
   return (
     <ReadCard>
       {tool.title || other?.title ? (
@@ -136,7 +139,9 @@ function ToolVersion({ tool, previous, next, added = false, usedBy }: { tool: Mc
       <ReadRow label={t('mcp.catalog.classification')}>
         <Value changed={changed('access')}>{t(`mcp.access.${tool.access}`)}</Value>
         {tool.classified ? <Value changed={changed('serverAccess')}>{t('mcp.access.serverLabel', { access: t(`mcp.access.${tool.serverAccess}`) })}</Value> : null}
-        {hintsDiffer ? <Value mono changed={changed('hints')}>{tool.hints || '—'}</Value> : null}
+        {hintsDiffer ? <Value mono changed={changed('hints') || (previous !== undefined && previous.otherHints !== tool.otherHints)}>
+          {[tool.hints, tool.otherHints > 0 ? t('mcp.catalog.otherHints', { count: tool.otherHints }) : ''].filter(Boolean).join(', ') || '—'}
+        </Value> : null}
       </ReadRow>
       {usedBy ? (
         <ReadRow label={t('mcp.catalog.usedByRecently', { count: RECENT_MCP_CALLS })}>
@@ -173,9 +178,12 @@ function signatureOf({ name, optional, type }: McpToolParameter): string {
   return `${name}${optional ? '?' : ''}${type ? `: ${type}` : ''}`
 }
 
+/** Server text, isolated and without direction controls. */
 function Value({ changed = false, mono = false, children }: { changed?: boolean; mono?: boolean; children: ReactNode }) {
   return (
-    <span data-changed={changed || undefined}
-      className={`block break-words ${mono ? 'font-mono' : ''} ${changed ? 'font-medium text-[var(--cv-change)]' : ''}`}>{children}</span>
+    <bdi data-changed={changed || undefined}
+      className={`block break-words ${mono ? 'font-mono' : ''} ${changed ? 'font-medium text-[var(--cv-change)]' : ''}`}>
+      {typeof children === 'string' ? withoutBidiControls(children) : children}
+    </bdi>
   )
 }
