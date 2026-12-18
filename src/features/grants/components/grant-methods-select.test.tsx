@@ -56,13 +56,18 @@ describe('GrantMethodsSelect', () => {
     expect(onChange).toHaveBeenCalledWith(['inject', 'exec', 'hermes', 'playwright', 'get'])
   })
 
-  it('does not offer All when the request limits the channels', async () => {
+  it('All selects only the requested channels and the summary keeps naming them', async () => {
+    const onChange = vi.fn()
     const user = userEvent.setup()
-    render(
-      <GrantMethodsSelect idPrefix="t" value={['exec']} allowed={['exec', 'get']} onChange={vi.fn()} />,
+    const { rerender } = render(
+      <GrantMethodsSelect idPrefix="t" value={['exec']} allowed={['exec', 'get']} onChange={onChange} />,
     )
     await user.click(screen.getByRole('combobox'))
-    expect(screen.queryByText(/^All$/)).not.toBeInTheDocument()
+    expect(screen.getByText('Every method the agent requested.')).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: /^All/ }).querySelector('button')!)
+    expect(onChange).toHaveBeenCalledWith(['exec', 'get'])
+    rerender(<GrantMethodsSelect idPrefix="t" value={['exec', 'get']} allowed={['exec', 'get']} onChange={onChange} />)
+    expect(screen.getByRole('combobox')).toHaveTextContent('Script, Direct')
   })
 
   it('summarises every selected channel as All and clears them on a second click', async () => {

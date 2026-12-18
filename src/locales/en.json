@@ -1474,6 +1474,8 @@
   "grants.methods.legend": "Delivery",
   "grants.methods.allDesc": "Every delivery method, including Direct.",
   "grants.methods.allLabel": "All",
+  "grants.methods.allRequestedDesc": "Every method the agent requested.",
+  "grants.methods.legendHint": "How the secret reaches the agent. The higher on the list, the less the agent sees.",
   "grants.methods.requested": "requested",
   "grants.methods.errorNoneSelected": "Select at least one delivery method.",
   "grants.methods.getLabel": "Direct",

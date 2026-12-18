@@ -1522,6 +1522,8 @@
   "grants.methods.legend": "Sposób przekazania",
   "grants.methods.allDesc": "Każdy sposób przekazania, także Bezpośrednio.",
   "grants.methods.allLabel": "Wszystkie",
+  "grants.methods.allRequestedDesc": "Każdy sposób, o który prosi agent.",
+  "grants.methods.legendHint": "Jak sekret trafia do agenta. Im wyżej na liście, tym mniej agent widzi.",
   "grants.methods.requested": "prośba",
   "grants.methods.errorNoneSelected": "Wybierz co najmniej jeden sposób przekazania.",
   "grants.methods.getLabel": "Bezpośrednio",
