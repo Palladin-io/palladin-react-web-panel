@@ -74,6 +74,8 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
   if (server.secret.content.auth.kind === 'header' && keyEntry?.entryId !== server.secret.content.auth.keyEntryId) {
     throw new Error('The API key of this MCP server is missing')
   }
+  // Only a member's decision may name an Agent key and expiry, and only for the first package of a grant.
+  if ((basis.kind === 'newDecision') !== (packageRevision === '1')) throw new Error('MCP package basis does not match its revision')
   const scope: McpEntryScope = { organizationId, vaultId, entryId: server.entryId }
   const encoded: Uint8Array[] = []
   const encode = (secret: MemberSecretV1) => {
