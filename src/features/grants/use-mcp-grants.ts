@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hasApiErrorKey } from '../../shared/api/error-response'
 import {
-  isMcpCryptoError, MCP_RECIPIENT_CHANGED, sealMcpGrantPackage, type McpGrantScopeV1, type McpPackageRecipient, type McpScope,
+  isMcpCryptoError, MCP_RECIPIENT_CHANGED, sealMcpGrantPackage, type McpObjectEnvelope, type McpPackageRecipient, type McpScope,
 } from '../../shared/crypto/mcp-grant'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { getAgent } from '../agents'
@@ -64,7 +64,8 @@ export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewed
 }
 
 /** What the card shows: the change replaces exactly this revision. */
-export interface ShownMcpScope { scope: McpScope; packageRevision: string; copy: McpGrantScopeV1 }
+/** `copy` stays encrypted: only the core opens it again for the next revision. */
+export interface ShownMcpScope { scope: McpScope; packageRevision: string; copy: McpObjectEnvelope }
 
 export interface ChangeMcpGrantScopeInput {
   vaultId: string

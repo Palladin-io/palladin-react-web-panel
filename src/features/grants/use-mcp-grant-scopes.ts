@@ -46,7 +46,7 @@ export function useMcpGrantScopes(grants: readonly OrgGrant[]): ReadonlyMap<stri
           for (const { grantId, packageRevision, envelope } of items) {
             try {
               const copy = openMcpMemberScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion, stateKeyVersion }, envelope)
-              scopes.set(grantId, { packageRevision, scope: scopeOfCopy(copy), copy })
+              scopes.set(grantId, { packageRevision, scope: scopeOfCopy(copy), copy: envelope })
             } catch { /* this card falls back to the scope kind; the others stay readable */ }
           }
         })).catch(() => undefined)

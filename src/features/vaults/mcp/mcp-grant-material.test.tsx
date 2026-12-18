@@ -161,6 +161,12 @@ describe('changing the Key of an MCP server', () => {
       { entryId, revision: '4', secret: rotated.secret }, { rotatedFrom: unchangedPolicy })).rejects.toThrow('mcp-keys-changed')
   })
 
+  it('refuses to renew a grant from the copy of another grant', async () => {
+    const [first, second] = [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'readOnly' })]
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [{ ...first, memberScope: second.memberScope }] })
+    await expect(reseal()).rejects.toThrow()
+  })
+
   it('leaves out a grant that has expired', async () => {
     mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [
       grant(GRANTS[0], { kind: 'all' }, {}, { expiresAt: '2020-01-01T00:00:00Z' }), grant(GRANTS[1], { kind: 'all' }),

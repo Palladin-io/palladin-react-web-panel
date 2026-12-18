@@ -5,7 +5,7 @@ import {
 } from '@palladin/crypto'
 import { takeMcpServerMaterial, type McpEntryScope } from './mcp-server'
 
-export type { McpGrantScopeV1, McpScope }
+export type { McpGrantScopeV1, McpObjectEnvelope, McpScope }
 export type McpScopeKind = McpScope['kind']
 
 /** An Agent access package with the copy of its tool scope that members can open. */
@@ -39,12 +39,13 @@ export interface McpGrantPackageInput {
   /** From the member's own opened Vault key envelope. */
   vaultKeyVersion: number
   /**
-   * Only a member's decision that creates access names a new Agent key. Every other seal keeps the Agent, key and expiry
-   * of the opened copy; the core refuses another one with `mcp-recipient-changed` and an expired one with `mcp-grant-expired`.
+   * Only a member's decision that creates access names a new Agent key and expiry. Every later revision passes the
+   * encrypted copy at the current package revision; the core opens it, keeps its Agent key and expiry, refuses another
+   * Agent key with `mcp-recipient-changed` and an expired grant with `mcp-grant-expired`, and returns the next copy.
+   * A state key rotation passes the copy at the replaced version and `previous`, the verified current server.
    */
-  basis: { kind: 'newDecision'; expiresAt: string | null } | { kind: 'openedScope'; copy: McpGrantScopeV1 }
-    /** A state key rotation: the copy as opened under `previous`, the verified current MemberSecret the server replaces. */
-    | { kind: 'rotatedScope'; copy: McpGrantScopeV1; previous: MemberSecretV1 }
+  basis: { kind: 'newDecision'; expiresAt: string | null } | { kind: 'openedScope'; copy: McpObjectEnvelope }
+    | { kind: 'rotatedScope'; copy: McpObjectEnvelope; previous: MemberSecretV1 }
 }
 
 /** `YYYY-MM-DDTHH:MM:SSZ`, the only form an MCP document accepts. */
@@ -65,7 +66,7 @@ function canonicalScope(scope: McpScope): McpScope {
   return scope.kind === 'selected' ? { kind: scope.kind, tools: [...new Set(scope.tools)].sort() } : scope
 }
 
-/** Seals the package for the Agent and the member copy of its scope at the same revision. */
+/** Seals the package for the Agent and the members' copy of its scope at the same revision. */
 export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackage {
   const { organizationId, vaultId, server, keyEntry, grantId, packageRevision, agent, vaultSigning, vaultKey, vaultKeyVersion, basis } = input
   const toolScope = canonicalScope(input.toolScope)
@@ -81,22 +82,27 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
     return bytes
   }
   const material = takeMcpServerMaterial(server.secret, scope)
+  // The device clock decides expiry; a time from the server could keep an ended grant alive.
+  const now = mcpInstant(new Date())
   try {
+    const sealed = sealMcpAccessPackage({
+      ...scope, grantId, agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, packageRevision, scope: toolScope,
+      mcpRevision: server.revision, encodedMemberSecret: encode(server.secret),
+      ...(keyEntry ? { keyEntry: { entryId: keyEntry.entryId, entryRevision: keyEntry.revision, encodedMemberSecret: encode(keyEntry.secret) } } : {}),
+      recipientAgentKey: { keySuiteId: agent.keySuiteId, keyVersion: agent.keyVersion, publicKey: fromBase64(agent.publicKey) },
+      vaultSigningPublication: vaultSigning.publication, vaultSigningPrivateKey: vaultSigning.privateKey,
+      basis: basis.kind === 'newDecision' ? { kind: 'newDecision' }
+        : basis.kind === 'openedScope' ? { kind: 'openedScope', copy: basis.copy, vaultKey, vaultKeyVersion, now }
+        : { kind: 'rotatedScope', copy: basis.copy, vaultKey, vaultKeyVersion, previous: encode(basis.previous), now },
+    })
+    if (basis.kind !== 'newDecision') {
+      if (!sealed.memberScope) throw new Error('The core returned no members\' copy')
+      return { package: sealed.package, memberScope: sealed.memberScope }
+    }
     return {
-      package: sealMcpAccessPackage({
-        ...scope, grantId, agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, packageRevision, scope: toolScope,
-        mcpRevision: server.revision, encodedMemberSecret: encode(server.secret),
-        ...(keyEntry ? { keyEntry: { entryId: keyEntry.entryId, entryRevision: keyEntry.revision, encodedMemberSecret: encode(keyEntry.secret) } } : {}),
-        recipientAgentKey: { keySuiteId: agent.keySuiteId, keyVersion: agent.keyVersion, publicKey: fromBase64(agent.publicKey) },
-        vaultSigningPublication: vaultSigning.publication, vaultSigningPrivateKey: vaultSigning.privateKey,
-        // The device clock decides expiry; a time from the server could keep an ended grant alive.
-        basis: basis.kind === 'newDecision' ? basis
-          : basis.kind === 'openedScope' ? { kind: 'openedScope', copy: basis.copy, now: mcpInstant(new Date()) }
-          : { kind: 'rotatedScope', copy: basis.copy, previous: encode(basis.previous), now: mcpInstant(new Date()) },
-      }),
+      package: sealed.package,
       memberScope: sealMcpGrantScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion }, {
-        scope: toolScope, stateKeyVersion: material.stateKeyVersion,
-        expiresAt: basis.kind === 'newDecision' ? basis.expiresAt : basis.copy.expiresAt,
+        scope: toolScope, stateKeyVersion: material.stateKeyVersion, expiresAt: basis.expiresAt,
         recipient: { agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, agentKeyVersion: agent.keyVersion, keySuiteId: agent.keySuiteId, publicKey: toBase64Url(fromBase64(agent.publicKey)) },
       }),
     }

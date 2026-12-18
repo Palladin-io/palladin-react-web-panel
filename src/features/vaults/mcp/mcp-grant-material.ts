@@ -165,7 +165,7 @@ function resealGrant(
     return sealMcpGrantPackage({
       ...context, ...entries, grantId: grant.grantId, packageRevision: nextPackageRevision(grant.packageRevision),
       toolScope: scopeOfCopy(copy),
-      basis: rotatedFrom ? { kind: 'rotatedScope', copy, previous: rotatedFrom } : { kind: 'openedScope', copy },
+      basis: rotatedFrom ? { kind: 'rotatedScope', copy: grant.memberScope, previous: rotatedFrom } : { kind: 'openedScope', copy: grant.memberScope },
       agent: {
         agentId: grant.agentId, accessEpoch: grant.agentAccessEpoch, publicKey: grant.recipientPublicKey,
         keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion,
