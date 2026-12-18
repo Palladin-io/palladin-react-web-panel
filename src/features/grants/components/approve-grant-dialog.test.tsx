@@ -151,8 +151,8 @@ describe('ApproveGrantDialog — access type dropdown', () => {
   it('defaults approval to exactly the methods in the encrypted request', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const methods = screen.getByRole('combobox', { name: /how the agent may use it/i })
-    expect(methods).toHaveTextContent('Exec, Inject')
+    const methods = screen.getByRole('combobox', { name: /^delivery$/i })
+    expect(methods).toHaveTextContent('Palladin extension, Script')
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0][1]).toEqual(['exec', 'inject'])
   })
@@ -169,7 +169,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
       />,
     )
 
-    expect(screen.getByRole('combobox', { name: /how the agent may use it/i })).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: /^delivery$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0][1]).toEqual(['exec', 'inject'])
   })

@@ -5,7 +5,7 @@ import { Icon } from '../../../shared/components/icon'
 import { FieldFeedback } from '../../../shared/components/form-field'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import {
-  GRANT_METHODS,
+  GRANT_METHODS_DISPLAY_ORDER,
   GRANT_METHOD_DESC_KEY,
   GRANT_METHOD_GET,
   GRANT_METHOD_LABEL_KEY,
@@ -42,14 +42,25 @@ export function GrantMethodsSelect({
   const listId = useId()
   const [open, setOpen] = useState(false)
 
+  // "All" means every channel, so it is offered only when every channel may be chosen.
+  const canSelectAll = GRANT_METHODS_DISPLAY_ORDER.every((m) => allowed?.includes(m) ?? true)
+  const allSelected = GRANT_METHODS_DISPLAY_ORDER.every((m) => value.includes(m))
+
   function toggle(method: GrantMethod) {
     onChange(value.includes(method) ? value.filter((m) => m !== method) : [...value, method])
   }
 
-  // Canonically-ordered summary, e.g. "Exec, Inject". Empty → placeholder.
-  const summary = GRANT_METHODS.filter((m) => value.includes(m))
-    .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
-    .join(', ')
+  // "All" selects the explicit channel set; the grant never stores an open-ended "all" flag,
+  // so a channel added later does not silently widen existing grants.
+  function toggleAll() {
+    onChange(allSelected ? [] : [...GRANT_METHODS_DISPLAY_ORDER])
+  }
+
+  const summary = allSelected
+    ? t('grants.methods.allLabel')
+    : GRANT_METHODS_DISPLAY_ORDER.filter((m) => value.includes(m))
+        .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
+        .join(', ')
 
   return (
     <div>
@@ -93,7 +104,28 @@ export function GrantMethodsSelect({
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
-            {GRANT_METHODS.map((method) => {
+            {canSelectAll && (
+              <li role="option" aria-selected={allSelected}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    toggleAll()
+                  }}
+                  className="flex w-full items-start gap-2 border-b border-[var(--cv-border)] px-3 py-2 text-left
+                    transition-colors hover:bg-[var(--cv-list-item-hover)]"
+                >
+                  <span className="mt-0.5 w-4 shrink-0">
+                    {allSelected && <Icon name="check" size={16} color="var(--cv-t1)" />}
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-ui font-medium text-[var(--cv-t1)]">{t('grants.methods.allLabel')}</span>
+                    <span className="text-meta leading-snug text-[var(--cv-t3)]">{t('grants.methods.allDesc')}</span>
+                  </span>
+                </button>
+              </li>
+            )}
+            {GRANT_METHODS_DISPLAY_ORDER.map((method) => {
               const checked = value.includes(method)
               const wasRequested = requested?.includes(method)
               const canSelect = allowed?.includes(method) ?? true
@@ -134,10 +166,6 @@ export function GrantMethodsSelect({
         )}
       </div>
 
-      {/* Warning Zone — framed like the Danger/Approve zones but in amber. Animates open/closed
-          (grid-rows height + opacity) when the plaintext `get` method is toggled, instead of
-          popping in. Same visual family as ActionZone (rounded-xl + tinted border/bg + uppercase
-          title); amber tokens match the get-warning colour used elsewhere. */}
       <div
         className={`grid transition-all duration-200 ease-out ${
           value.includes(GRANT_METHOD_GET)

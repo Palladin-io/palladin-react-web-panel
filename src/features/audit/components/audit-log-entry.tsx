@@ -614,10 +614,12 @@ function buildChips(
 }
 
 const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = {
-  get: { icon: 'visibility', labelKey: 'audit.method.get' },
+  inject: { icon: 'extension', labelKey: 'audit.method.inject' },
   exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
-  inject: { icon: 'input', labelKey: 'audit.method.inject' },
+  hermes: { icon: 'smart_toy', labelKey: 'audit.method.hermes' },
+  playwright: { icon: 'language', labelKey: 'audit.method.playwright' },
   call: { icon: 'api', labelKey: 'audit.method.call' },
+  get: { icon: 'visibility', labelKey: 'audit.method.get' },
 }
 
 interface SentenceSlots {
