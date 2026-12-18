@@ -87,8 +87,8 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 
 - A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them
   again with the same scope in the same request when a server or its Key changes (one failure saves nothing). The automatic
-  repair of grants marked `needsRefresh` (`repairMcpGrants`, `useRepairMcpGrants`) is switched off, also after a restore:
-  it would seal for whatever Agent key the server names. It returns with the recipient check of the access package.
+  repair of grants marked `needsRefresh` (`repairMcpGrants`, `useRepairMcpGrants`) is switched off, also after a restore; the Agents
+  tab names those Agents (`useMcpAccessRenewal`). A repair would seal for whatever Agent key the server names. It returns with the recipient check of the access package.
 - `verifiedEntryRevision` (`sync/entry-revision-floor.ts`) decides which server and Key revision may be sealed: the revision of
   the member index, unless this account has seen a higher one on this device. The floor is stored next to the ciphertext
   cache (`entry-revision-floors`), raised when the index of an MCP server or Key opens and after an own save, never lowered

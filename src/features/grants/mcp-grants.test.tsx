@@ -21,12 +21,13 @@ vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof impo
 vi.mock('../vaults/mcp/mcp-api', () => ({
   approveMcpGrant: mocks.approveMcpGrant, createMcpGrant: mocks.createMcpGrant, changeMcpGrantScope: mocks.changeMcpGrantScope,
 }))
-vi.mock('../vaults/mcp/use-mcp-server', () => ({
-  useMcpServer: () => ({ data: { tools: [
+let serverTools: ReturnType<typeof toolList>
+const toolList = () => [
+
     { name: 'flag-create', description: 'Creates a flag', access: 'write' }, { name: 'flag-delete', description: '', access: 'destructive' },
     { name: 'query-run', description: '', access: 'read' }, { name: 'report-export', description: '', access: 'unknown' },
-  ].map((tool) => ({ ...tool, serverAccess: tool.access, classified: false, recentChange: null, shortened: false })) } }),
-}))
+  ].map((tool) => ({ ...tool, serverAccess: tool.access, classified: false, recentChange: null, shortened: false }))
+vi.mock('../vaults/mcp/use-mcp-server', () => ({ useMcpServer: () => ({ data: { tools: serverTools } }) }))
 vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getCanonicalEntry }))
 vi.mock('../vaults/sync/member-sync-api', () => ({
   getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId, memberVaultKey: {}, vaultPrivateKeys: [], vaultAgentMessageKeySuiteId: 'suite' }),
@@ -111,6 +112,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   for (const mock of [mocks.changeMcpGrantScope, mocks.approveMcpGrant, mocks.denyGrant]) mock.mockReset().mockResolvedValue(undefined)
   serverKind = 'oauth'
+  serverTools = toolList()
   agentKey = await memberKeyPair()
   const pair = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519MlDsa65)
   const publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: 3, keyVersion: 1, publicKey: toBase64Url(pair.publicKey) } as VaultSigningKey['publication']
@@ -340,6 +342,16 @@ describe('MCP access in the grants panel', () => {
     expect(await screen.findByText('Selected tools')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Change scope' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeEnabled()
+  })
+
+  it('promises no delete for read and write only when the catalog has no unmarked tool', async () => {
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ mcpScopeKind: 'readWrite', memberScope: scopeEnvelope({ kind: 'readWrite' }, '4') })] }, isPending: false, isError: false })
+    const { unmount } = show(<OrgGrantsPanel entryId={entryId} />)
+    expect(await screen.findByText('Read & write')).toBeInTheDocument()
+    unmount()
+    serverTools = serverTools.filter((tool) => tool.access !== 'unknown')
+    show(<OrgGrantsPanel entryId={entryId} />)
+    expect(await screen.findByText('Read & write (no delete)')).toBeInTheDocument()
   })
 
   it('lists whole-Vault access that allows tool calls next to the access to the server itself', async () => {

@@ -32,6 +32,8 @@ import { allowsMcpCalls, parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
+import { useMcpEntryHead } from '../../vaults/mcp/use-mcp-entry-head'
+import { useMcpServer } from '../../vaults/mcp/use-mcp-server'
 import { mcpScopeLabel, mcpScopeLabelKey } from '../mcp-scope-presentation'
 import { useMcpGrantScopes } from '../use-mcp-grant-scopes'
 import type { ShownMcpScope } from '../use-mcp-grants'
@@ -434,6 +436,7 @@ function OrgGrantRow({
   const agentName = grant.agentName ?? t('grants.unknownAgent')
   const { entryId, agentId } = grant
   const scopeKind = isFull && mcpServerView ? 'all' : grant.mcpScopeKind
+  const isReadWrite = (mcpScope?.scope.kind ?? scopeKind) === 'readWrite'
   const mcpScopeText = mcpScope ? mcpScopeLabel(mcpScope.scope, t) : scopeKind ? t(mcpScopeLabelKey(scopeKind, null)) : null
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
@@ -465,7 +468,7 @@ function OrgGrantRow({
         </p>
         {mcpScopeText ? (
           <Tooltip always content={mcpScope?.scope.kind === 'selected' ? mcpScope.scope.tools.join(', ') : ''} className="flex shrink-0">
-            <MetadataBadge>{mcpScopeText}</MetadataBadge>
+            <MetadataBadge>{isReadWrite && entryId ? <ReadWriteLabel vaultId={grant.vaultId} entryId={entryId} /> : mcpScopeText}</MetadataBadge>
           </Tooltip>
         ) : null}
         <MetadataBadge color={presentation.color}>{t(presentation.labelKey)}</MetadataBadge>
@@ -711,4 +714,12 @@ function groupByTime(items: OrgGrant[]): [TimeBucket, OrgGrant[]][] {
   for (const g of items) buckets[timeBucket(g.createdAt)].push(g)
   const order: TimeBucket[] = ['today', 'week', 'older']
   return order.filter((b) => buckets[b].length > 0).map((b) => [b, buckets[b]])
+}
+
+/** The catalog decides whether "Read & write" may promise no delete; until it is read, it does not. */
+function ReadWriteLabel({ vaultId, entryId }: { vaultId: string; entryId: string }) {
+  const { t } = useTranslation()
+  const head = useMcpEntryHead(vaultId, entryId)
+  const server = useMcpServer(head ?? { vaultId, entryId, currentRevision: '0', currentKeyVersion: 0 }, head !== null)
+  return <>{t(mcpScopeLabelKey('readWrite', server.data?.tools ?? null))}</>
 }

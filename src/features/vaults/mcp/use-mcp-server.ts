@@ -180,12 +180,12 @@ function mcpServerQuery({ vaultId, entryId, currentRevision, currentKeyVersion }
   }
 }
 
-export function useMcpServer(head: McpEntryHead) {
+export function useMcpServer(head: McpEntryHead, enabled = true) {
   const queryClient = useQueryClient()
   const sessionKey = useAuthStore((state) => state.privateKey)
   const session = useAuthStore((state) => state.cryptoSessionGeneration)
   const { vaultId, entryId } = head
-  const query = useQuery(mcpServerQuery(head, session, sessionKey !== null))
+  const query = useQuery(mcpServerQuery(head, session, enabled && sessionKey !== null))
   useEffect(() => {
     if (!sessionKey) queryClient.removeQueries({ queryKey: mcpServerQueryKey({ vaultId, entryId }) })
   }, [queryClient, sessionKey, vaultId, entryId])

@@ -2586,7 +2586,7 @@
   "vault.import.failure.mcpKeyMissing": "the API key entry of this MCP server was not imported",
   "vault.import.failure.mcpOverwrite": "an MCP server cannot overwrite an existing entry",
   "mcp.review.serverChanged": "The server changed in the meantime. Check it and confirm again.",
-  "mcp.access.renewFailed": "Access could not be renewed for: {{agents}}",
+  "mcp.access.renewFailed": "Access not renewed: {{agents}}",
   "mcp.create.extraHeaders": "Extra headers",
   "mcp.create.keyHeader": "API key header",
   "mcp.review.signInHost": "Sign-in host",

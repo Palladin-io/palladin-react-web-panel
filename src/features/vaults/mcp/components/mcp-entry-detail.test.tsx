@@ -14,11 +14,11 @@ import { testKey } from '../../../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   getMcpServer: vi.fn(), updateMcpPolicy: vi.fn(), publishMcpCatalog: vi.fn(), openSecret: vi.fn(),
-  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(), repair: vi.fn(), floor: vi.fn(),
+  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(), repair: vi.fn(), floor: vi.fn(), dependents: vi.fn(),
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
-  getMcpDependents: async () => ({ mcpEntryIds: [], grants: [] }), approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
+  getMcpDependents: mocks.dependents, approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
 vi.mock('../../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined } }))
 vi.mock('../mcp-grant-material', async (original) => ({ ...await original<object>(), repairMcpGrants: mocks.repair }))
@@ -128,6 +128,7 @@ beforeEach(() => {
   mocks.publishMcpCatalog.mockResolvedValue(undefined)
   mocks.repair.mockResolvedValue({ repaired: 0, failedAgentIds: [] })
   mocks.floor.mockResolvedValue(null)
+  mocks.dependents.mockResolvedValue({ mcpEntryIds: [], grants: [] })
   // Accepts only a policy that opens at the next revision, as any other Palladin client would require.
   mocks.updateMcpPolicy.mockImplementation(async (_vault: string, _entry: string, update) => {
     const policyRevision = String(BigInt(update.expectedPolicyRevision) + 1n)
@@ -332,6 +333,16 @@ describe('a server older than this device has seen', () => {
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled()
     await user.click(screen.getByRole('tab', { name: 'Agents' }))
     expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
+  })
+})
+
+describe('access that waits for renewal', () => {
+  it('names the Agents whose access the server lists as outdated', async () => {
+    const user = userEvent.setup()
+    mocks.dependents.mockResolvedValue({ mcpEntryIds: [], grants: [{ agentId: 'agent-1', needsRefresh: true }, { agentId: 'agent-2', needsRefresh: false }] })
+    renderDetail()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(await screen.findByText('Access not renewed: Deploy Bot')).toBeInTheDocument()
   })
 })
 
