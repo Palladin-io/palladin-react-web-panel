@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
 import { collectRaw, type RawEntry } from './normalize'
 import type {
   ColumnMapping,
@@ -219,8 +219,10 @@ function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
   }
   // Another program's file can match this profile too; only our own export has the `historical` column.
   const type = row.type?.trim()
-  if (type && row.historical !== undefined
-    && normalizeEntryType(/^\d+$/.test(type) ? Number(type) : type) === ENTRY_TYPE_UNSUPPORTED) return { unsupported: 'unsupportedType' }
+  if (type && row.historical !== undefined) {
+    const entryType = normalizeEntryType(/^\d+$/.test(type) ? Number(type) : type)
+    if (entryType === ENTRY_TYPE_UNSUPPORTED || entryType === ENTRY_TYPE_PASSKEY) return { unsupported: 'unsupportedType' }
+  }
   return rawFromColumns(row, map)
 }
 

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
+  buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
@@ -163,7 +163,7 @@ export async function prepareCanonicalEntryUpdate(
       memberIndex: envelopes.memberIndex,
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
-      deliveryPolicy: detail.deliveryPolicy,
+      deliveryPolicy: nextSecret.entryType === 'passkey' ? GRANT_DELIVERY_POLICY_NAME.injectOnly : detail.deliveryPolicy,
       grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }

@@ -3,12 +3,14 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../../../shared/components/error-state'
 import { Icon } from '../../../shared/components/icon'
-import { ENTRY_TYPE_UNSUPPORTED, type Vault } from '../types'
+import { ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, type Vault } from '../types'
 import { useEntriesListUi, usePersistedEntriesList } from '../use-entries-list-ui'
 import { useMemberEntryList } from '../sync/member-entry-list'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { CreateEntryModal } from './create-entry-modal'
 import { EntryNavigationRow } from './entry-navigation-row'
+import { entrySubtitle } from './entry-presentation'
+import { EntryTypeFilter } from './entry-type-filter'
 import { EntryListHeader } from './entry-list-header'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { SearchBar } from '../../../shared/components/search-bar'
@@ -34,9 +36,9 @@ export function VaultEntriesPanel({ vault, selectedEntryId }: VaultEntriesPanelP
 
   const hasMemberProjection = useMemberSyncStore((store) => store.vaults.has(vault.id))
   // Persist search + scroll per vault so selecting an entry never resets the list.
-  const { search, setSearch, scrollRef, onScroll } = usePersistedEntriesList(vault.id, hasMemberProjection)
+  const { search, setSearch, types, setTypes, scrollRef, onScroll } = usePersistedEntriesList(vault.id, hasMemberProjection)
   const [activeState] = useState(() => new Set(['active'] as const))
-  const entries = useMemberEntryList(vault.id, activeState, search, 'name-asc')
+  const entries = useMemberEntryList(vault.id, activeState, search, 'name-asc', types)
   const selectedIndex = entries.items.findIndex((entry) => entry.id === selectedEntryId)
   const persistedOffset = Math.ceil((useEntriesListUi.getState().scrollTop[vault.id] ?? 0) / 64)
   const initialLimit = Math.max(50, selectedIndex + 1, persistedOffset + 50)
@@ -71,12 +73,15 @@ export function VaultEntriesPanel({ vault, selectedEntryId }: VaultEntriesPanelP
         <ErrorState message={t('vault.errorLoad')} onRetry={entries.retry} />
       ) : (
         <>
-          <SearchBar
-            value={search}
-            onChange={setSearch}
-            placeholder={t('vault.detail.entriesSearchPlaceholder')}
-            className="mb-3 shrink-0"
-          />
+          <div className="mb-3 flex shrink-0 items-center gap-2">
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              placeholder={t('vault.detail.entriesSearchPlaceholder')}
+              className="min-w-0 flex-1"
+            />
+            <EntryTypeFilter selected={types} onChange={setTypes} />
+          </div>
 
           {/* Only the items section scrolls — header and search stay pinned. */}
           <ScrollArea scrollRef={scrollRef} onScroll={handleScroll}>
@@ -96,6 +101,7 @@ export function VaultEntriesPanel({ vault, selectedEntryId }: VaultEntriesPanelP
                     type={entry.type}
                     icon={entry.icon}
                     subtitle={entry.type === ENTRY_TYPE_UNSUPPORTED ? t('entries.type.unsupported')
+                      : entry.type === ENTRY_TYPE_PASSKEY ? entrySubtitle(entry, entry.urlDomain, t)
                       : [entry.username, entry.urlDomain].filter(Boolean).join(' · ')}
                     isSelected={entry.id === selectedEntryId}
                   />

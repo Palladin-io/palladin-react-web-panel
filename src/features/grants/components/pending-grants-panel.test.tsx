@@ -50,13 +50,13 @@ describe('PendingGrantsPanel — carousel variant', () => {
       expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled()
     } finally { grant.type = 'granular' }
   })
-  it('lets a request for an unsupported Entry type only be denied', () => {
+  it.each([['unsupported', /Unsupported type/], ['passkey', /Passkey/]])('lets a request for an Entry of type %s only be denied', (entryType, label) => {
     Object.assign(grant, { entryId: 'e1' })
     useMemberSyncStore.setState({ vaults: new Map([['v1', { entries: new Map([['e1', {
-      corrupt: false, payload: { memberLabel: 'Future entry', entryType: 'unsupported' } }]]) }]]) as never })
+      corrupt: false, payload: { memberLabel: 'Future entry', entryType } }]]) }]]) as never })
     try {
       render(<PendingGrantsPanel />)
-      expect(screen.getByText(/Unsupported type/)).toBeInTheDocument()
+      expect(screen.getByText(label)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled()
     } finally {

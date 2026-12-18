@@ -42,7 +42,7 @@ import {
   useDeactivateAgent,
   type ApproveAgentInput,
 } from "../agents";
-import { isUnsupportedEntry, useMemberSyncStore } from "../vaults/sync/member-sync-store";
+import { ungrantableEntryType, useMemberSyncStore } from "../vaults/sync/member-sync-store";
 import { RotationCardFooter } from "../vaults/rotation/rotation-actions";
 import { pendingRotationCount, useRotationNotifications } from "../vaults/rotation/use-key-rotation";
 import {
@@ -582,7 +582,7 @@ export function NotificationCenterPage({
                           busy={busy}
                           grantType={pendingGrants.data?.find((grant) => grant.id === item.metadata?.grantId
                             && grant.vaultId === item.metadata?.vaultId)?.type}
-                          unsupported={isUnsupportedEntry(memberVaults, item.metadata?.vaultId ?? "", item.metadata?.entryId)}
+                          ungrantable={ungrantableEntryType(memberVaults, item.metadata?.vaultId ?? "", item.metadata?.entryId) !== null}
                           onApprove={openGrantApproval}
                           onDeny={setDenyTarget}
                           onApproveAgent={setAgentApproveTarget}
@@ -803,7 +803,7 @@ function ActionFooter({
   item,
   busy,
   grantType,
-  unsupported,
+  ungrantable,
   onApprove,
   onDeny,
   onApproveAgent,
@@ -816,7 +816,7 @@ function ActionFooter({
   item: NotificationItem;
   busy: boolean;
   grantType?: string;
-  unsupported: boolean;
+  ungrantable: boolean;
   onApprove: (ctx: NotificationGrantContext) => void;
   onDeny: (ctx: NotificationGrantContext) => void;
   onApproveAgent: (target: AgentTarget) => void;
@@ -879,7 +879,7 @@ function ActionFooter({
           variant="positive"
           size="sm"
           className="flex-1"
-          disabled={busy || unsupported || !isApprovableGrantType(grantType ?? "")}
+          disabled={busy || ungrantable || !isApprovableGrantType(grantType ?? "")}
           onClick={() => onApprove(ctx)}
         >
           {t("grants.approve.action")}

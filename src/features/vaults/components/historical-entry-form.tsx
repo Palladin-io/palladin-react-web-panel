@@ -10,6 +10,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
 } from '../types'
 import { readCustomFields } from '../entry-blob'
@@ -18,6 +19,7 @@ import { compareEntryVersionToPrevious, type HistoricalEntryField } from './entr
 import { EntryIcon } from './entry-icon'
 import { OtpauthTotp } from './totp-display'
 import { ScriptEditor } from './script-editor'
+import { PasskeyDetails } from './passkey-details'
 import { SectionHeader } from './section-header'
 
 export interface HistoricalEntryFormProps {
@@ -308,6 +310,8 @@ export function HistoricalEntryForm({ revision, secret, previousSecret }: Histor
           </div>
         </div>
       ) : null}
+
+      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails passkey={content.passkey} /> : null}
 
       {customFields.length > 0 ? (
         <CustomFieldsView

@@ -4,7 +4,7 @@ import {
   signInV2AllowedAccess, parseOtpauthUri, formatOtpauthUri, encodeMemberSecret, parsePublicAssetIconReference,
   publicAssetIconReference, type AgentFieldAccess, type MemberSecretV1,
 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, type EntryType } from '../types/entry-type'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type EntryType } from '../types/entry-type'
 import { urlCredentialHost } from '../lib/credential-host'
 
 export interface AgentVisibilityPolicy {
@@ -32,7 +32,7 @@ export function allowedAgentFieldAccess(
   type: EntryType, fieldId: string, customType?: CustomField['type'], customValue?: unknown,
 ): readonly AgentFieldAccess[] {
   if (fieldId === ENTRY_FIELD.agentLabel || fieldId === ENTRY_FIELD.description) return DISCOVERY_OR_NEVER
-  if (type === ENTRY_TYPE_CREDIT_CARD) return ['never']
+  if (type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY) return ['never']
   if (fieldId === ENTRY_FIELD.notes) return type === 2 ? RUNTIME_OR_NEVER : VALUE_OR_NEVER
   if (fieldId === ENTRY_FIELD.totp || customType === 'totp') return ['never', 'onGrantDerived']
   if (fieldId.startsWith('custom:')) {
@@ -91,9 +91,10 @@ export function defaultAgentVisibilityPolicy(type: EntryType, fields: CustomFiel
     }
     return withNonStandardFieldDefaults(type, policy, fields)
   }
+  const neverGranted = type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
   const policy: AgentVisibilityPolicy = { discoverable: true, fields: {
     agentLabel: 'discovery', description: type === 2 ? 'discovery' : 'never',
-    notes: type === 2 || type === ENTRY_TYPE_CREDIT_CARD ? 'never' : 'onGrantValue',
+    notes: type === 2 || neverGranted ? 'never' : 'onGrantValue',
   } }
   if (type === ENTRY_TYPE_KEY) Object.assign(policy.fields, {
     value: 'onGrantValue', url: 'onGrantValue',
@@ -102,10 +103,10 @@ export function defaultAgentVisibilityPolicy(type: EntryType, fields: CustomFiel
     cardholderName: 'never', cardNumber: 'never', expiryMonth: 'never',
     expiryYear: 'never', billingAddress: 'never',
   })
-  else Object.assign(policy.fields, { interpreter: 'discovery', script: 'onGrantRuntime', refs: 'onGrantRuntime' })
+  else if (type === 2) Object.assign(policy.fields, { interpreter: 'discovery', script: 'onGrantRuntime', refs: 'onGrantRuntime' })
   for (const field of fields) policy.fields[`custom:${field.id}`] = field.type === 'totp'
-    ? type === ENTRY_TYPE_CREDIT_CARD ? 'never' : 'onGrantDerived'
-    : type === ENTRY_TYPE_CREDIT_CARD ? 'never' : type === 2 ? 'onGrantRuntime' : 'onGrantValue'
+    ? neverGranted ? 'never' : 'onGrantDerived'
+    : neverGranted ? 'never' : type === 2 ? 'onGrantRuntime' : 'onGrantValue'
   return withNonStandardFieldDefaults(type, policy, fields)
 }
 
@@ -171,7 +172,7 @@ function fieldPolicy(
     if (payload.type === ENTRY_TYPE_CREDIT_CARD && payload.cvv) mapped['creditCard.cvv'] = 'never'
     for (const id of ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth',
       'creditCard.expiryYear', 'creditCard.billingAddress']) mapped[id] ??= 'never'
-  } else {
+  } else if (type === 2) {
     for (const id of ['script.source', 'script.interpreter', 'script.refs']) mapped[id] ??= 'never'
   }
   return mapped
@@ -277,6 +278,10 @@ export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
       expiryYear: secret.content.expiryYear, billingAddress: secret.content.billingAddress ?? undefined,
       notes: secret.content.notes ?? undefined, fields },
   }
+  if (secret.entryType === 'passkey') return {
+    ...common, entryType: ENTRY_TYPE_PASSKEY,
+    content: { type: ENTRY_TYPE_PASSKEY, passkey: secret.content, notes: secret.content.notes ?? undefined, fields },
+  }
   return {
     ...common, entryType: 2,
     content: {
@@ -339,6 +344,11 @@ export function toMemberSecret(input: {
       expiryYear: input.payload.expiryYear,
       billingAddress: input.payload.billingAddress?.normalize('NFC') ?? null,
       notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
+    },
+  }
+  if (input.payload.type === ENTRY_TYPE_PASSKEY) return {
+    ...common, entryType: 'passkey', content: {
+      ...input.payload.passkey, notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
     },
   }
   return {

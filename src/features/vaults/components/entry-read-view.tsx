@@ -18,6 +18,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   isTotpField,
   type CustomField,
@@ -27,6 +28,7 @@ import {
 } from '../types'
 import { EntryIcon } from './entry-icon'
 import { ENTRY_TYPE_LABEL_KEYS, extractDomain, openExternalUrl } from './entry-presentation'
+import { PasskeyDetails } from './passkey-details'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
 import { useTotp } from '../../../shared/hooks/use-totp'
@@ -77,7 +79,7 @@ export function EntryReadView({
 }: EntryReadViewProps) {
   const { t } = useTranslation()
   const content = secret.content
-  const url = 'url' in content ? content.url ?? '' : ''
+  const url = content.type === ENTRY_TYPE_PASSKEY ? content.passkey.rpId : 'url' in content ? content.url ?? '' : ''
   const customFields = readCustomFields(content)
   const signIn = content.type === ENTRY_TYPE_CREDENTIAL ? readSignInMethods(customFields) : []
   // Same precedence as the editor: a parseable native TOTP wins and keeps every custom field;
@@ -109,7 +111,7 @@ export function EntryReadView({
         {shareAction}
       </EntryIdentityCard>
 
-      <ReadCard>
+      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails passkey={content.passkey} description={description} /> : <ReadCard>
         {description ? <ValueRow label={t('vault.entries.descriptionLabel')} value={description} multiline /> : null}
         {content.type === ENTRY_TYPE_CREDENTIAL ? (
           <>
@@ -167,7 +169,7 @@ export function EntryReadView({
             <ScriptEditor value={content.script} onChange={() => {}} interpreter={content.interpreter} disabled />
           </Row>
         ) : null}
-      </ReadCard>
+      </ReadCard>}
 
       {content.type === ENTRY_TYPE_SCRIPT ? (
         <ScriptContract vaultId={vaultId} refs={content.refs ?? []}
