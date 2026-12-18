@@ -1,6 +1,7 @@
 {
   "common.infoZone": "Information",
   "common.dangerZone": "Danger Zone",
+  "common.warningZone": "Warning Zone",
   "nav.welcomeNamed": "Welcome back, {{name}}",
   "audit.legend.desc.entryShareCreated": "The sender created an independently encrypted copy of the entire supported Entry, including notes, 2FA and custom fields.",
   "audit.legend.desc.entryShareDelivered": "The server released the encrypted package after authorization. This consumes a receipt, but does not confirm display.",
@@ -1781,7 +1782,6 @@
   "security.password.confirmPlaceholder": "Re-enter your new password",
   "security.password.mustDiffer": "New password must be different from the current one",
   "security.password.doNotMatch": "Passwords don't match",
-  "security.password.warningTitle": "Warning zone",
   "security.password.warningBody": "Changing your master password re-encrypts your keys and signs you out on your other devices. Your recovery phrase stays the same. If you forget the new password, only your recovery phrase can restore access.",
   "security.password.save": "Change Password",
   "security.password.saving": "Changing…",
@@ -1799,7 +1799,6 @@
   "security.totp.errorInvalidCode": "Invalid code. Please try again.",
   "security.totp.disabling": "Disabling…",
   "security.totp.disableConfirm": "Disable 2FA",
-  "security.totp.disableWarningTitle": "Warning zone",
   "security.totp.disableWarningBody": "Turning off two-factor authentication makes your account less secure.",
   "security.totp.disableCodeLabel": "Authentication Code",
   "security.totp.codePlaceholder": "123456",

@@ -1,5 +1,6 @@
 {
   "common.dangerZone": "Strefa zagrożenia",
+  "common.warningZone": "Strefa ostrzeżenia",
   "nav.welcomeNamed": "Witaj ponownie, {{name}}",
   "audit.legend.desc.entryShareCreated": "Nadawca utworzył niezależnie zaszyfrowaną kopię całego obsługiwanego wpisu, w tym notatek, 2FA i pól własnych.",
   "audit.legend.desc.entryShareDelivered": "Serwer wydał zaszyfrowaną paczkę po autoryzacji. Zużywa to odbiór z limitu, ale nie potwierdza wyświetlenia.",
@@ -1829,7 +1830,6 @@
   "security.password.confirmPlaceholder": "Wpisz ponownie nowe hasło",
   "security.password.mustDiffer": "Nowe hasło musi różnić się od obecnego",
   "security.password.doNotMatch": "Hasła nie są takie same",
-  "security.password.warningTitle": "Uwaga",
   "security.password.warningBody": "Zmiana hasła głównego ponownie szyfruje Twoje klucze i wylogowuje Cię na innych urządzeniach. Fraza odzyskiwania pozostaje bez zmian. Jeśli zapomnisz nowego hasła, dostęp przywróci tylko fraza odzyskiwania.",
   "security.password.save": "Zmień hasło",
   "security.password.saving": "Zmienianie…",
@@ -1847,7 +1847,6 @@
   "security.totp.errorInvalidCode": "Nieprawidłowy kod. Spróbuj ponownie.",
   "security.totp.disabling": "Wyłączanie…",
   "security.totp.disableConfirm": "Wyłącz 2FA",
-  "security.totp.disableWarningTitle": "Uwaga",
   "security.totp.disableWarningBody": "Wyłączenie uwierzytelniania dwuskładnikowego zmniejsza bezpieczeństwo konta.",
   "security.totp.disableCodeLabel": "Kod uwierzytelniający",
   "security.totp.codePlaceholder": "123456",

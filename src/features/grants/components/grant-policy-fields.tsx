@@ -27,13 +27,13 @@ const POLICY_KINDS: { value: GrantPolicyKind; labelKey: string }[] = [
   { value: 'lifetime', labelKey: 'grants.approve.policyLifetime' },
 ]
 
-export const CHIP_CLASS =
+const CHIP_CLASS =
   'rounded-md border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] ' +
   'px-2 py-1 text-meta font-medium text-[var(--cv-t2)] ' +
   'transition-colors hover:border-[var(--cv-t1)] hover:text-[var(--cv-t1)] ' +
   'disabled:cursor-not-allowed disabled:opacity-40'
 
-export const SELECTED_CHIP_CLASS =
+const SELECTED_CHIP_CLASS =
   'border-[var(--cv-t1)] bg-[var(--cv-card-bg)] text-[var(--cv-t1)]'
 
 export interface GrantPolicyFieldsProps {
