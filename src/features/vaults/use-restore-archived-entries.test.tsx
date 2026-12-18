@@ -107,16 +107,12 @@ describe('useRestoreArchivedEntries', () => {
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
   })
 
-  it('repairs the access of a restored MCP server only with both permissions, and stays restored when that fails', async () => {
+  it('restores an MCP server without sealing access for an Agent key named by the server', async () => {
     mocks.decrypt.mockResolvedValue({ entryType: 'mcp' })
-    mocks.repair.mockRejectedValue(new Error('offline'))
+    useAuthStore.setState({ permissions: PERMISSION_VAULT_MANAGE | PERMISSION_GRANT_MANAGE })
     const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
-    for (const permissions of [PERMISSION_VAULT_MANAGE, PERMISSION_VAULT_MANAGE | PERMISSION_GRANT_MANAGE]) {
-      useAuthStore.setState({ permissions })
-      await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: ['server'], failed: [] }) })
-    }
-    expect(mocks.repair).toHaveBeenCalledTimes(1)
-    expect(mocks.repair).toHaveBeenCalledWith('vault', 'server')
+    await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: ['server'], failed: [] }) })
+    expect(mocks.repair).not.toHaveBeenCalled()
   })
 
   it.each(['mcp', 'key'])('does not restore an older %s than the one in the member index', async (entryType) => {

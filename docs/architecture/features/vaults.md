@@ -86,9 +86,9 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
 
 - A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them
-  again with the same scope: in the same request when a Key changes (one failure saves nothing), and after a restore.
-  Grants marked `needsRefresh` are repaired by the next member with `VaultManage` and `GrantManage` who opens the server.
-  Each grant is repaired on its own; the Agents tab names the Agents it could not help.
+  again with the same scope in the same request when a server or its Key changes (one failure saves nothing). The automatic
+  repair of grants marked `needsRefresh` (`repairMcpGrants`, `useRepairMcpGrants`) is switched off, also after a restore:
+  it would seal for whatever Agent key the server names. It returns with the recipient check of the access package.
 - `currentEntryRevision` of the member index decides which server and Key revision may be sealed. An answer with another
   revision, or an index lower than one this page has seen, stops every grant, repair, Key update, edit and MCP or Key
   restore (`McpEntryChangedError`). New access also needs the revision the member reviewed (`useReviewedMcpRevision`).

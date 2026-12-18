@@ -315,15 +315,12 @@ describe('MCP server agents', () => {
   })
 })
 
-describe('access that could not be repaired', () => {
-  it('names the Agents in the Agents tab and tries again', async () => {
-    const user = userEvent.setup()
-    mocks.repair.mockResolvedValueOnce({ repaired: 0, failedAgentIds: ['agent-1'] }).mockResolvedValue({ repaired: 1, failedAgentIds: [] })
+describe('access of Agents after a change of the server', () => {
+  it('is not sealed again when the server is opened', async () => {
+    useAuthStore.setState({ permissions: 0x7fffffff })
     renderDetail()
-    await user.click(screen.getByRole('tab', { name: 'Agents' }))
-    expect(await screen.findByText('Access could not be renewed for: Deploy Bot')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Reload' }))
-    await waitFor(() => expect(screen.queryByText(/could not be renewed/)).not.toBeInTheDocument())
+    await screen.findByText('Connected')
+    expect(mocks.repair).not.toHaveBeenCalled()
   })
 })
 
