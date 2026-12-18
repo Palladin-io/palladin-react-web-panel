@@ -9,6 +9,8 @@ import { isUnsupportedEntry } from '../../shared/stores/member-sync-store'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import { assertMcpSuccessor } from '../../shared/crypto/mcp-rotation'
+import { McpEntryChangedError } from './mcp/mcp-grant-material'
+import { verifiedEntryRevision } from './sync/entry-revision-floor'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export function useDeleteEntry(vaultId: string) {
@@ -53,6 +55,12 @@ export function useDeleteEntry(vaultId: string) {
           const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
             organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
           })
+          // The tombstone carries this content on, so an MCP server or Key must not be one the device has seen replaced.
+          if ((secret.entryType === 'mcp' || secret.entryType === 'key')
+            && await verifiedEntryRevision(vaultId, entryId) !== detail.currentRevision) {
+            useMemberSyncStore.getState().retry()
+            throw new McpEntryChangedError()
+          }
           assertMcpSuccessor(secret, secret)
           envelopes = await sealCanonicalEntry(coordinates, secret, vaultKey, discoveryKey, 5)
         }
