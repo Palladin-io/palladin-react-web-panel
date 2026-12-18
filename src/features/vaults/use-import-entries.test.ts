@@ -6,6 +6,7 @@ import { useAuthStore } from '../auth'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import type { ParsedEntry } from './import'
 import { getCanonicalEntry } from './api/vault-api'
+import { listGrantableFields } from '@palladin/crypto'
 import { useImportEntries } from './use-import-entries'
 import { VaultLockedError } from './use-create-entry'
 import { entriesQueryKey } from './use-entries'
@@ -498,6 +499,27 @@ describe('useImportEntries', () => {
     expect(grantEnvelopeMock).not.toHaveBeenCalled()
     expect(importEntriesMock.mock.calls[0][1].entries[0].deliveryPolicy).toBe('injectOnly')
     expect(importEntriesMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when an imported card would overwrite an Entry with an active grant', async () => {
+    vi.mocked(getCanonicalEntry).mockResolvedValueOnce({ ...await getCanonicalEntry('vault-1', 'old-1'), deliveryPolicy: 'standard' })
+    activeGrantsMock.mockResolvedValue({ items: [{
+      id: 'grant-1', type: 'granular', entryId: 'old-1', agentId: 'agent-1', agentPublicKey: 'pk', recipientAgentKeyVersion: 2,
+      methods: 'get', expiresAt: null, queryLimit: null,
+      entryScopes: [{ entryId: 'old-1', fieldIds: ['credential.password'], grantEnvelopeRevision: '1', grantKeyVersion: 1 }],
+    }], nextCursor: null })
+    // The core lists no grantable field for a card, so its grant cannot be refreshed.
+    vi.mocked(listGrantableFields).mockReturnValueOnce([])
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1', format: 'palladin-json', creates: [], overwrites: [{ entryId: 'old-1', entry: creditCard('Travel card') }],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toMatchObject({ updatedCount: 0, failed: [{ label: 'Travel card' }] })
+    expect(updateEntryMock).not.toHaveBeenCalled()
   })
 
   it('makes an Entry overwritten by an imported card inject-only', async () => {
