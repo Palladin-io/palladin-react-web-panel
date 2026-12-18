@@ -25,7 +25,7 @@ import type { NotificationItem } from './notifications-api'
  */
 export type DetailRowValue =
   | { kind: 'text'; text: string }
-  | { kind: 'entry'; entry: string; vault: string | null; unsupported?: boolean }
+  | { kind: 'entry'; entry: string; vault: string | null; typeLabelKey?: string }
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'site'; host: string }
@@ -103,8 +103,9 @@ function entryRow(item: NotificationItem): DetailRow {
     ?? (meta(item, 'entryId') ? shortenKey(meta(item, 'entryId')!) : FALLBACK)
   const vault = meta(item, 'vaultName')
     ?? (meta(item, 'vaultId') ? shortenKey(meta(item, 'vaultId')!) : null)
+  const ungrantableType = meta(item, 'entryUngrantableType')
   return { labelKey: 'notifications.card.rowEntry', value: { kind: 'entry', entry, vault,
-    ...(meta(item, 'entryUnsupported') ? { unsupported: true } : {}) } }
+    ...(ungrantableType ? { typeLabelKey: `entries.type.${ungrantableType}` } : {}) } }
 }
 
 /**
@@ -160,6 +161,10 @@ function agentRows(item: NotificationItem): DetailRow[] {
 /** Localized type-name i18n key per type — the CARD TITLE (matches mobile). */
 export function notificationTypeNameKey(type: string): string {
   switch (type) {
+    case 'key_rotation_required':
+      return 'rotation.recommended'
+    case 'key_rotation_completed':
+      return 'rotation.card.doneTitle'
     case 'entry_share_received':
       return 'notifications.type.entryShareReceived'
     case 'grant_pending':
@@ -207,6 +212,26 @@ export function notificationCardPresentation(
   // Every card shows a FIXED 3-row set per type (missing values → em-dash) so
   // the grid stays uniform and never collapses.
   switch (item.type) {
+    case 'key_rotation_required':
+    case 'key_rotation_completed': {
+      const active = item.type === 'key_rotation_required'
+      const ready = meta(item, 'ready')
+      const waiting = active && ready === '0' && meta(item, 'waitingFor')
+      const orphaned = Boolean(meta(item, 'orphaned'))
+      return {
+        header: { kind: 'glyph', glyph: 'lock_reset', tone: active ? 'amber' : 'teal' },
+        titleKey,
+        subtitleKey: !active ? 'rotation.allDone' : waiting ? 'rotation.card.waiting' : orphaned ? 'rotation.others.orphaned' : ready === '0' ? 'rotation.card.running'
+          : ready === '1' ? 'rotation.card.ready_one' : 'rotation.card.readyMany',
+        subtitleAgent: ready ?? null,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          ...(meta(item, 'removed') ? [metaRow(item, 'rotation.reason', 'removed')] : []),
+          ...(orphaned ? [] : [waiting ? metaRow(item, 'rotation.card.waitingFor', 'waitingFor') : metaRow(item, 'rotation.card.vaults', 'vaults')]),
+          ...(active && ready !== '0' ? [i18nRow('rotation.card.tip', 'rotation.card.tipText')] : []),
+        ],
+      }
+    }
     case 'entry_share_received':
       return {
         header: { kind: 'glyph', glyph: 'check_circle', tone: 'teal' },

@@ -1,12 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sealEntryPlaintexts, sealXWingPackageWithRandomness } from '@palladin/crypto-testing'
-import {
-  concatBytes, encodeKeyWrapperContext, encodeUtf8, ENVELOPE_PURPOSE, generateRecipientKeyPairHandle, RECIPIENT_KEY_KIND,
-  recipientFingerprint, sealVaultDerivedEnvelope, sha256Digest, toBase64Url, type CanonicalEntryEnvelopes,
-} from '@palladin/crypto'
+import { sealEntryPlaintexts } from '@palladin/crypto-testing'
+import { generateRecipientKeyPairHandle, type CanonicalEntryEnvelopes } from '@palladin/crypto'
 import { openMemberIndex } from '../../shared/crypto/entry-protocol'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 
@@ -31,6 +26,7 @@ import { useCreateGrant } from '../grants/use-create-grant'
 import { openCurrentMemberEntrySecret } from './sync/current-member-entry-reader'
 import type { MemberSyncCache } from './sync/member-sync-cache'
 import { useMemberSyncStore } from './sync/member-sync-store'
+import { encryptedVault, memberVault, runHook as run } from './vault-test-fixtures'
 import { useDeleteEntry } from './use-delete-entry'
 import { useImportEntries } from './use-import-entries'
 import { useRestoreArchivedEntries } from './use-restore-archived-entries'
@@ -53,28 +49,6 @@ function seal(vaultKey: Uint8Array, target = scope): Envelopes {
   }, { memberIndex: index, memberSecret: secret }, vaultKey)
 }
 
-/** The Vault key wrapped for the Member; its bytes are known only to the test that seals future plaintext. */
-async function memberVault(vaultKey: Uint8Array) {
-  const member = await generateRecipientKeyPairHandle()
-  const descriptor = {
-    protocolVersion: 2, wrapperSuiteId: member.keySuiteId, purpose: 1,
-    scope: { organizationId, vaultId, memberId: '44444444-4444-4444-8444-444444444444' },
-    resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1,
-    recipientKeyKind: RECIPIENT_KEY_KIND.memberEncryption, recipientKeyVersion: 1,
-    recipientFingerprint: recipientFingerprint({
-      keySuiteId: member.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, publicKey: member.publicKey }),
-  }
-  const contextHash = sha256Digest(concatBytes(encodeUtf8('PLDNX2CTX'), encodeKeyWrapperContext(descriptor as never)))
-  return { member, memberVaultKey: { wrappedVaultKey: { descriptor, encodedSealedKeyPackage: toBase64Url(
-    sealXWingPackageWithRandomness(vaultKey, member.publicKey, contextHash, crypto.getRandomValues(new Uint8Array(64)))) } } }
-}
-
-function run<T>(hook: () => T) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  return renderHook(hook, { wrapper }).result
-}
-
 describe('an Entry of a type added by a newer client', () => {
   const vaultKeyBytes = crypto.getRandomValues(new Uint8Array(32))
   let envelopes: Envelopes
@@ -83,19 +57,12 @@ describe('an Entry of a type added by a newer client', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    const { member, memberVaultKey } = await memberVault(vaultKeyBytes)
+    const { member, memberVaultKey } = await memberVault(vaultKeyBytes, scope)
     memberKey = { keySuiteId: member.keySuiteId, keyVersion: 1, privateKey: member.privateKey }
     useAuthStore.setState({ privateKey: member.privateKey, memberKeySuiteId: member.keySuiteId as never, memberKeyVersion: 1 })
     vaultKey = await openMemberVaultKey(memberVaultKey as never, memberKey)
     envelopes = seal(vaultKeyBytes)
-    api.getEncryptedVault.mockResolvedValue({
-      id: vaultId, organizationId, memberVaultKey, memberKeyGeneration: 1, currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1 },
-      discoveryKey: await sealVaultDerivedEnvelope(vaultKey, {
-        protocolVersion: 2, cryptoSuiteId: envelopes.entryKey.descriptor.cryptoSuiteId, purpose: ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk,
-        scope: { organizationId, vaultId }, resourceRevision: '1', keyVersion: 1, memberKeyGeneration: 1,
-        binding: { wrappingVaultKeyVersion: 1 },
-      }, crypto.getRandomValues(new Uint8Array(32))),
-    })
+    api.getEncryptedVault.mockResolvedValue(await encryptedVault(scope, vaultKey, memberVaultKey))
     api.getCanonicalEntry.mockResolvedValue({
       ...scope, id: entryId, state: 'active', currentRevision: '7', memberIndexRevision: '6', currentKeyVersion: 2,
       agentDiscoveryRevisionHighWatermark: '0', deliveryPolicy: 'standard', ...envelopes,

@@ -121,12 +121,14 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
             {subtitle}
           </p>
         </div>
-        <span
-          className="shrink-0 whitespace-nowrap text-micro text-[var(--cv-t3)]"
-          title={formatGrantDate(item.occurredAt)}
-        >
-          {formatRelativeTime(item.occurredAt, t)}
-        </span>
+        {item.occurredAt ? (
+          <span
+            className="shrink-0 whitespace-nowrap text-micro text-[var(--cv-t3)]"
+            title={formatGrantDate(item.occurredAt)}
+          >
+            {formatRelativeTime(item.occurredAt, t)}
+          </span>
+        ) : null}
       </div>
 
       {/* Detail rows — grow to fill so the footer pins to the card bottom */}
@@ -169,7 +171,7 @@ function RowValue({ value }: { value: DetailRowValue }) {
     return (
       <span className="block truncate">
         <span className="font-semibold text-[var(--cv-t1)]">{value.entry}</span>
-        {value.unsupported ? <span> · {t('entries.type.unsupported')}</span> : null}
+        {value.typeLabelKey ? <span> · {t(value.typeLabelKey)}</span> : null}
         {value.vault ? <span> · {value.vault}</span> : null}
       </span>
     )

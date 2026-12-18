@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { defaultAgentVisibilityPolicy } from '../../shared/crypto/entry-draft'
 import { useCreateEntry, VaultLockedError } from './use-create-entry'
+import { SupersededAssetKeyError } from './assets/superseded-asset-key'
 import { ENTRY_TYPE_KEY } from './types'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { entriesQueryKey } from './use-entries'
@@ -38,7 +39,9 @@ vi.mock('./api/vault-api', () => ({
   issueEntryCreationChallenge: mocks.issueChallenge,
 }))
 vi.mock('./assets/encrypted-asset-service', () => ({ encryptAndUploadPresentationAsset: mocks.uploadIcon }))
-vi.mock('./assets/encrypted-asset-api', () => ({ deleteEncryptedAsset: mocks.deleteIcon }))
+vi.mock('./assets/encrypted-asset-api', async (actual) => ({
+  ...await actual<typeof import('./assets/encrypted-asset-api')>(), deleteEncryptedAsset: mocks.deleteIcon,
+}))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('../grants', () => ({ collectActiveFullGrants: mocks.collectGrants }))
 vi.mock('../../shared/crypto/vault-protocol', () => ({
@@ -174,5 +177,25 @@ describe('useCreateEntry', () => {
       2,
     )
     expect(mocks.updateEntry).toHaveBeenCalledOnce()
+  })
+
+  it('re-seals the icon and its revision under the current keys when a rotation superseded the upload', async () => {
+    const rotated = { ...vault, memberKeyGeneration: 3, currentKeyEpoch: { vaultKeyVersion: 5, vdkVersion: 4 } }
+    mocks.getVault.mockResolvedValueOnce(vault).mockResolvedValueOnce(rotated)
+    mocks.uploadIcon.mockRejectedValueOnce(new SupersededAssetKeyError())
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCreateEntry(), { wrapper })
+    result.current.mutate({ ...input, iconFile: new File(['png'], 'icon.png', { type: 'image/png' }) })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(mocks.createEntry).toHaveBeenCalledOnce()
+    const scopes = (mocks.uploadIcon.mock.calls as unknown as [{ scope: Record<string, unknown> }][]).map(([call]) => call.scope)
+    expect(scopes).toMatchObject([{ keyVersion: 4, memberKeyGeneration: 2 }, { keyVersion: 5, memberKeyGeneration: 3 }])
+    expect(scopes[1].assetId).toBe(scopes[0].assetId)
+    expect(mocks.createMaterial).toHaveBeenLastCalledWith(
+      expect.objectContaining({ revision: '2', vaultKeyVersion: 5, vdkVersion: 4, memberKeyGeneration: 3 }),
+      expect.anything(), expect.anything(), expect.anything(), 2,
+    )
+    expect(mocks.deleteIcon).not.toHaveBeenCalled()
   })
 })

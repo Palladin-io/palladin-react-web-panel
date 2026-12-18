@@ -58,16 +58,17 @@ describe('ExportDialog', () => {
     expect(screen.getByText(/contains plaintext secrets/i)).toBeInTheDocument()
   })
 
-  it('counts the unsupported entries left out of the chosen scope', async () => {
+  it('counts passkeys and unsupported entries left out of the chosen scope', async () => {
     const entry = (state: string, entryType: string) => ({ state, payload: { entryType } })
     useMemberSyncStore.setState({ vaults: new Map([['vault-1', { entries: new Map([
       ['a', entry('active', 'unsupported')], ['b', entry('active', 'key')], ['c', entry('archived', 'unsupported')],
+      ['d', entry('active', 'passkey')],
     ]) }]]) as never })
     render(<ExportDialog open vaults={VAULTS} onClose={vi.fn()} />, { wrapper })
     const row = screen.getByText('Entries of unsupported type left out').parentElement!
-    expect(row).toHaveTextContent(/out1$/)
-    await userEvent.click(screen.getByRole('checkbox', { name: /archived/i }))
     expect(row).toHaveTextContent(/out2$/)
+    await userEvent.click(screen.getByRole('checkbox', { name: /archived/i }))
+    expect(row).toHaveTextContent(/out3$/)
     useMemberSyncStore.getState().clear()
   })
 

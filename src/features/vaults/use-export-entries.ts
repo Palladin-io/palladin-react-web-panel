@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
-import { openMemberSecret } from '../../shared/crypto/entry-protocol'
+import { openHistoricalMemberSecret, openMemberSecret } from '../../shared/crypto/entry-protocol'
 import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { wipe, type SecretKeyHandle } from '@palladin/crypto'
@@ -82,15 +82,15 @@ function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
   ])
 }
 
-function isUnsupported(record: MemberIndexRecord): boolean {
-  return record.payload?.entryType === 'unsupported'
+function isLeftOut(record: MemberIndexRecord): boolean {
+  return record.payload?.entryType === 'unsupported' || record.payload?.entryType === 'passkey'
 }
 
-/** Entries of a newer type in the export scope; they cannot be opened here and are left out of the file. */
-export function countUnsupportedEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
+/** Entries in the export scope that no file format here can carry. */
+export function countLeftOutEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
   const states = selectedStates(scope)
   return scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
-    .filter((record) => states.has(record.state) && isUnsupported(record)).length
+    .filter((record) => states.has(record.state) && isLeftOut(record)).length
 }
 
 function toExportEntry(
@@ -162,7 +162,7 @@ async function loadHistory(
       if (rows.length >= MAXIMUM_HISTORY_VERSIONS_PER_ENTRY) {
         throw new ExportProjectionUnavailableError()
       }
-      const secret = await openMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
+      const secret = await openHistoricalMemberSecret(item.entryKey, item.memberSecret, vaultKey, {
         organizationId: detail.organizationId, vaultId: detail.vaultId,
         entryId: detail.id, revision: item.revision,
       })
@@ -219,7 +219,7 @@ export function useExportEntries() {
       const selected = input.vaults.map((target) => {
         const vault = store.vaults.get(target.id)
         if (!vault?.metadata || vault.status !== 'ready') throw new ExportProjectionUnavailableError()
-        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isUnsupported(entry))
+        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isLeftOut(entry))
         if (entries.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
         return { target, vault, metadata: vault.metadata, entries }
       })

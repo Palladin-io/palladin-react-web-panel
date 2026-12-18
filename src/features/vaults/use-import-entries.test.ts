@@ -5,12 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import type { ParsedEntry } from './import'
+import { getCanonicalEntry } from './api/vault-api'
+import { listGrantableFields } from '@palladin/crypto'
 import { useImportEntries } from './use-import-entries'
 import { VaultLockedError } from './use-create-entry'
 import { entriesQueryKey } from './use-entries'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import * as entryDraft from '../../shared/crypto/entry-draft'
+import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 
 const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock, assetsByIdsMock } = vi.hoisted(() => ({
   archiveEntryMock: vi.fn(async () => undefined),
@@ -104,7 +107,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV3: grantEnvelopeMock,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
-  GRANT_DELIVERY_POLICY_NAME: { standard: 'standard', execOnly: 'execOnly' },
+  GRANT_DELIVERY_POLICY_NAME: { standard: 'standard', execOnly: 'execOnly', injectOnly: 'injectOnly' },
   listGrantableFields: vi.fn(() => [{ id: 'credential.username' }, { id: 'credential.password' }]),
   wipe: vi.fn(),
   projectAgentDiscovery: vi.fn(() => null),
@@ -367,6 +370,8 @@ describe('useImportEntries', () => {
     expect(updateEntryMock.mock.calls[0][0]).toBe('vault-1')
     expect(updateEntryMock.mock.calls[0][2].deliveryPolicy).toBe('injectOnly')
     expect(grantEnvelopeMock).toHaveBeenCalledWith(expect.objectContaining({ deliveryPolicy: 2 }))
+    expect(sealCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1' }),
+      expect.anything(), expect.anything(), expect.anything(), 2)
     expect(result.current.data).toEqual({ importedCount: 1, updatedCount: 1, archivedCount: 0, failed: [] })
 
     const keys = invalidateSpy.mock.calls.map((c) => c[0]?.queryKey)
@@ -479,7 +484,7 @@ describe('useImportEntries', () => {
     expect(importEntriesMock.mock.calls[0][1].entries[0].deliveryPolicy).toBe('standard')
   })
 
-  it('defaults an imported card to standard policy without per-grant material', async () => {
+  it('imports a card as inject-only without per-grant material', async () => {
     fullGrantsMock.mockResolvedValue([
       { grantId: 'g1', agentId: 'a1', agentPublicKey: 'pk1', recipientAgentKeyVersion: 1, methods: 'inject' },
     ])
@@ -492,8 +497,42 @@ describe('useImportEntries', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(grantEnvelopeMock).not.toHaveBeenCalled()
-    expect(importEntriesMock.mock.calls[0][1].entries[0].deliveryPolicy).toBe('standard')
+    expect(importEntriesMock.mock.calls[0][1].entries[0].deliveryPolicy).toBe('injectOnly')
     expect(importEntriesMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when an imported card would overwrite an Entry with an active grant', async () => {
+    vi.mocked(getCanonicalEntry).mockResolvedValueOnce({ ...await getCanonicalEntry('vault-1', 'old-1'), deliveryPolicy: 'standard' })
+    activeGrantsMock.mockResolvedValue({ items: [{
+      id: 'grant-1', type: 'granular', entryId: 'old-1', agentId: 'agent-1', agentPublicKey: 'pk', recipientAgentKeyVersion: 2,
+      methods: 'get', expiresAt: null, queryLimit: null,
+      entryScopes: [{ entryId: 'old-1', fieldIds: ['credential.password'], grantEnvelopeRevision: '1', grantKeyVersion: 1 }],
+    }], nextCursor: null })
+    // The core lists no grantable field for a card, so its grant cannot be refreshed.
+    vi.mocked(listGrantableFields).mockReturnValueOnce([])
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1', format: 'palladin-json', creates: [], overwrites: [{ entryId: 'old-1', entry: creditCard('Travel card') }],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toMatchObject({ updatedCount: 0, failed: [{ label: 'Travel card' }] })
+    expect(updateEntryMock).not.toHaveBeenCalled()
+  })
+
+  it('makes an Entry overwritten by an imported card inject-only', async () => {
+    vi.mocked(getCanonicalEntry).mockResolvedValueOnce({ ...await getCanonicalEntry('vault-1', 'old-1'), deliveryPolicy: 'standard' })
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1', format: 'palladin-json', creates: [], overwrites: [{ entryId: 'old-1', entry: creditCard('Travel card') }],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(updateEntryMock.mock.calls[0][2].deliveryPolicy).toBe('injectOnly')
   })
 
   it('attributes Vault key preparation failures without exposing entry contents', async () => {
@@ -542,6 +581,8 @@ describe('useImportEntries', () => {
       baseRevision: '1', memberSecret: {}, memberIndex: {},
     }))
     expect(archiveEntryMock.mock.calls[0][2]).not.toHaveProperty('agentDiscovery')
+    expect(sealCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1' }),
+      expect.anything(), expect.anything(), expect.anything(), 3)
     expect(result.current.data).toEqual({ importedCount: 2, updatedCount: 0, archivedCount: 1, failed: [] })
   })
 

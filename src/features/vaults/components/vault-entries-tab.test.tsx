@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -99,7 +99,7 @@ function publish(entries: MemberIndexRecord[]) {
 
 beforeEach(() => {
   useMemberSyncStore.getState().clear()
-  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {} })
+  useEntriesListUi.setState({ search: {}, scrollTop: {}, lifecycleState: {}, types: {} })
   restoreMutate.mockReset()
   destroyMutate.mockReset()
   fetchDeletedNextPage.mockReset()
@@ -214,6 +214,29 @@ describe('VaultEntriesTab', () => {
     expect(screen.queryByRole('button', { name: /restore/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete permanently/i })).toBeInTheDocument()
+  })
+
+  it('filters by type and finds a passkey by service and account', async () => {
+    const user = userEvent.setup()
+    const passkey = { payload: {
+      schema: 'palladin.member-index.v1', memberLabel: 'Work', entryType: 'passkey',
+      description: null, icon: null, color: null, username: 'alice', urlDomain: 'login.example.com', customIndex: [],
+    } } as const
+    publish([record('entry-a', 'Work', 'active', passkey), record('entry-b', 'Stripe login'), record('entry-d', 'Broken', 'active', { corrupt: true })])
+    render(<VaultEntriesTab vault={VAULT} />)
+    const labels = () => screen.queryAllByTestId('active-entry').map((row) => row.textContent)
+    await user.click(screen.getByRole('button', { name: 'Type' }))
+    await user.click(screen.getByRole('option', { name: 'Passkeys' }))
+    expect(labels()).toEqual(['Work'])
+    await user.click(screen.getByRole('option', { name: 'Passkeys' }))
+    await user.click(screen.getByRole('option', { name: 'Credentials' }))
+    expect(labels()).toEqual(['Stripe login'])
+    await user.click(screen.getByRole('option', { name: 'Credentials' }))
+    for (const query of ['login.example', 'alice']) {
+      await user.clear(screen.getByRole('textbox'))
+      await user.type(screen.getByRole('textbox'), query)
+      await waitFor(() => expect(labels()).toEqual(['Work']))
+    }
   })
 
   it('restores one or selected Archived Entries through the lifecycle mutation', async () => {

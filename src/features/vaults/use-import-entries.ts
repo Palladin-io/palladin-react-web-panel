@@ -1,9 +1,10 @@
+import { deliveryPolicyFor, normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, toStorableImportDraft, type AgentVisibilityPolicy, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV3, encodeMemberSecret, GRANT_DELIVERY_POLICY, GRANT_DELIVERY_POLICY_NAME, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
+  buildCanonicalGrantEnvelopeV3, encodeMemberSecret, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
   KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
@@ -446,7 +447,7 @@ export function useImportEntries() {
                 encryptedChunk.push({
                   entryId,
                   ...material,
-                  deliveryPolicy: isScript(entry) ? GRANT_DELIVERY_POLICY_NAME.execOnly : GRANT_DELIVERY_POLICY_NAME.standard,
+                  deliveryPolicy: deliveryPolicyFor(entry.type),
                 })
                 labelsByEntryId.set(entryId, entry.label)
                 if (entry.sourceId && resolvableSourceIds.has(entry.sourceId)) {
@@ -478,7 +479,7 @@ export function useImportEntries() {
               const envelopes = await sealCanonicalEntry({
                 organizationId: detail.organizationId, vaultId: detail.vaultId, entryId,
                 revision: (BigInt(detail.currentRevision) + 1n).toString(),
-                entryKeyRevision: (BigInt(detail.entryKey.descriptor.resourceRevision) + 1n).toString(),
+                entryKeyRevision: '1',
                 entryKeyVersion: detail.currentKeyVersion + 1,
                 memberIndexRevision: (BigInt(detail.memberIndexRevision) + 1n).toString(),
                 vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
@@ -512,7 +513,7 @@ export function useImportEntries() {
           const envelopes = await sealCanonicalEntry({
             organizationId: detail.organizationId, vaultId: detail.vaultId, entryId,
             revision: nextRevision,
-            entryKeyRevision: (BigInt(detail.entryKey.descriptor.resourceRevision) + 1n).toString(),
+            entryKeyRevision: '1',
             entryKeyVersion: detail.currentKeyVersion + 1,
             memberIndexRevision: (BigInt(detail.memberIndexRevision) + 1n).toString(),
             agentDiscoveryRevision: (BigInt(detail.agentDiscoveryRevisionHighWatermark) + 1n).toString(),
@@ -520,6 +521,7 @@ export function useImportEntries() {
             vdkVersion: vault.currentKeyEpoch.vdkVersion,
             memberKeyGeneration: vault.memberKeyGeneration,
           }, nextSecret, vaultKey, entryDiscoveryKey, 2)
+          const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), detail.deliveryPolicy)
           const material = {
             baseRevision: detail.currentRevision,
             newEntryKey: envelopes.entryKey,
@@ -527,7 +529,7 @@ export function useImportEntries() {
             memberIndex: envelopes.memberIndex,
             agentDiscoveryChanged,
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
-            deliveryPolicy: detail.deliveryPolicy,
+            deliveryPolicy,
             grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
           }
           const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
@@ -556,7 +558,7 @@ export function useImportEntries() {
               memberKeyGeneration: vault.memberKeyGeneration,
               recipientKeyVersion: grant.recipientAgentKeyVersion,
               approvedMethods: grantMethodsMask(methods),
-              deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
+              deliveryPolicy: GRANT_DELIVERY_POLICY[deliveryPolicy],
               ...(grant.expiresAt ? { expiresAt: grant.expiresAt } : {}),
               ...(grant.queryLimit !== null && grant.queryLimit !== undefined
                 ? { remainingUses: grant.queryLimit - (grant.queryCount ?? 0) }
@@ -581,6 +583,8 @@ export function useImportEntries() {
                 organizationId: detail.organizationId, vaultId: detail.vaultId,
                 entryId: detail.id, revision: detail.currentRevision,
               })
+              // An import never writes a passkey, and replacing one would destroy its key.
+              if (previous.entryType === 'passkey') throw new ImportRefusal('typeMismatch')
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')

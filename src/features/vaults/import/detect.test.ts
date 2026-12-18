@@ -331,7 +331,7 @@ describe('parseText — Palladin round-trip formats', () => {
     'name,url,username,password,note,totp,folder,state,revision,historical,type\n'
     + `GitHub,https://github.com,octocat,pw,,,Dev,active,1,false,${type}`
 
-  it.each(['futureType', '9'])('skips a palladin-csv row of the unknown type %s', (type) => {
+  it.each(['futureType', '9', 'passkey', '4'])('skips a palladin-csv row of the type %s', (type) => {
     const result = parseText(nativeCsv(type))
     expect(result.format).toBe('palladin-csv')
     expect(result.entries).toEqual([])

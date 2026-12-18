@@ -5,6 +5,7 @@ import {
   buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
+import { normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
@@ -143,6 +144,7 @@ export async function prepareCanonicalEntryUpdate(
     const nextDiscovery = projectAgentDiscovery(nextSecret)
     const previousDiscovery = projectAgentDiscovery(previousSecret)
     const agentDiscoveryChanged = JSON.stringify(nextDiscovery) !== JSON.stringify(previousDiscovery)
+    const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), detail.deliveryPolicy)
     const envelopes = await sealCanonicalEntry({
       organizationId: detail.organizationId, vaultId, entryId: targetEntryId,
       revision: nextRevision,
@@ -163,7 +165,7 @@ export async function prepareCanonicalEntryUpdate(
       memberIndex: envelopes.memberIndex,
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
-      deliveryPolicy: detail.deliveryPolicy,
+      deliveryPolicy,
       grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }
@@ -196,7 +198,7 @@ export async function prepareCanonicalEntryUpdate(
             memberKeyGeneration: vault.memberKeyGeneration,
             recipientKeyVersion: grant.recipientAgentKeyVersion,
             approvedMethods,
-            deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
+            deliveryPolicy: GRANT_DELIVERY_POLICY[deliveryPolicy],
             ...(grant.expiresAt ? { expiresAt: grant.expiresAt } : {}),
             ...(grant.queryLimit !== null && grant.queryLimit !== undefined
               ? { remainingUses: grant.queryLimit - (grant.queryCount ?? 0) }

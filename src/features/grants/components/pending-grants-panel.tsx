@@ -23,7 +23,7 @@ import { DenyGrantDialog } from './deny-grant-dialog'
 import { formatGrantDate, formatRelativeTime } from './grant-format'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
-import { isUnsupportedEntry, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
+import { ungrantableEntryType, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 
 export interface PendingGrantsPanelProps {
   /**
@@ -239,7 +239,7 @@ function PendingGrantCard({
   disabled: boolean
 }) {
   const { t } = useTranslation()
-  const unsupported = useMemberSyncStore((state) => isUnsupportedEntry(state.vaults, grant.vaultId, grant.entryId))
+  const ungrantableType = useMemberSyncStore((state) => ungrantableEntryType(state.vaults, grant.vaultId, grant.entryId))
   // Names are the primary content — never show a raw id as the main label.
   const entryLabel = grant.entryLabel ?? t('grants.unknownTarget')
   const agentName = grant.agentName ?? t('grants.unknownAgent')
@@ -284,7 +284,7 @@ function PendingGrantCard({
           ) : (
             <span className="font-medium text-[var(--cv-t1)]">{entryLabel}</span>
           )}
-          {unsupported ? <span className="text-[var(--cv-t3)]"> · {t('entries.type.unsupported')}</span> : null}
+          {ungrantableType ? <span className="text-[var(--cv-t3)]"> · {t(`entries.type.${ungrantableType}`)}</span> : null}
         </DetailRow>
 
         <DetailRow label={t('grants.pending.rowRequested')}>
@@ -318,7 +318,7 @@ function PendingGrantCard({
           variant="positive"
           size="sm"
           onClick={onApprove}
-          disabled={disabled || unsupported || !isApprovableGrantType(grant.type)}
+          disabled={disabled || ungrantableType !== null || !isApprovableGrantType(grant.type)}
           className="flex-1"
         >
           {t('grants.approve.action')}

@@ -40,7 +40,7 @@ import {
   useNotificationsSummary,
   useWebPush,
 } from '../features/notifications'
-import { MemberSyncProvider, RotationProvider } from '../features/vaults'
+import { MemberSyncProvider, pendingRotationCount, RotationHost, useRotationNotifications } from '../features/vaults'
 import { ApproverKeyReconciler } from '../features/submissions'
 import { ExtensionConnectedToast } from '../features/extension-connect'
 
@@ -176,30 +176,25 @@ function AuthenticatedContent() {
       {standaloneAuthSurface ? (
         <Outlet />
       ) : (
-        <RotationProvider
-          enabled={Boolean(accessToken) && !isVaultLocked}
-          memberId={memberId}
-          memberPrivateKey={memberPrivateKey}
-        >
-          <SignalRProvider>
-            <ApproverKeyReconciler />
-            <ExtensionConnectedToast />
-            <div
-              className="app-shell flex h-dvh overflow-hidden"
-              data-palladin-ignore="true"
-              style={{ background: 'var(--cv-page-bg)' }}
-            >
-              <AppSidebar currentPath={sidebarPath} />
-              <main className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <AppNavbar displayName={account.data?.displayName || account.data?.email} />
-                <PrivacyPrompt fallback={<WaitlistDeveloperBenefitDialog />} />
-                <div className="app-content subtle-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-                  <Outlet />
-                </div>
-              </main>
-            </div>
-          </SignalRProvider>
-        </RotationProvider>
+        <SignalRProvider>
+          <ApproverKeyReconciler />
+          <RotationHost />
+          <ExtensionConnectedToast />
+          <div
+            className="app-shell flex h-dvh overflow-hidden"
+            data-palladin-ignore="true"
+            style={{ background: 'var(--cv-page-bg)' }}
+          >
+            <AppSidebar currentPath={sidebarPath} />
+            <main className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              <AppNavbar displayName={account.data?.displayName || account.data?.email} />
+              <PrivacyPrompt fallback={<WaitlistDeveloperBenefitDialog />} />
+              <div className="app-content subtle-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+                <Outlet />
+              </div>
+            </main>
+          </div>
+        </SignalRProvider>
       )}
     </MemberSyncProvider>
   )
@@ -296,9 +291,10 @@ function AppSidebar({ currentPath }: AppSidebarProps) {
 
   // Attention badges reuse the keys SignalR invalidates, so counts update live.
   const notificationsSummary = useNotificationsSummary()
+  const rotationItems = useRotationNotifications()
   const agents = useAgents()
   const navBadges: Record<string, number> = {
-    inbox: notificationsSummary.data?.unreadCount ?? 0,
+    inbox: (notificationsSummary.data?.unreadCount ?? 0) + pendingRotationCount(rotationItems),
     agents:
       agents.data?.filter((a) => a.status === AGENT_STATUS_PENDING).length ?? 0,
   }

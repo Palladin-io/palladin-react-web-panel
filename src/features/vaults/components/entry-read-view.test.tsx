@@ -1,14 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
 import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   type EntryPlaintext,
 } from '../types'
 import { EntryReadView } from './entry-read-view'
+import { HistoricalEntryForm } from './historical-entry-form'
 
 vi.mock('./script-editor', () => ({
   ScriptEditor: ({ value }: { value: string }) => <pre data-testid="script-editor">{value}</pre>,
@@ -75,6 +77,30 @@ describe('EntryReadView', () => {
     expect(screen.queryByText('sk-test-value')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy key' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /open website/i })).toBeInTheDocument()
+  })
+
+  it('shows a passkey in details and history with its key hidden and no password row', () => {
+    const value = secret({ type: ENTRY_TYPE_PASSKEY, notes: 'recovery codes', passkey: {
+      credentialId: 'credential', rpId: 'login.example.com', rpName: null, userHandle: null, username: 'alice', userDisplayName: null,
+      algorithm: -7, privateKey: 'fixture-private-key', createdAt: null, notes: 'recovery codes', customFields: [],
+    } }, { description: 'Work account' })
+    const expectHidden = () => {
+      expect(screen.getByText('login.example.com')).toBeInTheDocument()
+      expect(screen.getByText('alice')).toBeInTheDocument()
+      expect(screen.queryByText('fixture-private-key')).not.toBeInTheDocument()
+      expect(screen.queryByText('Password')).not.toBeInTheDocument()
+    }
+    renderView(value)
+    expectHidden()
+    expect(screen.getByText('Work account')).toBeInTheDocument()
+    expect(screen.getByText('recovery codes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /open website/i })).toBeInTheDocument()
+    cleanup()
+
+    render(<HistoricalEntryForm revision="1" secret={value} />)
+    expectHidden()
+    expect(screen.getByDisplayValue('Passkey')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('recovery codes')).toBeInTheDocument()
   })
 
   it('shows the Script contract: code, injected data, parameters and result return', () => {
