@@ -7,7 +7,7 @@ describe('GrantMethodsSelect', () => {
   it('summarises selected methods on the trigger and stays compact (options hidden until opened)', () => {
     render(<GrantMethodsSelect idPrefix="t" value={['exec', 'inject']} onChange={vi.fn()} />)
     // Summary on the trigger.
-    expect(screen.getByRole('combobox')).toHaveTextContent(/Exec, Inject/)
+    expect(screen.getByRole('combobox')).toHaveTextContent(/Palladin extension, Script/)
     // Options are not rendered until the dropdown is opened.
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
@@ -20,7 +20,7 @@ describe('GrantMethodsSelect', () => {
     await user.click(screen.getByRole('combobox'))
     expect(screen.getByRole('listbox')).toBeInTheDocument()
 
-    await user.click(screen.getByText(/Get \(plaintext\)/i))
+    await user.click(screen.getByText(/^Direct$/))
     expect(onChange).toHaveBeenCalledWith(['exec', 'get'])
   })
 
@@ -45,6 +45,39 @@ describe('GrantMethodsSelect', () => {
 
   it('shows a placeholder when nothing is selected', () => {
     render(<GrantMethodsSelect idPrefix="t" value={[]} onChange={vi.fn()} />)
-    expect(screen.getByRole('combobox')).toHaveTextContent(/Select how the agent/i)
+    expect(screen.getByRole('combobox')).toHaveTextContent(/Select delivery/i)
+  })
+  it('selects the explicit set of every channel with All, never an open-ended flag', async () => {
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(<GrantMethodsSelect idPrefix="t" value={[]} onChange={onChange} />)
+    await user.click(screen.getByRole('combobox'))
+    await user.click(screen.getByText(/^All$/))
+    expect(onChange).toHaveBeenCalledWith(['inject', 'exec', 'hermes', 'playwright', 'get'])
+  })
+
+  it('does not offer All when the request limits the channels', async () => {
+    const user = userEvent.setup()
+    render(
+      <GrantMethodsSelect idPrefix="t" value={['exec']} allowed={['exec', 'get']} onChange={vi.fn()} />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.queryByText(/^All$/)).not.toBeInTheDocument()
+  })
+
+  it('summarises every selected channel as All and clears them on a second click', async () => {
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <GrantMethodsSelect
+        idPrefix="t"
+        value={['get', 'exec', 'inject', 'hermes', 'playwright']}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByRole('combobox')).toHaveTextContent(/^All$/)
+    await user.click(screen.getByRole('combobox'))
+    await user.click(screen.getByRole('option', { name: /^All/ }).querySelector('button')!)
+    expect(onChange).toHaveBeenCalledWith([])
   })
 })
