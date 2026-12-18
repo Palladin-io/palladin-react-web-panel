@@ -1,11 +1,10 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useId, useState, type MouseEvent, type ReactNode } from 'react'
+import { useId, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { FieldFeedback } from '../../../shared/components/form-field'
 import { WarningZone } from '../../../shared/components/warning-zone'
-import { CHIP_CLASS, SELECTED_CHIP_CLASS } from './grant-policy-fields'
 import {
   GRANT_METHODS_DISPLAY_ORDER,
   GRANT_METHOD_DESC_KEY,
@@ -25,14 +24,6 @@ export interface GrantMethodsSelectProps {
   onChange: (methods: GrantMethod[]) => void
 }
 
-type Variant = 'list' | 'inline' | 'chips'
-
-// Design-only switch for comparing the three selector layouts in the workbench.
-function designVariant(): Variant {
-  const v = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('methods')
-  return v === 'inline' || v === 'chips' ? v : 'list'
-}
-
 const WARNING_ICON_CLASS = 'text-[#D4820A] dark:text-[#F0C040]'
 
 export function GrantMethodsSelect({
@@ -47,7 +38,6 @@ export function GrantMethodsSelect({
   const { t } = useTranslation()
   const listId = useId()
   const [open, setOpen] = useState(false)
-  const variant = designVariant()
 
   const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
   const restricted = selectable.length < GRANT_METHODS_DISPLAY_ORDER.length
@@ -78,74 +68,14 @@ export function GrantMethodsSelect({
     </span>
   )
 
-  const optionRows = (asListbox: boolean) => {
-    const press = (fn: () => void) =>
-      asListbox
-        ? {
-            onMouseDown: (e: MouseEvent) => {
-              // Keep focus on the trigger so the popup stays open for multi-select.
-              e.preventDefault()
-              fn()
-            },
-          }
-        : { onClick: fn }
-    const mark = (checked: boolean, canSelect = true) =>
-      asListbox ? (
-        <span className="mt-0.5 w-4 shrink-0">{checked && <Icon name="check" size={16} color="var(--cv-t1)" />}</span>
-      ) : (
-        <input
-          type="checkbox"
-          tabIndex={-1}
-          readOnly
-          checked={checked}
-          disabled={!canSelect || disabled}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--cv-success)]"
-        />
-      )
-    return (
-      <>
-        <li role="option" aria-selected={allSelected}>
-          <button
-            type="button"
-            disabled={disabled || selectable.length === 0}
-            {...press(toggleAll)}
-            className="flex w-full items-start gap-2 border-b border-[var(--cv-border)] px-3 py-2 text-left
-              transition-colors hover:bg-[var(--cv-list-item-hover)]"
-          >
-            {mark(allSelected)}
-            <span className="flex flex-col gap-0.5">
-              <span className="text-ui font-medium text-[var(--cv-t1)]">{t('grants.methods.allLabel')}</span>
-              <span className="text-meta leading-snug text-[var(--cv-t3)]">{allDesc}</span>
-            </span>
-          </button>
-        </li>
-        {GRANT_METHODS_DISPLAY_ORDER.map((method) => {
-          const checked = value.includes(method)
-          const canSelect = selectable.includes(method)
-          return (
-            <li key={method} role="option" aria-selected={checked}>
-              <button
-                type="button"
-                disabled={!canSelect || disabled}
-                {...press(() => canSelect && toggle(method))}
-                className="flex w-full items-start gap-2 px-3 py-2 text-left
-                  transition-colors hover:bg-[var(--cv-list-item-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {mark(checked, canSelect)}
-                <span className="flex flex-col gap-0.5">
-                  <span className="flex items-center gap-1.5 text-ui font-medium text-[var(--cv-t1)]">
-                    {label(method)}
-                    {requested?.includes(method) && <MetadataBadge>{t('grants.methods.requested')}</MetadataBadge>}
-                  </span>
-                  <span className="text-meta leading-snug text-[var(--cv-t3)]">{t(GRANT_METHOD_DESC_KEY[method])}</span>
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </>
-    )
+  const pressKeepingFocus = (fn: () => void) => (e: MouseEvent) => {
+    // Keep focus on the trigger so the popup stays open for multi-select.
+    e.preventDefault()
+    fn()
   }
+  const checkMark = (checked: boolean) => (
+    <span className="mt-0.5 w-4 shrink-0">{checked && <Icon name="check" size={16} color="var(--cv-t1)" />}</span>
+  )
 
   const heading = (
     <div className="mb-1 flex items-center gap-1">
@@ -161,42 +91,7 @@ export function GrantMethodsSelect({
     </div>
   )
 
-  let control
-  if (variant === 'inline') {
-    control = (
-      <ul
-        id={`${idPrefix}-methods`}
-        role="listbox"
-        aria-multiselectable="true"
-        aria-label={t('grants.methods.legend')}
-        className="rounded-lg border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] py-1"
-      >
-        {optionRows(false)}
-      </ul>
-    )
-  } else if (variant === 'chips') {
-    const chip = (key: string, pressed: boolean, canSelect: boolean, onClick: () => void, content: ReactNode) => (
-      <button
-        key={key}
-        type="button"
-        aria-pressed={pressed}
-        disabled={!canSelect || disabled}
-        onClick={onClick}
-        className={`${CHIP_CLASS} inline-flex items-center justify-center gap-1.5 ${pressed ? SELECTED_CHIP_CLASS : ''}`}
-      >
-        {content}
-      </button>
-    )
-    control = (
-      <div id={`${idPrefix}-methods`} role="group" aria-label={t('grants.methods.legend')} className="grid grid-cols-3 gap-1.5">
-        {chip('all', allSelected, selectable.length > 0, toggleAll, t('grants.methods.allLabel'))}
-        {GRANT_METHODS_DISPLAY_ORDER.map((method) =>
-          chip(method, value.includes(method), selectable.includes(method), () => toggle(method), label(method)),
-        )}
-      </div>
-    )
-  } else {
-    control = (
+  const control = (
       <div className="relative">
         <button
           id={`${idPrefix}-methods`}
@@ -230,12 +125,49 @@ export function GrantMethodsSelect({
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
-            {optionRows(true)}
+            <li role="option" aria-selected={allSelected}>
+              <button
+                type="button"
+                disabled={selectable.length === 0}
+                onMouseDown={pressKeepingFocus(toggleAll)}
+                className="flex w-full items-start gap-2 border-b border-[var(--cv-border)] px-3 py-2 text-left
+                  transition-colors hover:bg-[var(--cv-list-item-hover)]"
+              >
+                {checkMark(allSelected)}
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-ui font-medium text-[var(--cv-t1)]">{t('grants.methods.allLabel')}</span>
+                  <span className="text-meta leading-snug text-[var(--cv-t3)]">{allDesc}</span>
+                </span>
+              </button>
+            </li>
+            {GRANT_METHODS_DISPLAY_ORDER.map((method) => {
+              const checked = value.includes(method)
+              const canSelect = selectable.includes(method)
+              return (
+                <li key={method} role="option" aria-selected={checked}>
+                  <button
+                    type="button"
+                    disabled={!canSelect}
+                    onMouseDown={pressKeepingFocus(() => canSelect && toggle(method))}
+                    className="flex w-full items-start gap-2 px-3 py-2 text-left
+                      transition-colors hover:bg-[var(--cv-list-item-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {checkMark(checked)}
+                    <span className="flex flex-col gap-0.5">
+                      <span className="flex items-center gap-1.5 text-ui font-medium text-[var(--cv-t1)]">
+                        {label(method)}
+                        {requested?.includes(method) && <MetadataBadge>{t('grants.methods.requested')}</MetadataBadge>}
+                      </span>
+                      <span className="text-meta leading-snug text-[var(--cv-t3)]">{t(GRANT_METHOD_DESC_KEY[method])}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
-    )
-  }
+  )
 
   return (
     <div>
