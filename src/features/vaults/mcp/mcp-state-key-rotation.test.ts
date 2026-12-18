@@ -15,7 +15,8 @@ vi.mock('../sync/entry-revision-floor', () => ({ verifiedEntryRevision: async ()
 vi.mock('../sync/member-sync-store', () => ({ currentEntryRevision: () => mocks.revision(), useMemberSyncStore: { getState: () => ({ retry: vi.fn() }) } }))
 
 import { useAuthStore } from '../../auth'
-import { McpAccessNotEndedError, rotateMcpServerStateKey } from './mcp-state-key-rotation'
+import { readEndedMcpGrants } from './ended-mcp-grants'
+import { endedMcpAccessKey, McpAccessNotEndedError, resumeEndedMcpAccess, rotateMcpServerStateKey, useEndedMcpAccessStore } from './mcp-state-key-rotation'
 
 const { vaultId, entryId, organizationId } = MCP_SCOPE
 const ENDED = '3a5e0000-0000-4000-8000-0000000000e1'
@@ -25,7 +26,7 @@ const state = mcpVector('token-state')
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useAuthStore.setState({ privateKey: testKey(1), memberKeyVersion: 1, cryptoSessionGeneration: 7, permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
+  useAuthStore.setState({ userId: crypto.randomUUID(), privateKey: testKey(1), memberKeyVersion: 1, cryptoSessionGeneration: 7, permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
   mocks.revision.mockReturnValue('3')
   mocks.entry.mockImplementation(async () => ({ id: entryId, vaultId, organizationId, currentRevision: mocks.revision(), entryKey: {}, memberSecret: {} }))
   mocks.server.mockResolvedValue({ policyRevision: policy.context.revision, policy: policy.envelope, tokenState: state.envelope })
@@ -41,6 +42,7 @@ describe('ending MCP access', () => {
     expect(rotation).toMatchObject({ newStateKeyVersion: 2, expectedPolicyRevision: policy.context.revision, leaseToken: 'lease', expectedStateRevision: state.context.revision })
     expect(rotation.tokenState).toBeDefined()
     expect(mocks.prepare.mock.calls[0][1].mcpGrants).toEqual({ excludeGrantIds: new Set([ENDED]), copyStateKeyVersion: 1 })
+    expect(await readEndedMcpGrants()).toEqual([])
   })
 
   it('rotates again after a lost race until its own rotation is committed', async () => {
@@ -51,18 +53,40 @@ describe('ending MCP access', () => {
     expect(mocks.prepare.mock.calls[1][1].mcpGrants.excludeGrantIds).toEqual(new Set([ENDED]))
   })
 
-  it('says so when Palladin still wants a package for the ended grant', async () => {
+  it('says so when Palladin still wants a package for the ended grant, and keeps the revocation for later', async () => {
     mocks.rotate.mockRejectedValue(conflict('mcp-grant-refresh-incomplete'))
     await expect(rotateMcpServerStateKey(vaultId, entryId, ENDED)).rejects.toThrow(McpAccessNotEndedError)
+    expect(await readEndedMcpGrants()).toEqual([{ vaultId, entryId, grantId: ENDED }])
+    expect(useEndedMcpAccessStore.getState().failed.has(endedMcpAccessKey(vaultId, entryId))).toBe(true)
+  })
+
+  it('shows any failure while a revocation is pending, and the next unlock finishes it', async () => {
+    mocks.prepare.mockRejectedValueOnce(new Error('offline'))
+    await expect(rotateMcpServerStateKey(vaultId, entryId, ENDED)).rejects.toThrow('offline')
+    expect(useEndedMcpAccessStore.getState().failed.has(endedMcpAccessKey(vaultId, entryId))).toBe(true)
+
+    await resumeEndedMcpAccess()
+    expect(mocks.prepare.mock.calls.at(-1)![1].mcpGrants.excludeGrantIds).toEqual(new Set([ENDED]))
+    expect(mocks.rotate).toHaveBeenCalledTimes(1)
+    expect(await readEndedMcpGrants()).toEqual([])
+    expect(useEndedMcpAccessStore.getState().failed.size).toBe(0)
+  })
+
+  it('rotates nothing when no revocation is pending and Palladin does not ask', async () => {
+    await rotateMcpServerStateKey(vaultId, entryId)
+    expect(mocks.rotate).not.toHaveBeenCalled()
+    mocks.server.mockResolvedValue({ policyRevision: policy.context.revision, policy: policy.envelope, tokenState: null, stateKeyRotationRequired: true })
+    await rotateMcpServerStateKey(vaultId, entryId)
+    expect(mocks.rotate).toHaveBeenCalledTimes(1)
   })
 
   it('needs no lease for a server without a token state, and nothing without both permissions', async () => {
     mocks.server.mockResolvedValue({ policyRevision: policy.context.revision, policy: policy.envelope, tokenState: null })
-    await rotateMcpServerStateKey(vaultId, entryId)
+    await rotateMcpServerStateKey(vaultId, entryId, ENDED)
     expect(mocks.lease).not.toHaveBeenCalled()
     expect(mocks.rotate.mock.calls[0][2]).not.toHaveProperty('tokenState')
     useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE })
-    await rotateMcpServerStateKey(vaultId, entryId)
+    await rotateMcpServerStateKey(vaultId, entryId, ENDED)
     expect(mocks.rotate).toHaveBeenCalledTimes(1)
   })
 })

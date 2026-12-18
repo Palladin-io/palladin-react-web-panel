@@ -80,6 +80,16 @@ export interface MemberSyncCache {
   readRevisionFloor(userId: string, vaultId: string, entryId: string): Promise<string | null>
   /** Only when the member removes the account from this device, never at sign-out or because of an answer of the server. */
   removeRevisionFloors(userId: string): Promise<void>
+  /** A grant this member revoked whose server keys have not changed yet; kept until that change commits. */
+  addEndedMcpGrant(userId: string, grant: EndedMcpGrant): Promise<void>
+  readEndedMcpGrants(userId: string): Promise<EndedMcpGrant[]>
+  removeEndedMcpGrants(userId: string, grantIds: Iterable<string>): Promise<void>
+}
+
+export interface EndedMcpGrant {
+  vaultId: string
+  entryId: string
+  grantId: string
 }
 
 export class MemberSyncCacheQuotaError extends Error {
@@ -90,10 +100,11 @@ export class MemberSyncCacheQuotaError extends Error {
 }
 
 const DATABASE_NAME = 'palladin-vault-ciphertext-cache'
-const DATABASE_VERSION = 5
+const DATABASE_VERSION = 6
 const VAULT_STORE = 'member-vaults'
 const ITEM_STORE = 'member-items'
 const FLOOR_STORE = 'entry-revision-floors'
+const ENDED_MCP_GRANT_STORE = 'ended-mcp-grants'
 const USER_INDEX = 'userId'
 const SCOPE_NAMESPACE_INDEX = 'scopeNamespace'
 const MAXIMUM_PROFILE_CACHE_BYTES = 512 * 1024 * 1024
@@ -157,6 +168,9 @@ function openDatabase(databaseName: string): Promise<IDBDatabase> {
       }
       if (event.oldVersion < 5) {
         database.createObjectStore(FLOOR_STORE, { keyPath: ['userId', 'vaultId', 'entryId'] }).createIndex(USER_INDEX, 'userId')
+      }
+      if (event.oldVersion < 6) {
+        database.createObjectStore(ENDED_MCP_GRANT_STORE, { keyPath: ['userId', 'grantId'] }).createIndex(USER_INDEX, 'userId')
       }
     }
     operation.onsuccess = () => resolve(operation.result)
@@ -645,6 +659,32 @@ export class IndexedDbMemberSyncCache implements MemberSyncCache {
     await done
   }
 
+  async addEndedMcpGrant(userId: string, grant: EndedMcpGrant): Promise<void> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    await request(transaction.objectStore(ENDED_MCP_GRANT_STORE).put({ userId, ...grant }))
+    await done
+  }
+
+  async readEndedMcpGrants(userId: string): Promise<EndedMcpGrant[]> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readonly')
+    const done = transactionDone(transaction)
+    const records = await request(transaction.objectStore(ENDED_MCP_GRANT_STORE).index(USER_INDEX).getAll(userId)) as (EndedMcpGrant & { userId: string })[]
+    await done
+    return records.map(({ vaultId, entryId, grantId }) => ({ vaultId, entryId, grantId }))
+  }
+
+  async removeEndedMcpGrants(userId: string, grantIds: Iterable<string>): Promise<void> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    const store = transaction.objectStore(ENDED_MCP_GRANT_STORE)
+    for (const grantId of grantIds) await request(store.delete([userId, grantId]))
+    await done
+  }
+
   async removeMissingVaults(userId: string, retainedVaultIds: ReadonlySet<string>): Promise<void> {
     const database = await this.getDatabase()
     const readTransaction = database.transaction(VAULT_STORE, 'readonly')
@@ -666,4 +706,8 @@ if (memberSyncCache) {
   registerClientProfileCleanup((userId) => memberSyncCache.removeUser(userId))
   // The floor holds only IDs and numbers; after sign-out it still protects the next session against old data.
   registerAccountRemovalCleanup((userId) => memberSyncCache.removeRevisionFloors(userId))
+  // Pending revocations survive sign-out too: the next unlock finishes changing the server keys.
+  registerAccountRemovalCleanup(async (userId) => {
+    await memberSyncCache.removeEndedMcpGrants(userId, (await memberSyncCache.readEndedMcpGrants(userId)).map(({ grantId }) => grantId))
+  })
 }

@@ -44,7 +44,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
   useRepairMcpGrants(head)
-  useMcpStateKeyRotation(head, detail.data?.stateKeyRotationRequired)
+  const endingAccess = useMcpStateKeyRotation(head, detail.data?.stateKeyRotationRequired)
   const renewal = useMcpAccessRenewal(head)
   const agents = useAgents()
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
@@ -78,6 +78,11 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
       )}
       <DetailTabBar tabs={tabs} active={tab} onChange={setTab} ariaLabel={t('vault.entry.detail.tabsLabel')} wide={hideHeader} actions={actions} />
       {detail.data?.olderThanSeen ? <div className="mb-3.5"><McpOlderDataNotice /></div> : null}
+      {endingAccess.failed && (tab === 'details' || tab === 'agents') ? (
+        <div className="mb-3.5">
+          <ErrorState message={t('mcp.access.notEnded')} retryLabel={t('mcp.access.endAgain')} onRetry={endingAccess.retry} />
+        </div>
+      ) : null}
       {editing && tab === 'details' ? (
         <div className="mb-3.5">
           <McpEntryEditForm head={head} entry={entry} description={detail.data ? detail.data.description ?? '' : editing.description} onDone={() => setEditing(null)} />

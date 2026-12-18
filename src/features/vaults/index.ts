@@ -35,6 +35,7 @@ export { useEntriesInfinite, useAllEntries, useEntryDetail } from './use-entries
 export { useCreateEntry } from './use-create-entry'
 export { MemberSyncProvider } from './sync/member-sync-provider'
 export { RotationHost } from './rotation/rotation-dialog'
+export { EndedMcpAccessResumer } from './mcp/ended-mcp-access-resumer'
 export { pendingRotationCount, useRotationNotifications } from './rotation/use-key-rotation'
 export { AllKeysZone } from './rotation/rotation-actions'
 export { searchMemberIndex, useMemberSyncStore } from './sync/member-sync-store'

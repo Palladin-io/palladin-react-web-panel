@@ -300,3 +300,16 @@ describe('revision floor', () => {
     expect(await cache.readRevisionFloor(userId, vaultId, entryId)).toBeNull()
   })
 })
+
+describe('pending MCP revocations', () => {
+  it('are kept per account until removed, also when the Vault cache goes', async () => {
+    const cache = new IndexedDbMemberSyncCache(`ended-${crypto.randomUUID()}`)
+    const grant = { vaultId, entryId: '33333333-3333-4333-8333-000000000002', grantId: '44444444-4444-4444-8444-000000000001' }
+    await cache.addEndedMcpGrant(userId, grant)
+    await cache.removeUser(userId)
+    expect(await cache.readEndedMcpGrants(userId)).toEqual([grant])
+    expect(await cache.readEndedMcpGrants('other-user')).toEqual([])
+    await cache.removeEndedMcpGrants(userId, [grant.grantId])
+    expect(await cache.readEndedMcpGrants(userId)).toEqual([])
+  })
+})

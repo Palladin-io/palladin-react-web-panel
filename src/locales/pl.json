@@ -2773,5 +2773,6 @@
   "rotation.member.soleBody_few": "{{name}} to jedyna osoba z dostępem do {{count}} sejfów. Przed usunięciem poproś o udostępnienie ich komuś innemu.",
   "rotation.member.soleBody_many": "{{name}} to jedyna osoba z dostępem do {{count}} sejfów. Przed usunięciem poproś o udostępnienie ich komuś innemu.",
   "rotation.member.soleBody_other": "{{name}} to jedyna osoba z dostępem do {{count}} sejfów. Przed usunięciem poproś o udostępnienie ich komuś innemu.",
-  "notifications.center.filterType.key_rotation": "Rotacja kluczy"
+  "notifications.center.filterType.key_rotation": "Rotacja kluczy",
+  "mcp.access.endAgain": "Spróbuj ponownie"
 }

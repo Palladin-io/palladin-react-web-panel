@@ -10,7 +10,7 @@ import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../share
 import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SIGN_IN_ENTRY_ID, mcpKeySecret, mcpMemberSecret } from '../../../test/mcp-fixture'
 import { freshVaultKey, memberKeyPair, testKey } from '../../../test/test-keys'
 
-const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn(), floor: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn(), floor: vi.fn(), ended: vi.fn() }))
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: vi.fn() }))
 vi.mock('./mcp-api', () => ({ getMcpDependents: mocks.getDependents, changeMcpGrantScope: mocks.changeScope }))
 vi.mock('../api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
@@ -18,7 +18,7 @@ vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: async (id: string
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => (await import('../../../test/test-keys')).freshVaultKey() }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openLocal }))
-vi.mock('../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined } }))
+vi.mock('../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined, readEndedMcpGrants: mocks.ended } }))
 vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 
 import { useAuthStore } from '../../auth'
@@ -71,6 +71,7 @@ beforeEach(async () => {
   mocks.openLocal.mockImplementation(async () => mcpMemberSecret())
   mocks.floor.mockResolvedValue(null)
   mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'readOnly' }), grant(GRANTS[1], { kind: 'selected', tools: ['query-run'] })] })
+  mocks.ended.mockResolvedValue([])
   useAuthStore.setState({ userId: 'member-1', memberKeyVersion: 1, privateKey: testKey(1), accessToken: `x.${btoa(JSON.stringify({ org_id: organizationId }))}.x`,
     permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
   useMemberSyncStore.setState({ vaults: new Map([[vaultId, { status: 'ready', entries: new Map([record(entryId, 'mcp', 'Analytics'), record(MCP_KEY_ENTRY_ID, 'key', 'Analytics key')]) }]]) as never })
@@ -114,6 +115,12 @@ describe('changing the Key of an MCP server', () => {
     const other = await memberKeyPair()
     mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'all' }, {}, { publicKey: toBase64(other.publicKey) })] })
     await expect(reseal()).rejects.toThrow(McpRecipientChangedError)
+  })
+
+  it('gives no package to a grant this browser revoked while the server keys have not changed yet', async () => {
+    mocks.ended.mockResolvedValue([{ vaultId, entryId, grantId: GRANTS[0] }])
+    expect((await reseal()).map((item) => item.package.grantId)).toEqual([GRANTS[1]])
+    expect(mocks.ended).toHaveBeenCalledWith('member-1')
   })
 
   it('leaves out a grant that has expired', async () => {
@@ -188,6 +195,14 @@ describe('access kept by a restored server', () => {
     ] })
     expect(await repairMcpGrants(vaultId, entryId)).toEqual({ repaired: 0, failedAgentIds: [AGENT_ID] })
     expect(mocks.changeScope).not.toHaveBeenCalled()
+  })
+
+  it('does not repair a grant this browser revoked', async () => {
+    mocks.ended.mockResolvedValue([{ vaultId, entryId, grantId: GRANTS[0] }])
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'all' })] })
+    expect(await repairMcpGrants(vaultId, entryId)).toEqual({ repaired: 1, failedAgentIds: [] })
+    expect(mocks.changeScope).toHaveBeenCalledTimes(1)
+    expect(mocks.changeScope).toHaveBeenCalledWith(vaultId, entryId, GRANTS[1], expect.anything())
   })
 
   it('repairs only outdated packages and accepts that another client was faster', async () => {

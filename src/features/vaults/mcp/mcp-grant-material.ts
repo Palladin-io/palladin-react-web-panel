@@ -16,6 +16,7 @@ import { loadOwnedVaultSigningKey } from '../signing-key-migration/vault-signing
 import { getEncryptedVault } from '../sync/member-sync-api'
 import { raiseEntryRevisionFloor, verifiedEntryRevision } from '../sync/entry-revision-floor'
 import { useMemberSyncStore } from '../sync/member-sync-store'
+import { readEndedMcpGrants } from './ended-mcp-grants'
 import { changeMcpGrantScope, getMcpDependents, type McpDependentGrant } from './mcp-api'
 
 interface McpPackageContext {
@@ -203,6 +204,11 @@ function hasMcpServer(vaultId: string): boolean {
  * The packages an update of an MCP server or a Key must carry: one for every active grant of that server, or
  * of the servers that use the Key. The backend saves the Entry only together with the complete set.
  */
+/** Grants revoked from this browser whose server keys have not changed yet never get a new package here. */
+async function endedGrantIds(): Promise<Set<string>> {
+  return new Set((await readEndedMcpGrants()).map(({ grantId }) => grantId))
+}
+
 export interface McpResealOptions {
   /** Grants this member ended; they get no package whatever the server lists. */
   excludeGrantIds?: ReadonlySet<string>
@@ -215,7 +221,9 @@ export async function resealMcpGrantsOfEntry(
 ): Promise<McpGrantPackage[]> {
   const { entryType } = changed.secret
   if (entryType !== 'mcp' && (entryType !== 'key' || !hasMcpServer(context.vaultId))) return []
-  const grants = (await getMcpDependents(context.vaultId, changed.entryId)).grants.filter(({ grantId }) => !options.excludeGrantIds?.has(grantId))
+  const ended = await endedGrantIds()
+  const grants = (await getMcpDependents(context.vaultId, changed.entryId)).grants
+    .filter(({ grantId }) => !options.excludeGrantIds?.has(grantId) && !ended.has(grantId))
   if (grants.length === 0) return []
   if ((useAuthStore.getState().permissions & PERMISSION_GRANT_MANAGE) === 0) throw new McpGrantPermissionError()
   await assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
@@ -245,7 +253,8 @@ export interface McpGrantRepair {
  */
 export async function repairMcpGrants(vaultId: string, entryId: string): Promise<McpGrantRepair> {
   const result: McpGrantRepair = { repaired: 0, failedAgentIds: [] }
-  const outdated = (await getMcpDependents(vaultId, entryId)).grants.filter((grant) => grant.needsRefresh)
+  const ended = await endedGrantIds()
+  const outdated = (await getMcpDependents(vaultId, entryId)).grants.filter((grant) => grant.needsRefresh && !ended.has(grant.grantId))
   if (outdated.length === 0) return result
   await withMcpGrantSession(vaultId, async (session) => {
     const reseal = mcpGrantResealer(session)

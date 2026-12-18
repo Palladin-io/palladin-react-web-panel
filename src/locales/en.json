@@ -2700,5 +2700,6 @@
   "rotation.member.soleTitle": "Only person with access",
   "rotation.member.soleBody_one": "{{name}} is the only member of 1 vault. Ask them to share it with someone else before removing them.",
   "rotation.member.soleBody_other": "{{name}} is the only member of {{count}} vaults. Ask them to share them with someone else before removing them.",
-  "notifications.center.filterType.key_rotation": "Key rotation"
+  "notifications.center.filterType.key_rotation": "Key rotation",
+  "mcp.access.endAgain": "Try again"
 }

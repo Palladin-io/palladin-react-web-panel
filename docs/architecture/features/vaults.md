@@ -96,7 +96,11 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - Ending MCP access changes the server's state and policy keys (`mcp-state-key-rotation.ts`, keys from
   `shared/crypto/mcp-rotation.ts`): at once after this member revokes a grant, and when a member with both permissions opens
   a server that Palladin flags. The token state moves under a lease; the remaining grants get packages, the ended ones never.
-  A lost race rotates again until this member's own rotation is committed; the ended grants are kept in memory per unlock.
+  A lost race rotates again until this member's own rotation is committed. Revoked grants whose rotation has not
+  committed are stored per account in IndexedDB (`ended-mcp-grants`, ids only; removed with the account from this browser
+  or when this browser's own rotation without them commits). Every reseal and repair here leaves them out, the next
+  unlock continues the rotation (`EndedMcpAccessResumer`), and after any failure Details and Agents show an error with
+  a retry.
   New access to a flagged server first finishes the rotation and then asks to confirm the new revision.
 - `verifiedEntryRevision` (`sync/entry-revision-floor.ts`) decides which server and Key revision may be sealed: the revision of
   the member index, unless this account has seen a higher one on this device. The floor is stored next to the ciphertext

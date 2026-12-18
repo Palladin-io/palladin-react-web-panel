@@ -20,7 +20,7 @@ vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
   getMcpDependents: mocks.dependents, approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
-vi.mock('../../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined } }))
+vi.mock('../../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined, readEndedMcpGrants: async () => [] } }))
 vi.mock('../mcp-grant-material', async (original) => ({ ...await original<object>(), repairMcpGrants: mocks.repair }))
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
@@ -43,6 +43,7 @@ import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpServerResponse } from '../mcp-api'
 import { McpCatalogReviewDialog } from './mcp-catalog-review-dialog'
 import { McpEntryDetail } from './mcp-entry-detail'
+import { endedMcpAccessKey, useEndedMcpAccessStore } from '../mcp-state-key-rotation'
 
 const { vaultId, entryId } = MCP_SCOPE
 const keys = mcpKeyHandles(mcpMemberSecret().content)
@@ -366,6 +367,26 @@ describe('access of Agents after a change of the server', () => {
     renderDetail()
     await screen.findByText('Connected')
     await waitFor(() => expect(mocks.repair).toHaveBeenCalledWith(vaultId, entryId))
+  })
+})
+
+describe('a revocation whose server keys have not changed yet', () => {
+  afterEach(() => useEndedMcpAccessStore.setState({ failed: new Set() }))
+
+  it('says so in Details and Agents and offers to try again', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: 8 | 32 })
+    useEndedMcpAccessStore.setState({ failed: new Set([endedMcpAccessKey(vaultId, entryId)]) })
+    renderDetail()
+    expect(await screen.findByText('The access could not be fully ended.')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.getByText('The access could not be fully ended.')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Tools' }))
+    expect(screen.queryByText('The access could not be fully ended.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    // A new attempt starts; with nothing pending on this device it ends at once.
+    await waitFor(() => expect(screen.queryByText('The access could not be fully ended.')).not.toBeInTheDocument())
   })
 })
 
