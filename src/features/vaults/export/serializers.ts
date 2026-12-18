@@ -27,6 +27,8 @@ export interface ExportEntry {
   description?: string
   icon?: string
   color?: string
+  /** False for an Entry hidden from Agents; the importer keeps it hidden. */
+  discoverable?: boolean
   agentFieldAccess?: Record<string, string>
   customFields?: CustomField[]
   interpreter?: string
@@ -46,7 +48,7 @@ export interface ExportVault {
 
 const CSV_HEADERS = ['name', 'url', 'username', 'password', 'note', 'totp', 'folder', 'state', 'revision', 'historical',
   'type', 'cardholderName', 'cardNumber', 'cvv', 'expiryMonth', 'expiryYear', 'billingAddress',
-  'description', 'interpreter', 'scriptRefs', 'customFields']
+  'description', 'interpreter', 'scriptRefs', 'customFields', 'discoverable']
 
 /** Quote a field per RFC 4180 when it contains a delimiter, quote, or newline. */
 function secretCsvField(value: string | undefined): string {
@@ -104,6 +106,7 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
         csvField(entry.interpreter),
         csvField(entry.refs?.length ? JSON.stringify(entry.refs) : undefined),
         secretCsvField(entry.customFields?.length ? JSON.stringify(entry.customFields) : undefined),
+        csvField(entry.discoverable === undefined ? undefined : String(entry.discoverable)),
       ].join(','),
     )
   }
@@ -114,7 +117,8 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
 /**
  * Serialise vaults to the native Palladin JSON schema (v1), a complete backup of
  * every decrypted Entry field. The `palladin-json` importer restores everything except
- * the Agent access policy, which restarts from new-Entry defaults; Script refs are
+ * the Agent access policy, which restarts from new-Entry defaults but keeps a hidden
+ * Entry hidden; Script refs are
  * rewritten from the source Entry `id`s onto the newly imported Entries. The file is plaintext —
  * `encrypted:false` is explicit so a future encrypted variant is distinguishable.
  */
@@ -150,6 +154,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         execution: entry.execution,
         refs: entry.refs,
         customFields: entry.customFields,
+        discoverable: entry.discoverable,
         agentFieldAccess: entry.agentFieldAccess,
         state: entry.state,
         revision: entry.revision,

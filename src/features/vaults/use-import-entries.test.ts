@@ -13,7 +13,7 @@ import { entriesQueryKey } from './use-entries'
 import { VAULTS_QUERY_KEY } from './use-vaults'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import * as entryDraft from '../../shared/crypto/entry-draft'
-import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
+import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 
 const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, activeGrantsMock, grantEnvelopeMock, challengesMock, encryptedVaultMock, toMemberSecretMock, ensureWebsiteIconsMock, openVaultKeyMock, assetsByIdsMock } = vi.hoisted(() => ({
   archiveEntryMock: vi.fn(async () => undefined),
@@ -378,6 +378,24 @@ describe('useImportEntries', () => {
     expect(keys).toContainEqual(VAULTS_QUERY_KEY)
     expect(keys).toContainEqual(entriesQueryKey('vault-1'))
     expect(useMemberSyncStore.getState().retryGeneration).toBe(retryGeneration + 1)
+  })
+
+  it('keeps a hidden Entry hidden when another source overwrites it', async () => {
+    vi.mocked(openMemberSecret).mockResolvedValueOnce({ entryType: 'credential', discoverable: false } as never)
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useImportEntries(), { wrapper })
+
+    result.current.mutate({
+      vaultId: 'vault-1', format: 'generic-csv', creates: [credential('New')],
+      overwrites: [{ entryId: 'old-1', entry: credential('GitHub') }],
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const policyOf = (label: string) => toMemberSecretMock.mock.calls
+      .map(([input]) => input as unknown as { label: string; policy: { discoverable: boolean } })
+      .find((input) => input.label === label)?.policy.discoverable
+    expect(policyOf('GitHub')).toBe(false)
+    expect(policyOf('New')).toBe(true)
   })
 
   it.each(['all', 'selected', undefined])('overwrites refresh the current owner selection: %s', async (mode) => {

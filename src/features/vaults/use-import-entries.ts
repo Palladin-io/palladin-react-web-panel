@@ -260,7 +260,7 @@ export function toImportDraft(
     color: entry.color,
     entryType: entry.type,
     content: toPlaintext(entry),
-    policy: { discoverable: true, fields: {} },
+    policy: { discoverable: !entry.hiddenFromAgents, fields: {} },
   })
 }
 
@@ -588,7 +588,9 @@ export function useImportEntries() {
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
-              const draft = toImportDraft(entry, hostname ? publicAssets.get(hostname) : undefined, catalogAssets)
+              const draft = toImportDraft(
+                previous.discoverable === false ? { ...entry, hiddenFromAgents: true } : entry,
+                hostname ? publicAssets.get(hostname) : undefined, catalogAssets)
               const nextSecret = toMemberSecret({
                 label: draft.memberLabel, agentLabel: draft.agentLabel, description: draft.description,
                 type: draft.entryType, payload: draft.content, policy: draft.policy,

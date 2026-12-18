@@ -4,7 +4,7 @@ import {
   signInV2AllowedAccess, parseOtpauthUri, formatOtpauthUri, encodeMemberSecret, parsePublicAssetIconReference,
   publicAssetIconReference, type AgentFieldAccess, type MemberSecretV1,
 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type EntryType } from '../types/entry-type'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type EntryType } from '../types/entry-type'
 import { urlCredentialHost } from '../lib/credential-host'
 
 export interface AgentVisibilityPolicy {
@@ -376,15 +376,27 @@ function isStorableDraft(draft: EntryDraft): boolean {
   }
 }
 
+/** New-Entry defaults without Discovery, as when the Member turns visibility off. Scripts have no such switch. */
+function importPolicy(type: EntryType, fields: CustomField[], discoverable: boolean): AgentVisibilityPolicy {
+  const policy = defaultAgentVisibilityPolicy(type, fields)
+  if (discoverable || type === ENTRY_TYPE_SCRIPT) return policy
+  return {
+    discoverable: false,
+    fields: Object.fromEntries(Object.entries(policy.fields).map(([id, access]) =>
+      [id, access === 'discovery' && (id === 'agentLabel' || id.startsWith('custom:')) ? 'never' : access])),
+  }
+}
+
 /**
  * Untrusted import data is checked against the canonical MemberSecret schema before
  * encryption: metadata and custom fields it rejects are dropped instead of failing the
- * whole import, and Agent access always starts from the new-Entry defaults.
+ * whole import, and Agent access always starts from the new-Entry defaults; the draft
+ * can only hide the Entry from Agents.
  */
 export function toStorableImportDraft(draft: EntryDraft): EntryDraft {
   const withPolicy = (candidate: EntryDraft): EntryDraft => ({
     ...candidate,
-    policy: defaultAgentVisibilityPolicy(candidate.entryType, candidate.content.fields ?? []),
+    policy: importPolicy(candidate.entryType, candidate.content.fields ?? [], draft.policy.discoverable),
   })
   let storable = withPolicy({
     ...draft, agentLabel: draft.memberLabel, description: undefined, iconReference: undefined, color: undefined,
