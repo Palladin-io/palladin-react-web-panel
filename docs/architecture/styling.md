@@ -65,6 +65,7 @@ than the lighter, blue-grey modal surface.
 | `--cv-auth-bloom` | Light white bloom behind the card (mobile `authShieldBloom`); none in dark |
 | `--cv-auth-vignette` | Edge tone of the canvas vignette: deeper warm sand in light, near-black in dark |
 | `--cv-auth-scene-ink` / `--cv-auth-scene-opacity` | Line colour and drawing strength of the `AuthServerRoom` background: dark ink in light, near-white in dark |
+| `--cv-auth-scene-lamp` | Ceiling lamps and their floor reflection in `AuthServerRoom` |
 | `--cv-logo-glow{,-soft,-fade,-whisper}` / `--cv-auth-logo-glow` | Landing light bloom behind `.auth-surface` pages (share reception, startup error) |
 | `--cv-auth-muted` | Share-reception helper text |
 | `--cv-password-strength-{track,medium}` | Theme-aware empty track and medium-score fill for `PasswordStrengthBar` |
@@ -72,9 +73,10 @@ than the lighter, blue-grey modal surface.
 
 `.auth-shell` (every `AuthStepShell` page) layers the vignette, the light bloom and the
 canvas, plus the local `brand-grain.svg` tile at 3rem under the landing's eased radial
-mask: white particles (`mix-blend-mode: screen`, 55%) on sand in light, 10% in dark.
-`AuthServerRoom` draws above the grain and below the card: a still SVG and an activity canvas, both fading
-around the card so the links under it stay readable.
+mask: light and dark particles (`mix-blend-mode: overlay`, 30%) on sand in light, 10% in dark.
+`AuthServerRoom` draws above the grain and below the card: a still SVG and a canvas with its lamps and port
+lights, both fading around the card so the links under it stay readable. The lights come on once per page
+load, then nothing moves.
 Inputs inside use `--cv-card-bg`. The card's `.card-brand-header` and
 `.card-brand-footer` (panel-theme.css) share the panel header gradient (the footer
 reversed) and a finer 4.5rem grain, 3% in dark. `.auth-surface` remains for share

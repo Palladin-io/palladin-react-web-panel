@@ -1,100 +1,86 @@
 import {
-  CAMERA_HEIGHT, FOCAL, VIEW, hazeAt, project, seeded,
-  type Point3, type RackScreen, type Trail,
+  RACK_HEIGHT, VIEW, hazeAt, lightArrival, project,
+  type Point3, type PortRow, type ServerRoom,
 } from './auth-server-room-drawing'
 
-const ROWS_PER_SECOND = 1.8
-const BYTES_PER_ROW = 5
-const ROW_HEIGHT = 0.4
-const SCREEN_MARGIN = 0.16
-const GLYPH_SIZE = 0.28
-const PULSE_LENGTH = 5
-const PULSE_STEPS = 16
+/** Every light is on and steady from this second on. */
+const SETTLED = 7
 
-const random = seeded(5)
-const PULSES = Array.from({ length: 10 }, () => ({ speed: 5 * (0.7 + random() * 0.7), gap: 0.5 + random() * 1.6, offset: random() * 1000 }))
+let startedAt: number | undefined
 
-function hexByte(row: number, column: number, seed: number): string {
-  let value = Math.imul(row + 1, 374761393) ^ Math.imul(column + 1, 668265263) ^ Math.imul(seed + 1, 2246822519)
-  value = Math.imul(value ^ (value >>> 13), 1274126177)
-  return ((value ^ (value >>> 16)) & 255).toString(16).padStart(2, '0')
+/** The lights come on once per page load; later auth steps join the same clock. */
+export function secondsSinceStart(now = performance.now()): number {
+  startedAt ??= now
+  return (now - startedAt) / 1000
 }
 
-interface Room { lights: Point3[]; trails: Trail[]; screens: RackScreen[] }
+function smooth(share: number): number {
+  const clamped = Math.max(0, Math.min(1, share))
+  return clamped * clamped * (3 - 2 * clamped)
+}
 
-/** One frame in `VIEW` coordinates. Every value is generated here; nothing comes from the app. */
-export function drawRoomActivity(context: CanvasRenderingContext2D, room: Room, time: number) {
-  room.trails.forEach((trail, index) => drawPulse(context, trail, PULSES[index], time))
-  room.lights.forEach((light, index) => {
-    const glow = Math.sin(time * 0.9 + index * 2.4)
-    if (glow <= 0) return
-    const [x, y] = project(light)
-    context.globalAlpha = hazeAt(light[2]) * 0.3 * glow
-    context.beginPath()
-    context.arc(x, y, Math.max(0.7, (FOCAL * 0.022) / light[2]), 0, Math.PI * 2)
-    context.fill()
+function tracePath(context: CanvasRenderingContext2D, points: Point3[]) {
+  context.beginPath()
+  points.forEach((point, index) => {
+    const [x, y] = project(point)
+    if (index === 0) context.moveTo(x, y)
+    else context.lineTo(x, y)
   })
-  context.font = '400 20px ui-monospace, Menlo, monospace'
-  context.textAlign = 'left'
-  context.textBaseline = 'middle'
-  for (const screen of room.screens) drawCiphertext(context, screen, time)
-  context.globalAlpha = 1
 }
 
-function drawPulse(context: CanvasRenderingContext2D, [start, end]: Trail, { speed, gap, offset }: typeof PULSES[number], time: number) {
-  const length = Math.abs(end[2] - start[2])
-  const head = (time * speed + offset) % (length * (1 + gap))
-  const at = (distance: number): Point3 => [start[0], start[1], start[2] + ((end[2] - start[2]) * distance) / length]
-  context.lineWidth = 2
-  for (let step = 0; step < PULSE_STEPS; step += 1) {
-    const from = head - PULSE_LENGTH * (1 - step / PULSE_STEPS)
-    const to = from + PULSE_LENGTH / PULSE_STEPS
-    if (from < 0 || to > length) continue
-    context.globalAlpha = ((step + 1) / PULSE_STEPS) ** 1.6 * Math.max(0.35, hazeAt(at(from)[2]))
-    context.beginPath()
-    context.moveTo(...project(at(from)))
-    context.lineTo(...project(at(to)))
-    context.stroke()
-  }
-}
-
-/** Rows scroll up as the last one is typed character by character. */
-function drawCiphertext(context: CanvasRenderingContext2D, { x, bottom, top, near, far, seed }: RackScreen, time: number) {
-  // Text reads left to right on both walls: into the distance on the left one, towards the viewer on the right one.
-  const direction = x < 0 ? 1 : -1
-  const byteWidth = (far - near - 2 * SCREEN_MARGIN) / BYTES_PER_ROW
-  const rows = Math.floor((top - bottom - 0.3) / ROW_HEIGHT)
-  const written = time * ROWS_PER_SECOND + seed * 1.37
-  const lastRow = Math.floor(written)
-  const haze = hazeAt(near)
-  for (let row = 0; row < rows; row += 1) {
-    const age = rows - 1 - row
-    const typed = age === 0 ? Math.floor((written - lastRow) * (BYTES_PER_ROW * 2 + 1)) : BYTES_PER_ROW * 2
-    const y = top - 0.34 - row * ROW_HEIGHT
-    context.globalAlpha = (0.85 - 0.6 * (age / rows)) * haze
-    for (let column = 0; column * 2 < typed; column += 1) {
-      const offset = SCREEN_MARGIN + (column + 0.1) * byteWidth
-      const z = direction > 0 ? near + offset : far - offset
-      const [screenX, screenY] = project([x, y, z])
-      context.save()
-      // The wall's perspective, as one local affine step per byte.
-      context.transform((-direction * FOCAL * x) / z ** 2, (-direction * FOCAL * (CAMERA_HEIGHT - y)) / z ** 2, 0, FOCAL / z, screenX, screenY)
-      context.scale(GLYPH_SIZE / 20, GLYPH_SIZE / 20)
-      context.fillText(hexByte(lastRow - age, column, seed).slice(0, typed - column * 2), 0, 0)
-      context.restore()
+/** Ceiling lamps switch on from the far end and spill light on the floor and the rack edges beside them. */
+function drawLamps(context: CanvasRenderingContext2D, lamps: Point3[][], time: number) {
+  for (const lamp of lamps) {
+    const near = lamp[0][2], far = lamp[2][2]
+    const light = 0.75 * smooth((time - lightArrival(near - 0.3)) / 0.7)
+    if (light === 0) continue
+    context.globalAlpha = light
+    tracePath(context, lamp)
+    context.fill()
+    // Overlapping wider panels fade the reflection out towards the racks.
+    context.globalAlpha = light * 0.0385
+    for (let spread = 1; spread < 4.4; spread += 0.34) {
+      tracePath(context, lamp.map(([x, , z]) => [x * spread, 0, z]))
+      context.fill()
+    }
+    context.globalAlpha = light * 0.28 * hazeAt((near + far) / 2)
+    context.lineWidth = 1.5
+    for (const wall of [-9, 9]) {
+      tracePath(context, [[wall, RACK_HEIGHT, near], [wall, RACK_HEIGHT, far]])
+      context.stroke()
     }
   }
 }
 
-/** Runs the animation until the returned cleanup; reduced motion, also when switched on later, gets one still frame, redrawn on resize. */
-export function animateRoom(canvas: HTMLCanvasElement, room: Room): () => void {
+/** A short line lights up under each port, left to right, then most of them dim. */
+function drawPortLights(context: CanvasRenderingContext2D, rows: PortRow[], time: number) {
+  for (const { z, lag, lights } of rows) {
+    // The nearest racks are the largest, so they stay the quietest.
+    const depth = hazeAt(z) * Math.min(1, Math.max(0.3, (z - 4) / 13))
+    context.lineWidth = Math.max(0.9, 18 / z)
+    for (const { from, to, order, bright } of lights) {
+      const age = time - lightArrival(z) - lag * 1.3 - order * 0.09
+      const strength = smooth(age / 0.35) * ((bright ? 0.5 : 0.12) + 0.35 * (1 - smooth((age - 0.5) / 1.4)))
+      if (strength === 0) continue
+      context.globalAlpha = strength * depth
+      tracePath(context, [from, to])
+      context.stroke()
+    }
+  }
+}
+
+/**
+ * Plays the start-up once and then leaves the last frame, redrawn only on resize.
+ * Reduced motion, also when switched on midway, goes straight to that frame.
+ */
+export function animateRoom(canvas: HTMLCanvasElement, room: ServerRoom): () => void {
   const context = canvas.getContext('2d')
   if (!context) return () => undefined
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
   const draw = (now: number) => {
-    const still = reducedMotion.matches
-    if (!still) frame = requestAnimationFrame(draw)
+    const time = reducedMotion.matches ? SETTLED : Math.min(SETTLED, secondsSinceStart(now))
+    if (time < SETTLED) frame = requestAnimationFrame(draw)
     const density = Math.min(2, window.devicePixelRatio || 1)
     const width = Math.round(canvas.clientWidth * density)
     const height = Math.round(canvas.clientHeight * density)
@@ -104,18 +90,20 @@ export function animateRoom(canvas: HTMLCanvasElement, room: Room): () => void {
     context.setTransform(1, 0, 0, 1, 0, 0)
     context.clearRect(0, 0, width, height)
     context.setTransform(scale, 0, 0, scale, (width - VIEW.width * scale) / 2, (height - VIEW.height * scale) / 2)
-    const { color } = getComputedStyle(canvas)
-    context.strokeStyle = color
-    context.fillStyle = color
-    drawRoomActivity(context, still ? { ...room, trails: [] } : room, still ? 12 : now / 1000)
+    const style = getComputedStyle(canvas)
+    context.strokeStyle = style.color
+    context.fillStyle = style.getPropertyValue('--cv-auth-scene-lamp')
+    drawLamps(context, room.lamps, time)
+    drawPortLights(context, room.portRows, time)
   }
   const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw) }
   schedule()
-  window.addEventListener('resize', schedule)
+  const resize = new ResizeObserver(schedule)
+  resize.observe(canvas)
   reducedMotion.addEventListener('change', schedule)
   return () => {
     cancelAnimationFrame(frame)
-    window.removeEventListener('resize', schedule)
+    resize.disconnect()
     reducedMotion.removeEventListener('change', schedule)
   }
 }
