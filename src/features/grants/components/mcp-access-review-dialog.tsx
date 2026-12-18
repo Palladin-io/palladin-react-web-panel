@@ -8,6 +8,8 @@ import { ModalShell } from '../../../shared/components/modal-shell'
 import { ReadCard, ReadRow } from '../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { mcpScopeCovers, type McpScope } from '../../../shared/crypto/mcp-grant'
+import { useAuthStore } from '../../auth'
+import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { McpAgentRow, McpServerRows } from '../../vaults/mcp/components/mcp-review-rows'
 import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
 import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
@@ -98,6 +100,7 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
   const [expiresAt, setExpiresAt] = useState('')
   const [queryLimit, setQueryLimit] = useState('')
   const [policyError, setPolicyError] = useState<string | null>(null)
+  const canApprove = useAuthStore((state) => canManageMcpAccess(state.permissions))
   const { reviewedRevision, renew } = useReviewedMcpRevision(grant.vaultId, grant.entryId)
   const { approve, deny, isPending } = useDecision(grant, onClose, renew)
 
@@ -112,7 +115,7 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
     <ModalShell onClose={isPending ? undefined : onClose} ariaLabel={t('mcp.review.accessTitle')} title={t('mcp.review.accessTitle')} width={560} footer={(
       <DialogFooter>
         <Button variant="danger" size="sm" className="flex-1" disabled={isPending} onClick={deny}>{t('grants.deny.action')}</Button>
-        <Button variant="positive" size="sm" className="flex-[2]" disabled={isPending || !isMcpScopeComplete(scope)} onClick={handleApprove}>
+        <Button variant="positive" size="sm" className="flex-[2]" disabled={isPending || !canApprove || !isMcpScopeComplete(scope)} onClick={handleApprove}>
           {t('grants.approve.action')}
         </Button>
       </DialogFooter>

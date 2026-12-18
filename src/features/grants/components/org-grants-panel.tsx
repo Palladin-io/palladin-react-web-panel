@@ -32,6 +32,7 @@ import { allowsMcpCalls, parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
+import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { useMcpEntryHead } from '../../vaults/mcp/use-mcp-entry-head'
 import { useMcpServer } from '../../vaults/mcp/use-mcp-server'
 import { mcpScopeLabel, mcpScopeLabelKey } from '../mcp-scope-presentation'
@@ -430,6 +431,7 @@ function OrgGrantRow({
 }) {
   const { t } = useTranslation()
   const presentation = grantStatusPresentation(grant.status)
+  const canChangeMcpAccess = useAuthStore((state) => canManageMcpAccess(state.permissions))
   const entryLabel = grant.entryLabel ?? t('grants.unknownTarget')
   const vaultName = grant.vaultName ?? t('grants.unknownTarget')
   const isFull = grant.type === GRANT_TYPE_FULL
@@ -545,7 +547,7 @@ function OrgGrantRow({
               {t('grants.revoke.action')}
             </Button>
           )}
-          {grant.canRevoke && mcpScope && entryId && agentId ? (
+          {grant.canRevoke && canChangeMcpAccess && mcpScope && entryId && agentId ? (
             <Button variant="subtle" size="sm" onClick={() => onChangeScope(entryId, agentId, mcpScope)} disabled={disabled} className="flex-1">
               {t('mcp.scope.change')}
             </Button>
@@ -555,7 +557,7 @@ function OrgGrantRow({
               variant="positive"
               size="sm"
               onClick={onRegrant}
-              disabled={disabled || !(isCreatableGrantType(grant.type) || grant.type === GRANT_TYPE_MCP_ACCESS)}
+              disabled={disabled || !(isCreatableGrantType(grant.type) || (grant.type === GRANT_TYPE_MCP_ACCESS && canChangeMcpAccess))}
               className="flex-1"
             >
               {t('grants.regrant.action')}

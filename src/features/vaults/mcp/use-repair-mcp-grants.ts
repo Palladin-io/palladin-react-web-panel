@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../auth'
-import { canRepairMcpGrants, repairMcpGrants } from './mcp-grant-material'
+import { canManageMcpAccess, repairMcpGrants } from './mcp-grant-material'
 import type { McpEntryHead } from './mcp-material'
 
 /**
@@ -10,7 +10,7 @@ import type { McpEntryHead } from './mcp-material'
  */
 export function useRepairMcpGrants({ vaultId, entryId, currentRevision }: McpEntryHead): { failedAgentIds: readonly string[]; retry: () => void } {
   const queryClient = useQueryClient()
-  const allowed = useAuthStore((state) => state.privateKey !== null && canRepairMcpGrants(state.permissions))
+  const allowed = useAuthStore((state) => state.privateKey !== null && canManageMcpAccess(state.permissions))
   const [failedAgentIds, setFailedAgentIds] = useState<readonly string[]>([])
   const latestRun = useRef(0)
   const run = useCallback(() => {

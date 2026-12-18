@@ -202,6 +202,7 @@ export async function repairMcpGrants(vaultId: string, entryId: string): Promise
   return result
 }
 
-export function canRepairMcpGrants(permissions: number): boolean {
+/** MCP access needs both: without Vault management a member cannot open the server it seals. */
+export function canManageMcpAccess(permissions: number): boolean {
   return (permissions & PERMISSION_GRANT_MANAGE) !== 0 && (permissions & PERMISSION_VAULT_MANAGE) !== 0
 }

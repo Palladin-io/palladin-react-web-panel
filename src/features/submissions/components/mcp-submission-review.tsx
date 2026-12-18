@@ -23,6 +23,7 @@ import { GrantDurationSelect, grantDurationToPolicy, type GrantDurationChoice } 
 import { mcpScopeLabelKey } from '../../grants/mcp-scope-presentation'
 import { SectionHeader } from '../../vaults/components/section-header'
 import { maskedMcpAddress, otherSignInHost } from '../../vaults/mcp/mcp-address'
+import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { McpUnmarkedNotice } from '../../vaults/mcp/components/mcp-unmarked-notice'
 import { McpAddressRow, McpAgentRow, McpServerRows } from '../../vaults/mcp/components/mcp-review-rows'
 import { McpToolBrowser } from '../../vaults/mcp/components/mcp-tool-browser'
@@ -57,7 +58,8 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
   const [duration, setDuration] = useState<GrantDurationChoice>('lifetime')
   const agent = useQuery({ queryKey: ['submissions', 'agent', item.agentId], queryFn: () => getAgent(item.agentId), staleTime: 0 })
   // Access needs the Agent's current key, so an Agent that cannot receive one gets only the server.
-  const canGrant = agent.data?.status === AGENT_STATUS_ACTIVE && Boolean(agent.data.publicKey)
+  const canManageAccess = useAuthStore((state) => canManageMcpAccess(state.permissions))
+  const canGrant = canManageAccess && agent.data?.status === AGENT_STATUS_ACTIVE && Boolean(agent.data.publicKey)
   const grantToAgent = grantChosen && canGrant
   const { server, auth, apiKey, catalog, extraHeaders } = payload.content
   const signInHost = otherSignInHost(auth, server.host)

@@ -267,6 +267,15 @@ describe('reviewing an MCP access request', () => {
     expect(mocks.approveMcpGrant).not.toHaveBeenCalled()
   }, 30_000)
 
+  it('can only be denied by a member who cannot open the server', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE })
+    await open({ kind: 'all' })
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Deny' }))
+    await waitFor(() => expect(mocks.denyGrant).toHaveBeenCalled())
+  }, 30_000)
+
   it('offers only requested tools and never grants a name the server does not offer', async () => {
     const user = userEvent.setup()
     await open({ kind: 'selected', tools: ['flag-create', 'not-there'] })
@@ -352,6 +361,14 @@ describe('MCP access in the grants panel', () => {
     serverTools = serverTools.filter((tool) => tool.access !== 'unknown')
     show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('Read & write (no delete)')).toBeInTheDocument()
+  })
+
+  it('lets a member without Vault management revoke, but not change the scope', async () => {
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE })
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow()], nextCursor: null }, isPending: false, isError: false })
+    show(<OrgGrantsPanel entryId={entryId} />)
+    expect(await screen.findByRole('button', { name: 'Revoke' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Change scope' })).not.toBeInTheDocument()
   })
 
   it('lists whole-Vault access that allows tool calls next to the access to the server itself', async () => {

@@ -16,6 +16,7 @@ import { EntryLogsTab } from '../../components/entry-logs-tab'
 import { VaultDetailHeader } from '../../components/vault-detail-header'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpEntryHead } from '../mcp-material'
+import { canManageMcpAccess } from '../mcp-grant-material'
 import { useMcpAccessRenewal } from '../use-mcp-access-renewal'
 import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
@@ -43,6 +44,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const renewal = useMcpAccessRenewal(head)
   const agents = useAgents()
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
+  const canGrant = useAuthStore((state) => canManageMcpAccess(state.permissions))
   const grants = useOrgGrants({ entryId: head.entryId }, canManageGrants)
   // Whole-Vault access can allow tool calls too, and only the Vault list has it.
   const vaultGrants = useOrgGrants({ vaultId: head.vaultId }, canManageGrants)
@@ -62,7 +64,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const actions = tab === 'agents' && canManageGrants ? (
     <div className="flex items-center gap-2">
       <span className="text-meta text-[var(--cv-t3)]">{t('vault.entry.detail.agentsWithAccess', { count: agentCount })}</span>
-      <AddButton onClick={() => setGrantOpen(true)} label={t('vault.detail.addAgent')} disabled={!detail.data?.tools || detail.data.olderThanSeen} />
+      {canGrant ? <AddButton onClick={() => setGrantOpen(true)} label={t('vault.detail.addAgent')} disabled={!detail.data?.tools || detail.data.olderThanSeen} /> : null}
     </div>
   ) : undefined
   return (

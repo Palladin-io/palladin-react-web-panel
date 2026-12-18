@@ -567,6 +567,15 @@ describe('a submitted MCP server', () => {
     }
   })
 
+  it('offers no access to a member who cannot open the server', async () => {
+    useAuthStore.setState({ permissions: PERMISSION_VAULT_MANAGE })
+    renderMcp('oauth')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
+    expect(screen.getByRole('switch')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0].grant).toBeNull()
+  })
+
   it('creates no access when it is switched off or the Agent is inactive', async () => {
     renderMcp('oauth')
     await ready()

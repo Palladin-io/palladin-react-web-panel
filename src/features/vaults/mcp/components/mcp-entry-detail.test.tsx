@@ -336,6 +336,20 @@ describe('a server older than this device has seen', () => {
   })
 })
 
+describe('a member who manages access but not Vaults', () => {
+  it('sees the server and its access, and changes nothing', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: 32 | PERMISSION_AUDIT_VIEW })
+    renderDetail()
+    await screen.findByText('Connected')
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.queryByRole('button', { name: 'Add Agent' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Tools' }))
+    expect(screen.queryByRole('button', { name: /^Change classification/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('access that waits for renewal', () => {
   it('names the Agents whose access the server lists as outdated', async () => {
     const user = userEvent.setup()

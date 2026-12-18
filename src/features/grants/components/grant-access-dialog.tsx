@@ -47,6 +47,8 @@ import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
 import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import type { McpScope } from '../../../shared/crypto/mcp-grant'
+import { useAuthStore } from '../../auth'
+import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { McpServerScopeFields } from './mcp-server-scope-fields'
 import { ScriptGrantSummary } from './script-grant-summary'
 
@@ -604,13 +606,14 @@ function CrossVaultEntryPicker({
   const entries = useLocalEntrySearch(trimmed, 20, 'label', trimmed.length >= 2)
 
   const coverage = useMemo(() => entryCoverageByAgent(agentGrants), [agentGrants])
+  const canGrantMcp = useAuthStore((state) => canManageMcpAccess(state.permissions))
 
   const options = useMemo<ComboboxOption[]>(() => {
     return entries
       .filter(
         (e) =>
           e.type !== ENTRY_TYPE_CREDIT_CARD &&
-          (e.type === ENTRY_TYPE_MCP || isGenericEntryType(e.type)) &&
+          ((e.type === ENTRY_TYPE_MCP && canGrantMcp) || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT
             ? coverage.fullExecCoveredVaultIds.has(e.vaultId)
@@ -619,7 +622,7 @@ function CrossVaultEntryPicker({
               : coverage.fullCoveredVaultIds.has(e.vaultId)),
       )
       .map((e) => ({ id: e.id, label: e.label, sublabel: e.vaultName }))
-  }, [entries, coverage])
+  }, [canGrantMcp, entries, coverage])
 
   // Track vaultId for the selected entry so we can build the subject.
   const entryCoordinates = useMemo(() => {

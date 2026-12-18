@@ -2,7 +2,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ErrorState } from '../../../../shared/components/error-state'
 import type { McpToolClassification } from '../../../../shared/crypto/mcp-server'
-import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
+import { canManageMcpAccess } from '../mcp-grant-material'
 import { useAuthStore } from '../../../auth'
 import { SectionHeader } from '../../components/section-header'
 import { useDecideMcpCatalog } from '../use-decide-mcp-catalog'
@@ -13,7 +13,7 @@ import { McpToolBrowser } from './mcp-tool-browser'
 
 export function McpToolsTab({ server, onReload }: { server: McpServerDetail; onReload: () => void }) {
   const { t } = useTranslation()
-  const canManageAccess = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0) && !server.olderThanSeen
+  const canManageAccess = useAuthStore((state) => canManageMcpAccess(state.permissions)) && !server.olderThanSeen
   const classify = useClassifyMcpTool(server)
   const decision = useDecideMcpCatalog(server)
   if (!server.tools) return <ErrorState message={t('vault.entry.detail.loadError')} onRetry={onReload} />

@@ -73,7 +73,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     toastError.mockReset()
     toastSuccess.mockReset()
     isPending = false
-    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) })
+    useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3), permissions: 8 | 32 })
     scriptCrypto.getEntry.mockReset()
     scriptCrypto.getVault.mockReset()
     scriptCrypto.openSecret.mockReset()
@@ -271,6 +271,20 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.click(screen.getByRole('button', { name: /grant access/i }))
     expect(mcpMutate).toHaveBeenCalledWith(expect.objectContaining({ vaultId: 'v2', entryId: 'mcp', agentId: 'a1', scope: { kind: 'readOnly' } }), expect.anything())
     expect(mutateMock).not.toHaveBeenCalled()
+  })
+
+  it('does not offer an MCP server to a member who cannot open it', async () => {
+    useAuthStore.setState({ permissions: 32 })
+    localSearch.entries = [
+      { id: 'mcp', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy server', type: 5 },
+      { id: 'credential', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy login', type: 1 },
+    ]
+    const user = userEvent.setup()
+    render(<GrantAccessDialog mode={{ kind: 'target-for-agent', agentId: 'a1' }} onClose={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /^entry access$/i }))
+    await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
+    expect(screen.getByText('Deploy login')).toBeInTheDocument()
+    expect(screen.queryByText('Deploy server')).not.toBeInTheDocument()
   })
 
   it('summarizes a direct Script grant and fixes it to one Exec authorization', async () => {

@@ -4,8 +4,9 @@ import { toast } from 'sonner'
 import { Button } from '../../../../shared/components/button'
 import { ReadCard, ReadRow, ReadValueRow } from '../../../../shared/components/read-rows'
 import { ToggleSwitch } from '../../../../shared/components/toggle-switch'
-import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../../shared/lib/permissions'
+import { PERMISSION_VAULT_MANAGE } from '../../../../shared/lib/permissions'
 import { shortenKey } from '../../../../shared/lib/shorten-key'
+import { canManageMcpAccess } from '../mcp-grant-material'
 import { useAuthStore } from '../../../auth'
 import { formatGrantDate, formatRelativeTime } from '../../../grants/components/grant-format'
 import { EntryIdentityCard } from '../../components/entry-read-view'
@@ -42,7 +43,7 @@ export interface McpDetailsTabProps {
 export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTabProps) {
   const { t } = useTranslation()
   const { vaultId, entryId } = server.head
-  const canChangeSettings = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
+  const canChangeSettings = useAuthStore((state) => canManageMcpAccess(state.permissions))
   const settings = useMcpServerSettings(server)
   const canEdit = useAuthStore((state) => (state.permissions & PERMISSION_VAULT_MANAGE) !== 0)
   const canReconnect = canEdit && server.connectionState !== 'connected'

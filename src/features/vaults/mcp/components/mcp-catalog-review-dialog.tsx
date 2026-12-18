@@ -5,7 +5,7 @@ import { ErrorState } from '../../../../shared/components/error-state'
 import { ModalShell } from '../../../../shared/components/modal-shell'
 import { ReadCard, ReadRow } from '../../../../shared/components/read-rows'
 import { SkeletonBlock } from '../../../../shared/components/skeleton-block'
-import { PERMISSION_GRANT_MANAGE } from '../../../../shared/lib/permissions'
+import { canManageMcpAccess } from '../mcp-grant-material'
 import { useAuthStore } from '../../../auth'
 import { formatGrantDate, formatRelativeTime } from '../../../grants'
 import { useMemberSyncStore } from '../../sync/member-sync-store'
@@ -40,7 +40,7 @@ function LoadedReview({ head, onClose }: { head: McpEntryHead; onClose: () => vo
 
 function ChangeReview({ server, change, onReload, onClose }: { server: McpServerDetail; change: McpCatalogChangeView; onReload: () => void; onClose: () => void }) {
   const { t } = useTranslation()
-  const canDecide = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0) && !server.olderThanSeen
+  const canDecide = useAuthStore((state) => canManageMcpAccess(state.permissions)) && !server.olderThanSeen
   const vault = useMemberSyncStore((state) => state.vaults.get(server.head.vaultId))
   const entry = vault?.entries.get(server.head.entryId)?.payload
   const { busy, onDecide, replacement } = useDecideMcpCatalog(server, onClose)
