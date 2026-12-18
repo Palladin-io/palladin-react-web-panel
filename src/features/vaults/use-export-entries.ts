@@ -110,6 +110,7 @@ function toExportEntry(
     description: secret.description,
     icon: secret.iconReference,
     color: secret.color,
+    discoverable: secret.agentVisibilityPolicy.discoverable,
     agentFieldAccess: { ...secret.agentVisibilityPolicy.fields },
     customFields: secret.content.fields?.map((field) => ({ ...field })),
     folder,
