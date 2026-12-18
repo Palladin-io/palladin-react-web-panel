@@ -1,3 +1,4 @@
+import type { MemberSecretV1 } from '@palladin/crypto'
 import type { SecretKeyHandle, VaultSigningKey } from '@palladin/crypto'
 import { wipeVaultSigningKey } from '@palladin/crypto'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
@@ -17,6 +18,8 @@ import { getEncryptedVault } from '../sync/member-sync-api'
 import { raiseEntryRevisionFloor, verifiedEntryRevision } from '../sync/entry-revision-floor'
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { readEndedMcpGrants } from './ended-mcp-grants'
+
+type McpMemberSecret = Extract<MemberSecretV1, { entryType: 'mcp' }>
 import { changeMcpGrantScope, getMcpDependents, type McpDependentGrant } from './mcp-api'
 
 interface McpPackageContext {
@@ -151,17 +154,18 @@ export function openGrantCopy(
 }
 
 /**
- * The next package of an existing grant with the scope, Agent key and expiry of its copy. `copyStateKeyVersion` is the
- * state key version the copy was sealed with, when the server's keys change in the same request.
+ * The next package of an existing grant with the scope, Agent key and expiry of its copy. `rotatedFrom` is the verified
+ * current server when the same request rotates its state key: the copy opens at its version and goes to the core as is.
  */
 function resealGrant(
-  context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant, copyStateKeyVersion?: number,
+  context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant, rotatedFrom?: McpMemberSecret,
 ): McpGrantPackage {
-  const copy = openGrantCopy(context, entries.server, grant, copyStateKeyVersion)
+  const copy = openGrantCopy(context, entries.server, grant, rotatedFrom?.content.stateKey.version)
   try {
     return sealMcpGrantPackage({
       ...context, ...entries, grantId: grant.grantId, packageRevision: nextPackageRevision(grant.packageRevision),
-      toolScope: scopeOfCopy(copy), basis: { kind: 'openedScope', copy },
+      toolScope: scopeOfCopy(copy),
+      basis: rotatedFrom ? { kind: 'rotatedScope', copy, previous: rotatedFrom } : { kind: 'openedScope', copy },
       agent: {
         agentId: grant.agentId, accessEpoch: grant.agentAccessEpoch, publicKey: grant.recipientPublicKey,
         keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion,
@@ -173,13 +177,13 @@ function resealGrant(
 }
 
 /** Seals the next packages of several grants, reading each server once. An expired grant is left out. */
-function mcpGrantResealer(context: McpPackageContext, changed?: McpPackageEntry, copyStateKeyVersion?: number) {
+function mcpGrantResealer(context: McpPackageContext, changed?: McpPackageEntry, rotatedFrom?: McpMemberSecret) {
   const servers = new Map<string, Promise<McpPackageEntries>>()
   return async (grant: McpDependentGrant): Promise<McpGrantPackage | null> => {
     const entries = servers.get(grant.mcpEntryId) ?? openMcpPackageEntries(context, grant.mcpEntryId, changed)
     servers.set(grant.mcpEntryId, entries)
     try {
-      return resealGrant(context, await entries, grant, copyStateKeyVersion)
+      return resealGrant(context, await entries, grant, rotatedFrom)
     } catch (error) {
       if (isMcpCryptoError(error, MCP_GRANT_EXPIRED)) return null
       throw error
@@ -212,8 +216,8 @@ async function endedGrantIds(): Promise<Set<string>> {
 export interface McpResealOptions {
   /** Grants this member ended; they get no package whatever the server lists. */
   excludeGrantIds?: ReadonlySet<string>
-  /** The state key version of the copies, when the same request changes it. */
-  copyStateKeyVersion?: number
+  /** The verified current server, when the same request rotates its state key. */
+  rotatedFrom?: McpMemberSecret
 }
 
 export async function resealMcpGrantsOfEntry(
@@ -229,7 +233,7 @@ export async function resealMcpGrantsOfEntry(
   await assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
   const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
   try {
-    const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed, options.copyStateKeyVersion)
+    const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed, options.rotatedFrom)
     const packages: McpGrantPackage[] = []
     for (const grant of grants) {
       const sealed = await reseal(grant)

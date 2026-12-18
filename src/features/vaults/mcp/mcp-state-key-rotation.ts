@@ -49,7 +49,7 @@ async function rotateOnce(vaultId: string, entryId: string, ended: ReadonlySet<s
   })
   const { material } = await prepareCanonicalEntryUpdate(vaultId, {
     detail, vault, cryptoSessionGeneration, previousCanonicalMemberSecret: previous, nextCanonicalMemberSecret: rotated.secret,
-    mcpGrants: { excludeGrantIds: ended, copyStateKeyVersion: previous.content.stateKey.version },
+    mcpGrants: { excludeGrantIds: ended, rotatedFrom: previous },
   }, entryId)
   await rotateMcpStateKey(vaultId, entryId, {
     update: material, newStateKeyVersion: rotated.newStateKeyVersion, expectedPolicyRevision: server.policyRevision, policy: rotated.policy,

@@ -9,6 +9,9 @@ import {
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SIGN_IN_ENTRY_ID, mcpKeySecret, mcpMemberSecret } from '../../../test/mcp-fixture'
 import { freshVaultKey, memberKeyPair, testKey } from '../../../test/test-keys'
+import { generateAgentKeyPair, openMcpAccessPackageAsAgent } from '@palladin/crypto-testing'
+import { rotateMcpServerKeys } from '../../../shared/crypto/mcp-rotation'
+import { mcpVector } from '../../../test/mcp-fixture'
 
 const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn(), floor: vi.fn(), ended: vi.fn() }))
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: vi.fn() }))
@@ -121,6 +124,41 @@ describe('changing the Key of an MCP server', () => {
     mocks.ended.mockResolvedValue([{ vaultId, entryId, grantId: GRANTS[0] }])
     expect((await reseal()).map((item) => item.package.grantId)).toEqual([GRANTS[1]])
     expect(mocks.ended).toHaveBeenCalledWith('member-1')
+  })
+
+  it('gives the remaining grant of a rotated server a package its Agent opens, and none to the revoked one', async () => {
+    const agent = generateAgentKeyPair()
+    recipient = { ...recipient, keySuiteId: agent.keySuiteId, publicKey: agent.publicKey } as typeof recipient
+    mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'readOnly' })] })
+    const previous = mcpMemberSecret('header')
+    const policy = mcpVector('policy')
+    const rotated = rotateMcpServerKeys({ previous, scope: MCP_SCOPE, policyRevision: policy.context.revision, policy: policy.envelope })
+
+    const packages = await resealMcpGrantsOfEntry({ organizationId, vaultId, vaultKey, vaultKeyVersion: 1 }, testKey(1),
+      { entryId, revision: '4', secret: rotated.secret }, { excludeGrantIds: new Set([GRANTS[0]]), rotatedFrom: previous })
+
+    expect(packages.map((item) => item.package.grantId)).toEqual([GRANTS[1]])
+    const { signing } = await mocks.loadSigning.mock.results[0].value
+    const payload = openMcpAccessPackageAsAgent(packages[0].package, agent.privateKey, {
+      organizationId, vaultId, mcpEntryId: entryId, grantId: GRANTS[1], agentId: AGENT_ID, agentAccessEpoch: 2,
+      mcpRevision: '4', packageRevision: '5', recipientAgentKeyVersion: 4, vaultSigningPublication: signing.publication,
+    })
+    if (rotated.secret.entryType !== 'mcp') throw new Error('MCP server expected')
+    expect(payload.stateKey).toEqual(rotated.secret.content.stateKey)
+    // The members' copy moves to the new state key version with the same scope.
+    expect(openMcpGrantScope(vaultKey, { ...scopeContext(GRANTS[1], '5'), stateKeyVersion: rotated.newStateKeyVersion }, packages[0].memberScope))
+      .toMatchObject({ kind: 'readOnly', stateKeyVersion: rotated.newStateKeyVersion })
+  })
+
+  it('refuses to seal from a copy when the server did not rotate both keys of its previous revision', async () => {
+    const previous = mcpMemberSecret('header')
+    const policy = mcpVector('policy')
+    const rotated = rotateMcpServerKeys({ previous, scope: MCP_SCOPE, policyRevision: policy.context.revision, policy: policy.envelope })
+    if (rotated.secret.entryType !== 'mcp') throw new Error('MCP server expected')
+    // Claims a previous revision that already had the new policy key: not one rotation from N to N + 1.
+    const unchangedPolicy = { ...previous, content: { ...previous.content, policyKey: rotated.secret.content.policyKey } }
+    await expect(resealMcpGrantsOfEntry({ organizationId, vaultId, vaultKey, vaultKeyVersion: 1 }, testKey(1),
+      { entryId, revision: '4', secret: rotated.secret }, { rotatedFrom: unchangedPolicy })).rejects.toThrow('mcp-keys-changed')
   })
 
   it('leaves out a grant that has expired', async () => {

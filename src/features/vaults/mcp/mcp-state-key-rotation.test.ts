@@ -41,7 +41,7 @@ describe('ending MCP access', () => {
     const [, , rotation] = mocks.rotate.mock.calls[0]
     expect(rotation).toMatchObject({ newStateKeyVersion: 2, expectedPolicyRevision: policy.context.revision, leaseToken: 'lease', expectedStateRevision: state.context.revision })
     expect(rotation.tokenState).toBeDefined()
-    expect(mocks.prepare.mock.calls[0][1].mcpGrants).toEqual({ excludeGrantIds: new Set([ENDED]), copyStateKeyVersion: 1 })
+    expect(mocks.prepare.mock.calls[0][1].mcpGrants).toEqual({ excludeGrantIds: new Set([ENDED]), rotatedFrom: mcpMemberSecret() })
     expect(await readEndedMcpGrants()).toEqual([])
   })
 

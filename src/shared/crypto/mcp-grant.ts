@@ -43,6 +43,8 @@ export interface McpGrantPackageInput {
    * of the opened copy; the core refuses another one with `mcp-recipient-changed` and an expired one with `mcp-grant-expired`.
    */
   basis: { kind: 'newDecision'; expiresAt: string | null } | { kind: 'openedScope'; copy: McpGrantScopeV1 }
+    /** A state key rotation: the copy as opened under `previous`, the verified current MemberSecret the server replaces. */
+    | { kind: 'rotatedScope'; copy: McpGrantScopeV1; previous: MemberSecretV1 }
 }
 
 /** `YYYY-MM-DDTHH:MM:SSZ`, the only form an MCP document accepts. */
@@ -88,7 +90,9 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
         recipientAgentKey: { keySuiteId: agent.keySuiteId, keyVersion: agent.keyVersion, publicKey: fromBase64(agent.publicKey) },
         vaultSigningPublication: vaultSigning.publication, vaultSigningPrivateKey: vaultSigning.privateKey,
         // The device clock decides expiry; a time from the server could keep an ended grant alive.
-        basis: basis.kind === 'newDecision' ? basis : { kind: 'openedScope', copy: basis.copy, now: mcpInstant(new Date()) },
+        basis: basis.kind === 'newDecision' ? basis
+          : basis.kind === 'openedScope' ? { kind: 'openedScope', copy: basis.copy, now: mcpInstant(new Date()) }
+          : { kind: 'rotatedScope', copy: basis.copy, previous: encode(basis.previous), now: mcpInstant(new Date()) },
       }),
       memberScope: sealMcpGrantScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion }, {
         scope: toolScope, stateKeyVersion: material.stateKeyVersion,
