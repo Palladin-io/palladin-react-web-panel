@@ -7,7 +7,7 @@ import { McpToolBrowser } from '../../vaults/mcp/components/mcp-tool-browser'
 import { McpUnmarkedNotice } from '../../vaults/mcp/components/mcp-unmarked-notice'
 import { mcpScopeCovers, type McpScope, type McpScopeKind } from '../../../shared/crypto/mcp-grant'
 import type { McpToolView } from '../../vaults/mcp/use-mcp-server'
-import { MCP_SCOPE_KINDS, MCP_SCOPE_LABEL_KEYS } from '../mcp-scope-presentation'
+import { MCP_SCOPE_KINDS, mcpScopeLabelKey } from '../mcp-scope-presentation'
 
 export interface McpToolScopeFieldsProps {
   tools: McpToolView[]
@@ -28,7 +28,7 @@ export function McpToolScopeFields({ tools, value, onChange, allowedKinds = MCP_
     <IconSelect id={id} label={t('mcp.scope.label')} value={value.kind} disabled={disabled}
       options={allowedKinds.map((kind) => ({
         value: kind,
-        label: t(MCP_SCOPE_LABEL_KEYS[kind]),
+        label: t(mcpScopeLabelKey(kind, tools)),
         icon: <Icon name={SCOPE_ICONS[kind]} size={16} className="text-[var(--cv-icon-muted)]" />,
       }))}
       onChange={(next) => {

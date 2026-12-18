@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HTTPError } from 'ky'
 import type { ReactNode } from 'react'
@@ -158,6 +158,11 @@ describe('granting access to an MCP server', () => {
     for (const value of [...MCP_SECRET_VALUES, 'flag-create', 'mcp.example.com']) expect(sent).not.toContain(value)
   }, 30_000)
 
+  it('shows the host of the server', async () => {
+    show(dialog)
+    expect(await screen.findByText('mcp.example.com')).toBeInTheDocument()
+  })
+
   it('asks again when the server changed after the dialog was opened', async () => {
     const user = userEvent.setup()
     show(dialog)
@@ -301,6 +306,7 @@ describe('MCP access in the grants panel', () => {
     await user.hover(screen.getByText('2 selected'))
     expect(await screen.findByText('flag-create, query-run')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Change scope' }))
+    expect(await within(screen.getByRole('dialog')).findByText('mcp.example.com')).toBeInTheDocument()
     await user.click(screen.getByRole('combobox', { name: 'Tools' }))
     await user.click(screen.getByRole('option', { name: 'Read only' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))

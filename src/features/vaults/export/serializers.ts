@@ -35,6 +35,8 @@ export interface ExportEntry {
   refs?: ScriptRef[]
   /** MCP servers only; the reference to a Key or sign-in Entry outside the file is left out. */
   mcp?: McpServerConfig
+  /** MCP servers only: false for a server hidden from Agents. */
+  discoverable?: boolean
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
@@ -153,7 +155,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         interpreter: entry.interpreter,
         execution: entry.execution,
         refs: entry.refs,
-        ...(entry.mcp ? withExportedReferences(entry.mcp, exportedIds) : {}),
+        ...(entry.mcp ? { ...withExportedReferences(entry.mcp, exportedIds), discoverable: entry.discoverable } : {}),
         customFields: entry.customFields,
         agentFieldAccess: entry.agentFieldAccess,
         state: entry.state,

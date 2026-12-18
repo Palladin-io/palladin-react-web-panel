@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { McpScopeKind } from '../../../shared/crypto/mcp-grant'
-import { MCP_SCOPE_LABEL_KEYS } from '../../grants/mcp-scope-presentation'
+import { MCP_SCOPE_LABEL_KEYS, mcpScopeLabelKey } from '../../grants/mcp-scope-presentation'
 
 const CATALOG_PARTS = ['added', 'changed', 'removed'] as const
 const SETTING_LABEL_KEYS: Record<string, string> = {
@@ -15,7 +15,7 @@ export function mcpToolRefs(metadata: Readonly<Record<string, string>>): string[
 /** The grant scope kind as the audit stores it, for example `ReadOnly`. */
 function scopeLabel(value: string | undefined, t: TFunction): string {
   const kind = value ? `${value[0].toLowerCase()}${value.slice(1)}` : ''
-  return kind in MCP_SCOPE_LABEL_KEYS ? t(MCP_SCOPE_LABEL_KEYS[kind as McpScopeKind]) : value ?? ''
+  return kind in MCP_SCOPE_LABEL_KEYS ? t(mcpScopeLabelKey(kind as McpScopeKind, null)) : value ?? ''
 }
 
 /** The values MCP sentences interpolate; other sentences ignore them. */

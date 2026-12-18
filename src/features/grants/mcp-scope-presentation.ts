@@ -10,8 +10,14 @@ export const MCP_SCOPE_LABEL_KEYS: Record<McpScopeKind, string> = {
   selected: 'mcp.scope.selectedOption',
 }
 
-export function mcpScopeLabel(scope: McpScope, t: TFunction): string {
-  return scope.kind === 'selected' ? t('mcp.scope.selected', { count: scope.tools.length }) : t(MCP_SCOPE_LABEL_KEYS[scope.kind])
+/** "No delete" is promised only when the server marked every tool the scope covers. */
+export function mcpScopeLabelKey(kind: McpScopeKind, tools: readonly { access: string }[] | null): string {
+  return kind === 'readWrite' && (!tools || tools.some(({ access }) => access === 'unknown')) ? 'mcp.scope.readWriteUnmarked' : MCP_SCOPE_LABEL_KEYS[kind]
+}
+
+/** Without the tools it covers, a read and write scope cannot promise that nothing is deleted. */
+export function mcpScopeLabel(scope: McpScope, t: TFunction, tools: readonly { access: string }[] | null = null): string {
+  return scope.kind === 'selected' ? t('mcp.scope.selected', { count: scope.tools.length }) : t(mcpScopeLabelKey(scope.kind, tools))
 }
 
 /** A scope of selected tools needs at least one. */

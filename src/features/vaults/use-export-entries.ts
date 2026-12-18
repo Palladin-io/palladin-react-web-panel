@@ -108,7 +108,7 @@ function toExportEntry(
     id, name: memberSecret.memberLabel, type: ENTRY_TYPE_MCP, notes: memberSecret.content.notes ?? undefined,
     agentLabel: memberSecret.agentLabel ?? undefined, description: memberSecret.description ?? undefined,
     icon: presentationIconReference(memberSecret.icon) ?? undefined, color: memberSecret.color ?? undefined,
-    customFields: legacyCustomFields(memberSecret), mcp: mcpServerConfig(memberSecret), ...lifecycle,
+    customFields: legacyCustomFields(memberSecret), mcp: mcpServerConfig(memberSecret), discoverable: memberSecret.discoverable, ...lifecycle,
   }
   const secret = fromMemberSecret(memberSecret)
   const common = {

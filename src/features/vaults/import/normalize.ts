@@ -154,7 +154,8 @@ export function normalizeEntry(raw: RawEntry): ImportableEntry | null {
   const totp = normalizeTotp(raw.totp, label, host)
   if (type === ENTRY_TYPE_MCP) {
     const { description, icon, color, fields, sourceId } = metadata
-    return { label, type, notes, description, icon, color, fields, sourceId, config: parseMcpServerConfig(raw.mcp) }
+    const discoverable = !(typeof raw.mcp === 'object' && raw.mcp !== null && (raw.mcp as { discoverable?: unknown }).discoverable === false)
+    return { label, type, notes, description, icon, color, fields, sourceId, discoverable, config: parseMcpServerConfig(raw.mcp) }
   }
   if (type === ENTRY_TYPE_CREDIT_CARD) {
     const cardholderName = clean(raw.cardholderName)

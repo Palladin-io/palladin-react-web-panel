@@ -126,20 +126,29 @@ export function importedMcpServerSecret(entry: {
   color?: string
   notes?: string
   fields?: CustomField[]
+  /** False keeps a server that was hidden from Agents hidden. */
+  discoverable?: boolean
   config: McpServerConfig
 }): MemberSecretV1 {
-  const { label, description, icon, color, notes, fields, config } = entry
+  const { label, description, icon, color, notes, fields, discoverable = true } = entry
+  // A file cannot vouch for an account or a registered client; the first sign-in sets them.
+  const config: McpServerConfig = entry.config.auth.kind === 'oauth'
+    ? { ...entry.config, auth: { ...entry.config.auth, subject: null, accountLabel: null, preRegisteredClient: null } } : entry.config
   const keyEntryId = config.auth.kind === 'header' ? config.auth.keyEntryId : undefined
   const secret = newMcpServerSecret({ label, description, content: config }, { keyEntryId })
   if (secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
   const customFields = canonicalCustomFields(fields)
   const imported: MemberSecretV1 = {
-    ...secret, icon: entryIcon(icon ?? null), color: color ?? null,
-    agentFieldAccess: { ...secret.agentFieldAccess, ...Object.fromEntries(customFields.map(({ id }) => [id, 'never' as const])) },
+    ...secret, icon: entryIcon(icon ?? null), color: color ?? null, discoverable, agentLabel: discoverable ? secret.agentLabel : null,
+    agentFieldAccess: { ...(discoverable ? secret.agentFieldAccess : hiddenFromAgents(secret.agentFieldAccess)), ...Object.fromEntries(customFields.map(({ id }) => [id, 'never' as const])) },
     content: { ...secret.content, signInEntryId: config.signInEntryId ?? null, notes: notes?.normalize('NFC') ?? null, customFields },
   }
   encodeMemberSecret(imported)
   return imported
+}
+
+function hiddenFromAgents(access: MemberSecretV1['agentFieldAccess']): MemberSecretV1['agentFieldAccess'] {
+  return Object.fromEntries(Object.entries(access).map(([field, value]) => [field, value === 'discovery' ? 'never' : value]))
 }
 
 /** The catalog of a server that nobody has connected to yet. The format requires a version, so it names the one clients try first. */

@@ -540,8 +540,21 @@ describe('a submitted MCP server', () => {
     await ready()
     expect(screen.queryByText(/unmarked tool/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('combobox', { name: 'Scope' }))
-    fireEvent.mouseDown(screen.getByRole('option', { name: 'Read & write (no delete)' }))
+    expect(screen.queryByRole('option', { name: 'Read & write (no delete)' })).not.toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Read & write' }))
     expect(screen.getByText('Includes 2 unmarked tools')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['its label', { accountLabel: 'ops@example.com', subject: 'user-1' }, 'ops@example.com'],
+    ['its subject', { accountLabel: null, subject: 'user-1234567890-abcdef' }, 'user-123…abcdef'],
+    ['nothing', { accountLabel: null, subject: null }, 'Unknown account'],
+  ])('names the account the Agent declared by %s', async (_name, account, shown) => {
+    const payload = mcpSubmission('oauth')
+    Object.assign(payload.content.auth, account)
+    renderPayload(payload)
+    await ready()
+    expect(screen.getByText('Account (Agent-declared)').closest('.px-4')).toHaveTextContent(shown)
   })
 
   it('hands no secret of the submission to the decision', async () => {

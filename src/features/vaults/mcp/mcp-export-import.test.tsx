@@ -152,6 +152,21 @@ describe('importing MCP servers', () => {
     expect(importedCount).toBe(1)
   })
 
+  it('takes no account and no registered client from the file, and keeps a server hidden from Agents', async () => {
+    const hidden = mcpMemberSecret('oauth')
+    hidden.discoverable = false
+    hidden.agentLabel = null
+    store([entryId, hidden])
+    const file = JSON.parse(await exportFile())
+    Object.assign(file.vaults[0].entries[0].auth, { preRegisteredClient: { clientId: 'c', clientSecret: 'file-secret', tokenEndpointAuthMethod: 'client_secret_post' } })
+    expect(file.vaults[0].entries[0]).toMatchObject({ discoverable: false })
+    await importAll(parseText(JSON.stringify(file)).entries)
+    const secret = sealed(mocks.createServer.mock.calls[0][1].entry.entryId)
+    expect(secret.content.auth).toMatchObject({ subject: null, accountLabel: null, preRegisteredClient: null })
+    expect(secret).toMatchObject({ discoverable: false, agentLabel: null })
+    expect(Object.entries(secret.agentFieldAccess).filter(([, access]) => access === 'discovery')).toEqual([])
+  })
+
   it('takes the host from the address, not from the file', async () => {
     store([entryId, mcpMemberSecret('oauth')])
     const [entry] = parseText((await exportFile()).replace(/"host": "[^"]+"/, '"host": "other.example.com"')).entries

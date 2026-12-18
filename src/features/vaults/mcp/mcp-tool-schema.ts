@@ -13,7 +13,7 @@ const MAX_DEPTH = 16
 /** Every field of a schema, required ones first at each level. */
 export function schemaParameters(schema: unknown): McpToolParameter[] {
   if (!isObject(schema)) return []
-  const detail = detailOf(schema, isObject(schema.properties) ? ['type', 'properties', 'required'] : ['type', 'required'])
+  const detail = detailOf(schema, objectKeywords(schema))
   return [...(detail ? [{ name: '', type: '', optional: false, detail }] : []), ...fieldsOf(schema, '', 1)]
 }
 
@@ -27,14 +27,27 @@ function fieldsOf(schema: Record<string, unknown>, path: string, depth: number):
     const items = isObject(definition.items) && isObject(definition.items.properties) ? definition.items : null
     const nested = depth < MAX_DEPTH && isObject(definition.properties) ? definition : null
     const nestedItems = depth < MAX_DEPTH ? items : null
-    const itemsDetail = nestedItems ? detailOf(nestedItems, ['type', 'properties', 'required']) : ''
+    const itemsDetail = nestedItems ? detailOf(nestedItems, objectKeywords(nestedItems)) : ''
     return [{
       ...field, type: typeOf(definition), detail: [
-        detailOf(definition, ['type', ...(nested ? ['properties', 'required'] : []), ...(nestedItems ? ['items'] : [])]),
+        detailOf(definition, [...(isTextType(definition.type) ? ['type'] : []), ...(nested ? objectKeywords(nested).filter((key) => key !== 'type') : []),
+          ...(nestedItems ? ['items'] : [])]),
         itemsDetail ? `items: ${itemsDetail}` : '',
       ].filter(Boolean).join(' · '),
     }, ...(nested ? fieldsOf(nested, `${field.name}.`, depth + 1) : []), ...(nestedItems ? fieldsOf(nestedItems, `${field.name}[].`, depth + 1) : [])]
   })
+}
+
+/** Keywords that the rows already show; anything unexpected in them stays in the text. */
+function objectKeywords(schema: Record<string, unknown>): string[] {
+  return [
+    ...(schema.type === 'object' ? ['type'] : []), ...(isObject(schema.properties) ? ['properties'] : []),
+    ...(Array.isArray(schema.required) && schema.required.every((name) => typeof name === 'string') ? ['required'] : []),
+  ]
+}
+
+function isTextType(type: unknown): boolean {
+  return typeof type === 'string' || (Array.isArray(type) && type.every((value) => typeof value === 'string'))
 }
 
 function typeOf({ type }: Record<string, unknown>): string {
@@ -45,7 +58,7 @@ function typeOf({ type }: Record<string, unknown>): string {
 function detailOf(schema: Record<string, unknown>, shown: string[]): string {
   const { description, required, properties } = schema
   const undefinedNames = shown.includes('required') && Array.isArray(required)
-    ? required.filter((name) => !isObject(properties) || typeof name !== 'string' || !Object.hasOwn(properties, name)) : []
+    ? required.filter((name) => !isObject(properties) || !Object.hasOwn(properties, name as string)) : []
   return [
     typeof description === 'string' ? description : '',
     ...Object.entries(schema).filter(([key]) => !shown.includes(key) && !(key === 'description' && typeof description === 'string'))

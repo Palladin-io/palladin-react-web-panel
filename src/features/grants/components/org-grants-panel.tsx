@@ -32,7 +32,7 @@ import { allowsMcpCalls, parseGrantMethods } from '../grant-methods'
 import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
-import { MCP_SCOPE_LABEL_KEYS, mcpScopeLabel } from '../mcp-scope-presentation'
+import { mcpScopeLabel, mcpScopeLabelKey } from '../mcp-scope-presentation'
 import { useMcpGrantScopes } from '../use-mcp-grant-scopes'
 import type { ShownMcpScope } from '../use-mcp-grants'
 import { useCreateGrant } from '../use-create-grant'
@@ -434,7 +434,7 @@ function OrgGrantRow({
   const agentName = grant.agentName ?? t('grants.unknownAgent')
   const { entryId, agentId } = grant
   const scopeKind = isFull && mcpServerView ? 'all' : grant.mcpScopeKind
-  const mcpScopeText = mcpScope ? mcpScopeLabel(mcpScope.scope, t) : scopeKind ? t(MCP_SCOPE_LABEL_KEYS[scopeKind]) : null
+  const mcpScopeText = mcpScope ? mcpScopeLabel(mcpScope.scope, t) : scopeKind ? t(mcpScopeLabelKey(scopeKind, null)) : null
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
   const activeCoveringGrantId = grant.activeCoveringGrantIds[0]

@@ -73,6 +73,7 @@ export interface ParsedEntry {
 export interface ParsedMcpEntry extends Pick<ParsedEntry, 'label' | 'notes' | 'description' | 'icon' | 'color' | 'fields' | 'archived' | 'sourceId'> {
   type: typeof ENTRY_TYPE_MCP
   config: McpServerConfig | null
+  discoverable: boolean
 }
 
 export type ImportableEntry = ParsedEntry | ParsedMcpEntry

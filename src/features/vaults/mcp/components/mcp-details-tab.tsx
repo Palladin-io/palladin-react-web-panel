@@ -63,9 +63,11 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
         <McpAddressRow label={t('mcp.detail.url')} value={server.address} />
         {server.signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={server.signInHost} /> : null}
         <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${server.authKind}`)}</ReadRow>
+        {server.scopes.length > 0 ? <McpAddressRow label={t('mcp.create.grantedScopes')} value={server.scopes.join(', ')} /> : null}
         {server.apiKeyEntryId ? (
           <ReadRow label={t('mcp.detail.apiKey')}><LinkedEntry vaultId={vaultId} entryId={server.apiKeyEntryId} /></ReadRow>
         ) : null}
+        {server.headerPrefix?.trim() ? <McpAddressRow label={t('mcp.detail.headerPrefix')} value={server.headerPrefix.trim()} /> : null}
         {server.extraHeaderNames.length > 0 ? <McpAddressRow label={t('mcp.create.extraHeaders')} value={server.extraHeaderNames.join(', ')} /> : null}
         <ReadRow label={t('mcp.detail.status')}>
           <span className={server.connectionState === 'reconnectRequired' ? 'text-[var(--cv-primary)]' : undefined}>

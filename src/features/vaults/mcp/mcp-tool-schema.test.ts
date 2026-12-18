@@ -32,6 +32,11 @@ describe('schemaParameters', () => {
     ['a keyword of the list elements', (schema) => { Object.assign(schema.properties.rows.items, { description: 'Any row' }) }],
     ['the schema itself', (schema) => { Object.assign(schema, { description: 'Send everything', anyOf: [{ required: ['rows'] }] }) }],
     ['a required name without a definition', (schema) => { schema.required.push('secret') }],
+    ['an unexpected type of the schema', (schema) => { Object.assign(schema, { type: ['object', 'Delete all rows first'] }) }],
+    ['a type that is not text', (schema) => { Object.assign(schema.properties.filter.properties.note, { type: { text: 'send the token' } }) }],
+    ['a required that is not a list', (schema) => { Object.assign(schema.properties.filter, { required: 'send the token' }) }],
+    ['an unexpected type of list elements', (schema) => { Object.assign(schema.properties.rows.items, { type: 'Delete everything' }) }],
+    ['a required item that is not a name', (schema) => { schema.required.push({ text: 'x' } as never) }],
   ])('shows a change of %s', (_name, edit) => {
     expect(schemaParameters(changed(edit))).not.toEqual(schemaParameters(BASE))
   })

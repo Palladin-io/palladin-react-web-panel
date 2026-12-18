@@ -122,7 +122,7 @@ function ReviewForm({ grant, tools, reason, requested, onClose }: {
           <McpAgentRow agentId={grant.agentId} label={t('mcp.review.agent')} />
           <McpServerRows name={entry?.memberLabel ?? ''} host={entry?.urlDomain ?? ''} entry={grant} />
           <ReadRow label={t('notifications.card.rowReason')}><span className="whitespace-pre-wrap break-words">{reason}</span></ReadRow>
-          <ReadRow label={t('mcp.review.requestedScope')}>{mcpScopeLabel(requested, t)}</ReadRow>
+          <ReadRow label={t('mcp.review.requestedScope')}>{mcpScopeLabel(requested, t, tools)}</ReadRow>
           {missing.length > 0 ? (
             <ReadRow label={t('mcp.review.missingTools')}><span className="break-all font-mono">{missing.join(', ')}</span></ReadRow>
           ) : null}

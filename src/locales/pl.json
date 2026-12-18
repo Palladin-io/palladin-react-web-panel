@@ -2668,5 +2668,10 @@
   "mcp.host.headers.keep": "Zachowaj",
   "mcp.host.headers.remove": "Usuń",
   "mcp.previousSession.title": "Uwaga",
-  "mcp.detail.olderData": "Palladin zwrócił starsze dane niż te, które zna to urządzenie."
+  "mcp.detail.olderData": "Palladin zwrócił starsze dane niż te, które zna to urządzenie.",
+  "mcp.create.grantedScopes": "Przyznane zakresy",
+  "mcp.review.account": "Konto (deklarowane przez agenta)",
+  "mcp.review.unknownAccount": "Nieznane konto",
+  "mcp.scope.readWriteUnmarked": "Odczyt i zapis",
+  "mcp.detail.headerPrefix": "Przedrostek nagłówka"
 }

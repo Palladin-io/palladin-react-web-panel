@@ -15,11 +15,12 @@ import { ToggleSwitch } from '../../../shared/components/toggle-switch'
 import { submittedToolAccess, type McpSubmissionPayload } from '../../../shared/crypto/mcp-create'
 import type { McpScopeKind } from '../../../shared/crypto/mcp-grant'
 import { useWebsiteIcon } from '../../../shared/hooks/use-website-icon'
+import { shortenKey } from '../../../shared/lib/shorten-key'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { AGENT_STATUS_ACTIVE, getAgent } from '../../agents'
 import { useAuthStore } from '../../auth'
 import { GrantDurationSelect, grantDurationToPolicy, type GrantDurationChoice } from '../../grants'
-import { MCP_SCOPE_LABEL_KEYS } from '../../grants/mcp-scope-presentation'
+import { mcpScopeLabelKey } from '../../grants/mcp-scope-presentation'
 import { SectionHeader } from '../../vaults/components/section-header'
 import { maskedMcpAddress, otherSignInHost } from '../../vaults/mcp/mcp-address'
 import { McpUnmarkedNotice } from '../../vaults/mcp/components/mcp-unmarked-notice'
@@ -115,6 +116,10 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
           <McpAddressRow label={t('mcp.detail.url')} value={maskedMcpAddress(server.url)} />
           <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${auth.kind}`)}</ReadRow>
           {signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={signInHost} /> : null}
+          {auth.kind === 'oauth' ? (
+            <McpAddressRow label={t('mcp.review.account')}
+              value={auth.accountLabel ?? (auth.subject ? shortenKey(auth.subject) : t('mcp.review.unknownAccount'))} />
+          ) : null}
           {auth.kind === 'header' ? <McpAddressRow label={t('mcp.create.keyHeader')} value={auth.headerName} /> : null}
           {extraHeaders.length > 0 ? <McpAddressRow label={t('mcp.create.extraHeaders')} value={extraHeaders.map(({ name }) => name).join(', ')} /> : null}
           {apiKey ? <ReadSecretRow label={t('mcp.detail.apiKey')} value={apiKey.value} monospace /> : null}
@@ -129,7 +134,7 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
           <div className="grid grid-cols-2 gap-3">
             <IconSelect id="mcp-submission-scope" label={t('mcp.review.scope')} value={scope} disabled={busy || !grantToAgent}
               options={QUICK_SCOPES.map((kind) => ({
-                value: kind, label: t(MCP_SCOPE_LABEL_KEYS[kind]), icon: <Icon name={QUICK_SCOPE_ICONS[kind]} size={16} className="text-[var(--cv-icon-muted)]" />,
+                value: kind, label: t(mcpScopeLabelKey(kind, tools)), icon: <Icon name={QUICK_SCOPE_ICONS[kind]} size={16} className="text-[var(--cv-icon-muted)]" />,
               }))}
               onChange={(next) => setScope(next as (typeof QUICK_SCOPES)[number])} />
             <GrantDurationSelect label={t('mcp.review.duration')} value={duration} onChange={setDuration} disabled={busy || !grantToAgent} />

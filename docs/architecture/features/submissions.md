@@ -33,7 +33,7 @@ The additive [plaintext v2](submissions-v2.md) also supports sparse browser-capt
   from `useWebsiteIcon` (public hostname only) and is stored on the approved Entry
   as its public-asset icon reference.
 - A submitted MCP server (`entryType` 5, payload v3) keeps the same card and review route with its own content:
-  `McpSubmissionReview` shows Agent, host on its own row, masked address, sign-in host, header names, sign-in method, masked API key with a pinned `DangerZone` that the Agent may
+  `McpSubmissionReview` shows Agent, host on its own row, masked address, sign-in host, the account the Agent declared (label, else subject, else unknown), header names, sign-in method, masked API key with a pinned `DangerZone` that the Agent may
   have seen it, the Vault picker, and one access choice (on by default: all tools, until revoked) next to the tool list.
   The decision carries no plaintext: `useApproveMcpSubmission` reads the payload from the review query.
   `mcp-submission-approval.ts` sends the server, the Key Entry of an API key and the optional access in one request.

@@ -22,7 +22,7 @@ import { useCreateMcpGrant } from '../use-mcp-grants'
 import { useOrgGrants } from '../use-org-grants'
 import { EntityCombobox } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
-import { McpServerScopeFields } from './mcp-server-scope-fields'
+import { McpServerHost, McpServerScopeFields } from './mcp-server-scope-fields'
 
 export interface McpGrantAccessDialogProps {
   vaultId: string
@@ -104,6 +104,7 @@ export function McpGrantAccessDialog({ vaultId, entryId, agent: initialAgent, on
       }
     >
       <div className="flex flex-col gap-4">
+        <McpServerHost vaultId={vaultId} entryId={entryId} />
         <div>
           <div className="flex items-end gap-3">
             <div className="min-w-0 flex-1">
@@ -135,7 +136,7 @@ export function McpGrantAccessDialog({ vaultId, entryId, agent: initialAgent, on
           </div>
           <FeedbackSlot visible={agentError} color="red">{t('grants.create.subjectRequired')}</FeedbackSlot>
         </div>
-        <McpServerScopeFields vaultId={vaultId} entryId={entryId} value={scope} onChange={setScope} disabled={createGrant.isPending} />
+        <McpServerScopeFields vaultId={vaultId} entryId={entryId} value={scope} onChange={setScope} disabled={createGrant.isPending} hideHost />
         <GrantPolicyFields
           idPrefix="mcp-grant"
           kind={kind}

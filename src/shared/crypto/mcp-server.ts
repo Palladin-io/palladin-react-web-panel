@@ -19,6 +19,9 @@ export interface McpServerMaterial {
   auth: McpAuth
   /** Names only: a value can be a secret. */
   extraHeaderNames: string[]
+  /** OAuth scopes and the header prefix: settings, not secrets. */
+  scopes: string[]
+  headerPrefix: string | null
   description: string | null
   signInEntryId: string | null
   release: () => void
@@ -53,6 +56,7 @@ export function takeMcpServerMaterial(secret: MemberSecretV1, scope: McpEntrySco
   return {
     scope, keys, stateKeyVersion: content.stateKey.version, serverUrl: content.server.url, auth: content.auth,
     extraHeaderNames: content.extraHeaders.map(({ name }) => name),
+    scopes: content.auth.kind === 'oauth' ? content.auth.scopes : [], headerPrefix: content.auth.kind === 'header' ? content.auth.prefix : null,
     description: secret.description, signInEntryId: content.signInEntryId,
     release: () => { for (const key of Object.values(keys)) releaseKey(key) },
   }

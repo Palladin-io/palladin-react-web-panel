@@ -112,9 +112,9 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   origin; `editMcpServerSecret` refuses to save without it. A new address of a signed-in server, or another kind of sign-in, continues in the
   extension. A save is based on the revision the form was opened with; after a conflict the typed text stays.
 - Palladin JSON export holds the configuration of a server (`mcpServerConfig`): address, sign-in settings, headers, notes and
-  custom fields, and the Key or sign-in Entry only when it is in the same file. Keys, token state, catalog and tool
+  custom fields, whether Agents discover the server, and the Key or sign-in Entry only when it is in the same file. Keys, token state, catalog and tool
   decisions never leave. CSV skips servers and the dialog counts them. Import (`import/mcp.ts`, `importedMcpServerSecret`)
-  creates every server on its own, after the Keys, with fresh keys and an empty catalog: OAuth starts as
+  creates every server on its own, after the Keys, with fresh keys, an empty catalog and no account or registered client from the file: OAuth starts as
   `reconnectRequired`, an API key is linked to the imported Key Entry. A server that cannot be saved is named in the
   result; a server never overwrites an existing Entry.
 

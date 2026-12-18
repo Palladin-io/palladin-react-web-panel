@@ -2601,5 +2601,10 @@
   "mcp.host.headers.keep": "Keep",
   "mcp.host.headers.remove": "Remove",
   "mcp.previousSession.title": "Warning",
-  "mcp.detail.olderData": "Palladin returned older data than this device has seen."
+  "mcp.detail.olderData": "Palladin returned older data than this device has seen.",
+  "mcp.create.grantedScopes": "Granted scopes",
+  "mcp.review.account": "Account (Agent-declared)",
+  "mcp.review.unknownAccount": "Unknown account",
+  "mcp.scope.readWriteUnmarked": "Read & write",
+  "mcp.detail.headerPrefix": "Header prefix"
 }

@@ -60,6 +60,8 @@ export interface McpServerDetail {
   /** This device has seen a newer revision, so nothing may be changed or granted from this one. */
   olderThanSeen: boolean
   extraHeaderNames: string[]
+  scopes: string[]
+  headerPrefix: string | null
   authKind: 'oauth' | 'header'
   /** Entries of the same Vault, named in the encrypted MemberSecret. */
   apiKeyEntryId: string | null
@@ -110,7 +112,7 @@ export async function loadMcpServer(head: McpEntryHead, signal?: AbortSignal): P
       description: material.description,
       address: maskedMcpAddress(material.serverUrl),
       signInHost: otherSignInHost(material.auth, mcpServerHost(material.serverUrl)),
-      extraHeaderNames: material.extraHeaderNames,
+      extraHeaderNames: material.extraHeaderNames, scopes: material.scopes, headerPrefix: material.headerPrefix,
       authKind: material.auth.kind,
       apiKeyEntryId: material.auth.kind === 'header' ? material.auth.keyEntryId : null,
       signInEntryId: material.signInEntryId,
