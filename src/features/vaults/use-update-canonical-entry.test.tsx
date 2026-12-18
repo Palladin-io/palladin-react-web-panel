@@ -107,7 +107,7 @@ describe('useUpdateCanonicalEntry', () => {
     result.current.mutate(input as never)
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(mocks.resealMcp).toHaveBeenCalledWith(expect.objectContaining({ vaultId: 'vault' }), expect.anything(),
-      expect.objectContaining({ entryId: 'entry', revision: '2' }))
+      expect.objectContaining({ entryId: 'entry', revision: '2' }), undefined)
     expect(mocks.update.mock.calls[0][2].mcpGrantPackages).toEqual([{ package: { packageRevision: '5' }, memberScope: {} }])
     mocks.update.mockClear()
     mocks.resealMcp.mockRejectedValueOnce(new Error('one package failed'))

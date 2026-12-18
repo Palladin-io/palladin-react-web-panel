@@ -33,6 +33,7 @@ import { grantReasonCoordinateKey } from '../grant-reason-coordinate'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { useGrantReasons } from '../use-grant-reasons'
 import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
+import { McpAccessNotEndedError, rotateMcpServerStateKey } from '../../vaults/mcp/mcp-state-key-rotation'
 import { useMcpEntryHead } from '../../vaults/mcp/use-mcp-entry-head'
 import { useMcpServer } from '../../vaults/mcp/use-mcp-server'
 import { mcpScopeLabel, mcpScopeLabelKey } from '../mcp-scope-presentation'
@@ -191,6 +192,12 @@ export function OrgGrantsPanel({
         onSuccess: () => {
           toast.success(t('grants.revoke.success'))
           setRevokeTarget(null)
+          // Only a rotation without this grant proves that its Agent can read no later state.
+          if (grant.type === GRANT_TYPE_MCP_ACCESS && grant.entryId) {
+            void rotateMcpServerStateKey(grant.vaultId, grant.entryId, grant.id).catch((error: unknown) => {
+              if (error instanceof McpAccessNotEndedError) toast.error(t('mcp.access.notEnded'))
+            })
+          }
         },
         onError: () => toast.error(t('grants.revoke.error')),
       },

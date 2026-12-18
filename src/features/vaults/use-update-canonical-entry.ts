@@ -18,7 +18,9 @@ import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
 import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMaterial } from './api/vault-api'
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
-import { McpEntryChangedError, McpGrantPermissionError, McpRecipientChangedError, ownVaultKeyVersion, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
+import {
+  McpEntryChangedError, McpGrantPermissionError, McpRecipientChangedError, ownVaultKeyVersion, resealMcpGrantsOfEntry, type McpResealOptions,
+} from './mcp/mcp-grant-material'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -43,6 +45,8 @@ export interface UpdateCanonicalEntryInput {
   /** Exact decrypted inputs for immutable-history restore; bypasses lossy presentation adapters. */
   previousCanonicalMemberSecret?: MemberSecretV1
   nextCanonicalMemberSecret?: MemberSecretV1
+  /** MCP state key rotation: grants that end now, and the state key version their copies were sealed with. */
+  mcpGrants?: McpResealOptions
 }
 
 async function activeVaultGrants(vaultId: string): Promise<OrgGrant[]> {
@@ -91,6 +95,7 @@ export async function prepareCanonicalEntryUpdate(
     previousCanonicalMemberSecret,
     nextCanonicalMemberSecret,
     vault: boundVault,
+    mcpGrants,
   }: UpdateCanonicalEntryInput,
   entryId?: string,
 ): Promise<PreparedCanonicalEntryUpdate> {
@@ -253,7 +258,7 @@ export async function prepareCanonicalEntryUpdate(
       }
     }
     const mcpGrantPackages = await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault) }, privateKey,
-      { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }).catch((error: unknown) => {
+      { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }, mcpGrants).catch((error: unknown) => {
         throw error instanceof McpGrantPermissionError || error instanceof McpEntryChangedError || error instanceof McpRecipientChangedError ? error : new ActiveGrantRefreshRequiredError()
       })
     // Ciphertext prepared by an invalidated unlock session must never be

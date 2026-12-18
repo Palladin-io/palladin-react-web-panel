@@ -5,8 +5,9 @@ import {
 } from '../../shared/crypto/mcp-grant'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { getAgent } from '../agents'
-import { changeMcpGrantScope, createMcpGrant } from '../vaults/mcp/mcp-api'
-import { McpRecipientChangedError, nextPackageRevision, openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
+import { changeMcpGrantScope, createMcpGrant, getMcpServer } from '../vaults/mcp/mcp-api'
+import { rotateMcpServerStateKey } from '../vaults/mcp/mcp-state-key-rotation'
+import { McpEntryChangedError, McpRecipientChangedError, nextPackageRevision, openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
 import { mcpGrantPolicy, type GrantPolicyBody } from './grant-policy'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 
@@ -37,8 +38,19 @@ export interface CreateMcpGrantInput {
   policy: GrantPolicyBody
 }
 
+/**
+ * New access waits until the keys of an access that ended have changed; the next confirmation is then about the
+ * server's new revision.
+ */
+export async function finishEndedAccess(vaultId: string, entryId: string): Promise<void> {
+  if (!(await getMcpServer(vaultId, entryId)).stateKeyRotationRequired) return
+  await rotateMcpServerStateKey(vaultId, entryId)
+  throw new McpEntryChangedError()
+}
+
 export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewedRevision, scope, policy: requested }: CreateMcpGrantInput): Promise<void> {
   const { policy, expiresAt } = mcpGrantPolicy(requested)
+  await finishEndedAccess(vaultId, entryId)
   const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
     const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)

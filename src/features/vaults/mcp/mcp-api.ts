@@ -15,6 +15,8 @@ export interface McpServerResponse extends SealedMcpServer {
   lastRefreshedAt: string | null
   agentsCanReconnect: boolean
   proposal: McpCatalogProposal | null
+  /** Access ended, so the state and policy keys have to change. */
+  stateKeyRotationRequired: boolean
 }
 
 export interface McpCatalogProposal {
@@ -60,6 +62,30 @@ export async function updateMcpServer(vaultId: string, entryId: string, change: 
   await api.put(serverPath(vaultId, entryId), { json: { ...change, update: { vaultId, entryId, ...change.update } } })
 }
 
+export interface McpLease {
+  leaseToken: string
+  expiresAt: string
+  stateRevision: string | null
+  stateKeyVersion: number
+  tokenState: McpObjectEnvelope | null
+}
+
+export function takeMcpLease(vaultId: string, entryId: string): Promise<McpLease> {
+  return api.post(`${serverPath(vaultId, entryId)}/refresh-lease`, { json: {} }).json()
+}
+
+export async function rotateMcpStateKey(vaultId: string, entryId: string, rotation: {
+  update: EntryUpdateMaterial
+  newStateKeyVersion: number
+  expectedPolicyRevision: string
+  policy: McpObjectEnvelope
+  leaseToken?: string
+  expectedStateRevision?: string
+  tokenState?: McpObjectEnvelope
+}): Promise<void> {
+  await api.post(`${serverPath(vaultId, entryId)}/state-key-rotation`, { json: { ...rotation, update: { vaultId, entryId, ...rotation.update } } })
+}
+
 export async function updateMcpPolicy(vaultId: string, entryId: string, update: McpPolicyUpdate): Promise<void> {
   await api.put(`${serverPath(vaultId, entryId)}/policy`, { json: update })
 }
@@ -92,6 +118,7 @@ export interface McpServerState {
   entryId: string
   connectionState: McpConnectionState
   pendingCatalogChange: boolean
+  stateKeyRotationRequired: boolean
 }
 
 /** The state of every MCP server this member can reach; it has no name or host. */

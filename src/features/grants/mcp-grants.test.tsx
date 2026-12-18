@@ -14,12 +14,14 @@ import { freshVaultKey, memberKeyPair, testKey } from '../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   createMcpGrant: vi.fn(), changeMcpGrantScope: vi.fn(), getCanonicalEntry: vi.fn(), openSecret: vi.fn(),
-  loadSigning: vi.fn(), getAgent: vi.fn(), useOrgGrants: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(), wipeSigning: vi.fn(), openReason: vi.fn(), approveMcpGrant: vi.fn(), denyGrant: vi.fn(), toastInfo: vi.fn(),
+  loadSigning: vi.fn(), getAgent: vi.fn(), useOrgGrants: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn(), wipeSigning: vi.fn(), openReason: vi.fn(), approveMcpGrant: vi.fn(), denyGrant: vi.fn(), toastInfo: vi.fn(), rotate: vi.fn(), getServer: vi.fn(), revoke: vi.fn(),
 }))
 // One signing key serves a whole test, so the code under test must not free the shared handle.
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: mocks.wipeSigning, openMcpAccessReason: mocks.openReason }))
+vi.mock('./api/org-grants-api', async (original) => ({ ...await original<object>(), revokeGrant: mocks.revoke }))
+vi.mock('../vaults/mcp/mcp-state-key-rotation', () => ({ rotateMcpServerStateKey: mocks.rotate, McpAccessNotEndedError: class extends Error {} }))
 vi.mock('../vaults/mcp/mcp-api', () => ({
-  approveMcpGrant: mocks.approveMcpGrant, createMcpGrant: mocks.createMcpGrant, changeMcpGrantScope: mocks.changeMcpGrantScope,
+  getMcpServer: mocks.getServer, approveMcpGrant: mocks.approveMcpGrant, createMcpGrant: mocks.createMcpGrant, changeMcpGrantScope: mocks.changeMcpGrantScope,
 }))
 let serverTools: ReturnType<typeof toolList>
 const toolList = () => [
@@ -113,6 +115,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   for (const mock of [mocks.changeMcpGrantScope, mocks.approveMcpGrant, mocks.denyGrant]) mock.mockReset().mockResolvedValue(undefined)
   serverKind = 'oauth'
+  mocks.getServer.mockResolvedValue({ stateKeyRotationRequired: false })
+  mocks.rotate.mockResolvedValue(undefined)
   serverTools = toolList()
   agentKey = await memberKeyPair()
   vaultKey = await freshVaultKey()
@@ -177,6 +181,16 @@ describe('granting access to an MCP server', () => {
     await confirm(user)
     await waitFor(() => expect(mocks.createMcpGrant).toHaveBeenCalled())
     expect(mocks.createMcpGrant.mock.calls[0][2].package.mcpRevision).toBe('4')
+  }, 30_000)
+
+  it('first ends earlier access of the server, then asks to confirm the new revision', async () => {
+    const user = userEvent.setup()
+    mocks.getServer.mockResolvedValue({ stateKeyRotationRequired: true })
+    show(dialog)
+    await confirm(user)
+    await waitFor(() => expect(mocks.rotate).toHaveBeenCalledWith(vaultId, entryId))
+    expect(mocks.toastError).toHaveBeenCalledWith(SERVER_CHANGED)
+    expect(mocks.createMcpGrant).not.toHaveBeenCalled()
   }, 30_000)
 
   it('packs the current API key with its server', async () => {
@@ -376,6 +390,16 @@ describe('MCP access in the grants panel', () => {
     serverTools = serverTools.filter((tool) => tool.access !== 'unknown')
     show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('Read & write (no delete)')).toBeInTheDocument()
+  })
+
+  it('changes the keys of the server at once when this member ends MCP access', async () => {
+    const user = userEvent.setup()
+    mocks.revoke.mockResolvedValue(undefined)
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow()], nextCursor: null }, isPending: false, isError: false })
+    show(<OrgGrantsPanel entryId={entryId} />)
+    await user.click(await screen.findByRole('button', { name: 'Revoke' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke' }))
+    await waitFor(() => expect(mocks.rotate).toHaveBeenCalledWith(vaultId, entryId, GRANT_ID))
   })
 
   it('lets a member without Vault management revoke, but not change the scope', async () => {

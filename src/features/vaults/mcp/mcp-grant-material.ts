@@ -203,18 +203,25 @@ function hasMcpServer(vaultId: string): boolean {
  * The packages an update of an MCP server or a Key must carry: one for every active grant of that server, or
  * of the servers that use the Key. The backend saves the Entry only together with the complete set.
  */
+export interface McpResealOptions {
+  /** Grants this member ended; they get no package whatever the server lists. */
+  excludeGrantIds?: ReadonlySet<string>
+  /** The state key version of the copies, when the same request changes it. */
+  copyStateKeyVersion?: number
+}
+
 export async function resealMcpGrantsOfEntry(
-  context: Omit<McpPackageContext, 'vaultSigning'>, privateKey: SecretKeyHandle, changed: McpPackageEntry,
+  context: Omit<McpPackageContext, 'vaultSigning'>, privateKey: SecretKeyHandle, changed: McpPackageEntry, options: McpResealOptions = {},
 ): Promise<McpGrantPackage[]> {
   const { entryType } = changed.secret
   if (entryType !== 'mcp' && (entryType !== 'key' || !hasMcpServer(context.vaultId))) return []
-  const { grants } = await getMcpDependents(context.vaultId, changed.entryId)
+  const grants = (await getMcpDependents(context.vaultId, changed.entryId)).grants.filter(({ grantId }) => !options.excludeGrantIds?.has(grantId))
   if (grants.length === 0) return []
   if ((useAuthStore.getState().permissions & PERMISSION_GRANT_MANAGE) === 0) throw new McpGrantPermissionError()
   await assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
   const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
   try {
-    const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed)
+    const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed, options.copyStateKeyVersion)
     const packages: McpGrantPackage[] = []
     for (const grant of grants) {
       const sealed = await reseal(grant)

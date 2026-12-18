@@ -14,7 +14,7 @@ import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import { denyGrant, type PendingGrant } from './api/pending-grants-api'
 import { mcpGrantPolicy, type GrantPolicyBody } from './grant-policy'
 import { GRANTS_QUERY_KEY } from './query-keys'
-import { mcpPackageRecipient } from './use-mcp-grants'
+import { finishEndedAccess, mcpPackageRecipient } from './use-mcp-grants'
 
 const MCP_REQUEST_QUERY_KEY = ['grants', 'mcp-request'] as const
 
@@ -81,6 +81,7 @@ export function useApproveMcpRequest() {
     gcTime: 0,
     mutationFn: async ({ grant, reviewedRevision, scope, policy: requested }: ApproveMcpRequestInput) => {
       const { policy, expiresAt } = mcpGrantPolicy(requested)
+      await finishEndedAccess(grant.vaultId, grant.entryId)
       const agent = await mcpPackageRecipient(grant.agentId)
       return withMcpGrantSession(grant.vaultId, async (session) => {
         const entries = await openReviewedMcpEntries(session, grant.entryId, reviewedRevision)

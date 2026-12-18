@@ -19,6 +19,7 @@ import type { McpEntryHead } from '../mcp-material'
 import { canManageMcpAccess } from '../mcp-grant-material'
 import { useMcpAccessRenewal } from '../use-mcp-access-renewal'
 import { useRepairMcpGrants } from '../use-repair-mcp-grants'
+import { useMcpStateKeyRotation } from '../use-mcp-state-key-rotation'
 import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
 import { McpEntryEditForm } from './mcp-entry-edit-form'
@@ -43,6 +44,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
   useRepairMcpGrants(head)
+  useMcpStateKeyRotation(head, detail.data?.stateKeyRotationRequired)
   const renewal = useMcpAccessRenewal(head)
   const agents = useAgents()
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)

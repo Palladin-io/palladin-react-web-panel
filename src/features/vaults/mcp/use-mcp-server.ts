@@ -61,6 +61,8 @@ export interface McpServerDetail {
   signInHost: string | null
   /** This device has seen a newer revision, so nothing may be changed or granted from this one. */
   olderThanSeen: boolean
+  /** Access ended and the state and policy keys still have to change. */
+  stateKeyRotationRequired: boolean
   extraHeaderNames: string[]
   scopes: string[]
   headerPrefix: string | null
@@ -110,7 +112,7 @@ export async function loadMcpServer(head: McpEntryHead, signal?: AbortSignal): P
   return withMcpServerMaterial(head, (material) => {
     const { policy, catalog, autoRefresh } = openMcpServerObjects(material, response)
     return {
-      head, autoRefresh, olderThanSeen,
+      head, autoRefresh, olderThanSeen, stateKeyRotationRequired: response.stateKeyRotationRequired === true,
       description: material.description,
       address: maskedMcpAddress(material.serverUrl),
       signInHost: otherSignInHost(material.auth, mcpServerHost(material.serverUrl)),
