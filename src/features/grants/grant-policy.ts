@@ -1,3 +1,4 @@
+import { mcpInstant } from '../../shared/crypto/mcp-grant'
 /**
  * Grant access policy — one of three mutually exclusive kinds:
  *   - `time`     → access expires at a chosen timestamp  (sends `expiresAt`)
@@ -92,4 +93,11 @@ export type GrantDurationChoice = 'lifetime' | `${number}`
 
 export function grantDurationToPolicy(choice: GrantDurationChoice): GrantPolicyBody {
   return choice === 'lifetime' ? {} : { expiresAt: new Date(Date.now() + Number(choice) * 60_000).toISOString() }
+}
+
+/** An MCP grant states its expiry in whole seconds in the policy and in the members' copy alike. */
+export function mcpGrantPolicy(policy: GrantPolicyBody): { policy: GrantPolicyBody; expiresAt: string | null } {
+  if (!('expiresAt' in policy)) return { policy, expiresAt: null }
+  const expiresAt = mcpInstant(new Date(policy.expiresAt))
+  return { policy: { expiresAt }, expiresAt }
 }

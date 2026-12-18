@@ -2,8 +2,10 @@ import type { SecretKeyHandle, VaultSigningKey } from '@palladin/crypto'
 import { wipeVaultSigningKey } from '@palladin/crypto'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
-import { openMcpMemberScope, sealMcpGrantPackage, type McpGrantPackage, type McpPackageEntry } from '../../../shared/crypto/mcp-grant'
-import { takeMcpServerMaterial } from '../../../shared/crypto/mcp-server'
+import {
+  isMcpCryptoError, MCP_GRANT_EXPIRED, MCP_RECIPIENT_CHANGED, openMcpMemberScope, scopeOfCopy, sealMcpGrantPackage,
+  type McpGrantPackage, type McpGrantScopeV1, type McpPackageEntry,
+} from '../../../shared/crypto/mcp-grant'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { hasApiErrorKey } from '../../../shared/api/error-response'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
@@ -20,12 +22,44 @@ interface McpPackageContext {
   organizationId: string
   vaultId: string
   vaultKey: SecretKeyHandle
+  /** From the member's own opened Vault key envelope. */
+  vaultKeyVersion: number
   vaultSigning: VaultSigningKey
+}
+
+/** The version of the Vault key this member opened; its envelope authenticates the descriptor. */
+export function ownVaultKeyVersion(vault: { memberVaultKey: { wrappedVaultKey: { descriptor: { wrappedKeyVersion: number } } } }): number {
+  return vault.memberVaultKey.wrappedVaultKey.descriptor.wrappedKeyVersion
+}
+
+/** The Agent key the server names is not the one a member granted; only revoking and granting again changes it. */
+export class McpRecipientChangedError extends Error {
+  readonly agentId: string
+  constructor(agentId: string) {
+    super('The Agent key of an MCP access grant changed')
+    this.name = 'McpRecipientChangedError'
+    this.agentId = agentId
+  }
 }
 
 export interface McpGrantSession extends McpPackageContext {
   /** Throws once the Vault was locked, so nothing sealed before a lock is sent after it. */
   assertSession: () => void
+}
+
+/** Runs `run` with this member's Vault key and its version, and frees the key afterwards. */
+export async function withMemberVaultKey<T>(vaultId: string, run: (vaultKey: SecretKeyHandle, vaultKeyVersion: number) => Promise<T>): Promise<T> {
+  const { privateKey, accessToken } = useAuthStore.getState()
+  const organizationId = organizationIdFromAccessToken(accessToken)
+  if (!privateKey || !organizationId) throw new Error('Vault is locked')
+  const vault = await getEncryptedVault(vaultId)
+  if (vault.id !== vaultId || vault.organizationId !== organizationId) throw new Error('Vault does not match the request')
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
+  try {
+    return await run(vaultKey, ownVaultKeyVersion(vault))
+  } finally {
+    releaseKey(vaultKey)
+  }
 }
 
 /** Runs `run` with the Vault's current signing key and frees every key afterwards. */
@@ -43,7 +77,7 @@ export async function withMcpGrantSession<T>(vaultId: string, run: (session: Mcp
   let vaultSigning: VaultSigningKey | undefined
   try {
     vaultSigning = (await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)).signing
-    return await run({ organizationId, vaultId, vaultKey, vaultSigning, assertSession })
+    return await run({ organizationId, vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault), vaultSigning, assertSession })
   } finally {
     wipeVaultSigningKey(vaultSigning)
     releaseKey(vaultKey)
@@ -102,34 +136,53 @@ export function nextPackageRevision(revision: string): string {
   return (BigInt(revision) + 1n).toString()
 }
 
-/** The next package of an existing grant with its current scope, which opens only at the grant's current revision. */
+/** The opened copy of a grant: its scope, the granted Agent key and the expiry. */
+export function openGrantCopy(
+  context: Pick<McpPackageContext, 'organizationId' | 'vaultId' | 'vaultKey' | 'vaultKeyVersion'>, server: McpPackageEntry,
+  grant: Pick<McpDependentGrant, 'grantId' | 'packageRevision' | 'memberScope'>, stateKeyVersion?: number,
+): McpGrantScopeV1 {
+  if (server.secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
+  const { organizationId, vaultId, vaultKey, vaultKeyVersion } = context
+  return openMcpMemberScope(vaultKey, {
+    organizationId, vaultId, entryId: server.entryId, grantId: grant.grantId, packageRevision: grant.packageRevision, vaultKeyVersion,
+    stateKeyVersion: stateKeyVersion ?? server.secret.content.stateKey.version,
+  }, grant.memberScope)
+}
+
+/**
+ * The next package of an existing grant with the scope, Agent key and expiry of its copy. `copyStateKeyVersion` is the
+ * state key version the copy was sealed with, when the server's keys change in the same request.
+ */
 function resealGrant(
-  context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant,
+  context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant, copyStateKeyVersion?: number,
 ): McpGrantPackage {
-  const { organizationId, vaultId, vaultSigning } = context
-  const material = takeMcpServerMaterial(entries.server.secret, { organizationId, vaultId, entryId: entries.server.entryId })
+  const copy = openGrantCopy(context, entries.server, grant, copyStateKeyVersion)
   try {
     return sealMcpGrantPackage({
-      organizationId, vaultId, ...entries, vaultSigning, grantId: grant.grantId,
-      packageRevision: nextPackageRevision(grant.packageRevision),
-      toolScope: openMcpMemberScope(material, grant.grantId, grant.packageRevision, grant.memberScope),
+      ...context, ...entries, grantId: grant.grantId, packageRevision: nextPackageRevision(grant.packageRevision),
+      toolScope: scopeOfCopy(copy), basis: { kind: 'openedScope', copy },
       agent: {
         agentId: grant.agentId, accessEpoch: grant.agentAccessEpoch, publicKey: grant.recipientPublicKey,
         keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion,
       },
     })
-  } finally {
-    material.release()
+  } catch (error) {
+    throw isMcpCryptoError(error, MCP_RECIPIENT_CHANGED) ? new McpRecipientChangedError(grant.agentId) : error
   }
 }
 
-/** Seals the next packages of several grants with unchanged scopes, reading each server once. */
-function mcpGrantResealer(context: McpPackageContext, changed?: McpPackageEntry) {
+/** Seals the next packages of several grants, reading each server once. An expired grant is left out. */
+function mcpGrantResealer(context: McpPackageContext, changed?: McpPackageEntry, copyStateKeyVersion?: number) {
   const servers = new Map<string, Promise<McpPackageEntries>>()
-  return async (grant: McpDependentGrant): Promise<McpGrantPackage> => {
+  return async (grant: McpDependentGrant): Promise<McpGrantPackage | null> => {
     const entries = servers.get(grant.mcpEntryId) ?? openMcpPackageEntries(context, grant.mcpEntryId, changed)
     servers.set(grant.mcpEntryId, entries)
-    return resealGrant(context, await entries, grant)
+    try {
+      return resealGrant(context, await entries, grant, copyStateKeyVersion)
+    } catch (error) {
+      if (isMcpCryptoError(error, MCP_GRANT_EXPIRED)) return null
+      throw error
+    }
   }
 }
 
@@ -163,7 +216,10 @@ export async function resealMcpGrantsOfEntry(
   try {
     const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed)
     const packages: McpGrantPackage[] = []
-    for (const grant of grants) packages.push(await reseal(grant))
+    for (const grant of grants) {
+      const sealed = await reseal(grant)
+      if (sealed) packages.push(sealed)
+    }
     return packages
   } finally {
     wipeVaultSigningKey(signing)
@@ -189,10 +245,16 @@ export async function repairMcpGrants(vaultId: string, entryId: string): Promise
     for (const grant of outdated) {
       try {
         const material = await reseal(grant)
+        if (!material) continue
         session.assertSession()
         await changeMcpGrantScope(vaultId, grant.mcpEntryId, grant.grantId, { expectedPackageRevision: grant.packageRevision, ...material })
         result.repaired += 1
       } catch (error) {
+        // Another Agent key than the granted one: nothing more is sealed until a member decides.
+        if (error instanceof McpRecipientChangedError) {
+          result.failedAgentIds.push(grant.agentId)
+          break
+        }
         // Another client repaired it first.
         if (await hasApiErrorKey(error, 'mcp-package-stale')) result.repaired += 1
         else result.failedAgentIds.push(grant.agentId)

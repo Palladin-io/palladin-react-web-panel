@@ -2608,5 +2608,6 @@
   "mcp.scope.readWriteUnmarked": "Read & write",
   "mcp.detail.headerPrefix": "Header prefix",
   "mcp.catalog.otherHints_one": "+{{count}} other",
-  "mcp.catalog.otherHints_other": "+{{count}} others"
+  "mcp.catalog.otherHints_other": "+{{count}} others",
+  "mcp.access.recipientChanged": "{{agent}} has another key now. Revoke its access, then grant it again."
 }

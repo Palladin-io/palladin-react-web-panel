@@ -88,8 +88,8 @@ describe('approving a submitted MCP server', () => {
       serverOrigin: 'https://mcp.example.com' }, body.server.tokenState)).toMatchObject({ refreshToken: 'synthetic-refresh-token' })
     expect(body.grant).toMatchObject({ package: { agentId: AGENT, scopeKind: 'all', packageRevision: '1', mcpRevision: '1', grantId: body.grant.grantId } })
     expect(body.grant).not.toHaveProperty('expiresAt')
-    expect(openMcpGrantScope(keys.policyKey, { ...scope, grantId: body.grant.grantId, packageRevision: '1', stateKeyVersion: 1 }, body.grant.memberScope))
-      .toMatchObject({ kind: 'all' })
+    expect(openMcpGrantScope(await mocks.vaultKey(), { ...scope, grantId: body.grant.grantId, packageRevision: '1', vaultKeyVersion: 1, stateKeyVersion: 1 }, body.grant.memberScope))
+      .toMatchObject({ kind: 'all', expiresAt: null, recipient: { agentId: AGENT, agentAccessEpoch: 2, agentKeyVersion: 4 } })
   })
 
   it('saves a submitted API key as its own Key Entry that no Agent discovers', async () => {
@@ -115,6 +115,13 @@ describe('approving a submitted MCP server', () => {
       Object.assign(payload.content.tokenState!, patch)
       await expect(approveAsMcpServer(input('oauth', { payload }))).rejects.toThrow()
     }
+    expect(mocks.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses a sign-in resource of another service', async () => {
+    const payload = mcpSubmission('oauth')
+    if (payload.content.auth.kind === 'oauth') payload.content.auth.resource = 'https://other-service.example/mcp'
+    await expect(approveAsMcpServer(input('oauth', { payload }))).rejects.toThrow('mcp-resource-mismatch')
     expect(mocks.approve).not.toHaveBeenCalled()
   })
 })

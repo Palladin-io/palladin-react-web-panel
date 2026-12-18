@@ -1,5 +1,5 @@
 import {
-  encodeMemberSecret, generateMcpKeys, mcpCatalogRef, mcpServerOrigin, mcpToolAccess, mcpToolDigest, openMcpTokenState, parsePublicAssetIconReference,
+  encodeMemberSecret, generateMcpKeys, mcpResourceMatches, mcpCatalogRef, mcpServerOrigin, mcpToolAccess, mcpToolDigest, openMcpTokenState, parsePublicAssetIconReference,
   sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, type McpAuth, type McpTokenStateV1, type MemberSecretV1,
 } from '@palladin/crypto'
 import type { CustomField } from '../../features/vaults/types'
@@ -49,6 +49,8 @@ export function newMcpServerSecret(
   options: { iconReference?: string; keyEntryId?: string },
 ): MemberSecretV1 {
   const { server, auth, extraHeaders } = content
+  // A token issued for another service would reach this server; the rule is the core's, as for every reader.
+  if (auth.kind === 'oauth' && !mcpResourceMatches(server, auth.resource)) throw new Error('mcp-resource-mismatch')
   if (auth.kind === 'header' && !options.keyEntryId) throw new Error('The API key of this MCP server is missing')
   const name = label.trim().normalize('NFC')
   return {

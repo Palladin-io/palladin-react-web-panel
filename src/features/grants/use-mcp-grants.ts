@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hasApiErrorKey } from '../../shared/api/error-response'
-import { sealMcpGrantPackage, type McpPackageRecipient, type McpScope } from '../../shared/crypto/mcp-grant'
+import {
+  isMcpCryptoError, MCP_RECIPIENT_CHANGED, sealMcpGrantPackage, type McpGrantScopeV1, type McpPackageRecipient, type McpScope,
+} from '../../shared/crypto/mcp-grant'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { getAgent } from '../agents'
 import { changeMcpGrantScope, createMcpGrant } from '../vaults/mcp/mcp-api'
-import { nextPackageRevision, openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
-import type { GrantPolicyBody } from './grant-policy'
+import { McpRecipientChangedError, nextPackageRevision, openReviewedMcpEntries, withMcpGrantSession } from '../vaults/mcp/mcp-grant-material'
+import { mcpGrantPolicy, type GrantPolicyBody } from './grant-policy'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 
 /** The grant changed since it was shown; the list has to be read again. */
@@ -35,19 +37,22 @@ export interface CreateMcpGrantInput {
   policy: GrantPolicyBody
 }
 
-export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewedRevision, scope, policy }: CreateMcpGrantInput): Promise<void> {
+export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewedRevision, scope, policy: requested }: CreateMcpGrantInput): Promise<void> {
+  const { policy, expiresAt } = mcpGrantPolicy(requested)
   const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
     const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)
     const grantId = randomUuid()
-    const material = sealMcpGrantPackage({ ...session, ...entries, grantId, packageRevision: '1', agent, toolScope: scope })
+    const material = sealMcpGrantPackage({
+      ...session, ...entries, grantId, packageRevision: '1', agent, toolScope: scope, basis: { kind: 'newDecision', expiresAt },
+    })
     session.assertSession()
     await createMcpGrant(vaultId, entryId, { grantId, agentId, ...material, ...policy })
   })
 }
 
 /** What the card shows: the change replaces exactly this revision. */
-export interface ShownMcpScope { scope: McpScope; packageRevision: string }
+export interface ShownMcpScope { scope: McpScope; packageRevision: string; copy: McpGrantScopeV1 }
 
 export interface ChangeMcpGrantScopeInput {
   vaultId: string
@@ -63,9 +68,16 @@ export async function changeMcpAccessScope({ vaultId, entryId, grantId, agentId,
   const agent = await mcpPackageRecipient(agentId)
   await withMcpGrantSession(vaultId, async (session) => {
     const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)
-    const material = sealMcpGrantPackage({
-      ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(shown.packageRevision),
-    })
+    let material: ReturnType<typeof sealMcpGrantPackage>
+    try {
+      material = sealMcpGrantPackage({
+        ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(shown.packageRevision),
+        basis: { kind: 'openedScope', copy: shown.copy },
+      })
+    } catch (error) {
+      if (isMcpCryptoError(error, MCP_RECIPIENT_CHANGED)) throw new McpRecipientChangedError(agentId)
+      throw error
+    }
     session.assertSession()
     try {
       await changeMcpGrantScope(vaultId, entryId, grantId, { expectedPackageRevision: shown.packageRevision, ...material })

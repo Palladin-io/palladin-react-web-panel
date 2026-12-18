@@ -2675,5 +2675,6 @@
   "mcp.scope.readWriteUnmarked": "Odczyt i zapis",
   "mcp.detail.headerPrefix": "Przedrostek nagłówka",
   "mcp.catalog.otherHints_one": "+{{count}} inna",
-  "mcp.catalog.otherHints_other": "+{{count}} inne"
+  "mcp.catalog.otherHints_other": "+{{count}} inne",
+  "mcp.access.recipientChanged": "{{agent}} ma teraz inny klucz. Cofnij dostęp i nadaj go ponownie."
 }

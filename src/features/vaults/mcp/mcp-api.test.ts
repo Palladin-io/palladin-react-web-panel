@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../../../shared/crypto/fixtures/mcp-access-v1/http-fixture.json'
+import fixture from '../../../shared/crypto/fixtures/mcp-access-client/http-fixture.json'
 
 const client = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: client }))

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mcpToolRef, openMcpCatalog, openMcpToolPolicy, reduceMcpCatalog, sealMcpCatalogProposal, type McpCatalogTool } from '@palladin/crypto'
+import { mcpToolRef, openMcpCatalog, openMcpToolPolicy, reduceMcpCatalog, sealMcpToolPolicy, sealMcpCatalogProposal, type McpCatalogTool } from '@palladin/crypto'
 import { fromMemberSecret } from './entry-draft'
 import { isFreed } from '../../test/test-keys'
 import { MCP_SCOPE, MCP_SECRET_VALUES, mcpMemberSecret, mcpNegativeVectors, mcpVector } from '../../test/mcp-fixture'
@@ -87,8 +87,13 @@ describe('opening the objects of an MCP server', () => {
     const keys = takeMcpServerMaterial(secret, { organizationId, vaultId, entryId })
     opened.push(keys)
     const policy = mcpVector(keyVersion === 2 ? 'policy-rotated-key-version' : 'policy')
+    // An approval vector names the catalog the member approved; the policy states exactly that.
+    const approvedPolicy = vector.approved ? sealMcpToolPolicy(keys.keys.policyKey, { ...MCP_SCOPE, policyRevision: policy.context.revision, stateKeyVersion: keyVersion }, {
+      ...openMcpToolPolicy(keys.keys.policyKey, { ...MCP_SCOPE, policyRevision: policy.context.revision, stateKeyVersion: keyVersion }, policy.envelope),
+      autoApproveToolChanges: false, approvedCatalogRef: vector.approved.catalogRef, approvedToolsDigest: vector.approved.toolsDigest,
+    }) : policy.envelope
     const open = (patch: Partial<SealedMcpServer>) =>
-      openMcpServerObjects(keys, sealed({ policy: policy.envelope, policyRevision: policy.context.revision, ...patch }))
+      openMcpServerObjects(keys, sealed({ policy: approvedPolicy, policyRevision: policy.context.revision, ...patch }))
     if (vector.purpose === 'mcpToolPolicy') {
       expect(() => open({ policy: vector.envelope, policyRevision: revision })).toThrow()
       return

@@ -19,6 +19,7 @@ import { McpEntryChangedError, McpGrantPermissionError } from '../mcp-grant-mate
 import type { McpEntryHead } from '../mcp-material'
 import { useMcpHandover } from '../use-mcp-handover'
 import { useMcpKeyEntries } from '../use-mcp-key-entries'
+import { useMcpRecipientMessage } from '../use-mcp-recipient-message'
 import { useMcpServerConnection, useUpdateMcpServer } from '../use-update-mcp-server'
 import { McpChangeDialog } from './mcp-change-dialog'
 import type { McpEntryPresentation } from './mcp-details-tab'
@@ -48,6 +49,7 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
 }) {
   const { t } = useTranslation()
   const update = useUpdateMcpServer()
+  const recipientMessage = useMcpRecipientMessage()
   const keyEntries = useMcpKeyEntries(head.vaultId)
   // A newer revision is the base of a save only after the member was told about it.
   const [openedHead] = useState(head)
@@ -90,7 +92,7 @@ function EditForm({ head, entry, description: savedDescription, onDone, saved, i
     onError: (error) => {
       setConfirmHost(null)
       if (error instanceof McpEntryChangedError) setKnowsOfChange(true)
-      toast.error(t(error instanceof McpEntryChangedError ? 'mcp.edit.changedElsewhere'
+      toast.error(recipientMessage(error) ?? t(error instanceof McpEntryChangedError ? 'mcp.edit.changedElsewhere'
         : error instanceof McpGrantPermissionError ? 'mcp.edit.accessPermission' : 'vault.entry.detail.saveError'))
     },
   })

@@ -18,6 +18,7 @@ import { useMemberSyncStore } from '../../sync/member-sync-store'
 import type { McpEntryHead } from '../mcp-material'
 import { canManageMcpAccess } from '../mcp-grant-material'
 import { useMcpAccessRenewal } from '../use-mcp-access-renewal'
+import { useRepairMcpGrants } from '../use-repair-mcp-grants'
 import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
 import { McpEntryEditForm } from './mcp-entry-edit-form'
@@ -41,6 +42,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   // Above the server query: a newer revision reloads the server but must not discard what was typed.
   const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
+  useRepairMcpGrants(head)
   const renewal = useMcpAccessRenewal(head)
   const agents = useAgents()
   const canManageGrants = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)

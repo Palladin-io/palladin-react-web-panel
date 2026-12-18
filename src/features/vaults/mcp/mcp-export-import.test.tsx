@@ -143,11 +143,12 @@ describe('importing MCP servers', () => {
       { ...good, id: 'b', name: 'No issuer', auth: { ...good.auth, issuer: 'not a url' } },
       { ...good, id: 'c', name: 'No key', auth: { kind: 'header', headerName: 'X-Api-Key', prefix: '', keyEntryId: 'b' } },
       { ...good, id: 'd', name: 'Transport', extraHeaders: [{ name: 'Host', value: 'x' }] },
+      { ...good, id: 'e', name: 'Other resource', auth: { ...good.auth, resource: 'https://other-service.example/mcp' } },
       good,
     ]
     const { importedCount, failed } = await importAll(parseText(JSON.stringify(file)).entries)
     expect(failed.map(({ label, reasonKey }) => [label, reasonKey])).toEqual([
-      ['Local', 'mcpInvalid'], ['No issuer', 'mcpInvalid'], ['No key', 'mcpKeyMissing'], ['Transport', 'mcpInvalid'],
+      ['Local', 'mcpInvalid'], ['No issuer', 'mcpInvalid'], ['No key', 'mcpKeyMissing'], ['Transport', 'mcpInvalid'], ['Other resource', 'mcpInvalid'],
     ])
     expect(importedCount).toBe(1)
   })

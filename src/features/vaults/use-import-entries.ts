@@ -38,7 +38,7 @@ import { isScriptReferenceFieldSelectable, validateScriptRefs } from './script-r
 import { hasApiErrorKey } from '../../shared/api/error-response'
 import { EMPTY_MCP_CATALOG, importedMcpServerSecret, sealNewMcpObjects } from '../../shared/crypto/mcp-create'
 import { createMcpServer } from './mcp/mcp-api'
-import { resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
+import { ownVaultKeyVersion, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
 import { prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { entriesQueryKey } from './use-entries'
@@ -553,7 +553,7 @@ export function useImportEntries() {
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
             deliveryPolicy,
             grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
-            mcpGrantPackages: await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey }, privateKey,
+            mcpGrantPackages: await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault) }, privateKey,
               { entryId, revision: nextRevision, secret: nextSecret }),
           }
           const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))

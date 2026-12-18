@@ -1,10 +1,11 @@
 import {
-  encodeMemberSecret, fromBase64, mcpScopeIncludes, openMcpGrantScope, sealMcpAccessPackage, sealMcpGrantScope, wipe,
-  type McpAccessPackageV1, type McpObjectEnvelope, type McpScope, type McpToolAccess, type MemberSecretV1, type VaultSigningKey,
+  encodeMemberSecret, fromBase64, mcpScopeIncludes, toBase64Url, openMcpGrantScope, sealMcpAccessPackage, sealMcpGrantScope, wipe,
+  type McpAccessPackageV1, type McpGrantScopeV1, type McpObjectEnvelope, type McpScope, type McpToolAccess, type MemberSecretV1,
+  type SecretKeyHandle, type VaultSigningKey,
 } from '@palladin/crypto'
-import { takeMcpServerMaterial, type McpEntryScope, type McpServerMaterial } from './mcp-server'
+import { takeMcpServerMaterial, type McpEntryScope } from './mcp-server'
 
-export type { McpScope }
+export type { McpGrantScopeV1, McpScope }
 export type McpScopeKind = McpScope['kind']
 
 /** An Agent access package with the copy of its tool scope that members can open. */
@@ -33,6 +34,28 @@ export interface McpGrantPackageInput {
   agent: McpPackageRecipient
   toolScope: McpScope
   vaultSigning: VaultSigningKey
+  /** The members' copy of the scope is sealed under the Vault key. */
+  vaultKey: SecretKeyHandle
+  /** From the member's own opened Vault key envelope. */
+  vaultKeyVersion: number
+  /**
+   * Only a member's decision that creates access names a new Agent key. Every other seal keeps the Agent, key and expiry
+   * of the opened copy; the core refuses another one with `mcp-recipient-changed` and an expired one with `mcp-grant-expired`.
+   */
+  basis: { kind: 'newDecision'; expiresAt: string | null } | { kind: 'openedScope'; copy: McpGrantScopeV1 }
+}
+
+/** `YYYY-MM-DDTHH:MM:SSZ`, the only form an MCP document accepts. */
+export function mcpInstant(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}Z`
+}
+
+export const MCP_RECIPIENT_CHANGED = 'mcp-recipient-changed'
+export const MCP_GRANT_EXPIRED = 'mcp-grant-expired'
+
+export function isMcpCryptoError(error: unknown, code: typeof MCP_RECIPIENT_CHANGED | typeof MCP_GRANT_EXPIRED): boolean {
+  return error instanceof Error && error.message === code
 }
 
 /** Tool names are ASCII, so code unit order is the byte order the contract asks for. */
@@ -42,7 +65,7 @@ function canonicalScope(scope: McpScope): McpScope {
 
 /** Seals the package for the Agent and the member copy of its scope at the same revision. */
 export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackage {
-  const { organizationId, vaultId, server, keyEntry, grantId, packageRevision, agent, vaultSigning } = input
+  const { organizationId, vaultId, server, keyEntry, grantId, packageRevision, agent, vaultSigning, vaultKey, vaultKeyVersion, basis } = input
   const toolScope = canonicalScope(input.toolScope)
   if (server.secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
   if (server.secret.content.auth.kind === 'header' && keyEntry?.entryId !== server.secret.content.auth.keyEntryId) {
@@ -64,10 +87,14 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
         ...(keyEntry ? { keyEntry: { entryId: keyEntry.entryId, entryRevision: keyEntry.revision, encodedMemberSecret: encode(keyEntry.secret) } } : {}),
         recipientAgentKey: { keySuiteId: agent.keySuiteId, keyVersion: agent.keyVersion, publicKey: fromBase64(agent.publicKey) },
         vaultSigningPublication: vaultSigning.publication, vaultSigningPrivateKey: vaultSigning.privateKey,
+        // The device clock decides expiry; a time from the server could keep an ended grant alive.
+        basis: basis.kind === 'newDecision' ? basis : { kind: 'openedScope', copy: basis.copy, now: mcpInstant(new Date()) },
       }),
-      memberScope: sealMcpGrantScope(material.keys.policyKey,
-        { ...scope, grantId, packageRevision, stateKeyVersion: material.stateKeyVersion },
-        { schema: 'palladin.mcp-grant-scope.v1', ...toolScope }),
+      memberScope: sealMcpGrantScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion }, {
+        scope: toolScope, stateKeyVersion: material.stateKeyVersion,
+        expiresAt: basis.kind === 'newDecision' ? basis.expiresAt : basis.copy.expiresAt,
+        recipient: { agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, agentKeyVersion: agent.keyVersion, keySuiteId: agent.keySuiteId, publicKey: toBase64Url(fromBase64(agent.publicKey)) },
+      }),
     }
   } finally {
     material.release()
@@ -75,12 +102,22 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
   }
 }
 
-/** The tool scope of one grant; the grant and the revision are bound into the envelope. */
-export function openMcpMemberScope(
-  { scope, keys, stateKeyVersion }: McpServerMaterial, grantId: string, packageRevision: string, envelope: McpObjectEnvelope,
-): McpScope {
-  const opened = openMcpGrantScope(keys.policyKey, { ...scope, grantId, packageRevision, stateKeyVersion }, envelope)
-  return opened.kind === 'selected' ? { kind: opened.kind, tools: opened.tools } : { kind: opened.kind }
+export interface McpMemberScopeContext extends McpEntryScope {
+  grantId: string
+  packageRevision: string
+  /** From the member's own opened Vault key envelope, never from the copy or the response next to it. */
+  vaultKeyVersion: number
+  /** `stateKey.version` of the opened MemberSecret. */
+  stateKeyVersion: number
+}
+
+/** The members' copy of one grant: scope, the Agent key that was granted and the expiry. */
+export function openMcpMemberScope(vaultKey: SecretKeyHandle, context: McpMemberScopeContext, envelope: McpObjectEnvelope): McpGrantScopeV1 {
+  return openMcpGrantScope(vaultKey, context, envelope)
+}
+
+export function scopeOfCopy(copy: McpGrantScopeV1): McpScope {
+  return copy.kind === 'selected' ? { kind: copy.kind, tools: copy.tools } : { kind: copy.kind }
 }
 
 export function mcpScopeCovers(scope: McpScope, tool: { name: string; access: McpToolAccess }): boolean {

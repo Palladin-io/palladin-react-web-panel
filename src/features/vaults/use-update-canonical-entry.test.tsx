@@ -52,7 +52,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
 vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
-vi.mock('./mcp/mcp-grant-material', () => ({ resealMcpGrantsOfEntry: mocks.resealMcp, McpGrantPermissionError: class extends Error {}, McpEntryChangedError: class extends Error {} }))
+vi.mock('./mcp/mcp-grant-material', () => ({ resealMcpGrantsOfEntry: mocks.resealMcp, McpGrantPermissionError: class extends Error {}, McpEntryChangedError: class extends Error {}, McpRecipientChangedError: class extends Error {}, ownVaultKeyVersion: () => 1 }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))

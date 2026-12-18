@@ -243,6 +243,7 @@ export function withNewSignInMethodPolicy(
 export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
   // Its content carries MCP keys, which must never reach an editor or a view.
   if (secret.entryType === 'mcp') throw new Error('An MCP server has no generic Entry view')
+  if (secret.entryType === 'passkey') throw new Error('A passkey has no generic Entry view in this version')
   const common = {
     memberLabel: secret.memberLabel, agentLabel: secret.agentLabel ?? '',
     ...(secret.description ? { description: secret.description } : {}),

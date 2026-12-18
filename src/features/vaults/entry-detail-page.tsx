@@ -1,4 +1,5 @@
 import { DETAIL_SURFACE_CLASSES } from '../../shared/lib/styles'
+import { useMcpRecipientMessage } from './mcp/use-mcp-recipient-message'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -510,6 +511,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const permissions = useAuthStore((state) => state.permissions)
   const update = useUpdateCanonicalEntry(vault.id, entry.id)
+  const recipientMessage = useMcpRecipientMessage()
   const repairIcon = useRepairMissingWebsiteIcons(vault.id, entry.id)
 
   // Editable metadata — initialise from server values, reset to the
@@ -887,7 +889,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setPendingScriptSave(null)
         setScriptImpact(null)
       },
-      onError: () => toast.error(t('vault.entry.detail.saveError')),
+      onError: (error) => toast.error(recipientMessage(error) ?? t('vault.entry.detail.saveError')),
     })
   }
 

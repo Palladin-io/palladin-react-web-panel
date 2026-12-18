@@ -5,12 +5,12 @@ import { HTTPError } from 'ky'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  generateSigningKeyPairHandle, mcpKeyHandles, openMcpGrantScope, RECIPIENT_KEY_KIND, recipientFingerprint, signingPublicationFingerprint,
-  sealMcpGrantScope, SIGNATURE_SUITE, toBase64, toBase64Url, type McpAccessPackageV1, type McpObjectEnvelope, type McpScope, type VaultSigningKey,
+  fromBase64, generateSigningKeyPairHandle, openMcpGrantScope, RECIPIENT_KEY_KIND, recipientFingerprint, signingPublicationFingerprint,
+  sealMcpGrantScope, SIGNATURE_SUITE, toBase64, toBase64Url, type McpAccessPackageV1, type McpObjectEnvelope, type McpScope, type SecretKeyHandle, type VaultSigningKey,
 } from '@palladin/crypto'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SECRET_VALUES, mcpKeySecret, mcpMemberSecret } from '../../test/mcp-fixture'
-import { memberKeyPair, testKey } from '../../test/test-keys'
+import { freshVaultKey, memberKeyPair, testKey } from '../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   createMcpGrant: vi.fn(), changeMcpGrantScope: vi.fn(), getCanonicalEntry: vi.fn(), openSecret: vi.fn(),
@@ -30,9 +30,9 @@ const toolList = () => [
 vi.mock('../vaults/mcp/use-mcp-server', () => ({ useMcpServer: () => ({ data: { tools: serverTools } }) }))
 vi.mock('../vaults/api/vault-api', () => ({ getCanonicalEntry: mocks.getCanonicalEntry }))
 vi.mock('../vaults/sync/member-sync-api', () => ({
-  getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId, memberVaultKey: {}, vaultPrivateKeys: [], vaultAgentMessageKeySuiteId: 'suite' }),
+  getEncryptedVault: async (id: string) => ({ id, organizationId: MCP_SCOPE.organizationId, memberVaultKey: { wrappedVaultKey: { descriptor: { wrappedKeyVersion: 1 } } }, vaultPrivateKeys: [], vaultAgentMessageKeySuiteId: 'suite' }),
 }))
-vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => testKey(3) }))
+vi.mock('../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => (await import('../../test/test-keys')).freshVaultKey() }))
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../vaults/sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: async () => mcpMemberSecret() }))
 vi.mock('../vaults/signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
@@ -60,15 +60,16 @@ const { vaultId, entryId, organizationId } = MCP_SCOPE
 const conflict = (key: string) => new HTTPError(Response.json({ errors: { generalErrors: [key] } }, { status: 409 }), new Request('https://api.example.invalid'), {} as never)
 const GRANT_ID = '3a5e0000-0000-4000-8000-0000000000a5'
 const AGENT_ID = '3a5e0000-0000-4000-8000-0000000000a6'
-const policyKey = mcpKeyHandles(mcpMemberSecret().content).policyKey
 const keySecret = mcpKeySecret()
 
-const scopeEnvelope = (scope: McpScope, packageRevision: string, grantId = GRANT_ID) => sealMcpGrantScope(policyKey,
-  { ...MCP_SCOPE, grantId, packageRevision, stateKeyVersion: 1 }, { schema: 'palladin.mcp-grant-scope.v1', ...scope })
+const scopeEnvelope = (scope: McpScope, packageRevision: string, grantId = GRANT_ID, publicKey = toBase64(agentKey.publicKey)) => sealMcpGrantScope(vaultKey,
+  { ...MCP_SCOPE, grantId, packageRevision, vaultKeyVersion: 1 }, { scope, stateKeyVersion: 1, expiresAt: null,
+    recipient: { agentId: AGENT_ID, agentAccessEpoch: 2, agentKeyVersion: 4, keySuiteId: agentKey.keySuiteId, publicKey: toBase64Url(fromBase64(publicKey)) } })
 const openScope = (envelope: McpObjectEnvelope, grantId: string, packageRevision: string) =>
-  openMcpGrantScope(policyKey, { ...MCP_SCOPE, grantId, packageRevision, stateKeyVersion: 1 }, envelope)
+  openMcpGrantScope(vaultKey, { ...MCP_SCOPE, grantId, packageRevision, vaultKeyVersion: 1, stateKeyVersion: 1 }, envelope)
 
 let agentKey: Awaited<ReturnType<typeof memberKeyPair>>
+let vaultKey: SecretKeyHandle
 let signing: () => VaultSigningKey
 let serverKind: 'oauth' | 'header'
 
@@ -114,6 +115,7 @@ beforeEach(async () => {
   serverKind = 'oauth'
   serverTools = toolList()
   agentKey = await memberKeyPair()
+  vaultKey = await freshVaultKey()
   const pair = await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519MlDsa65)
   const publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: 3, keyVersion: 1, publicKey: toBase64Url(pair.publicKey) } as VaultSigningKey['publication']
   signing = () => ({ publication, privateKey: pair.privateKey })
@@ -332,6 +334,19 @@ describe('MCP access in the grants panel', () => {
     expect(body.expectedPackageRevision).toBe('4')
     expectPackage(body.package, GRANT_ID, { packageRevision: '5', scopeKind: 'readOnly' })
     expect(openScope(body.memberScope, GRANT_ID, '5')).toMatchObject({ kind: 'readOnly' })
+  }, 30_000)
+
+  it('asks to revoke and grant again when the server names another Agent key', async () => {
+    const user = userEvent.setup()
+    const other = await memberKeyPair()
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '4', GRANT_ID, toBase64(other.publicKey)) })], nextCursor: null }, isPending: false, isError: false })
+    show(<OrgGrantsPanel entryId={entryId} />)
+    await user.click(await screen.findByRole('button', { name: 'Change scope' }))
+    await user.click(screen.getByRole('combobox', { name: 'Tools' }))
+    await user.click(screen.getByRole('option', { name: 'Read only' }))
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Deploy Agent has another key now. Revoke its access, then grant it again.'))
+    expect(mocks.changeMcpGrantScope).not.toHaveBeenCalled()
   }, 30_000)
 
   it('does not replace a scope that another member changed meanwhile', async () => {

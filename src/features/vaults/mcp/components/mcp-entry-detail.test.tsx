@@ -361,11 +361,11 @@ describe('access that waits for renewal', () => {
 })
 
 describe('access of Agents after a change of the server', () => {
-  it('is not sealed again when the server is opened', async () => {
-    useAuthStore.setState({ permissions: 0x7fffffff })
+  it('is sealed again for the granted Agent key when a member with both permissions opens the server', async () => {
+    useAuthStore.setState({ permissions: 8 | 32 })
     renderDetail()
     await screen.findByText('Connected')
-    expect(mocks.repair).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.repair).toHaveBeenCalledWith(vaultId, entryId))
   })
 })
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { openMcpMemberScope } from '../../shared/crypto/mcp-grant'
+import { openMcpMemberScope, scopeOfCopy } from '../../shared/crypto/mcp-grant'
+import { withMemberVaultKey } from '../vaults/mcp/mcp-grant-material'
 import { useAuthStore } from '../auth'
 import { mcpEntryHead } from '../vaults/mcp/use-mcp-entry-head'
 import { withMcpServerMaterial } from '../vaults/mcp/mcp-material'
@@ -39,13 +40,17 @@ export function useMcpGrantScopes(grants: readonly OrgGrant[]): ReadonlyMap<stri
         const key = `${source.head.vaultId}:${source.head.entryId}`
         byServer.set(key, [...byServer.get(key) ?? [], source])
       }
-      await Promise.all([...byServer.values()].map((items) => withMcpServerMaterial(items[0].head, (material) => {
-        for (const { grantId, packageRevision, envelope } of items) {
-          try {
-            scopes.set(grantId, { packageRevision, scope: openMcpMemberScope(material, grantId, packageRevision, envelope) })
-          } catch { /* this card falls back to the scope kind; the others stay readable */ }
-        }
-      }).catch(() => undefined)))
+      await Promise.all([...byServer.values()].map(async (items) => {
+        const { head } = items[0]
+        await withMemberVaultKey(head.vaultId, (vaultKey, vaultKeyVersion) => withMcpServerMaterial(head, ({ scope, stateKeyVersion }) => {
+          for (const { grantId, packageRevision, envelope } of items) {
+            try {
+              const copy = openMcpMemberScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion, stateKeyVersion }, envelope)
+              scopes.set(grantId, { packageRevision, scope: scopeOfCopy(copy), copy })
+            } catch { /* this card falls back to the scope kind; the others stay readable */ }
+          }
+        })).catch(() => undefined)
+      }))
       return scopes
     },
   })

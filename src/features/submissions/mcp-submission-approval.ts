@@ -3,6 +3,7 @@ import { newMcpKeySecret, newMcpServerSecret, sealNewMcpObjects, type McpSubmiss
 import { sealMcpGrantPackage, type McpScope } from '../../shared/crypto/mcp-grant'
 import { randomUuid } from '../../shared/crypto/random-uuid'
 import { memberKeyFor } from '../auth'
+import { mcpGrantPolicy } from '../grants/grant-policy'
 import type { GrantPolicyBody } from '../grants'
 import { mcpPackageRecipient } from '../grants/use-mcp-grants'
 import { issueEntryCreationChallenges } from '../vaults/api/vault-api'
@@ -42,11 +43,12 @@ export async function approveAsMcpServer(input: ApproveAsMcpServerInput): Promis
     ...(keyEntry ? { keyEntry: { vaultId, entryId: keyEntry.entryId, deliveryPolicy: 'standard' as const, ...await seal(keyEntry.secret, keyEntry.entryId) } } : {}),
     ...sealNewMcpObjects(secret, { organizationId, vaultId, entryId }, payload.content),
   }
-  const access = grant && recipient ? await withMcpGrantSession(vaultId, async ({ vaultSigning }) => {
+  const access = grant && recipient ? await withMcpGrantSession(vaultId, async ({ vaultSigning, vaultKey, vaultKeyVersion }) => {
     const grantId = randomUuid()
-    return { grantId, ...grant.policy, ...sealMcpGrantPackage({
+    const { policy, expiresAt } = mcpGrantPolicy(grant.policy)
+    return { grantId, ...policy, ...sealMcpGrantPackage({
       organizationId, vaultId, server: { entryId, revision: '1', secret }, keyEntry, grantId, packageRevision: '1',
-      agent: recipient, toolScope: grant.scope, vaultSigning,
+      agent: recipient, toolScope: grant.scope, vaultSigning, vaultKey, vaultKeyVersion, basis: { kind: 'newDecision', expiresAt },
     }) }
   }) : undefined
   assertSession(privateKey)

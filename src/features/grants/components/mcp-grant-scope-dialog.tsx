@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { ModalShell } from '../../../shared/components/modal-shell'
-import { McpEntryChangedError } from '../../vaults/mcp/mcp-grant-material'
+import { McpEntryChangedError, McpRecipientChangedError } from '../../vaults/mcp/mcp-grant-material'
 import { useReviewedMcpRevision } from '../../vaults/mcp/use-reviewed-mcp-revision'
 import { isMcpScopeComplete } from '../mcp-scope-presentation'
 import { McpGrantChangedError, sameMcpScope, useChangeMcpGrantScope, type ShownMcpScope } from '../use-mcp-grants'
@@ -29,6 +29,10 @@ export function McpGrantScopeDialog({ vaultId, entryId, grantId, agent, shown, o
     onSuccess: () => { toast.success(t('mcp.scope.changed')); onClose() },
     onError: (error) => {
       if (error instanceof McpEntryChangedError) renew()
+      if (error instanceof McpRecipientChangedError) {
+        toast.error(t('mcp.access.recipientChanged', { agent: agent.name }))
+        return
+      }
       toast.error(t(error instanceof McpEntryChangedError ? 'mcp.review.serverChanged' : error instanceof McpGrantChangedError ? 'mcp.scope.changedElsewhere' : 'mcp.scope.changeFailed'))
       // The card behind the dialog now shows the stored scope.
       if (error instanceof McpGrantChangedError) onClose()

@@ -6,7 +6,7 @@ import type { McpEntryHead } from './mcp-material'
 
 /**
  * Finishes a restore by a member who may not manage access: whoever opens the server with both permissions
- * gives Agents that kept their access a package they can use again. Returns the Agents it could not help.
+ * gives Agents that kept their access a package they can use again, for the Agent key in their copy only.
  */
 export function useRepairMcpGrants({ vaultId, entryId, currentRevision }: McpEntryHead): { failedAgentIds: readonly string[]; retry: () => void } {
   const queryClient = useQueryClient()
@@ -17,7 +17,7 @@ export function useRepairMcpGrants({ vaultId, entryId, currentRevision }: McpEnt
     const id = ++latestRun.current
     void repairMcpGrants(vaultId, entryId).then(({ repaired, failedAgentIds: failed }) => {
       if (latestRun.current === id) setFailedAgentIds([...new Set(failed)])
-      if (repaired > 0) void queryClient.invalidateQueries({ queryKey: ['grants'] })
+      if (repaired > 0) for (const queryKey of [['grants'], ['mcp', 'renewal']]) void queryClient.invalidateQueries({ queryKey })
     }).catch(() => undefined)
   }, [queryClient, vaultId, entryId])
   useEffect(() => {

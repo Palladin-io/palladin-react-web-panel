@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import contract from '../../../shared/crypto/fixtures/mcp-access-v1/config-inputs.json'
+import contract from '../../../shared/crypto/fixtures/mcp-access-client/config-inputs.json'
 import { defaultMcpServerName, mcpInputError, parseMcpInput } from './mcp-config-input'
 
 describe('pasted MCP configuration', () => {

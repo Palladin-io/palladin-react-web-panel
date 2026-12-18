@@ -4,7 +4,7 @@ import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/v
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, restoreCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
-import { McpEntryChangedError } from './mcp/mcp-grant-material'
+import { canManageMcpAccess, McpEntryChangedError, repairMcpGrants } from './mcp/mcp-grant-material'
 import { verifiedEntryRevision } from './sync/entry-revision-floor'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
@@ -84,8 +84,11 @@ export function useRestoreArchivedEntries(vaultId: string) {
               })
             }
             restored.push(entryId)
-            // Packages of kept MCP access are not sealed again here: the Agent key would come from the server alone.
-            // Repair returns with the recipient check of the access package.
+            // The restored Entry is a new revision, so packages of kept MCP access have to follow it, for the Agent key
+            // each copy names. Without both permissions, or when this fails, the next authorized member does it.
+            if ((secret.entryType === 'mcp' || secret.entryType === 'key') && canManageMcpAccess(useAuthStore.getState().permissions)) {
+              await repairMcpGrants(vaultId, entryId).catch(() => undefined)
+            }
           } catch {
             failed.push(entryId)
           }
