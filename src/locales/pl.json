@@ -2430,6 +2430,7 @@
   "auth.issues.failedTitle": "Nie udało się",
   "auth.issues.emailRequired": "Podaj adres e-mail",
   "auth.issues.masterPasswordRequired": "Podaj hasło główne",
+  "auth.issues.confirmPasswordRequired": "Potwierdź hasło główne",
   "auth.issues.codeRequired": "Podaj kod uwierzytelniający",
   "passwordStrength.met": "Spełnione",
   "passwordStrength.notMet": "Niespełnione",

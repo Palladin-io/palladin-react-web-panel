@@ -26,6 +26,7 @@ describe('RegisterCredentialsStep', () => {
     expect(onContinue).not.toHaveBeenCalled()
     expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Enter a valid email address')
     expect(screen.getByLabelText(/^master password$/i)).toHaveAccessibleDescription('Master password is required')
+    expect(screen.getByLabelText(/confirm master password/i)).toHaveAccessibleDescription('Confirm your master password')
     expect(screen.getByText(/too short/i)).toBeInTheDocument()
   })
 

@@ -87,6 +87,8 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   const { t } = useTranslation()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Not about the typed key, so it stays under the card.
+  const [storageFailed, setStorageFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const mounted = useRef(true)
   useEffect(() => {
@@ -96,6 +98,7 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
 
   const submit = async () => {
     if (saving) return
+    setStorageFailed(false)
     let secretKey: Uint8Array | null = null
     try {
       secretKey = parseSecretKeyInput(accountId, value)
@@ -112,7 +115,7 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
       setValue('')
       onStored()
     } catch {
-      setError(t('secretKey.kit.errorStorage'))
+      setStorageFailed(true)
     } finally {
       wipe(secretKey)
       setSaving(false)
@@ -122,6 +125,7 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   return (
     <PairingCard
       title={t('secretKey.kit.title')}
+      error={storageFailed ? t('secretKey.kit.errorStorage') : null}
       onBack={onUsePhone}
       actions={<Button size="sm" variant="accent" disabled={saving}
         onClick={() => void submit()}>{t('common.continue')}</Button>}

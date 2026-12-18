@@ -74,7 +74,9 @@ export function RegisterCredentialsStep({
 
   const emailError = !emailValid && (attempted || (emailLeft && email.length > 0)) ? t('register.emailInvalid') : null
   const passwordError = attempted && password.length === 0 ? t('auth.issues.masterPasswordRequired') : null
-  const confirmError = password !== confirm && (attempted || (confirmLeft && confirm.length > 0)) ? t('register.passwordsDoNotMatch') : null
+  const confirmError = confirm.length === 0
+    ? attempted ? t('auth.issues.confirmPasswordRequired') : null
+    : password !== confirm && (attempted || confirmLeft) ? t('register.passwordsDoNotMatch') : null
 
   return (
     <AuthStepShell

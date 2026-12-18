@@ -23,7 +23,7 @@ describe('MasterPasswordStep', () => {
     await user.type(screen.getByLabelText(/^master password$/i), 'Abcdef1!ghijk')
     await user.click(submit)
     expect(onContinue).not.toHaveBeenCalled()
-    expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/confirm password/i)).toHaveAccessibleDescription('Confirm your master password')
 
     await user.type(screen.getByLabelText(/confirm password/i), 'Abcdef1!ghijk')
     await user.click(submit)

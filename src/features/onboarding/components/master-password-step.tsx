@@ -31,7 +31,9 @@ export function MasterPasswordStep({ onContinue, initialPassword }: MasterPasswo
   const canSubmit = isPasswordAcceptable(score) && passwordsMatch
 
   const passwordError = attempted && password.length === 0 ? t('auth.issues.masterPasswordRequired') : null
-  const confirmError = password !== confirm && (attempted || (confirmLeft && confirm.length > 0)) ? t('onboarding.passwordsDoNotMatch') : null
+  const confirmError = confirm.length === 0
+    ? attempted ? t('auth.issues.confirmPasswordRequired') : null
+    : password !== confirm && (attempted || confirmLeft) ? t('onboarding.passwordsDoNotMatch') : null
 
   return (
     <AuthStepShell
