@@ -64,6 +64,8 @@ than the lighter, blue-grey modal surface.
 | `--cv-auth-sand` / `--cv-auth-canvas` | Light auth canvas = mobile `AppColors.canvasGradient(light)` sand `#F1F0ED`; dark uses `--cv-auth-bg` |
 | `--cv-auth-bloom` | Light white bloom behind the card (mobile `authShieldBloom`); none in dark |
 | `--cv-auth-vignette` | Edge tone of the canvas vignette: deeper warm sand in light, near-black in dark |
+| `--cv-auth-scene-ink` / `--cv-auth-scene-opacity` | Line colour and drawing strength of the `AuthServerRoom` background: dark ink in light, near-white in dark |
+| `--cv-auth-scene-lamp` | Ceiling lamps and their floor reflection in `AuthServerRoom` |
 | `--cv-logo-glow{,-soft,-fade,-whisper}` / `--cv-auth-logo-glow` | Landing light bloom behind `.auth-surface` pages (share reception, startup error) |
 | `--cv-auth-muted` | Share-reception helper text |
 | `--cv-password-strength-{track,medium}` | Theme-aware empty track and medium-score fill for `PasswordStrengthBar` |
@@ -71,7 +73,10 @@ than the lighter, blue-grey modal surface.
 
 `.auth-shell` (every `AuthStepShell` page) layers the vignette, the light bloom and the
 canvas, plus the local `brand-grain.svg` tile at 3rem under the landing's eased radial
-mask: white particles (`mix-blend-mode: screen`, 35%) on sand in light, 10% in dark.
+mask: light and dark particles (`mix-blend-mode: overlay`, 30%) on sand in light, 10% in dark.
+`AuthServerRoom` draws above the grain and below the card: a still SVG and a canvas with its lamps and port
+lights, both fading around the card so the links under it stay readable. The lights come on once per page
+load, then nothing moves.
 Inputs inside use `--cv-card-bg`. The card's `.card-brand-header` and
 `.card-brand-footer` (panel-theme.css) share the panel header gradient (the footer
 reversed) and a finer 4.5rem grain, 3% in dark. `.auth-surface` remains for share
@@ -138,7 +143,7 @@ Button class exports for `<Link>` elements that must look like buttons: `PREMIUM
 - `.secret-mask` — masks a `type=text` input with a disc font (used by `SecretInput`) so password managers never offer to save vault credentials. No real `type=password`.
 - `Icon` renders bundled Lucide SVGs through the central `icon-glyphs.ts` mapping. Stored Material-style names remain compatible; unknown names use a local question-mark SVG. SVG dimensions honor `--cv-density-scale`, color inherits `currentColor`, and decorative icons stay hidden from assistive technology. No icon-font CSS or remote font request is required.
 - `.step-enter` / `@keyframes step-enter` — wizard step entrance animation (fade + translateY).
-- `.auth-shell` — auth step canvas (vignette, bloom, grain), see above; `.card-brand-header` / `.card-brand-footer` in panel-theme.css.
+- `.auth-shell` — auth step canvas (vignette, bloom, grain, server room), see above; `.card-brand-header` / `.card-brand-footer` in panel-theme.css.
 - `.auth-surface` / `.auth-logo-glow` — share reception and startup error surface.
 - `.btn-premium` — premium-button sweep-fill hover.
 - `.tab-strip-scroll` — keeps detail tabs horizontally scrollable without exposing an overlay scrollbar thumb beside the last tab.

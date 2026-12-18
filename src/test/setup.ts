@@ -26,6 +26,9 @@ Object.defineProperty(globalThis, 'localStorage', {
   value: testLocalStorage,
 })
 
+// jsdom has no canvas; decorative drawings skip themselves without a context.
+if (typeof HTMLCanvasElement !== 'undefined') HTMLCanvasElement.prototype.getContext = () => null
+
 // jsdom has no Web Locks; model exclusive origin-wide serialization for session tests.
 if (!navigator.locks) {
   const queues = new Map<string, Promise<unknown>>()
