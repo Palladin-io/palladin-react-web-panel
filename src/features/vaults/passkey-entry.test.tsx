@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPasskey, type CanonicalEntryEnvelopes, type MemberSecretV1 } from '@palladin/crypto'
+import type { CanonicalEntryEnvelopes, MemberSecretV1 } from '@palladin/crypto'
 import { fromMemberSecret, type EntryDraft } from '../../shared/crypto/entry-draft'
 import { openMemberIndex, openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
@@ -28,7 +28,7 @@ import { useDeleteEntry } from './use-delete-entry'
 import { useImportEntries } from './use-import-entries'
 import { useRestoreArchivedEntries } from './use-restore-archived-entries'
 import { useUpdateCanonicalEntry } from './use-update-canonical-entry'
-import { encryptedVault, memberVault, runHook } from './vault-test-fixtures'
+import { encryptedVault, memberVault, passkeySecret, runHook } from './vault-test-fixtures'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',
@@ -36,24 +36,6 @@ const scope = {
   entryId: '33333333-3333-4333-8333-333333333333',
 }
 const { vaultId, entryId } = scope
-
-function passkeySecret(algorithm: -7 | -49): MemberSecretV1 {
-  const { content } = createPasskey({ rpId: 'login.example.com', rpName: 'Example', userHandle: 'dXNlci0x', username: 'alice',
-    userDisplayName: 'Alice Example', algorithms: [algorithm], createdAt: '2026-12-16T10:20:30.123Z' })
-  return {
-    schema: 'palladin.member-secret.v1', memberLabel: 'Example', agentLabel: 'Example', discoverable: true,
-    description: 'Work account', icon: { kind: 'glyph', value: 'passkey' }, color: '#60A5FA', entryType: 'passkey',
-    content: { ...content, fido2Extensions: { hmacSecret: { seed: 'cHJmLXNlY3JldA', nested: [1, null, true] } }, notes: 'first',
-      customFields: [{ id: 'custom:55555555-5555-4555-8555-555555555555', label: 'Device', type: 'concealed', value: 'kept' }] },
-    agentFieldAccess: {
-      memberLabel: 'never', agentLabel: 'discovery', description: 'discovery', icon: 'never', color: 'never', entryType: 'discovery',
-      'passkey.credentialId': 'onGrantRuntime', 'passkey.rpId': 'discovery', 'passkey.rpName': 'never',
-      'passkey.userHandle': 'onGrantRuntime', 'passkey.username': 'discovery', 'passkey.userDisplayName': 'never',
-      'passkey.algorithm': 'onGrantRuntime', 'passkey.privateKey': 'onGrantRuntime', 'passkey.createdAt': 'never',
-      'passkey.fido2Extensions': 'never', notes: 'never', 'custom:55555555-5555-4555-8555-555555555555': 'onGrantRuntime',
-    },
-  }
-}
 
 describe.each([['ES256', -7], ['ML-DSA-65', -49]] as const)('a %s passkey Entry', (_name, algorithm) => {
   let secret: MemberSecretV1
