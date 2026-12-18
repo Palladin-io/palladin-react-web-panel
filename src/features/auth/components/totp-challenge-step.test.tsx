@@ -9,7 +9,7 @@ function setup(props: Partial<React.ComponentProps<typeof TotpChallengeStep>> = 
   render(
     <TotpChallengeStep
       isPending={false}
-      hasError={false}
+      errorMessage={null}
       onSubmit={onSubmit}
       onBack={onBack}
       onFieldChange={vi.fn()}
@@ -31,6 +31,15 @@ describe('TotpChallengeStep', () => {
     await user.type(screen.getByLabelText(/authentication code/i), '456')
     await user.click(verify)
     expect(onSubmit).toHaveBeenCalledWith('123456')
+  })
+
+  it('clears the missing-code error when switching to a recovery code', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: /^verify$/i }))
+    expect(screen.getByLabelText(/authentication code/i)).toHaveAccessibleDescription(/code is required/i)
+    await user.click(screen.getByRole('button', { name: /use a recovery code instead/i }))
+    expect(screen.getByLabelText(/recovery code/i)).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('strips non-digits from the TOTP code', async () => {
@@ -60,7 +69,7 @@ describe('TotpChallengeStep', () => {
   })
 
   it('marks the code invalid after a failed verification', () => {
-    setup({ hasError: true })
-    expect(screen.getByLabelText(/authentication code/i)).toHaveAttribute('aria-invalid', 'true')
+    setup({ errorMessage: 'Invalid code. Please try again.' })
+    expect(screen.getByLabelText(/authentication code/i)).toHaveAccessibleDescription(/invalid code/i)
   })
 })

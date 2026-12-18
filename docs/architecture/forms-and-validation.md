@@ -92,6 +92,10 @@ Field wrappers and their inner control containers explicitly fill the available 
 
 **Forbidden pattern — do not reintroduce:** `FieldFeedback` wrapped in a negative-margin compensator (`<div className="-mb-4">…`) to "hide" its reserved height when there's no error. This looks fine with no error but, when the error appears, the message renders *on top of the next field's label* (the `-mb-4` pulls the following field up into the feedback's box). This exact pattern caused a label-overlap regression. If you find a `-mb-4`/`-mb-3` around a feedback row, replace the pair with a plain `FeedbackSlot`.
 
+**`FieldError`** wraps `FeedbackSlot` for a field with one changing message: pass `id` and `message | null`, and point the field's `aria-describedby` at the same id.
+
+**Auth exception:** rejected sign-in, 2FA and unlock values show the reason both in a toast and under the field, so a red field always names its error after the toast closes.
+
 ## Form rhythm
 
 A form body is a single vertical stack with a consistent gap:

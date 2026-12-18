@@ -191,3 +191,14 @@ export function FeedbackSlot({ visible, color, children }: FieldFeedbackProps) {
     </div>
   )
 }
+
+/** `FeedbackSlot` for one changing message: link the field with `aria-describedby={id}`; the text stays while the slot closes. */
+export function FieldError({ id, message }: { id: string; message: string | null }) {
+  const [shown, setShown] = useState(message)
+  if (message && message !== shown) setShown(message)
+  return (
+    <div id={id}>
+      <FeedbackSlot visible={message !== null} color="red">{shown}</FeedbackSlot>
+    </div>
+  )
+}
