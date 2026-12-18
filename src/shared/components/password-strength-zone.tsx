@@ -1,7 +1,6 @@
-import { Check, Circle, ShieldAlert, TriangleAlert } from 'lucide-react'
+import { Check, Circle, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PasswordStrength } from '../lib/password-strength'
-import { AUTH_STEP_ERROR_ID } from './auth-step-shell'
 
 const TONE: Record<'weak' | 'fair' | 'strong', string> = {
   weak: 'var(--cv-primary)',
@@ -9,14 +8,12 @@ const TONE: Record<'weak' | 'fair' | 'strong', string> = {
   strong: 'var(--cv-success)',
 }
 
-/** Zone-geometry strength readout with a requirement checklist (border and label recolour with the score) and the step's issues. */
-export function PasswordStrengthZone({ password, score, breached = false, issues = [] }: {
+/** Zone-geometry strength readout with a requirement checklist (border and label recolour with the score). */
+export function PasswordStrengthZone({ password, score, breached = false }: {
   password: string
   score: PasswordStrength
   /** The password appeared in a known breach (advisory): it never reads as strong. */
   breached?: boolean
-  /** The step's other validation issues, listed in the same zone instead of a second box. */
-  issues?: string[]
 }) {
   const { t } = useTranslation()
   const tone = TONE[score <= 1 ? 'weak' : score === 2 || breached ? 'fair' : 'strong']
@@ -54,12 +51,6 @@ export function PasswordStrengthZone({ password, score, breached = false, issues
           {t('register.pwnedBody')}
         </p>
       )}
-      <ul id={issues.length ? AUTH_STEP_ERROR_ID : undefined} role="alert"
-        className={`flex flex-col gap-1 text-meta font-medium text-[var(--cv-primary)] ${issues.length ? 'mt-3 border-t border-[var(--cv-divider)] pt-3' : ''}`}>
-        {issues.map((issue) => (
-          <li key={issue} className="step-enter flex items-center gap-1.5"><TriangleAlert size={13} />{issue}</li>
-        ))}
-      </ul>
     </section>
   )
 }

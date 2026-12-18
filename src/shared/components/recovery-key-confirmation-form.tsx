@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AUTH_STEP_ERROR_ID, AuthStepShell } from './auth-step-shell'
+import { AuthStepShell } from './auth-step-shell'
 import { Button } from './button'
-import { FormInput } from './form-field'
+import { FieldError, FormInput } from './form-field'
 import { pickVerificationIndices } from '../lib/mnemonic'
 
 export interface RecoveryKeyConfirmationFormProps {
@@ -32,6 +32,8 @@ export function RecoveryKeyConfirmationForm({
   const [attempted, setAttempted] = useState(false)
   const [inputs, setInputs] = useState<string[]>(() => indicesToVerify.map(() => ''))
 
+  const [leftInput, setLeftInput] = useState<boolean[]>([])
+
   const correctness = indicesToVerify.map((mnemonicIndex, inputIndex) => {
     const entered = inputs[inputIndex]?.trim().toLowerCase() ?? ''
     if (entered.length === 0) return 'empty' as const
@@ -48,11 +50,8 @@ export function RecoveryKeyConfirmationForm({
     }
   }, [allCorrect, onValidated])
 
-  const anyWrong = correctness.some((state) => state === 'wrong' || (attempted && state === 'empty'))
-
   return (
     <AuthStepShell
-      issues={anyWrong ? [t('onboarding.confirmIncorrect')] : []}
       error={error}
       title={t('onboarding.confirmTitle')}
       onSubmit={() => { if (allCorrect && !isSubmitting) onConfirmed(); else setAttempted(true) }}
@@ -62,7 +61,11 @@ export function RecoveryKeyConfirmationForm({
         </Button>}
     >
       {indicesToVerify.map((mnemonicIndex, inputIndex) => {
-        const state = attempted && correctness[inputIndex] === 'empty' ? 'wrong' : correctness[inputIndex]
+        // A word still being typed is not wrong yet.
+        const wrong = correctness[inputIndex] !== 'correct' && (attempted || (leftInput[inputIndex] === true && correctness[inputIndex] === 'wrong'))
+        const state = wrong ? 'wrong' : correctness[inputIndex] === 'correct' ? 'correct' : 'empty'
+        const errorId = `recovery-word-${mnemonicIndex}-error`
+        const markLeft = (left: boolean) => setLeftInput((current) => indicesToVerify.map((_, index) => index === inputIndex ? left : current[index] ?? false))
         return (
           <div key={mnemonicIndex}>
             <FormInput
@@ -78,12 +81,15 @@ export function RecoveryKeyConfirmationForm({
                 const next = [...inputs]
                 next[inputIndex] = event.target.value
                 setInputs(next)
+                markLeft(false)
               }}
+              onBlur={() => markLeft(true)}
               borderClass={borderClassForState(state)}
-              aria-invalid={state === 'wrong'}
-              aria-describedby={state === 'wrong' ? AUTH_STEP_ERROR_ID : undefined}
+              aria-invalid={wrong}
+              aria-describedby={wrong ? errorId : undefined}
               placeholder={t('onboarding.confirmWordPlaceholder', { index: mnemonicIndex + 1 })}
             />
+            <FieldError id={errorId} message={wrong ? t('onboarding.confirmIncorrect') : null} />
           </div>
         )
       })}

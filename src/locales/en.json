@@ -2367,6 +2367,7 @@
   "auth.issues.failedTitle": "Couldn't continue",
   "auth.issues.emailRequired": "Email is required",
   "auth.issues.masterPasswordRequired": "Master password is required",
+  "auth.issues.confirmPasswordRequired": "Confirm your master password",
   "auth.issues.codeRequired": "Authentication code is required",
   "passwordStrength.met": "Met",
   "passwordStrength.notMet": "Not met",

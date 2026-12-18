@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { analytics } from '../../../shared/lib/analytics'
-import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
-import { FormInput } from '../../../shared/components/form-field'
+import { FieldError, FormInput } from '../../../shared/components/form-field'
 import { PasswordStrengthZone } from '../../../shared/components/password-strength-zone'
 import {
   evaluatePasswordStrength,
@@ -32,6 +32,7 @@ export function NewPasswordStep({
   const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [confirmLeft, setConfirmLeft] = useState(false)
   const [attempted, setAttempted] = useState(false)
 
   useEffect(() => {
@@ -42,15 +43,15 @@ export function NewPasswordStep({
   const passwordsMatch = password.length > 0 && password === confirm
   const canSubmit = !isSubmitting && isPasswordAcceptable(score) && passwordsMatch
 
-  const mismatch = (confirm.length > 0 || attempted) && !passwordsMatch
-
-  const issues = mismatch ? [t('onboarding.passwordsDoNotMatch')] : []
+  const passwordError = attempted && password.length === 0 ? t('auth.issues.masterPasswordRequired') : null
+  const confirmError = confirm.length === 0
+    ? attempted ? t('auth.issues.confirmPasswordRequired') : null
+    : password !== confirm && (attempted || confirmLeft) ? t('onboarding.passwordsDoNotMatch') : null
 
   return (
     <AuthStepShell
       error={errorMessage}
-      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} issues={issues} /> : null}
-      issues={password || attempted ? [] : issues}
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} /> : null}
       title={t('recovery.newPasswordTitle')}
       onSubmit={() => { if (canSubmit) onSubmit(password); else if (!isSubmitting) setAttempted(true) }}
       onBack={isSubmitting ? undefined : onBack}
@@ -69,7 +70,11 @@ export function NewPasswordStep({
           onChange={(e) => setPassword(e.target.value)}
           placeholder={t('recovery.newPasswordPlaceholder')}
           disabled={isSubmitting}
+          error={passwordError !== null}
+          aria-invalid={passwordError !== null}
+          aria-describedby={passwordError ? 'recovery-new-password-error' : undefined}
         />
+        <FieldError id="recovery-new-password-error" message={passwordError} />
       </div>
 
       <div>
@@ -79,13 +84,15 @@ export function NewPasswordStep({
           type="password"
           autoComplete="new-password"
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={(e) => { setConfirm(e.target.value); setConfirmLeft(false) }}
           placeholder={t('recovery.confirmPasswordPlaceholder')}
           disabled={isSubmitting}
-          error={mismatch}
-          aria-invalid={mismatch}
-          aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
+          onBlur={() => setConfirmLeft(true)}
+          error={confirmError !== null}
+          aria-invalid={confirmError !== null}
+          aria-describedby={confirmError ? 'recovery-confirm-password-error' : undefined}
         />
+        <FieldError id="recovery-confirm-password-error" message={confirmError} />
       </div>
     </AuthStepShell>
   )
