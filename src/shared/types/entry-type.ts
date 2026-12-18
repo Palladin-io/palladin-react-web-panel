@@ -1,3 +1,5 @@
+import { GRANT_DELIVERY_POLICY_NAME, type GrantDeliveryPolicyName } from '@palladin/crypto'
+
 /** Entry types shared across feature boundaries and the encrypted Vault protocol. */
 export const ENTRY_TYPE_KEY = 0 as const
 export const ENTRY_TYPE_CREDENTIAL = 1 as const
@@ -29,4 +31,20 @@ export function normalizeEntryType(raw: unknown): ReadEntryType {
   // A missing type belongs to a projection that could not be read and renders as before.
   if (value === 'credential' || value === ENTRY_TYPE_CREDENTIAL || value == null) return ENTRY_TYPE_CREDENTIAL
   return ENTRY_TYPE_UNSUPPORTED
+}
+
+/** An Agent may only use a card or passkey through Inject, never read it. */
+export function isInjectOnlyEntryType(type: ReadEntryType): boolean {
+  return type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
+}
+
+/** The delivery policy every new Entry of this type is written with. */
+export function deliveryPolicyFor(type: ReadEntryType): GrantDeliveryPolicyName {
+  if (type === ENTRY_TYPE_SCRIPT) return GRANT_DELIVERY_POLICY_NAME.execOnly
+  return isInjectOnlyEntryType(type) ? GRANT_DELIVERY_POLICY_NAME.injectOnly : GRANT_DELIVERY_POLICY_NAME.standard
+}
+
+/** An update keeps the stored policy, but never leaves a card or passkey readable. */
+export function updatedDeliveryPolicy(type: ReadEntryType, stored: GrantDeliveryPolicyName): GrantDeliveryPolicyName {
+  return isInjectOnlyEntryType(type) ? GRANT_DELIVERY_POLICY_NAME.injectOnly : stored
 }

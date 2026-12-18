@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HTTPError } from 'ky'
 import { memberKeyFor, useAuthStore } from '../../auth'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
+import { deliveryPolicyFor, normalizeEntryType } from '../../../shared/types/entry-type'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { type EntryShareSnapshot, createVaultProtocolPayload } from '@palladin/crypto'
 import { entryShareCopySecret, type EntryShareCopyForm } from '../../../shared/crypto/entry-share-copy'
@@ -174,7 +175,7 @@ export function useSaveShareCopy(snapshot: EntryShareSnapshot) {
           organizationId: operation.organizationId!, memberId: operation.auth.userId! }, memberKeyFor(operation.auth.privateKey!), operation.controller.signal)
         if (!current(operation)) return 'cancelled'
         operation.request = { vaultId, body: { entryId: challenge.entryId, ...material,
-          deliveryPolicy: snapshot.entryType === 'script' ? 'execOnly' : snapshot.entryType === 'creditCard' ? 'injectOnly' : 'standard' } }
+          deliveryPolicy: deliveryPolicyFor(normalizeEntryType(snapshot.entryType)) } }
       }
       if (!current(operation)) return 'cancelled'
       await createEntry(operation.request.vaultId, operation.request.body, operation.controller.signal)
