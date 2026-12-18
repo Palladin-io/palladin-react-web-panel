@@ -86,13 +86,14 @@ function drawCiphertext(context: CanvasRenderingContext2D, { x, bottom, top, nea
   }
 }
 
-/** Runs the animation until the returned cleanup; reduced motion gets one still frame, redrawn on resize. */
+/** Runs the animation until the returned cleanup; reduced motion, also when switched on later, gets one still frame, redrawn on resize. */
 export function animateRoom(canvas: HTMLCanvasElement, room: Room): () => void {
   const context = canvas.getContext('2d')
   if (!context) return () => undefined
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
   const draw = (now: number) => {
+    const still = reducedMotion.matches
     if (!still) frame = requestAnimationFrame(draw)
     const density = Math.min(2, window.devicePixelRatio || 1)
     const width = Math.round(canvas.clientWidth * density)
@@ -110,6 +111,11 @@ export function animateRoom(canvas: HTMLCanvasElement, room: Room): () => void {
   }
   const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw) }
   schedule()
-  if (still) window.addEventListener('resize', schedule)
-  return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', schedule) }
+  window.addEventListener('resize', schedule)
+  reducedMotion.addEventListener('change', schedule)
+  return () => {
+    cancelAnimationFrame(frame)
+    window.removeEventListener('resize', schedule)
+    reducedMotion.removeEventListener('change', schedule)
+  }
 }

@@ -7,6 +7,7 @@ describe('AuthServerRoom', () => {
   const typed: string[] = []
   let nextFrame = 1
   let reducedMotion = false
+  const preference = new EventTarget()
 
   function runFrame(now: number) {
     const pending = [...frames.values()]
@@ -22,7 +23,7 @@ describe('AuthServerRoom', () => {
       set: () => true,
     })
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
-    vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }))
+    vi.stubGlobal('matchMedia', () => Object.defineProperty(preference, 'matches', { configurable: true, get: () => reducedMotion }))
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(nextFrame, callback); return nextFrame++ })
     vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   })
@@ -58,5 +59,19 @@ describe('AuthServerRoom', () => {
     window.dispatchEvent(new Event('resize'))
     runFrame(9000)
     expect(typed).toEqual(first)
+  })
+
+  it('follows the reduced-motion preference while mounted', () => {
+    render(<AuthServerRoom />)
+    runFrame(1000)
+    expect(frames.size).toBe(1)
+    reducedMotion = true
+    preference.dispatchEvent(new Event('change'))
+    runFrame(1100)
+    expect(frames.size).toBe(0)
+    reducedMotion = false
+    preference.dispatchEvent(new Event('change'))
+    runFrame(1200)
+    expect(frames.size).toBe(1)
   })
 })
