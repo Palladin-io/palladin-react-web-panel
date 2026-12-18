@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { ActiveGrantRefreshRequiredError, useUpdateCanonicalEntry } from './use-update-canonical-entry'
+import { mcpMemberSecret } from '../../test/mcp-fixture'
+import { generateMcpKeys } from '@palladin/crypto'
 
 const mocks = vi.hoisted(() => ({
   loadSigning: vi.fn(async () => ({ vault: { currentKeyEpoch: { manifestSigningKeyVersion: 2 } }, signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
@@ -252,6 +254,20 @@ describe('useUpdateCanonicalEntry', () => {
     expect(mocks.toSecret).toHaveBeenCalledWith(expect.objectContaining({ color: '#EB4747' }))
     expect(mocks.produce).not.toHaveBeenCalled()
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses an MCP revision whose keys changed outside one rotation, before anything is sealed', async () => {
+    const previous = mcpMemberSecret('oauth', 2)
+    if (previous.entryType !== 'mcp') throw new Error('MCP server expected')
+    const changed = { ...previous, content: { ...previous.content, policyKey: { ...generateMcpKeys().policyKey } } }
+    const lowered = { ...previous, content: { ...previous.content, stateKey: { ...previous.content.stateKey, version: 1 } } }
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    for (const next of [changed, lowered]) {
+      await expect(result.current.mutateAsync({ ...input, detail: { ...input.detail, deliveryPolicy: 'callOnly' },
+        previousCanonicalMemberSecret: previous, nextCanonicalMemberSecret: next } as never)).rejects.toThrow('mcp-keys-changed')
+    }
+    expect(mocks.createMaterial).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 
   it('uses exact canonical MemberSecrets for immutable-history restore', async () => {
