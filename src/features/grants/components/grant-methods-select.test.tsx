@@ -24,8 +24,8 @@ describe('GrantMethodsSelect', () => {
     expect(onChange).toHaveBeenCalledWith(['exec', 'get'])
   })
 
-  it('reveals the amber Warning Zone only when get is selected (animated, aria-hidden when not)', () => {
-    const zone = () => screen.getByText(/Warning Zone/i).closest('[aria-hidden]')
+  it('reveals the Direct warning only when get is selected (animated, aria-hidden when not)', () => {
+    const zone = () => screen.getByText(/the agent sees the secret/i).closest('[aria-hidden]')
 
     const { rerender } = render(<GrantMethodsSelect idPrefix="t" value={['exec']} onChange={vi.fn()} />)
     // The zone is always in the DOM (so it can animate) but hidden until get is chosen.

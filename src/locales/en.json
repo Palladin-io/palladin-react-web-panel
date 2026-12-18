@@ -1488,7 +1488,7 @@
   "grants.methods.injectLabel": "Palladin extension",
   "grants.methods.injectDesc": "Palladin fills the sign-in form. The agent never sees the secret.",
   "grants.methods.placeholder": "Select delivery",
-  "grants.methods.warningZoneTitle": "Warning Zone",
+  "grants.methods.warningZoneTitle": "The agent sees the secret",
   "audit.event.apikeyCreated": "API key created",
   "audit.event.apikeyActivated": "API key activated",
   "audit.event.apikeyRevoked": "API key revoked",

@@ -1536,7 +1536,7 @@
   "grants.methods.injectLabel": "Wtyczka Palladin",
   "grants.methods.injectDesc": "Palladin wpisuje dane logowania. Agent nie widzi sekretu.",
   "grants.methods.placeholder": "Wybierz sposób przekazania",
-  "grants.methods.warningZoneTitle": "Strefa ostrzeżenia",
+  "grants.methods.warningZoneTitle": "Agent widzi sekret",
   "audit.event.apikeyCreated": "Utworzono klucz API",
   "audit.event.apikeyActivated": "Aktywowano klucz API",
   "audit.event.apikeyRevoked": "Unieważniono klucz API",
