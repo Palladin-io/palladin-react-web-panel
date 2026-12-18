@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
 import { AuthLegalNotice } from '../../../../shared/components/auth-legal-notice'
-import { AUTH_STEP_ERROR_ID, AuthStepShell } from '../../../../shared/components/auth-step-shell'
+import { AuthStepShell } from '../../../../shared/components/auth-step-shell'
 import { Button, SUBTLE_BUTTON_SM_CLASS } from '../../../../shared/components/button'
-import { FormInput } from '../../../../shared/components/form-field'
+import { FieldError, FormInput } from '../../../../shared/components/form-field'
 import { PasswordStrengthZone } from '../../../../shared/components/password-strength-zone'
 import { checkPasswordPwned } from '../../../../shared/lib/hibp'
 import { parseAuthRedirect } from '../../../../shared/lib/auth-redirect'
@@ -37,6 +37,8 @@ export function RegisterCredentialsStep({
   const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState(initialPassword ?? '')
   const [confirm, setConfirm] = useState(initialPassword ?? '')
+  const [emailLeft, setEmailLeft] = useState(false)
+  const [confirmLeft, setConfirmLeft] = useState(false)
   const [attempted, setAttempted] = useState(false)
   // Count of breach occurrences from HIBP: null = unknown/not-checked.
   const [pwnedCount, setPwnedCount] = useState<number | null>(null)
@@ -70,15 +72,13 @@ export function RegisterCredentialsStep({
     }
   }, [password, score])
 
-  const emailError = (email.length > 0 || attempted) && !emailValid
-  const mismatch = (confirm.length > 0 || attempted) && !passwordsMatch
-
-  const issues = [emailError && t('register.emailInvalid'), mismatch && t('register.passwordsDoNotMatch')].filter((issue): issue is string => Boolean(issue))
+  const emailError = !emailValid && (attempted || (emailLeft && email.length > 0)) ? t('register.emailInvalid') : null
+  const passwordError = attempted && password.length === 0 ? t('auth.issues.masterPasswordRequired') : null
+  const confirmError = password !== confirm && (attempted || (confirmLeft && confirm.length > 0)) ? t('register.passwordsDoNotMatch') : null
 
   return (
     <AuthStepShell
-      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} breached={pwnedCount !== null} issues={issues} /> : null}
-      issues={password || attempted ? [] : issues}
+      feedback={password || attempted ? <PasswordStrengthZone password={password} score={score} breached={pwnedCount !== null} /> : null}
       title={t('register.title')}
       legal={<AuthLegalNotice />}
       onSubmit={() => { if (canSubmit) onContinue({ email: email.trim(), password }); else setAttempted(true) }}
@@ -97,12 +97,14 @@ export function RegisterCredentialsStep({
           autoFocus
           autoComplete="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => { setEmail(e.target.value); setEmailLeft(false) }}
+          onBlur={() => setEmailLeft(true)}
           placeholder={t('register.emailPlaceholder')}
-          error={emailError}
-          aria-invalid={emailError}
-          aria-describedby={emailError ? AUTH_STEP_ERROR_ID : undefined}
+          error={emailError !== null}
+          aria-invalid={emailError !== null}
+          aria-describedby={emailError ? 'register-email-error' : undefined}
         />
+        <FieldError id="register-email-error" message={emailError} />
       </div>
 
       <div>
@@ -114,7 +116,11 @@ export function RegisterCredentialsStep({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={t('register.passwordPlaceholder')}
+          error={passwordError !== null}
+          aria-invalid={passwordError !== null}
+          aria-describedby={passwordError ? 'register-password-error' : undefined}
         />
+        <FieldError id="register-password-error" message={passwordError} />
       </div>
 
       <div>
@@ -124,12 +130,14 @@ export function RegisterCredentialsStep({
           type="password"
           autoComplete="new-password"
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={(e) => { setConfirm(e.target.value); setConfirmLeft(false) }}
           placeholder={t('register.confirmPasswordPlaceholder')}
-          error={mismatch}
-          aria-invalid={mismatch}
-          aria-describedby={mismatch ? AUTH_STEP_ERROR_ID : undefined}
+          onBlur={() => setConfirmLeft(true)}
+          error={confirmError !== null}
+          aria-invalid={confirmError !== null}
+          aria-describedby={confirmError ? 'register-password-confirm-error' : undefined}
         />
+        <FieldError id="register-password-confirm-error" message={confirmError} />
       </div>
     </AuthStepShell>
   )

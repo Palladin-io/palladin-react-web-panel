@@ -36,8 +36,9 @@ describe('MasterPasswordStep', () => {
 
     await user.type(screen.getByLabelText(/^master password$/i), 'Abcdef1!ghijk')
     await user.type(screen.getByLabelText(/confirm password/i), 'Different1!')
+    await user.tab()
 
-    expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/confirm password/i)).toHaveAccessibleDescription('Passwords do not match.')
   })
 
   it('invokes onContinue with the password when submitted', async () => {

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { evaluatePasswordStrength } from '../lib/password-strength'
 import { PasswordStrengthZone } from './password-strength-zone'
 
-function renderZone(password: string, issues: string[] = []) {
+function renderZone(password: string) {
   const { score } = evaluatePasswordStrength(password)
-  return render(<PasswordStrengthZone password={password} score={score} issues={issues} />)
+  return render(<PasswordStrengthZone password={password} score={score} />)
 }
 
 function requirement(name: RegExp) {
@@ -28,13 +28,6 @@ describe('PasswordStrengthZone', () => {
     expect(requirement(/at least 8 characters/i)).toContainElement(screen.getAllByLabelText('Met')[0])
     expect(requirement(/at least 12 characters/i)).toContainElement(screen.getAllByLabelText('Met')[1])
     expect(requirement(/mix of letters, digits and symbols/i)).toContainElement(screen.getByLabelText('Not met'))
-  })
-
-  it('carries the step issues as an alert in the same zone', () => {
-    renderZone('Correct-horse-91!', ["Passwords don't match"])
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent("Passwords don't match")
-    expect(alert.id).toBe('auth-step-error')
   })
 
   it('flags a breached password in the zone and never reads it as strong', () => {

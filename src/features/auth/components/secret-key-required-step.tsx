@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Timer } from 'lucide-react'
 import { Button } from '../../../shared/components/button'
-import { AUTH_STEP_ERROR_ID } from '../../../shared/components/auth-step-shell'
+import { FieldError } from '../../../shared/components/form-field'
 import { PairingCard, PairingPanel, PairingStatusRow } from '../../../shared/components/pairing-card'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { QrCode } from '../../../shared/components/qr-code'
@@ -122,7 +122,6 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
   return (
     <PairingCard
       title={t('secretKey.kit.title')}
-      error={error}
       onBack={onUsePhone}
       actions={<Button size="sm" variant="accent" disabled={saving}
         onClick={() => void submit()}>{t('common.continue')}</Button>}
@@ -137,11 +136,12 @@ function EnterFromKit({ accountId, onStored, onUsePhone }: {
           spellCheck={false}
           hasError={error !== null}
           aria-invalid={error !== null}
-          aria-describedby={error !== null ? AUTH_STEP_ERROR_ID : undefined}
+          aria-describedby={error !== null ? 'secret-key-input-error' : undefined}
           value={value}
           placeholder="PSK2-"
           onChange={(event) => { setValue(event.target.value); if (error) setError(null) }}
         />
+        <FieldError id="secret-key-input-error" message={error} />
       </form>
     </PairingCard>
   )
