@@ -220,7 +220,9 @@ describe('buildVaultSigningKeyMigration', () => {
 
   it('refuses a FULL wrapper the current Vault key did not sign or that belongs to another grant', async () => {
     const { vault, vaultKey, source, frozenWrapper } = await ed25519Vault()
-    const forged = { ...frozenWrapper, producerSignature: `A${frozenWrapper.producerSignature.slice(1)}` }
+    const { producerSignature } = frozenWrapper
+    // The signature is random: always swap its first character for a different one.
+    const forged = { ...frozenWrapper, producerSignature: `${producerSignature.startsWith('A') ? 'B' : 'A'}${producerSignature.slice(1)}` }
     await expect(buildVaultSigningKeyMigration(vault, { ...source, fullGrants: [{ grantId, agentId, agentWrappedVaultKey: forged }] }, vaultKey))
       .rejects.toThrow()
     await expect(buildVaultSigningKeyMigration(vault, {
