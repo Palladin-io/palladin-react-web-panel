@@ -37,7 +37,7 @@ describe('notification local resolution', () => {
     }))
   })
 
-  it.each(['unsupported', 'passkey'])('marks a request for an Entry of type %s', (entryType) => {
+  it.each(['unsupported', 'passkey', 'creditCard'])('marks a request for an Entry of type %s', (entryType) => {
     const vault = { vaultId, entries: new Map([[entryId, { entryId, corrupt: false,
       payload: { memberLabel: 'Future', entryType } }]]) } as unknown as DecryptedMemberVault
     const resolved = resolveNotificationItem(item, { vaults: new Map([[vaultId, vault]]), agents: new Map() })

@@ -3,14 +3,14 @@ import { randomUuid } from '../../shared/crypto/random-uuid'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type AgentVisibilityPolicy } from '../../shared/crypto/entry-draft'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
-import { GRANT_DELIVERY_POLICY_NAME } from '@palladin/crypto'
+import { deliveryPolicyFor } from '../../shared/types/entry-type'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { createEntry, issueEntryCreationChallenge, updateCanonicalEntry } from './api/vault-api'
 import { deleteEncryptedAsset } from './assets/encrypted-asset-api'
 import { encryptAndUploadPresentationAsset } from './assets/encrypted-asset-service'
 import { retrySupersededAssetKey } from './assets/superseded-asset-key'
 import { getEncryptedVault } from './sync/member-sync-api'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type EntryPlaintext, type EntryType } from './types'
+import { type EntryPlaintext, type EntryType } from './types'
 import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
 import { VAULTS_QUERY_KEY } from './use-vaults'
@@ -42,14 +42,6 @@ export interface CreateEntryInput {
   type: EntryType
   payload: EntryPlaintext
   policy: AgentVisibilityPolicy
-}
-
-function deliveryPolicyFor(type: EntryType) {
-  return type === ENTRY_TYPE_SCRIPT
-    ? GRANT_DELIVERY_POLICY_NAME.execOnly
-    : type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
-      ? GRANT_DELIVERY_POLICY_NAME.injectOnly
-      : GRANT_DELIVERY_POLICY_NAME.standard
 }
 
 async function createEncryptedEntry(input: CreateEntryInput) {
