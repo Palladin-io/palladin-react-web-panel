@@ -5,7 +5,8 @@ import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, restoreCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { McpEntryChangedError } from './mcp/mcp-grant-material'
-import { currentEntryRevision, useMemberSyncStore } from './sync/member-sync-store'
+import { verifiedEntryRevision } from './sync/entry-revision-floor'
+import { useMemberSyncStore } from './sync/member-sync-store'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import type { SecretKeyHandle } from '@palladin/crypto'
@@ -47,7 +48,7 @@ export function useRestoreArchivedEntries(vaultId: string) {
             })
             // A restore makes the opened copy the current one, so an old server address or key must not get here.
             if ((secret.entryType === 'mcp' || secret.entryType === 'key')
-              && currentEntryRevision(vaultId, entryId) !== detail.currentRevision) throw new McpEntryChangedError()
+              && await verifiedEntryRevision(vaultId, entryId) !== detail.currentRevision) throw new McpEntryChangedError()
             const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
             const envelopes = await sealCanonicalEntry({
               organizationId: detail.organizationId, vaultId, entryId,

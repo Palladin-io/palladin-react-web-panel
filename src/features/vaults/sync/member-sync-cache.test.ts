@@ -282,3 +282,21 @@ describe('encrypted Member sync cache', () => {
     expect((await subject.readActiveItem(userId, vaultId, activeEntry.entryId))?.item).toEqual(activeEntry)
   })
 })
+
+describe('revision floor', () => {
+  const entryId = '33333333-3333-4333-8333-000000000001'
+
+  it('only rises, outlives the Vault cache and goes only with the account', async () => {
+    const cache = new IndexedDbMemberSyncCache(`floor-${crypto.randomUUID()}`)
+    expect(await cache.readRevisionFloor(userId, vaultId, entryId)).toBeNull()
+    await cache.raiseRevisionFloor(userId, vaultId, entryId, '4')
+    await cache.raiseRevisionFloor(userId, vaultId, entryId, '3')
+    expect(await cache.readRevisionFloor(userId, vaultId, entryId)).toBe('4')
+    await cache.removeVault(userId, vaultId)
+    await cache.removeUser(userId)
+    expect(await cache.readRevisionFloor(userId, vaultId, entryId)).toBe('4')
+    expect(await cache.readRevisionFloor('other-user', vaultId, entryId)).toBeNull()
+    await cache.removeRevisionFloors(userId)
+    expect(await cache.readRevisionFloor(userId, vaultId, entryId)).toBeNull()
+  })
+})

@@ -14,12 +14,13 @@ import { testKey } from '../../../../test/test-keys'
 
 const mocks = vi.hoisted(() => ({
   getMcpServer: vi.fn(), updateMcpPolicy: vi.fn(), publishMcpCatalog: vi.fn(), openSecret: vi.fn(),
-  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(), repair: vi.fn(),
+  toastSuccess: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(), approveChange: vi.fn(), rejectChange: vi.fn(), auditLogs: vi.fn(), handOver: vi.fn(), repair: vi.fn(), floor: vi.fn(),
 }))
 vi.mock('../mcp-api', () => ({
   getMcpServer: mocks.getMcpServer, updateMcpPolicy: mocks.updateMcpPolicy, publishMcpCatalog: mocks.publishMcpCatalog,
   getMcpDependents: async () => ({ mcpEntryIds: [], grants: [] }), approveMcpCatalogChange: mocks.approveChange, rejectMcpCatalogChange: mocks.rejectChange,
 }))
+vi.mock('../../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined } }))
 vi.mock('../mcp-grant-material', async (original) => ({ ...await original<object>(), repairMcpGrants: mocks.repair }))
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
@@ -119,12 +120,14 @@ beforeEach(() => {
   const claims = btoa(JSON.stringify({ org_id: MCP_SCOPE.organizationId }))
   useAuthStore.setState({ userId: 'member-1', privateKey: testKey(1), accessToken: `x.${claims}.x`, permissions: 8 | 32 })
   useMemberSyncStore.setState({ vaults: new Map([[vaultId, {
-    entries: new Map([record(MCP_SIGN_IN_ENTRY_ID, 'Analytics login'), record(MCP_KEY_ENTRY_ID, 'Analytics key')]),
+    entries: new Map([record(MCP_SIGN_IN_ENTRY_ID, 'Analytics login'), record(MCP_KEY_ENTRY_ID, 'Analytics key'),
+      [entryId, { ...record(entryId, 'Analytics')[1], currentRevision: '3', payload: { memberLabel: 'Analytics', entryType: 'mcp' } }]]),
   }]]) as never })
   mocks.openSecret.mockImplementation(async () => mcpMemberSecret())
   mocks.getMcpServer.mockImplementation(async () => server)
   mocks.publishMcpCatalog.mockResolvedValue(undefined)
   mocks.repair.mockResolvedValue({ repaired: 0, failedAgentIds: [] })
+  mocks.floor.mockResolvedValue(null)
   // Accepts only a policy that opens at the next revision, as any other Palladin client would require.
   mocks.updateMcpPolicy.mockImplementation(async (_vault: string, _entry: string, update) => {
     const policyRevision = String(BigInt(update.expectedPolicyRevision) + 1n)
@@ -312,6 +315,21 @@ describe('MCP server agents', () => {
     expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
     await user.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(screen.getByText(`logs of ${entryId} with mcp.tool-called`)).toBeInTheDocument()
+  })
+})
+
+describe('a server older than this device has seen', () => {
+  it('stays readable and blocks every change and new access', async () => {
+    const user = userEvent.setup()
+    mocks.floor.mockResolvedValue('9')
+    serve({ connectionState: 'reconnectRequired' })
+    renderDetail()
+    expect(await screen.findByText('Palladin returned older data than this device has seen.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeDisabled()
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.getByRole('button', { name: 'Add Agent' })).toBeDisabled()
   })
 })
 

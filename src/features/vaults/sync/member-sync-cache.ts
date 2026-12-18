@@ -75,6 +75,11 @@ export interface MemberSyncCache {
   removeVault(userId: string, vaultId: string): Promise<void>
   removeUser(userId: string): Promise<void>
   removeMissingVaults(userId: string, retainedVaultIds: ReadonlySet<string>): Promise<void>
+  /** Raises the highest revision of an Entry seen by this account on this device; it never goes down. */
+  raiseRevisionFloor(userId: string, vaultId: string, entryId: string, revision: string): Promise<void>
+  readRevisionFloor(userId: string, vaultId: string, entryId: string): Promise<string | null>
+  /** Only with the rest of the account's local data, never because of an answer of the server. */
+  removeRevisionFloors(userId: string): Promise<void>
 }
 
 export class MemberSyncCacheQuotaError extends Error {
@@ -85,9 +90,10 @@ export class MemberSyncCacheQuotaError extends Error {
 }
 
 const DATABASE_NAME = 'palladin-vault-ciphertext-cache'
-const DATABASE_VERSION = 4
+const DATABASE_VERSION = 5
 const VAULT_STORE = 'member-vaults'
 const ITEM_STORE = 'member-items'
+const FLOOR_STORE = 'entry-revision-floors'
 const USER_INDEX = 'userId'
 const SCOPE_NAMESPACE_INDEX = 'scopeNamespace'
 const MAXIMUM_PROFILE_CACHE_BYTES = 512 * 1024 * 1024
@@ -142,12 +148,15 @@ function openDatabase(databaseName: string): Promise<IDBDatabase> {
         vaults.createIndex(USER_INDEX, 'userId')
         const items = database.createObjectStore(ITEM_STORE, { keyPath: ['scopeNamespace', 'entryId'] })
         items.createIndex(SCOPE_NAMESPACE_INDEX, 'scopeNamespace')
-      } else if (event.oldVersion < DATABASE_VERSION) {
+      } else if (event.oldVersion < 4) {
         // Older caches either conflate active/pending state or omit the
         // structural UpdatedAt required for deterministic local recents. The
         // cache is disposable ciphertext, so rebuild rather than guessing.
         operation.transaction!.objectStore(VAULT_STORE).clear()
         operation.transaction!.objectStore(ITEM_STORE).clear()
+      }
+      if (event.oldVersion < 5) {
+        database.createObjectStore(FLOOR_STORE, { keyPath: ['userId', 'vaultId', 'entryId'] }).createIndex(USER_INDEX, 'userId')
       }
     }
     operation.onsuccess = () => resolve(operation.result)
@@ -608,6 +617,34 @@ export class IndexedDbMemberSyncCache implements MemberSyncCache {
     await done
   }
 
+  async raiseRevisionFloor(userId: string, vaultId: string, entryId: string, revision: string): Promise<void> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(FLOOR_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    const store = transaction.objectStore(FLOOR_STORE)
+    const current = await request(store.get([userId, vaultId, entryId])) as { revision: string } | undefined
+    if (!current || BigInt(revision) > BigInt(current.revision)) await request(store.put({ userId, vaultId, entryId, revision }))
+    await done
+  }
+
+  async readRevisionFloor(userId: string, vaultId: string, entryId: string): Promise<string | null> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(FLOOR_STORE, 'readonly')
+    const done = transactionDone(transaction)
+    const current = await request(transaction.objectStore(FLOOR_STORE).get([userId, vaultId, entryId])) as { revision: string } | undefined
+    await done
+    return current?.revision ?? null
+  }
+
+  async removeRevisionFloors(userId: string): Promise<void> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(FLOOR_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    const store = transaction.objectStore(FLOOR_STORE)
+    for (const key of await request(store.index(USER_INDEX).getAllKeys(userId))) await request(store.delete(key))
+    await done
+  }
+
   async removeMissingVaults(userId: string, retainedVaultIds: ReadonlySet<string>): Promise<void> {
     const database = await this.getDatabase()
     const readTransaction = database.transaction(VAULT_STORE, 'readonly')
@@ -626,5 +663,5 @@ export const memberSyncCache = typeof indexedDB === 'undefined'
   : new IndexedDbMemberSyncCache()
 
 if (memberSyncCache) {
-  registerClientProfileCleanup((userId) => memberSyncCache.removeUser(userId))
+  registerClientProfileCleanup((userId) => Promise.all([memberSyncCache.removeUser(userId), memberSyncCache.removeRevisionFloors(userId)]).then(() => undefined))
 }

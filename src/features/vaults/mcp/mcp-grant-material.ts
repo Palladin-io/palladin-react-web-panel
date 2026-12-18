@@ -12,7 +12,8 @@ import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../api/vault-api'
 import { loadOwnedVaultSigningKey } from '../signing-key-migration/vault-signing-key-migration'
 import { getEncryptedVault } from '../sync/member-sync-api'
-import { currentEntryRevision, useMemberSyncStore } from '../sync/member-sync-store'
+import { raiseEntryRevisionFloor, verifiedEntryRevision } from '../sync/entry-revision-floor'
+import { useMemberSyncStore } from '../sync/member-sync-store'
 import { changeMcpGrantScope, getMcpDependents, type McpDependentGrant } from './mcp-api'
 
 interface McpPackageContext {
@@ -58,8 +59,8 @@ export class McpEntryChangedError extends Error {
 }
 
 /** The member index is the authority for the current revision; the answer that carries an Entry is not. */
-function assertCurrentRevision(vaultId: string, entryId: string, revision: string): void {
-  if (currentEntryRevision(vaultId, entryId) === revision) return
+async function assertCurrentRevision(vaultId: string, entryId: string, revision: string): Promise<void> {
+  if (await verifiedEntryRevision(vaultId, entryId) === revision) return
   useMemberSyncStore.getState().retry()
   throw new McpEntryChangedError()
 }
@@ -69,10 +70,11 @@ async function openPackageEntry({ organizationId, vaultId, vaultKey }: McpPackag
   if (detail.organizationId !== organizationId || detail.vaultId !== vaultId || detail.id !== entryId) {
     throw new Error('Entry does not match the request')
   }
-  assertCurrentRevision(vaultId, entryId, detail.currentRevision)
+  await assertCurrentRevision(vaultId, entryId, detail.currentRevision)
   const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
     organizationId, vaultId, entryId, revision: detail.currentRevision,
   })
+  await raiseEntryRevisionFloor(vaultId, entryId, detail.currentRevision)
   return { entryId, revision: detail.currentRevision, secret }
 }
 
@@ -156,7 +158,7 @@ export async function resealMcpGrantsOfEntry(
   const { grants } = await getMcpDependents(context.vaultId, changed.entryId)
   if (grants.length === 0) return []
   if ((useAuthStore.getState().permissions & PERMISSION_GRANT_MANAGE) === 0) throw new McpGrantPermissionError()
-  assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
+  await assertCurrentRevision(context.vaultId, changed.entryId, (BigInt(changed.revision) - 1n).toString())
   const { signing } = await loadOwnedVaultSigningKey(context.vaultId, context.vaultKey, privateKey)
   try {
     const reseal = mcpGrantResealer({ ...context, vaultSigning: signing }, changed)

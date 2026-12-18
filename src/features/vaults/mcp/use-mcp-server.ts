@@ -7,6 +7,7 @@ import { useAuthStore } from '../../auth'
 import { getMcpServer, type McpCatalogProposal, type McpConnectionState } from './mcp-api'
 import { maskedMcpAddress, otherSignInHost } from './mcp-address'
 import { schemaParameters, type McpToolParameter } from './mcp-tool-schema'
+import { verifiedEntryRevision } from '../sync/entry-revision-floor'
 import { withMcpServerMaterial, type McpEntryHead } from './mcp-material'
 
 const RECENT_CHANGE_MS = 7 * 24 * 60 * 60 * 1000
@@ -56,6 +57,8 @@ export interface McpServerDetail {
   address: string
   /** Where members sign in, when that is another host than the server. */
   signInHost: string | null
+  /** This device has seen a newer revision, so nothing may be changed or granted from this one. */
+  olderThanSeen: boolean
   extraHeaderNames: string[]
   authKind: 'oauth' | 'header'
   /** Entries of the same Vault, named in the encrypted MemberSecret. */
@@ -99,10 +102,11 @@ function assertNotReplayed({ vaultId, entryId }: McpEntryHead, stateRevision: st
 export async function loadMcpServer(head: McpEntryHead, signal?: AbortSignal): Promise<McpServerDetail> {
   const response = await getMcpServer(head.vaultId, head.entryId, signal)
   assertNotReplayed(head, response.stateRevision)
+  const olderThanSeen = await verifiedEntryRevision(head.vaultId, head.entryId) !== head.currentRevision
   return withMcpServerMaterial(head, (material) => {
     const { policy, catalog, autoRefresh } = openMcpServerObjects(material, response)
     return {
-      head, autoRefresh,
+      head, autoRefresh, olderThanSeen,
       description: material.description,
       address: maskedMcpAddress(material.serverUrl),
       signInHost: otherSignInHost(material.auth, mcpServerHost(material.serverUrl)),

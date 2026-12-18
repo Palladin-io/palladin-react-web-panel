@@ -12,7 +12,8 @@ import { memberKeyFor, useAuthStore } from '../../auth'
 import { getCanonicalEntry } from '../api/vault-api'
 import { openCurrentMemberEntrySecret } from '../sync/current-member-entry-reader'
 import { getEncryptedVault } from '../sync/member-sync-api'
-import { currentEntryRevision, useMemberSyncStore } from '../sync/member-sync-store'
+import { raiseEntryRevisionFloor, verifiedEntryRevision } from '../sync/entry-revision-floor'
+import { useMemberSyncStore } from '../sync/member-sync-store'
 import { prepareCanonicalEntryUpdate } from '../use-update-canonical-entry'
 import { updateMcpServer } from './mcp-api'
 import { McpEntryChangedError } from './mcp-grant-material'
@@ -69,7 +70,7 @@ export async function updateMcpServerEntry({ head, icon, ...edit }: UpdateMcpSer
   const { privateKey, cryptoSessionGeneration } = useAuthStore.getState()
   if (!privateKey) throw new Error('Vault is locked')
   const [vault, detail] = await Promise.all([getEncryptedVault(vaultId), getCanonicalEntry(vaultId, entryId)])
-  if (detail.currentRevision !== head.currentRevision || detail.currentRevision !== currentEntryRevision(vaultId, entryId)) throw new McpEntryChangedError()
+  if (detail.currentRevision !== head.currentRevision || detail.currentRevision !== await verifiedEntryRevision(vaultId, entryId)) throw new McpEntryChangedError()
   const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
   const previous = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
     organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
@@ -87,6 +88,7 @@ export async function updateMcpServerEntry({ head, icon, ...edit }: UpdateMcpSer
       update: material, ...(after.keyEntryId ? { keyEntryId: after.keyEntryId } : {}),
       resetConnection: after.url !== before.url || after.keyEntryId !== before.keyEntryId || after.headerName !== before.headerName,
     })
+    await raiseEntryRevisionFloor(vaultId, entryId, (BigInt(detail.currentRevision) + 1n).toString())
   } catch (error) {
     throw await hasApiErrorKey(error, 'stale-revision') ? new McpEntryChangedError() : error
   }

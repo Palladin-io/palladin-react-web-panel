@@ -2599,5 +2599,7 @@
   "mcp.catalog.replaced": "The change was replaced while you were reviewing it.",
   "mcp.catalog.reviewReplacement": "Review the new change",
   "mcp.host.headers.keep": "Keep",
-  "mcp.host.headers.remove": "Remove"
+  "mcp.host.headers.remove": "Remove",
+  "mcp.previousSession.title": "Warning",
+  "mcp.detail.olderData": "Palladin returned older data than this device has seen."
 }

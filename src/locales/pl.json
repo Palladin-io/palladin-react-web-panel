@@ -2666,5 +2666,7 @@
   "mcp.catalog.replaced": "Zmiana została zastąpiona w trakcie przeglądu.",
   "mcp.catalog.reviewReplacement": "Przejrzyj nową zmianę",
   "mcp.host.headers.keep": "Zachowaj",
-  "mcp.host.headers.remove": "Usuń"
+  "mcp.host.headers.remove": "Usuń",
+  "mcp.previousSession.title": "Uwaga",
+  "mcp.detail.olderData": "Palladin zwrócił starsze dane niż te, które zna to urządzenie."
 }

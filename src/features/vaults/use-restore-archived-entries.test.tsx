@@ -41,8 +41,8 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   wipe: mocks.wipe,
 }))
+vi.mock('./sync/entry-revision-floor', () => ({ verifiedEntryRevision: async () => mocks.currentRevision() }))
 vi.mock('./sync/member-sync-store', () => ({
-  currentEntryRevision: mocks.currentRevision,
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map(), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
   },

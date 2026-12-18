@@ -10,7 +10,7 @@ import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../share
 import { MCP_KEY_ENTRY_ID, MCP_SCOPE, MCP_SIGN_IN_ENTRY_ID, mcpKeySecret, mcpMemberSecret } from '../../../test/mcp-fixture'
 import { memberKeyPair, testKey } from '../../../test/test-keys'
 
-const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getDependents: vi.fn(), changeScope: vi.fn(), getEntry: vi.fn(), loadSigning: vi.fn(), openLocal: vi.fn(), openSecret: vi.fn(), floor: vi.fn() }))
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), wipeVaultSigningKey: vi.fn() }))
 vi.mock('./mcp-api', () => ({ getMcpDependents: mocks.getDependents, changeMcpGrantScope: mocks.changeScope }))
 vi.mock('../api/vault-api', () => ({ getCanonicalEntry: mocks.getEntry }))
@@ -18,6 +18,7 @@ vi.mock('../sync/member-sync-api', () => ({ getEncryptedVault: async (id: string
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: async () => testKey(3) }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.openSecret }))
 vi.mock('../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openLocal }))
+vi.mock('../sync/member-sync-cache', () => ({ memberSyncCache: { readRevisionFloor: mocks.floor, raiseRevisionFloor: async () => undefined } }))
 vi.mock('../signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
 
 import { useAuthStore } from '../../auth'
@@ -60,6 +61,7 @@ beforeEach(async () => {
   mocks.openSecret.mockImplementation(async (_key: unknown, _secret: unknown, _vaultKey: unknown, expected: { entryId: string }) =>
     expected.entryId === entryId ? mcpMemberSecret('header') : mcpKeySecret())
   mocks.openLocal.mockImplementation(async () => mcpMemberSecret())
+  mocks.floor.mockResolvedValue(null)
   mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [grant(GRANTS[0], { kind: 'readOnly' }), grant(GRANTS[1], { kind: 'selected', tools: ['query-run'] })] })
   useAuthStore.setState({ userId: 'member-1', memberKeyVersion: 1, privateKey: testKey(1), accessToken: `x.${btoa(JSON.stringify({ org_id: organizationId }))}.x`,
     permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
@@ -130,6 +132,17 @@ describe('a Palladin server that answers with an older Entry', () => {
     answer({ [entryId]: '2' })
     await repairMcpGrants(vaultId, entryId)
     expect(mocks.changeScope).not.toHaveBeenCalled()
+  })
+
+  it('remembers a newer revision across a reload, so an old snapshot cannot replace it', async () => {
+    mocks.floor.mockImplementation(async (_user: string, _vault: string, id: string) => id === entryId ? '4' : null)
+    await expect(reseal()).rejects.toThrow(McpEntryChangedError)
+  })
+
+  it('refuses when this device cannot read what it has seen', async () => {
+    mocks.floor.mockRejectedValue(new Error('IndexedDB'))
+    await expect(reseal()).rejects.toThrow()
+    expect(mocks.loadSigning).not.toHaveBeenCalled()
   })
 
   it('cannot make a Key update that skips a revision this device has not seen', async () => {

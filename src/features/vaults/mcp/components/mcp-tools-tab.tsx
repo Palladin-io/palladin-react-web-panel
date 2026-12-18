@@ -13,7 +13,7 @@ import { McpToolBrowser } from './mcp-tool-browser'
 
 export function McpToolsTab({ server, onReload }: { server: McpServerDetail; onReload: () => void }) {
   const { t } = useTranslation()
-  const canManageAccess = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
+  const canManageAccess = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0) && !server.olderThanSeen
   const classify = useClassifyMcpTool(server)
   const decision = useDecideMcpCatalog(server)
   if (!server.tools) return <ErrorState message={t('vault.entry.detail.loadError')} onRetry={onReload} />

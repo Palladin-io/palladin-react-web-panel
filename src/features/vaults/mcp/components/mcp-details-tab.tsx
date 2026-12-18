@@ -51,9 +51,9 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
   return (
     <div className="flex flex-col gap-3.5">
       {isEditing ? null : <EntryIdentityCard label={entry.name} vaultName={entry.vaultName} entryType={ENTRY_TYPE_MCP} icon={entry.icon} color={entry.color}>
-        {canEdit ? <Button variant="subtle" size="sm" icon="edit" onClick={onEdit}>{t('vault.entry.detail.edit')}</Button> : null}
+        {canEdit ? <Button variant="subtle" size="sm" icon="edit" disabled={server.olderThanSeen} onClick={onEdit}>{t('vault.entry.detail.edit')}</Button> : null}
         {canReconnect ? (
-          <Button variant="accent" size="sm" icon="refresh" disabled={isPending} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
+          <Button variant="accent" size="sm" icon="refresh" disabled={isPending || server.olderThanSeen} onClick={reconnect}>{t('mcp.detail.reconnect')}</Button>
         ) : null}
       </EntryIdentityCard>}
       {failure && !isEditing ? <McpHandoverNotice failure={failure} command={`palladin mcp reconnect ${entryId}`} /> : null}
@@ -84,7 +84,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
         ) : null}
         {SETTINGS.map(({ setting, label }) => (
           <ReadRow key={setting} label={t(label)} actionsAlign="center" actions={(
-            <ToggleSwitch checked={server[setting]} label={t(label)} disabled={!canChangeSettings || settings.isPending}
+            <ToggleSwitch checked={server[setting]} label={t(label)} disabled={!canChangeSettings || settings.isPending || server.olderThanSeen}
               onChange={(enabled) => settings.mutate({ setting, enabled }, { onError: () => toast.error(t('mcp.detail.settingFailed')) })} />
           )}>
             {t(server[setting] ? 'mcp.detail.on' : 'mcp.detail.off')}

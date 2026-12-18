@@ -17,6 +17,7 @@ import type { McpEntryHead } from '../mcp-material'
 import { useMcpServer } from '../use-mcp-server'
 import { McpDetailsTab, type McpEntryPresentation } from './mcp-details-tab'
 import { McpEntryEditForm } from './mcp-entry-edit-form'
+import { McpOlderDataNotice } from './mcp-older-data-notice'
 import { McpToolsTab } from './mcp-tools-tab'
 
 type McpDetailTab = 'details' | 'tools' | 'agents' | 'logs'
@@ -56,7 +57,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   const actions = tab === 'agents' && canManageGrants ? (
     <div className="flex items-center gap-2">
       <span className="text-meta text-[var(--cv-t3)]">{t('vault.entry.detail.agentsWithAccess', { count: agentCount })}</span>
-      <AddButton onClick={() => setGrantOpen(true)} label={t('vault.detail.addAgent')} disabled={!detail.data?.tools} />
+      <AddButton onClick={() => setGrantOpen(true)} label={t('vault.detail.addAgent')} disabled={!detail.data?.tools || detail.data.olderThanSeen} />
     </div>
   ) : undefined
   return (
@@ -65,6 +66,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
         <VaultDetailHeader title={entry.name} subtitle={t('vault.entry.detail.subtitleAgents', { count: agentCount })} onBack={onBack} />
       )}
       <DetailTabBar tabs={tabs} active={tab} onChange={setTab} ariaLabel={t('vault.entry.detail.tabsLabel')} wide={hideHeader} actions={actions} />
+      {detail.data?.olderThanSeen ? <div className="mb-3.5"><McpOlderDataNotice /></div> : null}
       {editing && tab === 'details' ? (
         <div className="mb-3.5">
           <McpEntryEditForm head={head} entry={entry} description={detail.data ? detail.data.description ?? '' : editing.description} onDone={() => setEditing(null)} />

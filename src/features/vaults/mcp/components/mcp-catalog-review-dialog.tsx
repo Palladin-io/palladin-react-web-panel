@@ -40,7 +40,7 @@ function LoadedReview({ head, onClose }: { head: McpEntryHead; onClose: () => vo
 
 function ChangeReview({ server, change, onReload, onClose }: { server: McpServerDetail; change: McpCatalogChangeView; onReload: () => void; onClose: () => void }) {
   const { t } = useTranslation()
-  const canDecide = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0)
+  const canDecide = useAuthStore((state) => (state.permissions & PERMISSION_GRANT_MANAGE) !== 0) && !server.olderThanSeen
   const vault = useMemberSyncStore((state) => state.vaults.get(server.head.vaultId))
   const entry = vault?.entries.get(server.head.entryId)?.payload
   const { busy, onDecide, replacement } = useDecideMcpCatalog(server, onClose)

@@ -89,9 +89,12 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   again with the same scope in the same request when a server or its Key changes (one failure saves nothing). The automatic
   repair of grants marked `needsRefresh` (`repairMcpGrants`, `useRepairMcpGrants`) is switched off, also after a restore:
   it would seal for whatever Agent key the server names. It returns with the recipient check of the access package.
-- `currentEntryRevision` of the member index decides which server and Key revision may be sealed. An answer with another
-  revision, or an index lower than one this page has seen, stops every grant, repair, Key update, edit and MCP or Key
-  restore (`McpEntryChangedError`). New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
+- `verifiedEntryRevision` (`sync/entry-revision-floor.ts`) decides which server and Key revision may be sealed: the revision of
+  the member index, unless this account has seen a higher one on this device. The floor is stored next to the ciphertext
+  cache (`entry-revision-floors`), raised when the index of an MCP server or Key opens and after an own save, never lowered
+  by a delta, snapshot or cache reset, and deleted only with the account's local data. An answer with another revision, or
+  an older index, stops every grant, repair, Key update, edit and MCP or Key
+  restore (`McpEntryChangedError`). Such a server stays readable; Details warns and offers no change. New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 
