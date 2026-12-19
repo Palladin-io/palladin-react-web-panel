@@ -27,7 +27,7 @@ export interface GrantMethodsSelectProps {
 
 const WARNING_ICON_CLASS = 'text-[#D4820A] dark:text-[#F0C040]'
 
-// Opens towards the side with more room (upwards near the bottom of a dialog) and never leaves the viewport.
+// Opens upwards when it fits there, otherwise towards the side with more room; never leaves the viewport.
 function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
   const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' })
   useLayoutEffect(() => {
@@ -37,7 +37,7 @@ function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>,
       if (!rect || !list.current) return
       const below = window.innerHeight - rect.bottom - 12
       const above = rect.top - 12
-      const up = list.current.scrollHeight > below && above > below
+      const up = list.current.scrollHeight <= above || above > below
       setStyle({
         position: 'fixed', left: rect.left, width: rect.width, maxHeight: up ? above : below,
         ...(up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
