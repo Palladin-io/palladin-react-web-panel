@@ -8,6 +8,8 @@ import {
   AGENT_STATUS_DEACTIVATED,
   AGENT_STATUS_PENDING,
 } from '../api/agents-api'
+import { useAuthStore } from '../../auth/stores/auth-store'
+import { PERMISSION_AGENT_MANAGE, PERMISSION_AGENT_OWN } from '../../../shared/lib/permissions'
 import { AgentDetail } from './agent-detail'
 
 // Each mutation hook is mocked with a controllable `mutate` so the test
@@ -25,6 +27,10 @@ vi.mock('../use-deactivate-agent', () => ({
 }))
 vi.mock('../use-reactivate-agent', () => ({
   useReactivateAgent: () => ({ mutate: reactivateMutate, isPending: false }),
+}))
+// Guardianship is server state; the detail only needs it to name the owner and guardians.
+vi.mock('../guardians/use-guardianship', () => ({
+  useGuardianship: () => ({ data: undefined, isPending: false }),
 }))
 vi.mock('../use-update-agent', () => ({
   useUpdateAgent: () => ({ mutate: vi.fn(), isPending: false }),
@@ -57,6 +63,10 @@ const baseAgent: Agent = {
   description: 'CI deployment agent',
   lastIp: null,
   lastHostname: null,
+  ownerId: 'user-owner',
+  ownerName: 'Owner',
+  guardians: [],
+  viewerRole: 'owner',
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -73,6 +83,7 @@ describe('AgentDetail', () => {
     reactivateMutate.mockReset()
     captureMock.mockReset()
     toastError.mockReset()
+    useAuthStore.setState({ userId: 'user-owner', permissions: PERMISSION_AGENT_OWN | PERMISSION_AGENT_MANAGE })
   })
 
   it('renders the agent name, description and public key', () => {
@@ -153,6 +164,24 @@ describe('AgentDetail', () => {
       expect.any(Object),
     )
     expect(captureMock).toHaveBeenCalledWith('agents', 'agent-deactivated')
+  })
+
+  it('lets a guardian cut the Agent off but not reactivate, delete or edit it', () => {
+    useAuthStore.setState({ userId: 'user-guardian', permissions: PERMISSION_AGENT_OWN })
+    const guarded = { ...baseAgent, viewerRole: 'guardian' as const }
+    const { rerender } = render(<AgentDetail agent={guarded} />, { wrapper })
+    expect(screen.getByRole('button', { name: /deactivate agent/i })).toBeInTheDocument()
+
+    rerender(<AgentDetail agent={{ ...guarded, status: AGENT_STATUS_DEACTIVATED }} />)
+    expect(screen.queryByRole('button', { name: /reactivate agent/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete agent/i })).not.toBeInTheDocument()
+  })
+
+  it('asks an administrator to choose an owner before reactivating an ownerless Agent', () => {
+    render(<AgentDetail agent={{ ...baseAgent, status: AGENT_STATUS_DEACTIVATED, ownerId: null, ownerName: null, viewerRole: 'admin' }} />, { wrapper })
+    expect(screen.getByText('The Agent has no owner')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose owner' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /reactivate agent/i })).not.toBeInTheDocument()
   })
 
   it('shows an error toast when reactivation fails', () => {

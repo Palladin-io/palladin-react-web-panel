@@ -17,7 +17,8 @@ import { useAuthStore } from '../../auth'
 import type { VaultMember } from '../api/vault-members-api'
 import { usePendingRotations } from '../use-pending-rotations'
 import { useRequestMemberRemoval, useVaultMembers } from '../use-vault-members'
-import { RemoveMemberDialog } from '../rotation/remove-member-dialog'
+import { RemoveMemberDialog } from '../../agents'
+import type { AgentOwnerReassignment } from '../rotation/rotation-api'
 import { useRotationStore } from '../rotation/rotation-store'
 import { useAccessRemovedPrompt } from '../rotation/use-key-rotation'
 
@@ -59,10 +60,10 @@ export function VaultMembersTab({
     ),
   })
 
-  const confirmRemoval = () => {
+  const confirmRemoval = (agentOwnerReassignments: AgentOwnerReassignment[]) => {
     if (!selected) return
     const memberId = selected.memberId
-    removal.mutate(memberId, {
+    removal.mutate({ memberId, agentOwnerReassignments }, {
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)

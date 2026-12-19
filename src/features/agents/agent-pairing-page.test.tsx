@@ -92,7 +92,7 @@ describe('AgentPairingPage', () => {
     expect(submit.form).toHaveAttribute('id', 'agent-pairing-approval')
     fireEvent.submit(submit.form!)
     await waitFor(() => expect(mocks.approveNew).toHaveBeenCalledExactlyOnceWith('create-only', {
-      displayName: 'Friendly Fox', newApiKeyName: 'Automation',
+      displayName: 'Friendly Fox', newApiKeyName: 'Automation', hiddenVaultIds: [],
     }))
     expect(mocks.approve).not.toHaveBeenCalled()
     await waitFor(() => expect(mocks.onApproved).toHaveBeenCalledWith('agent-1'))
@@ -163,7 +163,7 @@ describe('AgentPairingPage', () => {
     expect(mocks.uploadIcon).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(mocks.onApproved).toHaveBeenCalledWith('agent-1'))
-    expect(mocks.approve).toHaveBeenCalledExactlyOnceWith('custom-icon', { displayName: 'Helper', apiKeyId: 'key-1' })
+    expect(mocks.approve).toHaveBeenCalledExactlyOnceWith('custom-icon', { displayName: 'Helper', apiKeyId: 'key-1', hiddenVaultIds: [] })
     expect(mocks.uploadIcon).toHaveBeenCalledExactlyOnceWith('agent-1', file)
     expect(mocks.approve.mock.invocationCallOrder[0]).toBeLessThan(mocks.uploadIcon.mock.invocationCallOrder[0])
     expect(mocks.prepareDiscovery).toHaveBeenCalledOnce()
@@ -212,6 +212,7 @@ describe('AgentPairingPage', () => {
       displayName: 'Edited Helper',
       apiKeyId: 'key-1',
       iconKey: 'smart_toy',
+      hiddenVaultIds: [],
     })
     await waitFor(() => expect(mocks.onApproved).toHaveBeenCalledWith('agent-1'))
     expect(mocks.analyticsCapture).toHaveBeenCalledWith(
@@ -243,7 +244,7 @@ describe('AgentPairingPage', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
     await user.click(approveButton)
 
-    await waitFor(() => expect(mocks.approve).toHaveBeenCalledWith('pairing-1', { displayName: 'Grok Bot', apiKeyId: 'key-1' }))
+    await waitFor(() => expect(mocks.approve).toHaveBeenCalledWith('pairing-1', { displayName: 'Grok Bot', apiKeyId: 'key-1', hiddenVaultIds: [] }))
   })
 
   it('explains only the Hardened level for a Hardened Agent', async () => {
@@ -327,6 +328,7 @@ describe('AgentPairingPage', () => {
     await waitFor(() => expect(mocks.approveNew).toHaveBeenCalledWith('pairing-2', {
       displayName: 'Calm Otter',
       newApiKeyName: 'Local Codex',
+      hiddenVaultIds: [],
     }))
   })
 
@@ -443,6 +445,7 @@ describe('AgentPairingPage', () => {
     await waitFor(() => expect(mocks.approve).toHaveBeenCalledWith('pairing-exhausted', {
       displayName: 'Manual Sparrow',
       apiKeyId: 'key-1',
+      hiddenVaultIds: [],
     }))
   })
 

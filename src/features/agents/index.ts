@@ -24,5 +24,10 @@ export type { AgentApprovalPhase, AgentApprovalResult } from './use-approve-agen
 export { useDeactivateAgent } from './use-deactivate-agent'
 export { ApproveAgentDialog } from './components/approve-agent-dialog'
 export type { ApproveAgentInput } from './api/agents-api'
+// Guardianship surfaces hosted by Teams (member removal, member's Agents) and Vault settings.
+export { RemoveMemberDialog, RemoveMemberZone } from './guardians/remove-member-dialog'
+export { MemberAgentsTab } from './guardians/member-agents-tab'
+export { VaultAgentsSection } from './guardians/vault-agents-section'
+export { useGuardianship, useVaultAgentVisibility } from './guardians/use-guardianship'
 // Shared agent glyph reused by the Notification Center card header.
 export { AgentAvatar } from './components/agent-avatar'

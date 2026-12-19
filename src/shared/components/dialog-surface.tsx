@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from './icon'
 
 /** Shared dialog chrome without modal semantics, backdrop or focus management. */
-export function DialogSurface({ title, titleClassName, header, footer, footerClassName, surface = 'modal', onClose, width = 560, className, children }: {
+export function DialogSurface({ title, titleClassName, header, footer, footerClassName, surface = 'modal', onClose, width = 560, fill = false, className, children }: {
   title?: ReactNode
   titleClassName?: string
   /** Replaces the title row, e.g. the brand header of auth step cards. */
@@ -13,6 +13,7 @@ export function DialogSurface({ title, titleClassName, header, footer, footerCla
   surface?: 'modal' | 'card'
   onClose?: () => void
   width?: number
+  fill?: boolean
   className?: string
   children: ReactNode
 }) {
@@ -39,7 +40,7 @@ export function DialogSurface({ title, titleClassName, header, footer, footerCla
           </button>
         ) : null}
       </header> : null)}
-      <div className="subtle-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6">
+      <div className={`subtle-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6${fill ? ' flex flex-col' : ''}`}>
         {children}
       </div>
       {footer ? (

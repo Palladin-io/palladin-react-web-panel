@@ -18,7 +18,14 @@ vi.mock('../use-pending-rotations', () => ({ usePendingRotations: pendingRotatio
 vi.mock('../rotation/rotation-store', () => ({
   useRotationStore: (selector: (state: { steps: Record<string, string> }) => unknown) => selector({ steps: rotationStore() }),
 }))
-vi.mock('../rotation/rotation-api', () => ({ getMemberRemovalPreflight: async () => ({ blockedByLastMember: false, lastMemberVaultCount: 0 }) }))
+// The removal dialog (Agents, revoked accesses) has its own tests; here it only confirms.
+vi.mock('../../agents', () => ({
+  RemoveMemberDialog: ({ name, onConfirm }: { name: string; onConfirm: (reassignments: never[]) => void }) => (
+    <div role="dialog" aria-label={`Remove from organization: ${name}`}>
+      <button type="button" onClick={() => onConfirm([])}>Remove from organization</button>
+    </div>
+  ),
+}))
 vi.mock('../rotation/use-key-rotation', () => ({ useAccessRemovedPrompt: () => promptRotation }))
 vi.mock('sonner', () => ({ toast: toastMocks }))
 vi.mock('../../auth', () => ({
@@ -113,12 +120,10 @@ describe('VaultMembersTab', () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByText('Remove Alice Admin from the organization? Access will end immediately.')).toBeInTheDocument()
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Remove member' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
+    expect(screen.getByRole('dialog', { name: 'Remove from organization: Alice Admin' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
-    expect(mutate).toHaveBeenCalledWith(activeMember.memberId, expect.any(Object))
+    expect(mutate).toHaveBeenCalledWith({ memberId: activeMember.memberId, agentOwnerReassignments: [] }, expect.any(Object))
     const callbacks = mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -128,8 +133,7 @@ describe('VaultMembersTab', () => {
   it('keeps the dialog open and reports a failed removal request', async () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Remove member' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
     const callbacks = mutate.mock.calls[0][1] as { onError: () => void }
     act(() => callbacks.onError())

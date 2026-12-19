@@ -42,7 +42,16 @@ export async function updateOrganizationMemberRoles(
   return raw
 }
 
+export interface MemberRemovalRequest {
+  memberId: string
+  agentOwnerReassignments: { agentId: string; newOwnerId: string }[]
+}
+
 /** Starts organization-wide staged removal. A 204 means requested, not completed. */
-export async function requestOrganizationMemberRemoval(memberId: string): Promise<void> {
-  await api.delete(`api/organization/members/${memberId}`)
+export async function requestOrganizationMemberRemoval(
+  memberId: string,
+  agentOwnerReassignments: readonly { agentId: string; newOwnerId: string }[] = [],
+): Promise<void> {
+  // Agents not listed are deactivated and left without an owner; already deactivated ones are deleted.
+  await api.delete(`api/organization/members/${memberId}`, { json: { agentOwnerReassignments } })
 }

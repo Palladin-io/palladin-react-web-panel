@@ -2,15 +2,15 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { AgentsPage } from '../../features/agents'
 import { useAuthStore } from '../../features/auth'
 import {
-  PERMISSION_AGENT_MANAGE,
   canPairAgent,
+  canUseAgents,
   PERMISSION_WRITE_API_KEY,
 } from '../../shared/lib/permissions'
 
 export const Route = createFileRoute('/_authenticated/agents')({
   beforeLoad: () => {
     const { permissions } = useAuthStore.getState()
-    if ((permissions & PERMISSION_AGENT_MANAGE) === 0) {
+    if (!canUseAgents(permissions)) {
       throw redirect({ to: '/vaults' })
     }
   },

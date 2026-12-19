@@ -111,11 +111,28 @@ export interface OtherVaultRotations {
   vaultsWithoutRotatorCount: number
 }
 
+export interface AgentOwnerReassignment {
+  agentId: string
+  newOwnerId: string
+}
+
+export interface MemberRemovalOwnedAgent {
+  agentId: string
+  name: string | null
+  status: string
+  /** Accesses this Agent loses with the chosen reassignments (contract v1.1). */
+  revokedGrantCount?: number
+}
+
+/** What removing a member does; the backend computes it with the same rules as the removal itself. */
 export interface MemberRemovalPreflight {
-  memberId: string
   vaultCount: number
-  lastMemberVaultCount: number
-  blockedByLastMember: boolean
+  /** Vaults where the person is the only member; they are deleted with the person. */
+  deletedVaultCount: number
+  ownedAgents: MemberRemovalOwnedAgent[]
+  /** Accesses revoked with the chosen reassignments; Entry ids only for the caller's Vaults (contract v1.1). */
+  revokedGrants?: { grantId: string; vaultId: string; entryId: string | null }[]
+  foreignVaultCount?: number
 }
 
 export interface VaultRotationHistory {
@@ -154,8 +171,13 @@ export async function listRecentRotations(signal?: AbortSignal): Promise<VaultRo
   return (await api.get('api/vault-key-rotations/recent', { signal }).json<{ items: VaultRotation[] }>()).items
 }
 
-export function getMemberRemovalPreflight(memberId: string, signal?: AbortSignal): Promise<MemberRemovalPreflight> {
-  return api.get(`api/vault-memberships/${memberId}/removal-preflight`, { signal }).json<MemberRemovalPreflight>()
+export function getMemberRemovalPreflight(
+  memberId: string,
+  agentOwnerReassignments: readonly AgentOwnerReassignment[] = [],
+  signal?: AbortSignal,
+): Promise<MemberRemovalPreflight> {
+  return api.post(`api/vault-memberships/${memberId}/removal-preflight`, { json: { agentOwnerReassignments }, signal })
+    .json<MemberRemovalPreflight>()
 }
 
 export async function startRotation(vaultId: string, signal?: AbortSignal): Promise<VaultRotation> {

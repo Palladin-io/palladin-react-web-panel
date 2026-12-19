@@ -31,6 +31,10 @@ import {
   normalizeAgentMetadata,
 } from './pairing-metadata'
 import { AGENTS_QUERY_KEY } from './use-agents'
+import { FormSection } from '../../shared/components/form-section'
+import { useAuthStore } from '../auth/stores/auth-store'
+import { VaultChoice } from './guardians/people-dialog'
+import { useGuardianPeople, useMyVaults } from './guardians/use-guardian-data'
 import { AGENT_ICON_ALLOWED_TYPES, AGENT_ICON_MAX_BYTES, AGENT_ICON_MAX_MB, uploadAgentIcon } from './upload-agent-icon'
 
 const CREATE_API_KEY = '__create__'
@@ -115,6 +119,11 @@ export function AgentPairingPage({
     if (customIcon) URL.revokeObjectURL(customIcon.previewUrl)
   }, [customIcon])
   const [showIconBrowser, setShowIconBrowser] = useState(false)
+  const [hiddenVaultIds, setHiddenVaultIds] = useState<string[]>([])
+  const myVaults = useMyVaults()
+  const viewerId = useAuthStore((state) => state.userId)
+  const { byId: people } = useGuardianPeople()
+  const visibleCount = myVaults.list.length - hiddenVaultIds.length
   const iconButtonRef = useRef<HTMLButtonElement>(null)
   const [editedApiKeyChoice, setEditedApiKeyChoice] = useState<string>()
   const [newApiKeyName, setNewApiKeyName] = useState('')
@@ -139,6 +148,7 @@ export function AgentPairingPage({
       }
       const approvalMetadata = {
         displayName: normalizedName,
+        hiddenVaultIds,
         ...(!customIcon && iconKey ? { iconKey } : {}),
       }
       const { agentId } = apiKeyChoice === CREATE_API_KEY
@@ -274,6 +284,7 @@ export function AgentPairingPage({
             </button>
           )}
           name={displayName || t('agents.pairing.displayName')}
+          owner={viewerId ? people.get(viewerId)?.name : undefined}
           type={claim.data.type ? typeLabel(claim.data.type, t) : t('agents.pairing.typeAbsent')}
           details={{
             hostnameLabel: t('agents.pairing.hostname'),
@@ -285,6 +296,14 @@ export function AgentPairingPage({
             keyProtection: claim.data.keyProtection,
           }}
         />
+        {myVaults.list.length ? (
+          <FormSection label={t('guardians.visibleVaults')} summary={t(
+            visibleCount === myVaults.list.length ? 'guardians.visible.all' : visibleCount ? 'guardians.visible.some' : 'guardians.visible.none',
+            { count: visibleCount, total: myVaults.list.length },
+          )}>
+            <VaultChoice vaults={myVaults.list} hidden={hiddenVaultIds} onChange={setHiddenVaultIds} />
+          </FormSection>
+        ) : null}
         {showIconBrowser && (
           <AgentIconBrowser
             currentIcon={iconKey}

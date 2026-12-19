@@ -15,7 +15,8 @@ import { useWideScreen } from '../../../shared/hooks/use-wide-screen'
 import type { OrganizationMember } from '../api/team-members-api'
 import { useUpdateMemberRoles } from '../use-update-member-roles'
 import { useRemoveMember } from '../use-remove-member'
-import { RemoveMemberZone } from '../../vaults/rotation/remove-member-dialog'
+import { MemberAgentsTab, RemoveMemberZone } from '../../agents'
+import { canAdministerAgents } from '../../../shared/lib/permissions'
 import { useAccessRemovedPrompt } from '../../vaults/rotation/use-key-rotation'
 
 const GRANT_MANAGE_CUTOVER_ERROR = 'organization-role-grant-manage-cutover-unavailable'
@@ -138,6 +139,7 @@ function TeamMemberDetailBody({
         active={activeTab}
         onChange={setActiveTab}
         showAuditLog={renderLogs !== undefined}
+        showAgents={canAdministerAgents(callerPermissions)}
         wide={isWide}
         leading={!isWide ? (
           <Link
@@ -150,7 +152,7 @@ function TeamMemberDetailBody({
         ) : undefined}
       />
 
-      {activeTab === 'audit-log' && renderLogs ? (
+      {activeTab === 'agents' ? <MemberAgentsTab memberId={member.userId} /> : activeTab === 'audit-log' && renderLogs ? (
         <div className="min-h-0 flex-1">{renderLogs(member.userId)}</div>
       ) : (
         <ScrollArea>
@@ -190,9 +192,9 @@ function TeamMemberDetailBody({
                 memberId={member.userId}
                 name={displayName}
                 isPending={removal.isPending}
-                onConfirm={async () => {
+                onConfirm={async (agentOwnerReassignments) => {
                   try {
-                    await removal.mutateAsync(member.userId)
+                    await removal.mutateAsync({ memberId: member.userId, agentOwnerReassignments })
                     void promptRotation('member', member.userId, displayName)
                   } catch {
                     toast.error(t('vault.members.removalError'))
@@ -275,18 +277,20 @@ function TeamMemberDetailBody({
   )
 }
 
-type TeamMemberTab = 'general' | 'roles' | 'audit-log'
+type TeamMemberTab = 'general' | 'roles' | 'agents' | 'audit-log'
 
 function TeamMemberTabs({
   active,
   onChange,
   showAuditLog,
+  showAgents,
   wide,
   leading,
 }: {
   active: TeamMemberTab
   onChange: (tab: TeamMemberTab) => void
   showAuditLog: boolean
+  showAgents: boolean
   wide: boolean
   leading?: ReactNode
 }) {
@@ -294,6 +298,7 @@ function TeamMemberTabs({
   const tabs: { id: TeamMemberTab; label: string }[] = [
     { id: 'general', label: t('team.tabs.general') },
     { id: 'roles', label: t('team.tabs.roles') },
+    ...(showAgents ? [{ id: 'agents' as const, label: t('guardians.member.agentsTab') }] : []),
     ...(showAuditLog ? [{ id: 'audit-log' as const, label: t('team.tabs.auditLog') }] : []),
   ]
 

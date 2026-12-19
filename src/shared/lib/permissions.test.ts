@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { canPairAgent, PERMISSION_AGENT_MANAGE as manage, PERMISSION_READ_API_KEY as read, PERMISSION_WRITE_API_KEY as write } from './permissions'
+import {
+  canAdministerAgents,
+  canPairAgent,
+  PERMISSION_AGENT_MANAGE as manage,
+  PERMISSION_AGENT_OWN as own,
+  PERMISSION_READ_API_KEY as read,
+  PERMISSION_WRITE_API_KEY as write,
+} from './permissions'
 
-describe('pairing entry permissions', () => {
+describe('Agents permissions', () => {
   it.each([
-    [0, false], [manage, false], [read, false], [write, false], [read | write, false],
-    [manage | read, true], [manage | write, true], [manage | read | write, true],
-  ])('gates Agents, Add Agent, approval and onboarding for mask %s', (permissions, expected) => {
+    [0, false], [read | write, false], [own, true], [manage, true], [own | manage, true],
+  ])('pairing and the Agents section for mask %s', (permissions, expected) => {
     expect(canPairAgent(permissions)).toBe(expected)
+  })
+
+  it.each([[own, false], [manage, true], [own | manage, true]])('administration for mask %s', (permissions, expected) => {
+    expect(canAdministerAgents(permissions)).toBe(expected)
   })
 })

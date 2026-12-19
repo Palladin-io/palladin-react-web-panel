@@ -14,6 +14,16 @@ describe('organization members API', () => {
 
     await requestOrganizationMemberRemoval(memberId)
 
-    expect(deleteFn).toHaveBeenCalledWith(`api/organization/members/${memberId}`)
+    expect(deleteFn).toHaveBeenCalledWith(`api/organization/members/${memberId}`, { json: { agentOwnerReassignments: [] } })
+  })
+
+  it('sends the chosen new owners of the removed person\'s Agents', async () => {
+    deleteFn.mockResolvedValue(undefined)
+
+    await requestOrganizationMemberRemoval('member-1', [{ agentId: 'agent-1', newOwnerId: 'user-2' }])
+
+    expect(deleteFn).toHaveBeenCalledWith('api/organization/members/member-1', {
+      json: { agentOwnerReassignments: [{ agentId: 'agent-1', newOwnerId: 'user-2' }] },
+    })
   })
 })
