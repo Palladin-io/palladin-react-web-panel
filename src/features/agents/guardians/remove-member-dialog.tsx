@@ -79,7 +79,8 @@ function RemovalVaults({ preflight }: { preflight: MemberRemovalPreflight }) {
   const { t } = useTranslation()
   const { entryName } = useMyVaults()
   const revoked = preflight.revokedGrants ?? []
-  if (revoked.length === 0 && preflight.deletedVaultCount === 0) return null
+  const count = preflight.revokedGrantCount ?? revoked.length
+  if (count === 0 && preflight.deletedVaultCount === 0) return null
   const names = [...new Set(revoked.map((grant) => entryName(grant.vaultId, grant.entryId)))]
   return (
     <section className="flex flex-col gap-2">
@@ -87,10 +88,10 @@ function RemovalVaults({ preflight }: { preflight: MemberRemovalPreflight }) {
         {t('guardians.vaultsTab')}
       </SectionHeader>
       <div className={SUMMARY_CARD_CLASSES}>
-        {revoked.length ? (
+        {count ? (
           <SummaryRow label={t('guardians.revokedLabel')}>
             {/* The red count is the danger emphasis of the product (DangerZone). */}
-            <Tooltip always content={shortList(names, 10)} className="font-medium text-[var(--cv-primary)]">{revoked.length}</Tooltip>
+            <Tooltip always content={shortList(names, 10)} className="font-medium text-[var(--cv-primary)]">{count}</Tooltip>
           </SummaryRow>
         ) : null}
         {preflight.deletedVaultCount ? <SummaryRow label={t('guardians.member.aloneLabel')}>{preflight.deletedVaultCount}</SummaryRow> : null}

@@ -124,13 +124,14 @@ describe('Guardians tab', () => {
 
   it('warns about revoked accesses before removing a guardian and reports a failure', async () => {
     api.previewRemoveGuardian.mockResolvedValue({
-      revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 2,
+      revokedGrantCount: 3, revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 2,
     })
     api.removeGuardian.mockRejectedValue(new Error('offline'))
     renderWithQueries(<GuardiansTab agent={agent} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
     const dialog = await screen.findByRole('dialog', { name: 'Remove guardian' })
-    expect(await within(dialog).findByText('Accesses to revoke: 1')).toBeInTheDocument()
+    // The count covers every Vault; only Entries in the caller's own Vaults are named.
+    expect(await within(dialog).findByText('Accesses to revoke: 3')).toBeInTheDocument()
     expect(within(dialog).getByText(/The Agent will lose access to: Bank firmowy\. The Agent will lose access to 2 Vaults you can't access\./)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(api.removeGuardian).toHaveBeenCalledWith('agent-1', 'piotr'))
@@ -159,7 +160,7 @@ describe('Adding guardians', () => {
 
 describe('Visible Vaults', () => {
   it('hides a Vault at once when nothing is revoked', async () => {
-    api.previewHideVault.mockResolvedValue({ revokedGrants: [], foreignVaultCount: 0 })
+    api.previewHideVault.mockResolvedValue({ revokedGrantCount: 0, revokedGrants: [], foreignVaultCount: 0 })
     api.hideVault.mockResolvedValue({ visible: false, revokedGrantCount: 0, rotationRequired: true })
     renderWithQueries(<AgentVaultsTab agent={agent} />)
     expect(await screen.findByText('1 entry · Also shown by Piotr Nowak')).toBeInTheDocument()
@@ -169,7 +170,7 @@ describe('Visible Vaults', () => {
   })
 
   it('asks first when hiding revokes access', async () => {
-    api.previewHideVault.mockResolvedValue({ revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 0 })
+    api.previewHideVault.mockResolvedValue({ revokedGrantCount: 1, revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 0 })
     api.hideVault.mockResolvedValue({ visible: false, revokedGrantCount: 1, rotationRequired: true })
     renderWithQueries(<AgentVaultsTab agent={agent} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Hide Vault: Zarząd' }))
@@ -188,13 +189,14 @@ describe('Removing a member', () => {
     api.preflight.mockResolvedValue({
       vaultCount: 3, deletedVaultCount: 1,
       ownedAgents: [{ agentId: 'a1', name: 'Deploy Bot', status: 'active', revokedGrantCount: 2 }, { agentId: 'a2', name: 'Old Bot', status: 'deactivated' }],
-      revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 0,
+      revokedGrantCount: 4, revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 0,
     })
     const onConfirm = vi.fn()
     renderWithQueries(<RemoveMemberDialog memberId="piotr" name="Piotr Nowak" isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
     expect(await screen.findByText('Owner of 1 Agent')).toBeInTheDocument()
     expect(screen.queryByText('Old Bot')).not.toBeInTheDocument()
     expect(screen.getByText('Vaults only this person can access')).toBeInTheDocument()
+    expect(screen.getByText('4')).toBeInTheDocument()
     fireEvent.change(await screen.findByRole('combobox', { name: 'What happens to Deploy Bot' }), { target: { value: 'ania' } })
     await waitFor(() => expect(api.preflight).toHaveBeenLastCalledWith('piotr', [{ agentId: 'a1', newOwnerId: 'ania' }], expect.anything()))
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))

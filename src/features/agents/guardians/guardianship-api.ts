@@ -27,6 +27,8 @@ export interface AgentGuardianship {
 
 /** Accesses a change would revoke; Entry ids only for the caller's Vaults, the rest is a count of Vaults. */
 export interface RevocationPreview {
+  /** Every access the change revokes, in all Vaults. */
+  revokedGrantCount: number
   revokedGrants: { grantId: string; vaultId: string; entryId: string | null }[]
   foreignVaultCount: number
 }

@@ -130,7 +130,9 @@ export interface MemberRemovalPreflight {
   /** Vaults where the person is the only member; they are deleted with the person. */
   deletedVaultCount: number
   ownedAgents: MemberRemovalOwnedAgent[]
-  /** Accesses revoked with the chosen reassignments; Entry ids only for the caller's Vaults (contract v1.1). */
+  /** Accesses revoked with the chosen reassignments, in all Vaults (contract v1.1). */
+  revokedGrantCount?: number
+  /** The revoked accesses in the caller's Vaults, for their Entry names. */
   revokedGrants?: { grantId: string; vaultId: string; entryId: string | null }[]
   foreignVaultCount?: number
 }

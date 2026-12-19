@@ -36,7 +36,7 @@ export function useVaultHiding() {
       gcTime: 0,
       retry: false,
     }).catch(() => null)
-    if (preview && (preview.revokedGrants.length || preview.foreignVaultCount)) setHiding({ agent, vault, preview })
+    if (preview?.revokedGrantCount) setHiding({ agent, vault, preview })
     else commit(agent.agentId, vault)
   }
   const dialog = hiding ? (

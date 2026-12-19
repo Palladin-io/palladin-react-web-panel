@@ -124,8 +124,8 @@ export function InfoHint({ text, label }: { text: string; label: string }) {
 export function RevokedZone({ preview, entryName }: { preview: RevocationPreview | undefined; entryName: (vaultId: string, entryId: string | null) => string }) {
   const { t } = useTranslation()
   if (!preview) return null
-  const count = preview.revokedGrants.length
-  if (count === 0 && preview.foreignVaultCount === 0) return null
+  const count = preview.revokedGrantCount
+  if (count === 0) return null
   const names = [...new Set(preview.revokedGrants.map((grant) => entryName(grant.vaultId, grant.entryId)))]
   const lines = [
     ...(names.length ? [t('guardians.losesAccessTo', { names: shortList(names) })] : []),
