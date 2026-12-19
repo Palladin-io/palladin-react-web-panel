@@ -4,7 +4,8 @@ import { Button } from './button'
 export interface ErrorStateProps {
   message?: string
   retryLabel?: string
-  onRetry: () => void
+  /** Absent where the surrounding view already has the action. */
+  onRetry?: () => void
 }
 
 export function ErrorState({ message, retryLabel, onRetry }: ErrorStateProps) {
@@ -17,9 +18,11 @@ export function ErrorState({ message, retryLabel, onRetry }: ErrorStateProps) {
       <p className="text-meta text-[var(--cv-primary)]">
         {message ?? t('errors.unexpectedError')}
       </p>
-      <Button variant="danger" size="sm" icon="refresh" onClick={onRetry}>
-        {retryLabel ?? t('common.reload')}
-      </Button>
+      {onRetry ? (
+        <Button variant="danger" size="sm" icon="refresh" onClick={onRetry}>
+          {retryLabel ?? t('common.reload')}
+        </Button>
+      ) : null}
     </div>
   )
 }

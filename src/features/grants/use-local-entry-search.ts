@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useMemberSyncStore } from '../../shared/stores/member-sync-store'
 import { memberIndexSearchValues, presentationIconReference } from '@palladin/crypto'
-import { normalizeEntryType } from '../../shared/types/entry-type'
+import { normalizeEntryType, type ReadEntryType } from '../../shared/types/entry-type'
 
 /** Decrypted in-memory Entry presentation used by cross-Vault pickers and
  * recents. This projection is never fetched from or sent to the backend. */
@@ -10,7 +10,7 @@ export interface EntrySearchItem {
   label: string
   vaultId: string
   vaultName: string
-  type: number
+  type: ReadEntryType
   icon?: string
   color?: string
   updatedAt: string

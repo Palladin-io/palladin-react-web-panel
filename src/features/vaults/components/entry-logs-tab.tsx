@@ -4,6 +4,7 @@ import { useAuthStore } from '../../auth'
 import { PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
 import {
   AuditFilterBar,
+  type AuditEventType,
   type AuditFilterState,
   AuditLogList,
   ENTRY_RELEVANT_EVENT_TYPES,
@@ -26,6 +27,7 @@ export interface EntryLogsTabProps {
   vaultId: string
   entryId: string
   entryName: string
+  eventTypes?: AuditEventType[]
 }
 
 /**
@@ -37,7 +39,7 @@ export interface EntryLogsTabProps {
  * unlocked/structural state. Missing or deleted principals use shortened
  * prefix+suffix identifiers instead of trusting denormalized audit-row names.
  */
-export function EntryLogsTab({ vaultId, entryId, entryName }: EntryLogsTabProps) {
+export function EntryLogsTab({ vaultId, entryId, entryName, eventTypes = ENTRY_RELEVANT_EVENT_TYPES }: EntryLogsTabProps) {
   const { t } = useTranslation()
   const permissions = useAuthStore((s) => s.permissions)
   const canView = (permissions & PERMISSION_AUDIT_VIEW) !== 0
@@ -87,7 +89,7 @@ export function EntryLogsTab({ vaultId, entryId, entryName }: EntryLogsTabProps)
         value={filter}
         onChange={setFilter}
         agentOptions={agentOptions}
-        eventTypes={ENTRY_RELEVANT_EVENT_TYPES}
+        eventTypes={eventTypes}
       />
 
       <AuditLogList

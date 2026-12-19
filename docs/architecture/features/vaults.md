@@ -57,6 +57,80 @@ Entry Sharing lists each link as a compact, responsive table row with recipient,
 
 ## Key patterns
 
+### MCP server Entries
+
+An MCP server (`entryType: 'mcp'`, `ENTRY_TYPE_MCP`) is a separate slice in `mcp/`, not a variant of the
+generic Entry editor. `isGenericEntryType` keeps it out of edit, reveal, copy, share, per-field grants,
+Script references, import batches and overwrites; `fromMemberSecret` refuses it, because its content carries keys.
+List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `dns` glyph as the fallback.
+
+- `shared/crypto/mcp-server.ts` is the only place that touches MCP keys. `takeMcpServerMaterial` turns the
+  state, catalog and policy key of an opened MemberSecret into core handles; `withMcpServerMaterial`
+  (`mcp/mcp-material.ts`) opens them for one operation and always frees them. Never keep the MemberSecret.
+- Expected values come from the session (organization), the route (Vault, Entry), the revisions next to the
+  envelopes in `GET …/mcp-servers/{entryId}` and `stateKey.version` of the MemberSecret, never from an envelope.
+- The stricter of the server's and the sealed `autoApproveToolChanges` applies. In approval mode the catalog
+  opens only with the approval values of the sealed policy; otherwise no tool is shown.
+- The token state is opened only to learn whether a refresh token exists. `useMcpServer` results hold no key,
+  token, header value or query value of the address (`maskedMcpAddress`), use `gcTime: 0` and disappear on lock.
+- Every policy write (`mcp/use-mcp-policy.ts`) replaces the revision on the screen. Switching automatic
+  approval off approves exactly the shown catalog; switching it on re-seals a waiting proposal as the catalog.
+  Requests and audit name a tool only by `toolRef`.
+
+- A waiting tool change is shown by `McpCatalogChangeReview` in the Tools tab and in the Inbox dialog, with one decision
+  hook. `openMcpCatalogDiff` decides what differs for the member and never relies only on the Agent's marks. Approval seals
+  the proposal unchanged as the next catalog with a policy that accepts exactly it; an outdated decision reloads the server
+  instead of saving. "Used by" comes from the latest tool calls in the audit log. `useDecideMcpCatalog` remembers the change
+  that was opened, with its content; another one hides the buttons until the member opens it. `schemaParameters` lists every
+  field and keyword of a schema, so no part of a definition changes unseen. Of the annotations only the four standard hints
+  are named; others are counted. Text from Agents and servers is isolated (`Isolated`, `isolatedText`) without direction controls.
+- List rows read `GET api/mcp-servers` once (`useMcpServerState`) and show only a required reconnect or a waiting change.
+
+- A new revision of the server or of its Key makes the Agents' packages unusable, so `mcp/mcp-grant-material.ts` seals them
+  again in the same request when a server or its Key changes (one failure saves nothing), and after a restore. Each package
+  keeps the scope, Agent key and expiry of the members' copy (`openGrantCopy`, basis `openedScope`); only a member's decision
+  that creates access names a new Agent key (`newDecision`). Another Agent key stops the whole operation
+  (`McpRecipientChangedError`): after a click the member is asked to revoke and grant again, a background repair ends
+  quietly. An expired grant is left out. Grants marked `needsRefresh` are repaired by the next member with both permissions
+  who opens the server (`useRepairMcpGrants`); the Agents tab names those still waiting (`useMcpAccessRenewal`).
+- Ending MCP access changes the server's state and policy keys (`mcp-state-key-rotation.ts`, keys from
+  `shared/crypto/mcp-rotation.ts`): at once after this member revokes a grant, and when a member with both permissions opens
+  a server that Palladin flags. The token state moves under a lease; the remaining grants get packages, the ended ones never.
+  A lost race rotates again until this member's own rotation is committed. Revoked grants whose rotation has not
+  committed are stored per account in IndexedDB (`ended-mcp-grants`, ids only; removed with the account from this browser
+  or when this browser's own rotation without them commits). Every reseal and repair here leaves them out, the next
+  unlock continues the rotation (`EndedMcpAccessResumer`), and after any failure Details and Agents show an error with
+  a retry.
+  New access to a flagged server first finishes the rotation and then asks to confirm the new revision.
+- `verifiedEntryRevision` (`sync/entry-revision-floor.ts`) decides which server and Key revision may be sealed: the revision of
+  the member index, unless this account has seen a higher one on this device. The floor is stored next to the ciphertext
+  cache (`entry-revision-floors`), raised when the index of an MCP server or Key opens and after an own save, never lowered
+  by a delta, snapshot or cache reset, and kept at sign-out; deleted only by "Remove account from this browser" (`registerAccountRemovalCleanup`). An answer with another revision, or
+  an older index, stops every grant, repair, Key update, edit and MCP or Key
+  restore (`McpEntryChangedError`). Such a server stays readable; Details warns and offers no change. New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
+- Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
+  only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
+
+- Adding a server (`CreateMcpEntryModal`, its own form behind the shared type selector) reads the address or a pasted
+  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's) and
+  continues in the extension, because the panel's CSP allows no connection to an arbitrary server. `mcp-extension-handover.ts`
+  is the only sender of `palladin.mcp.handover.v1`: an address and a name for a new server, opaque IDs for a saved one. Headers
+  and keys of a pasted configuration are never sent; the form lists the headers to enter again.
+- **Reconnect** in Details uses the same handover. Without the extension both show its store page and the CLI command.
+
+- **Edit** (`McpEntryEditForm`, `use-update-mcp-server.ts`) saves name, description, icon and, for a server with an API key,
+  the address, header and Key Entry. The state, catalog and policy keys stay; every active grant gets a package of the new
+  revision, so a member without `GrantManage` cannot save a server that agents use. The same key at another host needs a
+  confirmation that names both hosts. Extra headers need an answer, keep or remove, before the server moves to another
+  origin; `editMcpServerSecret` refuses to save without it. A new address of a signed-in server, or another kind of sign-in, continues in the
+  extension. A save is based on the revision the form was opened with; after a conflict the typed text stays.
+- Palladin JSON export holds the configuration of a server (`mcpServerConfig`): address, sign-in settings, headers, notes and
+  custom fields, whether Agents discover the server, and the Key or sign-in Entry only when it is in the same file. Keys, token state, catalog and tool
+  decisions never leave. CSV skips servers and the dialog counts them. Import (`import/mcp.ts`, `importedMcpServerSecret`)
+  creates every server on its own, after the Keys, with fresh keys, an empty catalog and no account or registered client from the file: OAuth starts as
+  `reconnectRequired`, an API key is linked to the imported Key Entry. A server that cannot be saved is named in the
+  result; a server never overwrites an existing Entry.
+
 ### Entry types added by a newer client
 
 `openMemberIndex` reports a type this build does not know as `unsupported`; `normalizeEntryType`

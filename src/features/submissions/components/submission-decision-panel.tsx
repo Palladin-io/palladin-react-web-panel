@@ -10,7 +10,6 @@ import { Button } from '../../../shared/components/button'
 import { InfoZone } from '../../../shared/components/info-zone'
 import { CopyButton } from '../../../shared/components/copy-button'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
-import { IconSelect } from '../../../shared/components/icon-select'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { READ_CARD_CLASSES, ReadCard, ReadRow, ReadSecretRow, ReadValueRow } from '../../../shared/components/read-rows'
 import { ErrorState } from '../../../shared/components/error-state'
@@ -24,6 +23,7 @@ import {
   submissionCanCreateEntry,
   type AgentSubmissionPayload,
 } from '../../../shared/crypto/agent-submission'
+import { asMcpSubmission, type McpSubmissionPayload } from '../../../shared/crypto/mcp-create'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { AGENT_STATUS_ACTIVE, AgentAvatar, getAgent } from '../../agents'
 import { useAuthStore } from '../../auth'
@@ -49,11 +49,19 @@ import {
   type OpenedSubmission,
 } from '../use-submissions'
 import { ApproverKeyNotice } from './approver-key-notice'
+import { McpSubmissionReview, type McpSubmissionReviewProps } from './mcp-submission-review'
+import { VaultSelect } from './vault-select'
+import { useWritableVaultChoice } from './use-writable-vault-choice'
 import { urlCredentialHost } from '../../../shared/lib/credential-host'
 
 export interface SubmissionReviewDialogProps {
   item: SubmissionListItem
   onClose: () => void
+}
+
+function withoutTokens({ label, content }: McpSubmissionPayload): McpSubmissionReviewProps['payload'] {
+  const { server, auth, extraHeaders, apiKey, catalog } = content
+  return { label, content: { server, auth, extraHeaders, apiKey, catalog } }
 }
 
 /** Review of one pending submission; deciding it removes it from the pending list. */
@@ -63,6 +71,8 @@ export function SubmissionReviewDialog({ item, onClose }: SubmissionReviewDialog
   const review = useSubmissionReview(keyPresentation === 'ready' ? item : undefined)
 
   if (keyPresentation === 'ready' && review.isSuccess) {
+    const mcpPayload = asMcpSubmission(review.data.payload)
+    if (mcpPayload) return <McpSubmissionReview key={item.submissionId} item={item} payload={withoutTokens(mcpPayload)} suggestedVaultId={review.data.submission.target.suggestedVaultId} onClose={onClose} />
     return <SubmissionReviewForm key={item.submissionId} item={item} opened={review.data} onClose={onClose} />
   }
   const code = review.error instanceof AgentSubmissionCryptoError ? review.error.code : null
@@ -163,10 +173,6 @@ function SubmissionReviewForm({ item, opened, onClose }: {
   const target = submission.target
   const vaults = useMemberSyncStore((state) => state.vaults)
   const canManageVaults = useAuthStore((state) => (state.permissions & PERMISSION_VAULT_MANAGE) !== 0)
-  const writableVaults = useMemo(
-    () => [...vaults.values()].filter((vault) => vault.status === 'ready' && vault.metadata),
-    [vaults],
-  )
   const [mode, setMode] = useState<'new' | 'update'>(target.kind === 'update' ? 'update' : 'new')
   const targetVault = target.vaultId ? vaults.get(target.vaultId) : undefined
   const targetIndex = target.entryId ? targetVault?.entries.get(target.entryId)?.payload : undefined
@@ -179,12 +185,7 @@ function SubmissionReviewForm({ item, opened, onClose }: {
   const entryIcon = mode === 'update' && targetEntry
     ? memberEntryPresentation(targetEntry)
     : { type: submissionEntryTypeName(submission.entryType) === 'key' ? ENTRY_TYPE_KEY : ENTRY_TYPE_CREDENTIAL, icon: websiteIcon }
-  // Derived, not initialised once: after a deep-link unlock the Vaults arrive later. An explicit
-  // choice wins while that Vault stays writable; otherwise the suggestion, then the first Vault.
-  const [chosenVaultId, setVaultId] = useState<string | null>(null)
-  const isWritable = (id: string | null | undefined) => Boolean(id) && writableVaults.some((vault) => vault.vaultId === id)
-  const vaultId = isWritable(chosenVaultId) ? chosenVaultId!
-    : isWritable(target.suggestedVaultId) ? target.suggestedVaultId! : writableVaults[0]?.vaultId ?? ''
+  const { vaultId, setVaultId } = useWritableVaultChoice(target.suggestedVaultId)
   const [labelTouched, setLabelTouched] = useState(false)
   const [conflict, setConflict] = useState<Conflict>(null)
   const approve = useApproveSubmission()
@@ -355,31 +356,7 @@ function SubmissionReviewForm({ item, opened, onClose }: {
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <IconSelect
-                    id="submission-vault"
-                    label={t('submissions.review.vault')}
-                    value={vaultId}
-                    disabled={writableVaults.length === 0}
-                    onChange={setVaultId}
-                    searchPlaceholder={t('submissions.review.searchVaults')}
-                    emptyText={t('submissions.review.noVaults')}
-                    options={writableVaults.flatMap((vault) => {
-                      const item = vaultItems.find((candidate) => candidate.id === vault.vaultId)
-                      return item ? [{
-                        value: item.id,
-                        label: item.name ?? '',
-                        icon: (
-                          <VaultIconCircle
-                            vaultId={item.id}
-                            icon={item.icon ?? DEFAULT_VAULT_ICON}
-                            color={item.color ?? DEFAULT_VAULT_COLOR}
-                            size={26}
-                            bare
-                          />
-                        ),
-                      }] : []
-                    })}
-                  />
+                  <VaultSelect id="submission-vault" value={vaultId} onChange={setVaultId} />
                 </div>
               </div>
               <FeedbackSlot visible={labelTouched && !labelValid} color="red">

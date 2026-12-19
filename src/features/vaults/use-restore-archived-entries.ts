@@ -4,9 +4,12 @@ import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/v
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, restoreCanonicalEntry } from './api/vault-api'
 import { getEncryptedVault } from './sync/member-sync-api'
+import { canManageMcpAccess, McpEntryChangedError, repairMcpGrants } from './mcp/mcp-grant-material'
+import { verifiedEntryRevision } from './sync/entry-revision-floor'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
+import { assertMcpSuccessor } from '../../shared/crypto/mcp-rotation'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export interface RestoreArchivedResult {
@@ -44,6 +47,10 @@ export function useRestoreArchivedEntries(vaultId: string) {
             const secret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
               organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
             })
+            // A restore makes the opened copy the current one, so an old server address or key must not get here.
+            if ((secret.entryType === 'mcp' || secret.entryType === 'key')
+              && await verifiedEntryRevision(vaultId, entryId) !== detail.currentRevision) throw new McpEntryChangedError()
+            assertMcpSuccessor(secret, secret)
             const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
             const envelopes = await sealCanonicalEntry({
               organizationId: detail.organizationId, vaultId, entryId,
@@ -79,6 +86,11 @@ export function useRestoreArchivedEntries(vaultId: string) {
               })
             }
             restored.push(entryId)
+            // The restored Entry is a new revision, so packages of kept MCP access have to follow it, for the Agent key
+            // each copy names. Without both permissions, or when this fails, the next authorized member does it.
+            if ((secret.entryType === 'mcp' || secret.entryType === 'key') && canManageMcpAccess(useAuthStore.getState().permissions)) {
+              await repairMcpGrants(vaultId, entryId).catch(() => undefined)
+            }
           } catch {
             failed.push(entryId)
           }

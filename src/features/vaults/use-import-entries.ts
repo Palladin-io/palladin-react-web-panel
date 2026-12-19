@@ -16,26 +16,30 @@ import {
   type OrgGrant,
 } from '../grants'
 import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
-import type { ParsedEntry } from './import'
+import type { ImportableEntry, ParsedEntry, ParsedMcpEntry } from './import'
 import {
   archiveCanonicalEntry,
   importEntries,
   getCanonicalEntry,
   issueEntryCreationChallenges,
-  updateCanonicalEntry,
   type ImportEntryItem,
 } from './api/vault-api'
 import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_SCRIPT,
   type EntryPlaintext,
   type ScriptRef,
 } from './types'
 import { VaultLockedError } from './use-create-entry'
 import { isScriptReferenceFieldSelectable, validateScriptRefs } from './script-refs'
-import { prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
+import { hasApiErrorKey } from '../../shared/api/error-response'
+import { EMPTY_MCP_CATALOG, importedMcpServerSecret, sealNewMcpObjects } from '../../shared/crypto/mcp-create'
+import { createMcpServer } from './mcp/mcp-api'
+import { ownVaultKeyVersion, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
+import { commitCanonicalEntryUpdate, prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
@@ -54,6 +58,18 @@ import type { MemberSecretV1, SecretKeyHandle } from '@palladin/crypto'
 
 /** Keep crypto/save memory bounded independently from catalog request paging. */
 const IMPORT_CHUNK_SIZE = 50
+
+function isMcp(entry: ImportableEntry): entry is ParsedMcpEntry {
+  return entry.type === ENTRY_TYPE_MCP
+}
+
+function isStandard(entry: ImportableEntry): entry is ParsedEntry {
+  return !isMcp(entry)
+}
+
+function publicHostname(entry: ImportableEntry): string | null {
+  return normalizePublicHostname(isMcp(entry) ? entry.config?.server.host ?? '' : extractDomain(entry.url) ?? '')
+}
 
 function isScript(entry: ParsedEntry): boolean {
   return entry.type === ENTRY_TYPE_SCRIPT
@@ -80,15 +96,18 @@ export class ImportStepError extends Error {
 /** An existing entry to overwrite with freshly-parsed content. */
 export interface ImportOverwrite {
   entryId: string
-  entry: ParsedEntry
+  entry: ImportableEntry
 }
+
+/** An overwrite the canonical Entry update can write; MCP servers are only ever created. */
+type StandardOverwrite = ImportOverwrite & { entry: ParsedEntry }
 
 export interface ImportEntriesInput {
   vaultId: string
   /** Source format id, recorded on the server-side import audit. */
   format: string
   /** New entries to create. */
-  creates: ParsedEntry[]
+  creates: ImportableEntry[]
   /** Existing entries to replace (conflict strategy = overwrite). */
   overwrites: ImportOverwrite[]
   /** Progress callback — `phase` distinguishes local encryption from server saves. */
@@ -96,7 +115,7 @@ export interface ImportEntriesInput {
 }
 
 /** Client-side refusals, translated by the wizard; server rejections carry only `reason`. */
-export type ImportFailureKey = 'scriptReferenceMissing' | 'scriptInvalid' | 'typeMismatch'
+export type ImportFailureKey = 'scriptReferenceMissing' | 'scriptInvalid' | 'typeMismatch' | 'mcpInvalid' | 'mcpKeyMissing' | 'mcpOverwrite'
 
 export interface ImportFailure {
   label: string
@@ -158,7 +177,7 @@ function rewriteScriptRefs(
 }
 
 /** The source ids that name exactly one written candidate; a duplicated id cannot be resolved. */
-function uniqueSourceIds(entries: readonly ParsedEntry[]): Set<string> {
+function uniqueSourceIds(entries: readonly ImportableEntry[]): Set<string> {
   const seen = new Set<string>()
   const duplicated = new Set<string>()
   for (const { sourceId } of entries) {
@@ -266,11 +285,11 @@ export function toImportDraft(
 
 /** Source catalog assets this catalog still serves, for entries without a hostname icon. */
 async function confirmSourceCatalogAssets(
-  entries: ParsedEntry[],
+  entries: ImportableEntry[],
   websiteAssets: ReadonlyMap<string, PublicAsset>,
 ): Promise<Map<string, PublicAsset>> {
   const assetIds = [...new Set(entries.flatMap((entry) => {
-    const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')
+    const hostname = publicHostname(entry)
     if (hostname && websiteAssets.has(hostname)) return []
     const assetId = parsePublicAssetIconReference(entry.icon)?.assetId
     return assetId ? [assetId] : []
@@ -329,7 +348,7 @@ export function useImportEntries() {
       // opening VK/VDK so waiting for the complete durable catalog queue never
       // keeps derived key buffers alive. Lock/session changes abort the wait.
       const iconHostnames = [...new Set([...input.creates, ...input.overwrites.map(({ entry }) => entry)]
-        .map((entry) => normalizePublicHostname(extractDomain(entry.url) ?? ''))
+        .map(publicHostname)
         .filter((hostname): hostname is string => hostname !== null))]
       const iconTotal = iconHostnames.length
       if (iconTotal > 0) input.onProgress?.(0, iconTotal, 'icons')
@@ -360,8 +379,10 @@ export function useImportEntries() {
         const archiveCandidates = new Set<string>()
         const savedArchiveIds: string[] = []
         // Source Entry id → the Entry written here, for rewriting Script refs.
-        const resolvableSourceIds = uniqueSourceIds(
-          [...input.creates, ...input.overwrites.map(({ entry }) => entry)].filter((entry) => !isScript(entry)))
+        const sources = [...input.creates, ...input.overwrites.map(({ entry }) => entry)]
+        const resolvableSourceIds = uniqueSourceIds(sources.filter((entry) => isMcp(entry) || !isScript(entry)))
+        const standardCreates = input.creates.filter(isStandard)
+        const standardOverwrites = input.overwrites.flatMap(({ entryId, entry }) => isMcp(entry) ? [] : [{ entryId, entry }])
         const createdTargets = new Map<string, ImportedTarget & { sourceId: string }>()
         const importedTargets = new Map<string, ImportedTarget>()
         const recordTarget = (entry: ParsedEntry, entryId: string, policy: AgentVisibilityPolicy) => {
@@ -456,7 +477,7 @@ export function useImportEntries() {
                   })
                 }
                 if (entry.archived) archiveCandidates.add(entryId)
-                input.onProgress?.(++encryptedCount, input.creates.length, 'encrypt')
+                input.onProgress?.(++encryptedCount, standardCreates.length, 'encrypt')
               }
             } catch (error) {
               throw new ImportStepError('encrypt', error)
@@ -507,6 +528,8 @@ export function useImportEntries() {
           grants: OrgGrant[],
         ) => {
           const entryId = detail.id
+          const storedPolicy = detail.deliveryPolicy
+          if (storedPolicy === 'callOnly') throw new ImportRefusal('typeMismatch')
           const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
           const agentDiscoveryChanged = JSON.stringify(projectAgentDiscovery(previous))
             !== JSON.stringify(projectAgentDiscovery(nextSecret))
@@ -521,7 +544,7 @@ export function useImportEntries() {
             vdkVersion: vault.currentKeyEpoch.vdkVersion,
             memberKeyGeneration: vault.memberKeyGeneration,
           }, nextSecret, vaultKey, entryDiscoveryKey, 2)
-          const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), detail.deliveryPolicy)
+          const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), storedPolicy)
           const material = {
             baseRevision: detail.currentRevision,
             newEntryKey: envelopes.entryKey,
@@ -531,6 +554,8 @@ export function useImportEntries() {
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
             deliveryPolicy,
             grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
+            mcpGrantPackages: await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault) }, privateKey,
+              { entryId, revision: nextRevision, secret: nextSecret }),
           }
           const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
           for (const grant of grants) {
@@ -568,7 +593,7 @@ export function useImportEntries() {
           return material
         }
 
-        const overwriteAll = async (overwrites: ImportOverwrite[]) => {
+        const overwriteAll = async (overwrites: StandardOverwrite[]) => {
           for (const { entryId, entry } of overwrites) {
             try {
               if (useAuthStore.getState().privateKey !== privateKey) throw new VaultLockedError()
@@ -603,9 +628,9 @@ export function useImportEntries() {
                   detail, vault, cryptoSessionGeneration,
                   previousCanonicalMemberSecret: previous, nextCanonicalMemberSecret: nextSecret,
                 })
-                await updateCanonicalEntry(input.vaultId, entryId, prepared.material)
+                await commitCanonicalEntryUpdate(input.vaultId, entryId, prepared.material)
               } else {
-                await updateCanonicalEntry(input.vaultId, entryId, await overwriteMaterial(detail, previous, nextSecret, grants))
+                await commitCanonicalEntryUpdate(input.vaultId, entryId, await overwriteMaterial(detail, previous, nextSecret, grants))
               }
               updatedCount += 1
               recordTarget(entry, entryId, draft.policy)
@@ -617,9 +642,9 @@ export function useImportEntries() {
         }
 
         // Scripts are written last, once every Entry they may reference exists in this Vault.
-        await createAll(input.creates.filter((entry) => !isScript(entry)))
+        await createAll(standardCreates.filter((entry) => !isScript(entry)))
         await archiveSaved()
-        await overwriteAll(input.overwrites.filter(({ entry }) => !isScript(entry)))
+        await overwriteAll(standardOverwrites.filter(({ entry }) => !isScript(entry)))
 
         const withRewrittenRefs = (entry: ParsedEntry): ParsedEntry | null => {
           try {
@@ -638,12 +663,61 @@ export function useImportEntries() {
             return null
           }
         }
-        await createAll(input.creates.filter(isScript).flatMap((entry) => withRewrittenRefs(entry) ?? []))
+        await createAll(standardCreates.filter(isScript).flatMap((entry) => withRewrittenRefs(entry) ?? []))
         await archiveSaved()
-        await overwriteAll(input.overwrites.filter(({ entry }) => isScript(entry)).flatMap((overwrite) => {
+        await overwriteAll(standardOverwrites.filter(({ entry }) => isScript(entry)).flatMap((overwrite) => {
           const entry = withRewrittenRefs(overwrite.entry)
           return entry ? [{ ...overwrite, entry }] : []
         }))
+
+        // A server is created on its own and after the Key it uses.
+        const importedReference = (sourceId: string | undefined, type: ParsedEntry['type']) =>
+          sources.some((entry) => entry.sourceId === sourceId && entry.type === type) ? importedTargets.get(sourceId!)?.entryId : undefined
+        const createServer = async (entry: ParsedMcpEntry) => {
+          if (!entry.config) throw new ImportRefusal('mcpInvalid')
+          const { auth, signInEntryId, ...config } = entry.config
+          const keyEntryId = auth.kind === 'header' ? importedReference(auth.keyEntryId, ENTRY_TYPE_KEY) : undefined
+          if (auth.kind === 'header' && !keyEntryId) throw new ImportRefusal('mcpKeyMissing')
+          const hostname = publicHostname(entry)
+          let secret: MemberSecretV1
+          try {
+            secret = importedMcpServerSecret({
+              ...entry, icon: importIconReference(entry.icon, hostname ? publicAssets.get(hostname) : undefined, catalogAssets),
+              config: {
+                ...config, auth: auth.kind === 'header' ? { ...auth, keyEntryId } : auth,
+                signInEntryId: importedReference(signInEntryId, ENTRY_TYPE_CREDENTIAL),
+              },
+            })
+          } catch {
+            throw new ImportRefusal('mcpInvalid')
+          }
+          const [challenge] = await issueEntryCreationChallenges(input.vaultId, 1)
+          const { entryId } = challenge
+          const material = await sealCanonicalEntry({
+            organizationId, vaultId: vault.id, entryId, revision: '1',
+            vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion, vdkVersion: vault.currentKeyEpoch.vdkVersion,
+            memberKeyGeneration: vault.memberKeyGeneration,
+          }, secret, vaultKey, entryDiscoveryKey, 1)
+          const objects = sealNewMcpObjects(secret, { organizationId, vaultId: vault.id, entryId }, { catalog: EMPTY_MCP_CATALOG })
+          assertUnlockSession()
+          try {
+            await createMcpServer(vault.id, {
+              entry: { vaultId: vault.id, entryId, ...material, deliveryPolicy: 'callOnly' },
+              ...(keyEntryId ? { keyEntryId } : {}), ...objects,
+            })
+          } catch (error) {
+            throw await hasApiErrorKey(error, 'key-entry-unavailable') ? new ImportRefusal('mcpKeyMissing') : error
+          }
+          importedCount += 1
+          labelsByEntryId.set(entryId, entry.label)
+          if (entry.archived) savedArchiveIds.push(entryId)
+        }
+        for (const entry of input.creates.filter(isMcp)) {
+          await createServer(entry).catch((error: unknown) => fail(entry.label, error))
+          reportSaveProgress()
+        }
+        await archiveSaved()
+        for (const { entry } of input.overwrites) if (isMcp(entry)) await fail(entry.label, new ImportRefusal('mcpOverwrite'))
 
         return { importedCount, updatedCount, archivedCount, failed }
       } finally {

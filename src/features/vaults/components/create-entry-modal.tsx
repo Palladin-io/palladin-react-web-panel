@@ -21,6 +21,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_SCRIPT,
   SCRIPT_INTERPRETERS,
   type CustomField,
@@ -50,6 +51,7 @@ import { extractDomain, openExternalUrl } from './entry-presentation'
 import { defaultColorFor, defaultIconFor } from './entry-presentation'
 import { FormSelect } from '../../../shared/components/form-select'
 import { ModalShell } from '../../../shared/components/modal-shell'
+import { CreateMcpEntryModal } from '../mcp/components/create-mcp-entry-modal'
 import { discoveryAction } from './discovery-toggle'
 import {
   ensureWebsiteIconsWithin,
@@ -78,26 +80,51 @@ export interface CreateEntryModalProps {
  * dialog.
  */
 export function CreateEntryModal({ open, vault, onClose, onCreated }: CreateEntryModalProps) {
+  const { t } = useTranslation()
+  const [isMcp, setIsMcp] = useState(false)
+  const [initialType, setInitialType] = useState<EntryType>(ENTRY_TYPE_CREDENTIAL)
   if (!open) return null
-  return <CreateEntryModalBody vault={vault} onClose={onClose} onCreated={onCreated} />
+  // An MCP server has its own form: other secrets, a connection and a tool catalog.
+  if (isMcp) {
+    return <CreateMcpEntryModal vault={vault} onClose={onClose} typeSelect={(
+      <FormSelect id="entry-type" label={t('vault.entries.typeLabel')} value={String(ENTRY_TYPE_MCP)}
+        onChange={(event) => { setInitialType(Number(event.target.value) as EntryType); setIsMcp(false) }}>
+        <EntryTypeOptions />
+      </FormSelect>
+    )} />
+  }
+  return <CreateEntryModalBody vault={vault} initialType={initialType} onSelectMcp={() => setIsMcp(true)} onClose={onClose} onCreated={onCreated} />
+}
+
+function EntryTypeOptions() {
+  const { t } = useTranslation()
+  return <>
+    <option value={String(ENTRY_TYPE_CREDENTIAL)}>{t('vault.entries.typeCredentialOption')}</option>
+    <option value={String(ENTRY_TYPE_KEY)}>{t('vault.entries.typeKeyOption')}</option>
+    <option value={String(ENTRY_TYPE_SCRIPT)}>{t('vault.entries.typeScriptOption')}</option>
+    <option value={String(ENTRY_TYPE_CREDIT_CARD)}>{t('vault.entries.typeCreditCardOption')}</option>
+    <option value={String(ENTRY_TYPE_MCP)}>{t('vault.entries.typeMcpOption')}</option>
+  </>
 }
 
 interface CreateEntryModalBodyProps {
   vault: Vault
+  initialType: EntryType
+  onSelectMcp: () => void
   onClose: () => void
   onCreated?: () => void
 }
 
-function CreateEntryModalBody({ vault, onClose, onCreated }: CreateEntryModalBodyProps) {
+function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCreated }: CreateEntryModalBodyProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const create = useCreateEntry()
 
-  const [type, setType] = useState<EntryType>(ENTRY_TYPE_CREDENTIAL)
-  const [color, setColor] = useState(defaultColorFor(ENTRY_TYPE_CREDENTIAL))
+  const [type, setType] = useState<EntryType>(initialType)
+  const [color, setColor] = useState(defaultColorFor(initialType))
   // Pre-select the type's default glyph so a tile is always visibly chosen;
   // switching type follows along until the user picks a local icon.
-  const [icon, setIcon] = useState<string | undefined>(defaultIconFor(ENTRY_TYPE_CREDENTIAL))
+  const [icon, setIcon] = useState<string | undefined>(defaultIconFor(initialType))
   const [iconFile, setIconFile] = useState<File | undefined>()
   const [label, setLabel] = useState('')
   const [labelError, setLabelError] = useState(false)
@@ -347,6 +374,10 @@ function CreateEntryModalBody({ vault, onClose, onCreated }: CreateEntryModalBod
               label={t('vault.entries.typeLabel')}
               value={String(type)}
               onChange={(e) => {
+                if (e.target.value === String(ENTRY_TYPE_MCP)) {
+                  onSelectMcp()
+                  return
+                }
                 const nextType = Number(e.target.value) as EntryType
                 const previousType = type
                 setType(nextType)
@@ -374,10 +405,7 @@ function CreateEntryModalBody({ vault, onClose, onCreated }: CreateEntryModalBod
               }}
               disabled={isPending}
             >
-              <option value={String(ENTRY_TYPE_CREDENTIAL)}>{t('vault.entries.typeCredentialOption')}</option>
-              <option value={String(ENTRY_TYPE_KEY)}>{t('vault.entries.typeKeyOption')}</option>
-              <option value={String(ENTRY_TYPE_SCRIPT)}>{t('vault.entries.typeScriptOption')}</option>
-              <option value={String(ENTRY_TYPE_CREDIT_CARD)}>{t('vault.entries.typeCreditCardOption')}</option>
+              <EntryTypeOptions />
             </FormSelect>
           </div>
 

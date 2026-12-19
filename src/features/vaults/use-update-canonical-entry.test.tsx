@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { ActiveGrantRefreshRequiredError, useUpdateCanonicalEntry } from './use-update-canonical-entry'
+import { mcpMemberSecret } from '../../test/mcp-fixture'
+import { generateMcpKeys } from '@palladin/crypto'
 
 const mocks = vi.hoisted(() => ({
   loadSigning: vi.fn(async () => ({ vault: { currentKeyEpoch: { manifestSigningKeyVersion: 2 } }, signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
@@ -18,8 +20,10 @@ const mocks = vi.hoisted(() => ({
   })),
   produce: vi.fn(async () => ({ grantId: 'grant', entryId: 'entry' })),
   buildScriptPackage: vi.fn(async () => ({ grantId: 'script-grant', packageRevision: '10' })),
-  update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(),
+  resealMcp: vi.fn(async (): Promise<object[]> => []),
+  update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(), raiseFloor: vi.fn(),
 }))
+vi.mock('./sync/entry-revision-floor', () => ({ raiseEntryRevisionFloor: mocks.raiseFloor }))
 vi.mock('../grants', () => ({
   GRANT_STATUS_ACTIVE: 'active',
   GRANT_TYPE_FULL: 'full',
@@ -51,6 +55,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
 }))
 vi.mock('./api/vault-api', () => ({ updateCanonicalEntry: mocks.update }))
 vi.mock('./signing-key-migration/vault-signing-key-migration', () => ({ loadOwnedVaultSigningKey: mocks.loadSigning }))
+vi.mock('./mcp/mcp-grant-material', () => ({ resealMcpGrantsOfEntry: mocks.resealMcp, McpGrantPermissionError: class extends Error {}, McpEntryChangedError: class extends Error {}, McpRecipientChangedError: class extends Error {}, ownVaultKeyVersion: () => 1 }))
 vi.mock('./script-execution-package', () => ({
   buildCompleteScriptExecutionPackage: mocks.buildScriptPackage,
 }))
@@ -97,6 +102,21 @@ describe('useUpdateCanonicalEntry', () => {
     }))
     expect(mocks.update.mock.calls[0][2].deliveryPolicy).toBe('execOnly')
     expect(mocks.update.mock.calls[0][2].grantEnvelopes).toEqual([{ grantId: 'grant', entryId: 'entry' }])
+  })
+
+  it('saves a Key together with new packages for the MCP servers that use it, or not at all', async () => {
+    mocks.resealMcp.mockResolvedValueOnce([{ package: { packageRevision: '5' }, memberScope: {} }])
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    result.current.mutate(input as never)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mocks.resealMcp).toHaveBeenCalledWith(expect.objectContaining({ vaultId: 'vault' }), expect.anything(),
+      expect.objectContaining({ entryId: 'entry', revision: '2' }), undefined)
+    expect(mocks.update.mock.calls[0][2].mcpGrantPackages).toEqual([{ package: { packageRevision: '5' }, memberScope: {} }])
+    mocks.update.mockClear()
+    mocks.resealMcp.mockRejectedValueOnce(new Error('one package failed'))
+    result.current.mutate(input as never)
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ActiveGrantRefreshRequiredError))
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 
   it('includes subsequently added fields for an all-fields grant', async () => {
@@ -235,6 +255,30 @@ describe('useUpdateCanonicalEntry', () => {
     expect(mocks.toSecret).toHaveBeenCalledWith(expect.objectContaining({ color: '#EB4747' }))
     expect(mocks.produce).not.toHaveBeenCalled()
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses an MCP revision whose keys changed outside one rotation, before anything is sealed', async () => {
+    const previous = mcpMemberSecret('oauth', 2)
+    if (previous.entryType !== 'mcp') throw new Error('MCP server expected')
+    const changed = { ...previous, content: { ...previous.content, policyKey: { ...generateMcpKeys().policyKey } } }
+    const lowered = { ...previous, content: { ...previous.content, stateKey: { ...previous.content.stateKey, version: 1 } } }
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    for (const next of [changed, lowered]) {
+      await expect(result.current.mutateAsync({ ...input, detail: { ...input.detail, deliveryPolicy: 'callOnly' },
+        previousCanonicalMemberSecret: previous, nextCanonicalMemberSecret: next } as never)).rejects.toThrow('mcp-keys-changed')
+    }
+    expect(mocks.createMaterial).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('remembers a saved revision at once, so a reload cannot accept the Key it replaced', async () => {
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    await result.current.mutateAsync(input as never)
+    expect(mocks.raiseFloor).toHaveBeenCalledWith('vault', 'entry', '2')
+    mocks.raiseFloor.mockClear()
+    mocks.update.mockRejectedValueOnce(new Error('refused'))
+    await expect(result.current.mutateAsync(input as never)).rejects.toThrow('refused')
+    expect(mocks.raiseFloor).not.toHaveBeenCalled()
   })
 
   it('uses exact canonical MemberSecrets for immutable-history restore', async () => {

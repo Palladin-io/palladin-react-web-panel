@@ -305,7 +305,7 @@ export class MemberSyncEngine {
     do {
       assertNotAborted(signal)
       const page = await this.cache.readActiveItemPage(userId, vault.id, afterEntryId, CACHE_PAGE_ITEMS)
-      await this.decryptAndApply(page.items, entries, vault, vaultKey, projectionBudget, signal)
+      await this.decryptAndApply(userId, page.items, entries, vault, vaultKey, projectionBudget, signal)
       afterEntryId = page.nextEntryId
     } while (afterEntryId)
     return entries
@@ -360,7 +360,7 @@ export class MemberSyncEngine {
         throw new Error('Vault snapshot boundary changed between pages')
       }
       await this.cache.applySnapshotPage(userId, vault.id, namespace, page)
-      await this.decryptAndApply(page.items, entries, vault, vaultKey, projectionBudget, signal)
+      await this.decryptAndApply(userId, page.items, entries, vault, vaultKey, projectionBudget, signal)
       if (page.nextCursor) {
         if (seenCursors.has(page.nextCursor)) throw new Error('Vault snapshot cursor did not make progress')
         seenCursors.add(page.nextCursor)
@@ -395,7 +395,7 @@ export class MemberSyncEngine {
       pageAuthority = assertSamePageSecurityBinding(pageAuthority, page.accessContext)
       deltaUpperBound = this.assertDeltaProgress(appliedThrough, deltaUpperBound, page)
       await this.cache.applyPendingDeltaPage(userId, vault.id, namespace, appliedThrough, page)
-      await this.decryptAndApply(page.items, entries, vault, vaultKey, projectionBudget, signal)
+      await this.decryptAndApply(userId, page.items, entries, vault, vaultKey, projectionBudget, signal)
       appliedThrough = page.appliedThroughSequence
       continuation = page.continuationCursor
     } while (continuation)
@@ -424,7 +424,7 @@ export class MemberSyncEngine {
       pageAuthority = assertSamePageSecurityBinding(pageAuthority, page.accessContext)
       deltaUpperBound = this.assertDeltaProgress(appliedThrough, deltaUpperBound, page)
       await this.cache.applyActiveDeltaPage(userId, vault, appliedThrough, page)
-      await this.decryptAndApply(page.items, entries, vault, vaultKey, projectionBudget, signal)
+      await this.decryptAndApply(userId, page.items, entries, vault, vaultKey, projectionBudget, signal)
       appliedThrough = page.appliedThroughSequence
       continuation = page.continuationCursor
       assertNotAborted(signal)
@@ -459,6 +459,7 @@ export class MemberSyncEngine {
   }
 
   private async decryptAndApply(
+    userId: string,
     items: MemberSyncItem[],
     entries: Map<string, MemberIndexRecord>,
     vault: EncryptedVaultSummary,
@@ -513,6 +514,11 @@ export class MemberSyncEngine {
       })
       await Promise.all(workers)
       assertNotAborted(signal)
+      // An opened index proves the revision; a lower one later is an old copy that must not be sealed from.
+      for (const result of results) {
+        const type = result?.payload?.entryType
+        if (result && (type === 'mcp' || type === 'key')) await this.cache.raiseRevisionFloor(userId, vault.id, result.entryId, result.currentRevision)
+      }
       const sizeBeforeChunk = entries.size
       for (let index = 0; index < chunk.length; index += 1) {
         const item = chunk[index]

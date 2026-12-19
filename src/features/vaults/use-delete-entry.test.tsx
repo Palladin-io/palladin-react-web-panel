@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   wipe: vi.fn(),
   retry: vi.fn(),
   reconcile: vi.fn(),
+  verifiedRevision: vi.fn(),
 }))
 
 vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
@@ -37,6 +38,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   wipe: mocks.wipe,
 }))
+vi.mock('./sync/entry-revision-floor', () => ({ verifiedEntryRevision: mocks.verifiedRevision }))
 vi.mock('./sync/member-sync-store', () => ({
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map([['vault', { entries: new Map([['entry', { entryId: 'entry', state: 'active', memberIndexRevision: '3', currentRevision: '7', currentKeyVersion: 2 }]]) }]]), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
@@ -73,6 +75,19 @@ describe('useDeleteEntry', () => {
       memberSecret: { encrypted: true }, agentDiscovery: { mustNotBeSent: true },
     })
     mocks.deleteEntry.mockResolvedValue({ state: 'deleted', currentRevision: '8' })
+    mocks.verifiedRevision.mockResolvedValue('7')
+  })
+
+  it('does not build the tombstone of an MCP server or Key from a revision below what this device has seen', async () => {
+    for (const entryType of ['mcp', 'key']) {
+      mocks.decrypt.mockResolvedValueOnce({ entryType, memberLabel: 'older' })
+      mocks.verifiedRevision.mockResolvedValueOnce(null)
+      const { result } = renderHook(() => useDeleteEntry('vault'), { wrapper })
+      await act(async () => { await expect(result.current.mutateAsync('entry')).rejects.toThrow('changed') })
+    }
+    expect(mocks.createMaterial).not.toHaveBeenCalled()
+    expect(mocks.deleteEntry).not.toHaveBeenCalled()
+    expect(mocks.retry).toHaveBeenCalledTimes(2)
   })
 
   it('seals the next deleted revision, omits Discovery, and reconciles the list after commit', async () => {

@@ -13,6 +13,9 @@ export const NOTIFICATION_TYPES = [
   'entry_share_received',
   'submission_pending',
   'submission_resolved',
+  'mcp_catalog_pending',
+  'mcp_reconnect_required',
+  'mcp_reconnected',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
@@ -25,10 +28,11 @@ const wireMetadataSchema = z.record(z.string(), z.string())
 const FORBIDDEN_PRESENTATION_KEYS = new Set([
   'account', 'accountName', 'actionDeepLink', 'actorName', 'agentName',
   'domain', 'entryLabel', 'entryUngrantableType', 'host', 'ip', 'note', 'reason', 'vaultName',
+  'mcpServer', 'mcpHost', 'mcpScope', 'mcpTools', 'mcpChanges',
   'agentIconKey', 'agentPublicKey', 'agentPublicKeyHint',
 ])
 const OPAQUE_ID_KEYS = new Set([
-  'agentId', 'entityId', 'entryId', 'grantId', 'requestId', 'vaultId', 'shareId', 'submissionId',
+  'agentId', 'changeId', 'entityId', 'entryId', 'grantId', 'requestId', 'vaultId', 'shareId', 'submissionId',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

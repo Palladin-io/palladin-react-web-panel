@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 interface DangerZoneProps {
   title: string
   description: string
-  children: ReactNode
+  /** The risky action; omitted when the zone only warns above a dialog's own buttons. */
+  children?: ReactNode
   className?: string
 }
 
@@ -21,7 +22,7 @@ export function DangerZone({ title, description, children, className = '' }: Dan
           </h2>
           <p className="mt-3 text-meta text-[var(--cv-t3)]">{description}</p>
         </div>
-        <div className="shrink-0">{children}</div>
+        {children ? <div className="shrink-0">{children}</div> : null}
       </div>
     </section>
   )

@@ -1,0 +1,74 @@
+import { Isolated } from '../../../../shared/components/isolated'
+import { useTranslation } from 'react-i18next'
+import { Icon } from '../../../../shared/components/icon'
+import { MetadataBadge } from '../../../../shared/components/metadata-badge'
+import { ReadRow } from '../../../../shared/components/read-rows'
+import type { McpToolClassification } from '../../../../shared/crypto/mcp-server'
+import { INTERACTIVE_BADGE_CLASSES, METADATA_BADGE_CLASSES } from '../../../../shared/lib/styles'
+import { PopoverMenu, type MenuEntry } from '../../components/popover-menu'
+import { MCP_ACCESS_COLOR, MCP_CHANGE_COLOR } from '../mcp-access-presentation'
+import type { McpToolView } from '../use-mcp-server'
+
+const CLASSIFICATIONS: McpToolClassification[] = ['read', 'write', 'destructive']
+const CLASSIFICATION_ICONS: Record<McpToolClassification, string> = { read: 'visibility', write: 'edit', destructive: 'delete' }
+
+export interface McpToolRowProps {
+  tool: McpToolView
+  /** Absent for a member who may not change the tool policy. */
+  onClassify?: (tool: McpToolView, access: McpToolClassification | null) => void
+  /** This tool's classification is being saved. */
+  classifying: boolean
+  /** Another classification is being saved; the next write needs its revision. */
+  disabled: boolean
+}
+
+export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolRowProps) {
+  const { t } = useTranslation()
+  const items: MenuEntry[] = CLASSIFICATIONS.map((kind) => ({
+    icon: CLASSIFICATION_ICONS[kind],
+    label: t(`mcp.access.${kind}`),
+    disabled: kind === tool.access,
+    danger: kind === 'destructive',
+    onSelect: () => onClassify?.(tool, kind),
+  }))
+  if (tool.classified) {
+    items.push('separator', {
+      icon: 'restore',
+      label: t('mcp.access.serverLabel', { access: t(`mcp.access.${tool.serverAccess}`) }),
+      onSelect: () => onClassify?.(tool, null),
+    })
+  }
+  return (
+    <ReadRow label={tool.name} hideLabel actions={<>
+      {tool.recentChange ? (
+        <MetadataBadge color={MCP_CHANGE_COLOR[tool.recentChange]}>{t(`mcp.tools.recent.${tool.recentChange}`)}</MetadataBadge>
+      ) : null}
+      {onClassify ? (
+        <PopoverMenu
+          trigger={(
+            <span className="inline-flex items-center gap-1" style={{ color: MCP_ACCESS_COLOR[tool.access] }}>
+              {classifying ? <Icon name="progress_activity" size={12} className="animate-spin" /> : null}
+              {t(`mcp.access.${tool.access}`)}
+            </span>
+          )}
+          disabled={disabled}
+          ariaLabel={t('mcp.access.change', { tool: tool.name })}
+          items={items}
+          triggerClassName={`${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES}`}
+        />
+      ) : <MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}
+    </>}>
+      <McpToolText tool={tool} />
+    </ReadRow>
+  )
+}
+
+/** Spans only, so a checklist can wrap the text in its label. */
+export function McpToolText({ tool }: { tool: McpToolView }) {
+  const { t } = useTranslation()
+  return <>
+    <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}><Isolated text={tool.name} /></span>
+    {tool.description ? <span className="mt-0.5 block text-meta text-[var(--cv-t3)]"><Isolated text={tool.description} /></span> : null}
+    {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
+  </>
+}

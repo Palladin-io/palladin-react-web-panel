@@ -15,11 +15,11 @@ import {
   parseFile,
   SUPPORTED_FORMAT_NAMES,
   type ColumnMapping,
-  type ParsedEntry,
+  type ImportableEntry,
   type ParseResult,
   type SkippedTally,
 } from '../import'
-import { ENTRY_TYPE_PASSKEY, type Vault } from '../types'
+import { ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, type Vault } from '../types'
 import { useAuthStore } from '../../auth'
 import { useAllEntries } from '../use-entries'
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -157,8 +157,8 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     }
   }
 
-  const partition = (): { creates: ParsedEntry[]; overwrites: ImportOverwrite[] } => {
-    const creates: ParsedEntry[] = []
+  const partition = (): { creates: ImportableEntry[]; overwrites: ImportOverwrite[] } => {
+    const creates: ImportableEntry[] = []
     const overwrites: ImportOverwrite[] = []
     const used = new Set(existingByLabel.keys())
     for (const entry of entries) {
@@ -427,7 +427,7 @@ function PreviewStep({
   onStrategyChange,
 }: {
   result: ParseResult
-  entries: ParsedEntry[]
+  entries: ImportableEntry[]
   existingLabels: Set<string>
   skipped: SkippedTally
   conflictCount: number
@@ -595,21 +595,21 @@ function Counter({ color, label, value }: { color: string; label: string; value:
   )
 }
 
-function EntryPreviewRow({ entry, conflict }: { entry: ParsedEntry; conflict: boolean }) {
+function EntryPreviewRow({ entry, conflict }: { entry: ImportableEntry; conflict: boolean }) {
   const { t } = useTranslation()
   return (
     <li className="flex items-center gap-2 rounded-lg bg-[var(--cv-card-bg)] px-2.5 py-1.5">
       <div className="min-w-0 flex-1">
         <p className="truncate text-ui font-medium text-[var(--cv-t1)]">{entry.label}</p>
         <p className="truncate text-micro text-[var(--cv-t3)]">
-          {entry.username || entry.url || '—'}
+          {(entry.type === ENTRY_TYPE_MCP ? entry.config?.server.host : entry.username || entry.url) || '—'}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {entry.password || entry.value ? (
+        {entry.type === ENTRY_TYPE_MCP ? null : entry.password || entry.value ? (
           <Icon name="password" size={13} className="text-[var(--cv-t3)]" />
         ) : null}
-        {entry.totp ? <Badge>{t('vault.import.badgeTotp')}</Badge> : null}
+        {entry.type !== ENTRY_TYPE_MCP && entry.totp ? <Badge>{t('vault.import.badgeTotp')}</Badge> : null}
         {entry.notes ? <Icon name="sticky_note_2" size={13} className="text-[var(--cv-t3)]" /> : null}
         {conflict ? <Badge amber>{t('vault.import.badgeConflict')}</Badge> : null}
       </div>

@@ -16,6 +16,9 @@ import { SearchBar } from "../../shared/components/search-bar";
 import { TypeFilterDropdown } from "../../shared/components/type-filter-dropdown";
 import {
   ApproveGrantDialog,
+  GRANT_TYPE_MCP_ACCESS,
+  McpAccessReviewDialog,
+  useDenyMcpRequest,
   isApprovableGrantType,
   DenyGrantDialog,
   grantHistoryCoordinateKey,
@@ -27,7 +30,7 @@ import {
   useDenyGrant,
   useGrantApprovalReview,
   useGrantHistoryMetadata,
-  useGrantReasons,
+  useOpenedGrantReasons,
   usePendingGrants,
   type GrantMethod,
   type GrantPolicyBody,
@@ -49,6 +52,7 @@ import {
   SubmissionReviewDialog,
   useCanReviewSubmissions,
   useDenySubmission,
+  useMcpSubmissionSummaries,
   useRestoreSubmission,
   useSubmissionSites,
   useSubmissions,
@@ -59,6 +63,11 @@ import {
   notificationGrantContext,
   type NotificationGrantContext,
 } from "./notification-grant-context";
+import { McpCatalogReviewDialog } from "../vaults/mcp/components/mcp-catalog-review-dialog";
+import { useMcpChangeCounts } from "../vaults/mcp/use-mcp-server";
+import { mcpEntryHead } from "../vaults/mcp/use-mcp-entry-head";
+import { mcpAccessItem, mcpCatalogItem, mcpServerItem, mcpSubmissionItem } from "./mcp-inbox-item";
+import { MCP_ACCESS_PENDING, MCP_SUBMISSION_PENDING } from "./notification-presentation";
 import type { NotificationItem } from "./notifications-api";
 import {
   NOTIFICATIONS_QUERY_KEY,
@@ -133,6 +142,9 @@ export function NotificationCenterPage({
   const submissionSites = useSubmissionSites(
     canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
   );
+  const mcpSubmissions = useMcpSubmissionSummaries(
+    canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
+  );
   const submissionsById = useMemo(
     () => new Map(
       [...(trashedSubmissions.data ?? []), ...(pendingSubmissions.data ?? [])]
@@ -193,11 +205,11 @@ export function NotificationCenterPage({
   const deny = useDenyGrant();
   const approve = useApproveGrant();
   const pendingGrants = usePendingGrants();
-  const pendingGrantReasons = useGrantReasons(pendingGrants.data ?? []);
+  const pendingGrantReasons = useOpenedGrantReasons(pendingGrants.data ?? []);
   const pendingReasonsByCoordinates = useMemo(() => {
     const reasons = new Map<string, string>();
     for (const grant of pendingGrants.data ?? []) {
-      const reason = pendingGrantReasons.get(grantReasonCoordinateKey(grant));
+      const reason = pendingGrantReasons.get(grantReasonCoordinateKey(grant))?.reason;
       if (!reason) continue;
       reasons.set(
         grantReasonCoordinateKey(grant),
@@ -206,6 +218,14 @@ export function NotificationCenterPage({
     }
     return reasons;
   }, [pendingGrants.data, pendingGrantReasons]);
+  const mcpGrantsById = useMemo(
+    () => new Map((pendingGrants.data ?? [])
+      .filter((grant) => grant.type === GRANT_TYPE_MCP_ACCESS)
+      .map((grant) => [grant.id, grant])),
+    [pendingGrants.data],
+  );
+  const denyMcpRequest = useDenyMcpRequest();
+  const [mcpReviewTarget, setMcpReviewTarget] = useState<PendingGrant | null>(null);
   const [approveTarget, setApproveTarget] = useState<PendingGrant | null>(null);
   const approvalReview = useGrantApprovalReview(approveTarget);
   const approveAgent = useApproveAgent();
@@ -231,6 +251,7 @@ export function NotificationCenterPage({
     approveAgent.isPending ||
     deactivateAgent.isPending ||
     denySubmission.isPending ||
+    denyMcpRequest.isPending ||
     restoreSubmission.isPending;
 
   // Mark a notification read. `markRead` is purely optimistic (patches `readAt`
@@ -252,6 +273,13 @@ export function NotificationCenterPage({
       ),
     [notifications.data, memberVaults, agentsById, submissionsById],
   );
+  const mcpChangeHeads = useMemo(() => {
+    const pending = items.filter((item) => item.type === "mcp_catalog_pending" && item.actionState === "pending");
+    const heads = pending.flatMap((item) => mcpEntryHead(memberVaults, item.metadata?.vaultId, item.metadata?.entryId) ?? []);
+    return [...new Map(heads.map((head) => [head.entryId, head])).values()];
+  }, [items, memberVaults]);
+  const mcpChangeCounts = useMcpChangeCounts(mcpChangeHeads);
+  const [mcpChangeTarget, setMcpChangeTarget] = useState<{ vaultId: string; entryId: string } | null>(null);
   const grantHistoryCoordinates = useMemo(
     () =>
       items.flatMap((item) => {
@@ -288,6 +316,20 @@ export function NotificationCenterPage({
               }),
             )
           : undefined;
+        if (item.type === "mcp_reconnect_required" || item.type === "mcp_reconnected") {
+          return mcpServerItem(item, memberVaults);
+        }
+        if (item.type === "mcp_catalog_pending") {
+          return mcpCatalogItem(item, memberVaults, mcpChangeCounts[item.metadata?.entryId ?? ""], t);
+        }
+        const mcpSubmission = item.type === "submission_pending"
+          ? mcpSubmissions.find(({ submissionId }) => submissionId === item.metadata?.submissionId)
+          : undefined;
+        if (mcpSubmission) return mcpSubmissionItem(item, mcpSubmission, memberVaults, t);
+        const mcpGrant = item.type === "grant_pending" && grantId ? mcpGrantsById.get(grantId) : undefined;
+        if (mcpGrant) {
+          return mcpAccessItem(item, memberVaults, pendingGrantReasons.get(grantReasonCoordinateKey(mcpGrant)), t);
+        }
         const pendingReason =
           item.type === "grant_pending" && grantId
             ? pendingReasonsByCoordinates.get(
@@ -311,7 +353,7 @@ export function NotificationCenterPage({
           : item;
       }),
     ],
-    [grantHistoryMetadata, items, pendingReasonsByCoordinates, rotationItems],
+    [grantHistoryMetadata, items, pendingReasonsByCoordinates, rotationItems, mcpGrantsById, mcpSubmissions, mcpChangeCounts, memberVaults, pendingGrantReasons, t],
   );
 
   const { actionItems, historyItems } = useMemo(
@@ -379,6 +421,31 @@ export function NotificationCenterPage({
       return;
     }
     setApproveTarget(grant);
+  }
+
+  async function openMcpReview(grantId: string) {
+    const refreshed = await pendingGrants.refetch();
+    if (refreshed.isError) {
+      toast.error(t("grants.approve.requestRefreshFailed"));
+      return;
+    }
+    const grant = refreshed.data?.find((item) => item.id === grantId);
+    if (grant) {
+      setMcpReviewTarget(grant);
+      return;
+    }
+    toast.info(t("mcp.review.alreadyDecided"));
+    refreshFeed();
+  }
+
+  function handleDenyMcp(vaultId: string, grantId: string) {
+    denyMcpRequest.mutate({ vaultId, grantId }, {
+      onSuccess: ({ alreadyDecided }) => {
+        if (alreadyDecided) toast.info(t("mcp.review.alreadyDecided"));
+        else toast.success(t("mcp.review.denied"));
+      },
+      onError: () => toast.error(t("mcp.review.failed")),
+    });
   }
 
   function handleApproveGrant(
@@ -590,6 +657,9 @@ export function NotificationCenterPage({
                           canReviewSubmissions={canReviewSubmissions}
                           onReviewSubmission={setReviewSubmission}
                           onDenySubmission={handleDenySubmission}
+                          onReviewMcp={openMcpReview}
+                          onDenyMcp={handleDenyMcp}
+                          onReviewMcpChange={setMcpChangeTarget}
                           onView={handleView}
                         />
                       }
@@ -736,6 +806,20 @@ export function NotificationCenterPage({
         />
       )}
 
+      {mcpChangeTarget && (
+        <McpCatalogReviewDialog
+          {...mcpChangeTarget}
+          onClose={() => {
+            setMcpChangeTarget(null);
+            refreshFeed();
+          }}
+        />
+      )}
+
+      {mcpReviewTarget && (
+        <McpAccessReviewDialog grant={mcpReviewTarget} onClose={() => setMcpReviewTarget(null)} />
+      )}
+
       {reviewItem && (
         <SubmissionReviewDialog
           item={reviewItem}
@@ -811,6 +895,9 @@ function ActionFooter({
   canReviewSubmissions,
   onReviewSubmission,
   onDenySubmission,
+  onReviewMcp,
+  onDenyMcp,
+  onReviewMcpChange,
   onView,
 }: {
   item: NotificationItem;
@@ -830,6 +917,9 @@ function ActionFooter({
   canReviewSubmissions: boolean;
   onReviewSubmission: (submissionId: string) => void;
   onDenySubmission: (submissionId: string) => void;
+  onReviewMcp: (grantId: string) => void;
+  onDenyMcp: (vaultId: string, grantId: string) => void;
+  onReviewMcpChange: (server: { vaultId: string; entryId: string }) => void;
   onView: (item: NotificationItem) => void;
 }) {
   const { t } = useTranslation();
@@ -838,7 +928,7 @@ function ActionFooter({
 
   if (item.type === "key_rotation_required") return <RotationCardFooter />;
 
-  if (item.type === "submission_pending" && submissionId && canReviewSubmissions) {
+  if ((item.type === "submission_pending" || item.type === MCP_SUBMISSION_PENDING) && submissionId && canReviewSubmissions) {
     return (
       <>
         <Button
@@ -857,6 +947,28 @@ function ActionFooter({
           disabled={busy}
           onClick={() => onReviewSubmission(submissionId)}
         >
+          {t("notifications.center.reviewSubmission")}
+        </Button>
+      </>
+    );
+  }
+
+  const { vaultId, entryId } = item.metadata ?? {};
+  if (item.type === "mcp_catalog_pending" && vaultId && entryId) {
+    return (
+      <Button variant="positive" size="sm" className="flex-1" disabled={busy} onClick={() => onReviewMcpChange({ vaultId, entryId })}>
+        {t("notifications.center.reviewSubmission")}
+      </Button>
+    );
+  }
+
+  if (item.type === MCP_ACCESS_PENDING && ctx) {
+    return (
+      <>
+        <Button variant="danger" size="sm" className="flex-1" disabled={busy} onClick={() => onDenyMcp(ctx.vaultId, ctx.grantId)}>
+          {t("grants.deny.action")}
+        </Button>
+        <Button variant="positive" size="sm" className="flex-1" disabled={busy} onClick={() => onReviewMcp(ctx.grantId)}>
           {t("notifications.center.reviewSubmission")}
         </Button>
       </>
@@ -953,6 +1065,8 @@ function viewLabelKey(item: NotificationItem): string {
     case "agent_approved":
       return "notifications.center.viewAgent";
     case "credential_stale":
+    case "mcp_reconnect_required":
+    case "mcp_reconnected":
       return "notifications.center.viewEntry";
     case "grant_approved":
     case "grant_denied":
@@ -1001,6 +1115,11 @@ const KEY_ROTATION_FILTER = "key_rotation";
 /** Notification types offered in the filter dropdown (matches the taxonomy). */
 const FILTERABLE_TYPES = [
   "submission_pending",
+  MCP_SUBMISSION_PENDING,
+  MCP_ACCESS_PENDING,
+  "mcp_catalog_pending",
+  "mcp_reconnect_required",
+  "mcp_reconnected",
   "entry_share_received",
   "agent_pending",
   "grant_pending",

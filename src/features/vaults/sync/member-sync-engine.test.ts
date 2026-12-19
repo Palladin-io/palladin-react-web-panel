@@ -7,12 +7,12 @@ vi.mock('../../../shared/crypto/vault-protocol', () => ({
 }))
 
 vi.mock('../../../shared/crypto/entry-protocol', () => ({
-  openMemberIndex: async (_entryKey: unknown, envelope: { testLabel?: string }) => {
+  openMemberIndex: async (_entryKey: unknown, envelope: { testLabel?: string; testType?: string }) => {
     cryptoProbe.active += 1
     cryptoProbe.maximum = Math.max(cryptoProbe.maximum, cryptoProbe.active)
     if (cryptoProbe.delay) await new Promise((resolve) => setTimeout(resolve, 1))
     cryptoProbe.active -= 1
-    return { memberLabel: envelope.testLabel ?? 'Entry', entryType: 1, searchFields: ['entry'] }
+    return { memberLabel: envelope.testLabel ?? 'Entry', entryType: envelope.testType ?? 1, searchFields: ['entry'] }
   },
 }))
 
@@ -144,6 +144,10 @@ class RecordingCache implements MemberSyncCache {
   async removeVault(): Promise<void> { this.active = null; this.events.push('remove-vault') }
   async removeUser(): Promise<void> { this.active = null; this.events.push('remove-user') }
   async removeMissingVaults(): Promise<void> { this.events.push('retain') }
+  readonly floors: string[] = []
+  async raiseRevisionFloor(_userId: string, _vaultId: string, entryId: string, revision: string): Promise<void> { this.floors.push(`${entryId}:${revision}`) }
+  async readRevisionFloor(): Promise<string | null> { return null }
+  async removeRevisionFloors(): Promise<void> {}
 }
 
 describe('Member sync engine', () => {
@@ -181,6 +185,17 @@ describe('Member sync engine', () => {
     expect(projected.appliedThroughSequence).toBe('20')
     expect(projected.entries.has(firstPage[0].entryId)).toBe(false)
     expect(projected.entries.get(replacement.entryId)?.payload?.memberLabel).toBe('Entry 20')
+  })
+
+  it('raises the revision floor of an MCP server and a Key once their index opened', async () => {
+    const typed = (index: number, testType: string) => ({ ...head(index, '7'), memberIndex: { testLabel: 'x', testType } } as unknown as MemberSyncItem)
+    const items = [typed(0, 'mcp'), typed(1, 'key'), typed(2, 'credential')]
+    const transport: MemberSyncTransport = {
+      listVaults: async () => [vault()], snapshot: async () => snapshotPage('20', items), delta: async () => deltaPage('20', '20'),
+    }
+    const cache = new RecordingCache()
+    await new MemberSyncEngine(cache, transport, async () => {}).synchronize(userId, new Uint8Array(32), new AbortController().signal)
+    expect(cache.floors).toEqual([`${items[0].entryId}:7`, `${items[1].entryId}:7`])
   })
 
   it('does not activate a snapshot when the closing delta ends before its frozen upper bound', async () => {

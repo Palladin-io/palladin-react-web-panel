@@ -6,7 +6,9 @@ import { StartupError } from './shared/components/startup-error'
 import { findMissingRequiredClientEnv } from './shared/lib/required-client-env'
 import { clearPendingEntryShare } from './shared/lib/entry-share-ingress'
 import { installEntryShareNavigation } from './shared/lib/entry-share-navigation'
+import { dropMcpMobileCallback } from './shared/lib/mcp-mobile-callback'
 
+const isMcpMobileCallback = dropMcpMobileCallback(window)
 const rootElement = document.getElementById('root')
 if (!rootElement) throw new Error('Missing application root element')
 
@@ -60,7 +62,9 @@ async function startApplication(applicationRoot: Root): Promise<void> {
   )
 }
 
-if (!sharingIngressReady || missingEnvironmentKeys.length > 0) {
+if (isMcpMobileCallback) {
+  // Nothing starts here, so no session, router or analytics ever sees this address.
+} else if (!sharingIngressReady || missingEnvironmentKeys.length > 0) {
   failStartup(missingEnvironmentKeys)
 } else {
   // Keep a hung cookie write alive, but bound the blank startup presentation.

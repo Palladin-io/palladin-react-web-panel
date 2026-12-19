@@ -29,6 +29,9 @@ export type DetailRowValue =
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'site'; host: string }
+  /** Wraps, because a cut host can hide where it really points. */
+  | { kind: 'host'; host: string }
+  | { kind: 'mcpServer'; name: string; vault: string | null; host: string; entry: { vaultId: string; entryId: string } | null }
 
 /** One labelled detail row inside a card. */
 export interface DetailRow {
@@ -72,6 +75,11 @@ export interface CardPresentation {
   rows: DetailRow[]
 }
 
+/** An access request for an MCP server: a `grant_pending` item whose pending grant has the type `mcpAccess`. */
+export const MCP_ACCESS_PENDING = 'mcp_access_pending'
+/** A `submission_pending` item whose verified submission is an MCP server. */
+export const MCP_SUBMISSION_PENDING = 'mcp_submission_pending'
+
 const FALLBACK = '—'
 
 function meta(item: NotificationItem, key: string): string | undefined {
@@ -92,6 +100,11 @@ function metaRow(item: NotificationItem, labelKey: string, key: string): DetailR
   return textRow(labelKey, meta(item, key))
 }
 
+function mcpHostRow(item: NotificationItem): DetailRow {
+  const host = meta(item, 'mcpHost')
+  return host ? { labelKey: 'notifications.card.rowMcpHost', value: { kind: 'host', host } } : textRow('notifications.card.rowMcpHost', undefined)
+}
+
 function idRow(item: NotificationItem, labelKey: string, key: string): DetailRow {
   const value = meta(item, key)
   return textRow(labelKey, value ? shortenKey(value) : undefined)
@@ -106,6 +119,16 @@ function entryRow(item: NotificationItem): DetailRow {
   const ungrantableType = meta(item, 'entryUngrantableType')
   return { labelKey: 'notifications.card.rowEntry', value: { kind: 'entry', entry, vault,
     ...(ungrantableType ? { typeLabelKey: `entries.type.${ungrantableType}` } : {}) } }
+}
+
+function mcpServerRow(item: NotificationItem): DetailRow {
+  const name = meta(item, 'mcpServer')
+  const vaultId = meta(item, 'vaultId')
+  const entryId = meta(item, 'entryId')
+  return name ? { labelKey: 'notifications.card.rowMcpServer', value: {
+    kind: 'mcpServer', name, host: meta(item, 'mcpHost') ?? '', vault: meta(item, 'vaultName') ?? null,
+    entry: vaultId && entryId ? { vaultId, entryId } : null,
+  } } : textRow('notifications.card.rowMcpServer', entryId ? shortenKey(entryId) : undefined)
 }
 
 /**
@@ -131,7 +154,8 @@ function submissionKindLabelKey(kind: string | undefined): string | undefined {
 }
 
 function submissionTypeLabelKey(entryType: string | undefined): string | undefined {
-  return entryType === '1' ? 'submissions.typeCredential' : entryType === '0' ? 'submissions.typeKey' : undefined
+  return entryType === '1' ? 'submissions.typeCredential' : entryType === '0' ? 'submissions.typeKey'
+    : entryType === '5' ? 'mcp.type' : undefined
 }
 
 /**
@@ -187,6 +211,16 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.submissionPending'
     case 'submission_resolved':
       return 'notifications.type.submissionResolved'
+    case MCP_ACCESS_PENDING:
+      return 'notifications.type.mcpAccessPending'
+    case MCP_SUBMISSION_PENDING:
+      return 'notifications.type.mcpSubmissionPending'
+    case 'mcp_catalog_pending':
+      return 'notifications.type.mcpCatalogPending'
+    case 'mcp_reconnect_required':
+      return 'notifications.type.mcpReconnectRequired'
+    case 'mcp_reconnected':
+      return 'notifications.type.mcpReconnected'
     default:
       return 'notifications.type.generic'
   }
@@ -362,6 +396,66 @@ export function notificationCardPresentation(
           metaRow(item, 'notifications.card.rowMethods', 'methods'),
           metaRow(item, 'notifications.card.rowReason', 'denyReason'),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
+        ],
+      }
+
+    case MCP_ACCESS_PENDING:
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpAccessPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          mcpHostRow(item),
+          metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
+        ],
+      }
+
+    case 'mcp_reconnect_required':
+    case 'mcp_reconnected': {
+      const isRequired = item.type === 'mcp_reconnect_required'
+      return {
+        header: isRequired ? { kind: 'glyph', glyph: 'key_off', tone: 'red' } : { kind: 'glyph', glyph: 'link', tone: 'teal' },
+        titleKey,
+        // The service itself can end a sign-in, so there is not always an Agent to name.
+        subtitleKey: agentId ? `notifications.sub.${isRequired ? 'mcpReconnectRequired' : 'mcpReconnected'}` : 'notifications.sub.mcpReconnectRequiredBySystem',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          mcpHostRow(item),
+          i18nRow('notifications.card.rowMcpStatus', isRequired ? 'mcp.status.reconnectRequired' : 'mcp.status.connected'),
+        ],
+      }
+    }
+
+    case 'mcp_catalog_pending':
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpCatalogPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          mcpHostRow(item),
+          metaRow(item, 'notifications.card.rowMcpChanges', 'mcpChanges'),
+        ],
+      }
+
+    case MCP_SUBMISSION_PENDING:
+      return {
+        header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
+        titleKey,
+        subtitleKey: 'notifications.sub.mcpSubmissionPending',
+        subtitleAgent: agentName,
+        subtitleAgentFallbackKey: SOFT,
+        rows: [
+          mcpServerRow(item),
+          mcpHostRow(item),
+          metaRow(item, 'notifications.card.rowMcpTools', 'mcpTools'),
         ],
       }
 

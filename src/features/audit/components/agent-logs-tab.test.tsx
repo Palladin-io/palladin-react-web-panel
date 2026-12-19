@@ -8,6 +8,7 @@ import { useOrgAuditLogs } from '../use-org-audit-logs'
 import { useOrgAuditResourceNames } from '../use-org-audit-resource-names'
 import { AgentLogsTab } from './agent-logs-tab'
 
+vi.mock('../../vaults/mcp/use-mcp-tool-names', () => ({ useMcpToolNames: () => (toolRef: string) => toolRef }))
 vi.mock('../use-audit-agent-names')
 vi.mock('../use-org-audit-logs')
 vi.mock('../use-org-audit-resource-names')

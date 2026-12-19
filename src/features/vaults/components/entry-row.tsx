@@ -15,6 +15,7 @@ import {
   ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
+  isGenericEntryType,
   type EntryListItem,
   type EntryPlaintext,
 } from '../types'
@@ -156,7 +157,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
             ) : null}
           </div>
         </Link>
-        {unsupported ? null : <div className="flex shrink-0 items-center gap-1">
+        {!isGenericEntryType(entry.type) ? null : <div className="flex shrink-0 items-center gap-1">
           {passkey ? null : <><RowAction
             icon={revealOpen ? 'visibility_off' : 'visibility'}
             label={revealOpen ? t('vault.entry.hide') : t('vault.entry.reveal')}

@@ -1,3 +1,5 @@
+import { mcpServerQueryKey } from '../vaults/mcp/use-mcp-server'
+import { MCP_SERVER_STATES_QUERY_KEY } from '../vaults/mcp/use-mcp-server-states'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { confirmPendingGrantNotificationProjection } from '../../shared/lib/pending-grant-notification-reconciliation'
@@ -72,6 +74,16 @@ export function useNotificationInvalidation() {
         case 'submission_pending':
         case 'submission_resolved': {
           queryClient.invalidateQueries({ queryKey: SUBMISSIONS_QUERY_KEY })
+          break
+        }
+
+        case 'mcp_catalog_pending':
+        case 'mcp_reconnect_required':
+        case 'mcp_reconnected': {
+          queryClient.invalidateQueries({ queryKey: MCP_SERVER_STATES_QUERY_KEY })
+          if (data.vaultId && data.entryId) {
+            queryClient.invalidateQueries({ queryKey: mcpServerQueryKey({ vaultId: data.vaultId, entryId: data.entryId }) })
+          }
           break
         }
 

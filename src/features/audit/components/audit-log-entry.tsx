@@ -10,6 +10,7 @@ import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
 import type { AuditLogItem } from '../api/audit-api'
 import { auditEventConfig } from './audit-event-config'
+import { mcpAuditDetails, mcpAuditValues } from './mcp-audit-presentation'
 import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
 import { AgentAvatar, type Agent } from '../../agents'
 // Direct component imports: the vaults barrel loads page modules with store side effects.
@@ -53,6 +54,8 @@ export interface AuditLogEntryProps {
   allowDenormalizedNames?: boolean
   /** Agent's request reason, decrypted client-side for the grant behind this event. */
   reason?: string
+  /** Name of an MCP tool for its keyed reference; a shortened reference when this member cannot read it. */
+  resolveToolName?: (toolRef: string) => string
   /** Identity icons from already loaded client state, shown inside the chips. */
   icons?: AuditRowIcons
 }
@@ -88,6 +91,7 @@ export function AuditLogEntry({
   withDivider = false,
   allowDenormalizedNames = false,
   reason,
+  resolveToolName = shortenKey,
   icons = {},
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
@@ -129,7 +133,7 @@ export function AuditLogEntry({
     ),
   }
 
-  const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots)
+  const primary = buildPrimary(sentenceKey(item), item.eventType, t, slots, mcpAuditValues(item.metadata, t, resolveToolName))
   // Deleted or unresolved agents, entries and vaults never link; their labels may still be shown.
   const allLinks = detailLinks(item, navigate)
   const links: DetailLinks = {
@@ -231,6 +235,7 @@ export function AuditLogEntry({
               reason={reason}
               reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
               fields={detailFields(item, t, slots, {
+            resolveToolName,
                 eventLabel: t(cfg.labelKey),
                 links,
                 targetUserName,
@@ -352,6 +357,7 @@ function detailLinks(item: AuditLogItem, navigate: ReturnType<typeof useNavigate
 }
 
 interface DetailOptions {
+  resolveToolName: (toolRef: string) => string
   eventLabel: string
   links: DetailLinks
   targetUserName?: string
@@ -393,6 +399,7 @@ function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, op
   const scope = metadata.grantType?.toLowerCase()
   if (scope === 'full') add('audit.detail.scope', t('audit.chip.full'))
   if (scope === 'granular') add('audit.detail.scope', t('audit.scope.entry'))
+  for (const { labelKey, value } of mcpAuditDetails(metadata, options.resolveToolName)) add(labelKey, value, true)
   if (item.eventType.startsWith('apikey.')) add('audit.detail.apiKey', metadata.keyName)
   if (item.eventType === 'vault.exported' && metadata.entryCount) {
     add('audit.detail.export', t('audit.chip.exportedEntries', { count: Number(metadata.entryCount) }))
@@ -610,6 +617,7 @@ const METHOD_PRESENTATION: Record<string, { icon: string; labelKey: string }> = 
   get: { icon: 'visibility', labelKey: 'audit.method.get' },
   exec: { icon: 'terminal', labelKey: 'audit.method.exec' },
   inject: { icon: 'input', labelKey: 'audit.method.inject' },
+  call: { icon: 'api', labelKey: 'audit.method.call' },
 }
 
 interface SentenceSlots {
@@ -666,8 +674,14 @@ const VAULT_WIDE_SENTENCES = new Set([
   'grant.expired',
 ])
 
+/** Access to an MCP server names the Agent first: the server stays, only the access changes. */
+const MCP_GRANT_SENTENCE_KEY: Record<string, string> = { 'grant.created': 'mcpGrantCreated', 'grant.revoked': 'mcpGrantRevoked' }
+
 function sentenceKey(item: AuditLogItem): string {
   if (item.eventType === 'auth.login-failed' && !item.metadata.targetUserId) return 'loginFailedUnknownTarget'
+  // The call may have run: an interrupted call must not read as if nothing happened.
+  if (item.eventType === 'mcp.tool-failed' && item.metadata.code === 'interrupted') return 'mcpToolInterrupted'
+  if (item.metadata.grantType === 'McpAccess' && item.eventType in MCP_GRANT_SENTENCE_KEY) return MCP_GRANT_SENTENCE_KEY[item.eventType]
   const base = SENTENCE_KEY[item.eventType] ?? 'unknown'
   const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId))
   return VAULT_WIDE_SENTENCES.has(item.eventType) && vaultWide ? `${base}Full` : base
@@ -678,9 +692,11 @@ function buildPrimary(
   eventType: string,
   t: TFunction,
   slots: SentenceSlots,
+  values: Record<string, string>,
 ): ReactNode {
   const key = `audit.sentence.${sentence}`
   const template = t(key, {
+    ...values,
     actor: ACTOR_TOKEN,
     agent: AGENT_TOKEN,
     entry: ENTRY_TOKEN,
@@ -761,6 +777,20 @@ const SENTENCE_KEY: Record<string, string> = {
   'agent-submission.rewrap-source-served': 'agentSubmissionRewrapSourceServed',
   'agent-submission.restored': 'agentSubmissionRestored',
   'agent-submission.purged': 'agentSubmissionPurged',
+  'mcp.tool-called': 'mcpToolCalled',
+  'mcp.tool-failed': 'mcpToolFailed',
+  'mcp.tool-denied': 'mcpToolDenied',
+  'mcp.connected': 'mcpConnected',
+  'mcp.reconnected': 'mcpReconnected',
+  'mcp.reconnect-required': 'mcpReconnectRequired',
+  'mcp.reconnect-failed': 'mcpReconnectFailed',
+  'mcp.token-refreshed': 'mcpTokenRefreshed',
+  'mcp.catalog-changed': 'mcpCatalogChanged',
+  'mcp.catalog-approved': 'mcpCatalogApproved',
+  'mcp.catalog-rejected': 'mcpCatalogRejected',
+  'mcp.tool-classification-changed': 'mcpToolClassificationChanged',
+  'mcp.settings-changed': 'mcpSettingsChanged',
+  'grant.updated': 'grantUpdated',
   'user.signed-up': 'userSignedUp',
   'account.setup-completed': 'accountSetupCompleted',
   'account.recovery-completed': 'accountRecoveryCompleted',

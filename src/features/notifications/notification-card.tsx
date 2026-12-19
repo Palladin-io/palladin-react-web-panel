@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Isolated } from '../../shared/components/isolated'
 import { useTranslation } from 'react-i18next'
 import { useWebsiteIcon } from '../../shared/hooks/use-website-icon'
 import { EntryIcon } from '../vaults/components/entry-icon'
+import { McpHostIcon, McpServerIcon } from '../vaults/mcp/components/mcp-review-rows'
 import { ENTRY_TYPE_CREDENTIAL } from '../vaults/types'
 import { AgentAvatar } from '../agents'
 import { Icon } from '../../shared/components/icon'
@@ -157,6 +159,9 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
   )
 }
 
+// Same inline size as Audit Log chips.
+const MCP_ROW_ICON_SIZE = 22
+
 function RowValue({ value }: { value: DetailRowValue }) {
   const { i18n, t } = useTranslation()
   if (value.kind === 'i18n') {
@@ -167,6 +172,18 @@ function RowValue({ value }: { value: DetailRowValue }) {
     return <span>{Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString(i18n.language)}</span>
   }
   if (value.kind === 'site') return <SiteValue host={value.host} />
+  if (value.kind === 'host') return <span className="block break-all">{value.host}</span>
+  if (value.kind === 'mcpServer') {
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        {value.entry ? <McpServerIcon {...value.entry} size={MCP_ROW_ICON_SIZE} bare /> : <McpHostIcon host={value.host} size={MCP_ROW_ICON_SIZE} bare />}
+        <span className="min-w-0 truncate">
+          <span className="font-semibold text-[var(--cv-t1)]"><Isolated text={value.name} /></span>
+          {value.vault ? <span> · {value.vault}</span> : null}
+        </span>
+      </span>
+    )
+  }
   if (value.kind === 'entry') {
     return (
       <span className="block truncate">

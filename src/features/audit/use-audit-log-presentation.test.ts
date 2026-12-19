@@ -5,6 +5,7 @@ import { useAuditAgentNames } from './use-audit-agent-names'
 import { useAuditLogPresentation } from './use-audit-log-presentation'
 import { useOrgAuditResourceNames } from './use-org-audit-resource-names'
 
+vi.mock('../vaults/mcp/use-mcp-tool-names', () => ({ useMcpToolNames: () => (toolRef: string) => toolRef }))
 vi.mock('./use-audit-agent-names')
 vi.mock('./use-org-audit-resource-names')
 vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))

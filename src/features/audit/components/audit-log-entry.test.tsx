@@ -13,7 +13,7 @@ vi.mock('@tanstack/react-router', async (importActual) => ({
 // The sentence renders names in their own bold <span>s, so the text spans
 // multiple elements — match against the whole <p>'s textContent.
 const sentence = (re: RegExp) => (_: string, el: Element | null) =>
-  el?.tagName === 'P' && re.test(el.textContent ?? '')
+  el?.tagName === 'P' && re.test((el.textContent ?? '').replace(/[\u2068\u2069]/g, ''))
 
 const detailsToggle = () => screen.getByRole('button', { name: 'Details' })
 const chipRow = () => detailsToggle().previousElementSibling as HTMLElement
@@ -38,6 +38,47 @@ function item(overrides: Partial<AuditLogItem>): AuditLogItem {
 beforeEach(() => navigate.mockClear())
 
 describe('AuditLogEntry', () => {
+  describe('MCP server events', () => {
+    const REF = 'q3Zr8mT0wYvKp1LxNc5dHs7uJf2eAb9iGo4nXt6kRzQ'
+    const names: Record<string, string> = { [REF]: 'query-run', a1: 'flag-create', a2: 'flag-list', c1: 'query-run', r1: 'legacy-export' }
+    const show = (eventType: string, metadata: Record<string, string>, overrides: Partial<AuditLogItem> = {}) => render(
+      <AuditLogEntry item={item({ eventType, metadata, ...overrides })} agentName="Deploy Bot" actorName="Alice" entryName="Analytics"
+        resolveToolName={(ref) => names[ref] ?? `${ref.slice(0, 8)}…`} />)
+
+    it.each([
+      ['mcp.tool-called', { toolRef: REF }, 'Tool called · query-run'],
+      ['mcp.tool-failed', { toolRef: REF, code: 'upstream-error' }, 'Tool call failed · query-run'],
+      ['mcp.tool-failed', { toolRef: REF, code: 'interrupted' }, 'Interrupted, result unknown · query-run'],
+      ['mcp.tool-denied', { toolRef: REF, code: 'outside-scope' }, 'Tool call blocked · query-run · outside grant scope'],
+      ['mcp.tool-denied', { toolRef: REF, code: 'secret-in-arguments' }, 'Tool call blocked · query-run · secret in the arguments'],
+      ['mcp.connected', { stateRevision: '1' }, 'Connected · Analytics'],
+      ['mcp.reconnected', { stateRevision: '2' }, 'Reconnected · Deploy Bot'],
+      ['mcp.reconnect-failed', { code: 'mcp-account-mismatch' }, 'Reconnect failed · Deploy Bot · different account'],
+      ['mcp.reconnect-failed', { code: 'a-later-code' }, 'Reconnect failed · Deploy Bot · a-later-code'],
+      ['mcp.tool-classification-changed', { toolRef: REF, from: 'unknown', to: 'destructive' }, 'Classification changed · query-run · Unknown → Destructive'],
+      ['mcp.settings-changed', { setting: 'agentsCanReconnect', enabled: 'false' }, 'Settings changed · Agents can reconnect · Off'],
+      ['grant.created', { grantType: 'McpAccess' }, 'Access granted to Deploy Bot · Analytics'],
+      ['grant.revoked', { grantType: 'McpAccess' }, 'Access revoked for Deploy Bot · Analytics'],
+      ['grant.updated', { grantType: 'McpAccess', scopeKindFrom: 'All', scopeKindTo: 'ReadOnly' }, 'Access scope changed for Deploy Bot · Analytics · All tools → Read only'],
+    ])('describes %s %o', (eventType, metadata, expected) => {
+      show(eventType, metadata)
+      expect(screen.getByText(sentence(new RegExp(`^${expected}$`)))).toBeInTheDocument()
+    })
+
+    it('counts a catalog change in the row and names its tools in the details', () => {
+      show('mcp.catalog-changed', { added: 'a1,a2', addedCount: '52', changed: 'c1', changedCount: '1', removed: 'r1', removedCount: '1' }, { actorType: 'system', agentId: null })
+      expect(screen.getByText(sentence(/^Catalog changed · 52 added, 1 changed, 1 removed$/))).toBeInTheDocument()
+      fireEvent.click(detailsToggle())
+      for (const value of ['flag-create, flag-list, +50', 'query-run', 'legacy-export']) expect(within(details()).getByText(value)).toBeInTheDocument()
+    })
+
+    it('shows a shortened reference without a resolver, never the whole one', () => {
+      const { container } = render(<AuditLogEntry item={item({ eventType: 'mcp.tool-called', metadata: { toolRef: REF } })} />)
+      expect(container.textContent).not.toContain(REF)
+      expect(screen.getByText(sentence(/^Tool called · q3Zr8mT0….+$/))).toBeInTheDocument()
+    })
+  })
+
   it('names the targeted account of a failed sign-in without making it the actor', () => {
     const failed = item({
       eventType: 'auth.login-failed',

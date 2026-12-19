@@ -11,6 +11,7 @@ export {
 export {
   auditEventConfig,
   ENTRY_RELEVANT_EVENT_TYPES,
+  MCP_SERVER_EVENT_TYPES,
   AUDIT_EVENT_CATEGORIES,
   type AuditEventCategory,
 } from './components/audit-event-config'
