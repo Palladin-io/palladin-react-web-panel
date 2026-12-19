@@ -111,7 +111,7 @@ export function EntryReadView({
         {shareAction}
       </EntryIdentityCard>
 
-      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails passkey={content.passkey} description={description} /> : <ReadCard>
+      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails name={secret.memberLabel} passkey={content.passkey} description={description} /> : <ReadCard>
         {description ? <ValueRow label={t('vault.entries.descriptionLabel')} value={description} multiline /> : null}
         {content.type === ENTRY_TYPE_CREDENTIAL ? (
           <>

@@ -150,7 +150,8 @@ carries the rpId and `username` the account, so search finds both. `EntryPlainte
 opened content as a whole: an edit changes only name, icon, colour, description and notes and writes
 back every other field, including `fido2Extensions` and custom fields. Every write sends the
 `injectOnly` delivery policy. `PasskeyDetails` masks the private key like a password and shows a
-`DangerZone` while it is revealed; list rows offer no reveal or copy.
+`DangerZone` while it is revealed; its copy button puts the whole passkey on the auto-clearing clipboard as a
+CXF 1.0 file (`toCxfPasskeyJson`), which the CXF import reads back (CVT-840). List rows offer no reveal or copy.
 
 Sharing, Agent grants and approval (`ungrantableEntryType`) and Script references do not support a
 passkey yet: its Sharing and Agents tabs are hidden and a pending request can only be denied.
