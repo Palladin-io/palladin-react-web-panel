@@ -48,9 +48,10 @@ export class McpConnectorService {
   private readonly waiting = new Map<string, WaitingSignIn>()
   private readonly finished = new Map<string, FinishedSignIn>()
   /**
-   * Servers this frame has itself examined (`detect`, `beginSignIn`); a key or token goes to no other address. A panel
-   * taken over by a script can still examine a host it chose first, so the connector remains a narrow relay: one
-   * examined public `https:` host per operation, the closed header list and the size and time limits (contract §10).
+   * Servers this frame has itself recognised as MCP servers (`detect`, `beginSignIn`); a key or token goes to no other
+   * address. A panel taken over by a script can still have a host of its choosing recognised first, so the connector
+   * remains a narrow relay: one recognised public `https:` MCP host per operation, the closed header list and the size
+   * and time limits (contract §10).
    */
   private readonly examined = new Set<string>()
   /** Exchanges in flight; a discard waits for them, so no token it ends can appear afterwards. */
@@ -74,30 +75,34 @@ export class McpConnectorService {
     return Promise.resolve().then(() => operations[op](request)).catch((error: unknown) => { throw new McpConnectorError(failureOf(error)) })
   }
 
+  /** Only a host that answered as an MCP server is examined: a sign-in document of §6, or a refusal with a challenge. */
   private async detect(url: string): Promise<McpDetection> {
     const target = serverUrl(url)
-    this.examined.add(target.href)
     const { fetch } = this.deps
     const { status, challenge } = await probeUpstream(fetch, target)
     if (status >= 200 && status < 300) throw new McpConnectorError('auth-not-required')
     if (status === 404 || status >= 500 || (status >= 300 && status < 400)) throw new McpUpstreamError('not-found')
     try {
       const document = await findSignIn({ fetch }, url, challenge)
+      this.examined.add(target.href)
       const server = await findAuthorizationServer({ fetch }, document.issuer).catch((error: unknown) => { if (error instanceof McpOAuthError) throw error; return null })
       if (server && !chooseClient(server, this.deps.clientMetadataUrl)) return { kind: 'apiKey' }
       return { kind: 'oauth', issuerHost: new URL(document.issuer).host }
     } catch (error) {
-      if (error instanceof McpOAuthError && error.code === 'unavailable') return { kind: 'apiKey' }
-      throw error
+      if (!(error instanceof McpOAuthError && error.code === 'unavailable')) throw error
+      // Without a challenge nothing shows that this is an MCP server; the extension may still connect it.
+      if ((status !== 401 && status !== 403) || !isChallenge(challenge)) throw new McpConnectorError('blocked')
+      this.examined.add(target.href)
+      return { kind: 'apiKey' }
     }
   }
 
   private async beginSignIn(url: string, headers: Record<string, string>): Promise<McpSignInPage> {
     const target = serverUrl(url)
-    this.examined.add(target.href)
     const { fetch } = this.deps
     const { challenge } = await probeUpstream(fetch, target)
     const document = await findSignIn({ fetch }, url, challenge)
+    this.examined.add(target.href)
     const flowId = this.deps.randomId()
     let callback!: WaitingSignIn['callback']
     const returned = new Promise<string>((resolve, reject) => { callback = { resolve, reject } })
@@ -195,6 +200,11 @@ export class McpConnectorService {
     const { fetch, clientMetadataUrl, clientName, now } = this.deps
     return { fetch, identity: () => identity, clientMetadataUrl: async () => clientMetadataUrl, clientName, now }
   }
+}
+
+/** A `WWW-Authenticate` value that starts with an auth scheme (RFC 9110 token). */
+function isChallenge(challenge: string | null): boolean {
+  return challenge !== null && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?:[\s,]|$)/.test(challenge.trim())
 }
 
 function requestHeaders(headers: unknown): Record<string, string> {

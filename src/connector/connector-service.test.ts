@@ -23,7 +23,19 @@ describe('finding out how a server signs in', () => {
     provider.resource = null
     provider.metadata = null
     provider.apiKey = { name: 'X-Api-Key', value: 'synthetic-key' }
+    provider.once('POST /mcp', new Response(null, { status: 401, headers: { 'www-authenticate': 'ApiKey realm="mcp"' } }))
     await expect(service.run('detect', { url: MCP_URL })).resolves.toEqual({ kind: 'apiKey' })
+  })
+
+  it.each([
+    ['a page that is not there', 'https://mcp.example.com/other', () => undefined],
+    ['a refusal without any challenge', MCP_URL, () => { provider.resource = null; provider.metadata = null; provider.apiKey = { name: 'X-Api-Key', value: 'k' } }],
+  ])('sends no key to a host that did not answer as an MCP server (%s)', async (_name, url, prepare) => {
+    prepare()
+    await expect(failure(service.run('detect', { url }))).resolves.not.toBe(null)
+    provider.requests.length = 0
+    await expect(failure(service.run('listTools', { url, headers: { 'X-Api-Key': 'k' } }))).resolves.toBe('failed')
+    expect(provider.requests).toEqual([])
   })
 
   it('reports a server a page cannot reach, so the extension takes over', async () => {
@@ -32,6 +44,7 @@ describe('finding out how a server signs in', () => {
   })
 
   it('leaves a server that does not answer in time to the extension', async () => {
+    await service.run('detect', { url: MCP_URL })
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new DOMException('The operation timed out.', 'TimeoutError')))
     try {
       await expect(failure(service.run('detect', { url: MCP_URL }))).resolves.toBe('blocked')
