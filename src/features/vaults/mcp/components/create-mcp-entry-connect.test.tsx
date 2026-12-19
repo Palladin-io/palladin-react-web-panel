@@ -25,7 +25,7 @@ let answers: Record<string, unknown>
 const transport: McpTransport = {
   call: async (op, request) => {
     calls.push({ op, request })
-    const answer = answers[op]
+    const answer = await answers[op]
     if (answer instanceof McpConnectError) throw answer
     return answer as never
   },
@@ -107,6 +107,32 @@ describe('connecting an MCP server in the browser', () => {
       expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
       cleanup()
     }
+  })
+
+  it('ends a sign-in cancelled while its code is exchanged, and shows nothing of it', async () => {
+    let finish!: (value: unknown) => void
+    const completeSignIn = answers.completeSignIn
+    answers.completeSignIn = new Promise((resolve) => { finish = resolve })
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+    await waitFor(() => expect(calls.some(({ op }) => op === 'completeSignIn')).toBe(true))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    finish(completeSignIn)
+    await waitFor(() => expect(calls.filter(({ op }) => op === 'discardSignIn').length).toBeGreaterThan(0))
+    expect(screen.queryByText('synthetic@example.invalid')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+  })
+
+  it('ends a sign-in whose tool list the core refuses', async () => {
+    answers.completeSignIn = { ...answers.completeSignIn as object, tools: { protocolVersion: '2026-07-28', messages: ['not json'] } }
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+    expect(await screen.findByText('Could not connect to the server.')).toBeInTheDocument()
+    expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } })
   })
 
   it('keeps a pasted Basic scheme with its key', async () => {

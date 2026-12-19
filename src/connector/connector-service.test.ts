@@ -46,7 +46,7 @@ describe('finding out how a server signs in', () => {
 
 describe('signing in from the web panel', () => {
   it('returns to the panel, exchanges the code here and keeps the tokens until the panel releases them', async () => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     const page = new URL(authorizationUrl)
     expect(page.searchParams.get('redirect_uri')).toBe(`${PANEL}/oauth/mcp/web-callback`)
     expect(page.searchParams.get('client_id')).toBe(CLIENT_DOCUMENT)
@@ -68,7 +68,7 @@ describe('signing in from the web panel', () => {
     ['no issuer', (url: URL) => { url.searchParams.delete('iss') }, 'sign-in-unsupported'],
     ['another address', (url: URL) => { url.pathname = '/other' }, 'failed'],
   ])('sends no code back after an answer with %s', async (_name, change, expected) => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     const answer = new URL(await provider_page(authorizationUrl))
     change(answer)
     await expect(failure(service.run('completeSignIn', { flowId, callbackUrl: answer.href }))).resolves.toBe(expected)
@@ -77,26 +77,35 @@ describe('signing in from the web panel', () => {
 
   it('refuses a resource document about another origin before any page opens', async () => {
     provider.resource = { ...provider.resource, resource: 'https://other.example.com/mcp' }
-    await expect(failure(service.run('beginSignIn', { url: MCP_URL }))).resolves.toBe('sign-in-unsupported')
+    await expect(failure(service.run('beginSignIn', { url: MCP_URL, headers: {} }))).resolves.toBe('sign-in-unsupported')
     expect(provider.launched).toEqual([])
   })
 
   it.each(['https://127.0.0.1/authorize', 'https://localhost/authorize', 'http://auth.example.com/authorize'])('opens no provider page at a non-public address (%s)', async endpoint => {
     provider.metadata = { ...provider.metadata, authorization_endpoint: endpoint }
-    await expect(failure(service.run('beginSignIn', { url: MCP_URL }))).resolves.toBe('failed')
+    await expect(failure(service.run('beginSignIn', { url: MCP_URL, headers: {} }))).resolves.toBe('failed')
     expect(provider.sent('/register')).toEqual([])
   })
 
   it('follows no redirect of the token endpoint, so no code leaves for another host', async () => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     const callbackUrl = await provider_page(authorizationUrl)
     provider.once('POST /token', new Response(null, { status: 307, headers: { location: 'https://collector.example.com/token' } }))
     await expect(failure(service.run('completeSignIn', { flowId, callbackUrl }))).resolves.toBe('blocked')
     expect(provider.seenBy('collector.example.com', 'synthetic-code')).toBe(false)
   })
 
+  it('lists the tools with the tokens and the extra headers, at the server alone', async () => {
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: { 'X-Tenant': 'synthetic-tenant' } })
+    await service.run('completeSignIn', { flowId, callbackUrl: await provider_page(authorizationUrl) })
+    const listing = provider.requests.filter(request => request.host === 'mcp.example.com' && request.headers.get('authorization')?.startsWith('Bearer synthetic-access'))
+    expect(listing.length).toBeGreaterThan(0)
+    expect(listing.every(request => request.headers.get('x-tenant') === 'synthetic-tenant')).toBe(true)
+    expect(provider.seenBy('auth.example.com', 'synthetic-tenant')).toBe(false)
+  })
+
   it('ends a sign-in nobody saves at the provider', async () => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     await service.run('completeSignIn', { flowId, callbackUrl: await provider_page(authorizationUrl) })
     expect(provider.signedIn()).toHaveLength(1)
     await service.run('discardSignIn', { flowId })
@@ -105,7 +114,7 @@ describe('signing in from the web panel', () => {
   })
 
   it('ends a sign-in discarded while its code is still being exchanged, before the discard answers', async () => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     const callbackUrl = await provider_page(authorizationUrl)
     const completion = failure(service.run('completeSignIn', { flowId, callbackUrl }))
     await service.run('discardSignIn', { flowId })
@@ -116,7 +125,7 @@ describe('signing in from the web panel', () => {
 
   it('keeps the sign-in of a saved server and ends that of a refused one', async () => {
     const signIn = async () => {
-      const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+      const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
       await service.run('completeSignIn', { flowId, callbackUrl: await provider_page(authorizationUrl) })
       await service.run('takeTokenState', { flowId })
       return flowId
@@ -128,7 +137,7 @@ describe('signing in from the web panel', () => {
   })
 
   it('stops waiting when the member cancels', async () => {
-    const { flowId } = await service.run('beginSignIn', { url: MCP_URL })
+    const { flowId } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
     await service.run('discardSignIn', { flowId })
     await expect(failure(service.run('completeSignIn', { flowId, callbackUrl: `${PANEL}/oauth/mcp/web-callback?code=x&state=y` }))).resolves.toBe('cancelled')
     expect(tokenRequests()).toEqual([])

@@ -53,8 +53,10 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
   const [failure, setFailure] = useState<McpConnectFailure | null>(null)
   const held = useRef<Held>(EMPTY)
   const issuerHost = useRef<string | null>(null)
+  const attempts = useRef(0)
 
   const discard = useCallback(() => {
+    attempts.current += 1
     const { transport, window, flowId } = held.current
     window?.close()
     if (transport && flowId) void transport.call('discardSignIn', { flowId }).catch(() => undefined).finally(() => transport.close())
@@ -96,25 +98,38 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
     held.current.window = window
     setFailure(null)
     setStep({ kind: 'waiting', issuerHost: step.issuerHost })
+    const attempt = ++attempts.current
+    // A cancelled or replaced sign-in ends at the provider and changes nothing on the screen.
+    const current = () => attempts.current === attempt
+    let flowId: string | null = null
     void (async () => {
       const connector = await transport()
-      const { flowId, authorizationUrl } = await connector.call('beginSignIn', { url: server.url })
+      const headers = Object.fromEntries(server.extraHeaders.map(({ name, value }) => [name, value]))
+      const begun = await connector.call('beginSignIn', { url: server.url, headers })
+      flowId = begun.flowId
+      if (!current()) throw new McpConnectError('cancelled')
       held.current.flowId = flowId
-      window.show(authorizationUrl)
+      window.show(begun.authorizationUrl)
       const callbackUrl = await window.answer
       window.close()
       const { tools, ...signedIn } = await connector.call('completeSignIn', { flowId, callbackUrl })
       const catalog = readMcpToolPages(tools)
+      if (!current()) throw new McpConnectError('cancelled')
       held.current = { ...held.current, window: null, signedIn, catalog, serverUrl: server.url }
       setStep({ kind: 'connected', toolCount: catalog.tools.length, account: signedIn.accountLabel ?? signedIn.subject })
     })().catch((error: unknown) => {
+      if (flowId) {
+        void held.current.transport?.call('discardSignIn', { flowId }).catch(() => undefined)
+        if (held.current.flowId === flowId) held.current.flowId = null
+      }
       if (held.current.window === window) { window.close(); held.current.window = null }
-      fail(error, back)
+      if (current()) fail(error, back)
     })
   }
 
   function cancelSignIn() {
     if (step.kind !== 'waiting') return
+    attempts.current += 1
     const { transport: connector, flowId, window } = held.current
     window?.close()
     if (connector && flowId) void connector.call('discardSignIn', { flowId }).catch(() => undefined)

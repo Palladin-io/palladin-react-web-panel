@@ -34,8 +34,11 @@ export interface McpSignedIn {
 
 export interface McpConnectorOperations {
   detect: { request: { url: string }; result: McpDetection }
-  /** Prepares a sign-in; the result is the provider's page for the window the member opened. */
-  beginSignIn: { request: { url: string }; result: { flowId: string; authorizationUrl: string } }
+  /**
+   * Prepares a sign-in; the result is the provider's page for the window the member opened. `headers` are the server's
+   * extra headers, sent with the tokens to list the tools.
+   */
+  beginSignIn: { request: { url: string; headers: Record<string, string> }; result: { flowId: string; authorizationUrl: string } }
   /** The address the provider sent the window back to. */
   completeSignIn: { request: { flowId: string; callbackUrl: string }; result: McpSignedIn }
   /** Hands the tokens over to be sealed at once. The connector can still end the sign-in until it is released. */

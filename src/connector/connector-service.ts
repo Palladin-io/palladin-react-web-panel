@@ -33,6 +33,7 @@ export class McpConnectorError extends Error {
 
 interface WaitingSignIn {
   serverUrl: string
+  headers: Record<string, string>
   issuer: string
   callback: { resolve(url: string): void; reject(error: unknown): void }
   code: Promise<PendingCode>
@@ -55,7 +56,7 @@ export class McpConnectorService {
   run<K extends McpConnectorOperation>(op: K, request: McpConnectorOperations[K]['request']): Promise<McpConnectorOperations[K]['result']> {
     const operations: { [O in McpConnectorOperation]: (request: McpConnectorOperations[O]['request']) => Promise<McpConnectorOperations[O]['result']> } = {
       detect: input => this.detect(input.url),
-      beginSignIn: input => this.beginSignIn(input.url),
+      beginSignIn: input => this.beginSignIn(input.url, input.headers),
       completeSignIn: input => this.completing.get(input.flowId) ? Promise.reject(new McpOAuthError('cancelled')) : this.completeSignIn(input.flowId, input.callbackUrl),
       takeTokenState: input => this.takeTokenState(input.flowId),
       discardSignIn: input => this.discardSignIn(input.flowId),
@@ -82,7 +83,7 @@ export class McpConnectorService {
     }
   }
 
-  private async beginSignIn(url: string): Promise<{ flowId: string; authorizationUrl: string }> {
+  private async beginSignIn(url: string, headers: Record<string, string>): Promise<{ flowId: string; authorizationUrl: string }> {
     const target = serverUrl(url)
     const { fetch } = this.deps
     const { challenge } = await probeUpstream(fetch, target)
@@ -102,7 +103,7 @@ export class McpConnectorService {
       scopes: offered => requestedScopes(challengeParameter(challenge, 'scope'), document.scopes, offered),
     }, { interactive: true })
     const timer = setTimeout(() => this.forget(flowId, new McpOAuthError('cancelled')), SIGN_IN_LIFETIME_MS)
-    this.waiting.set(flowId, { serverUrl: url, issuer: document.issuer, callback, code, timer })
+    this.waiting.set(flowId, { serverUrl: url, issuer: document.issuer, headers, callback, code, timer })
     try {
       return { flowId, authorizationUrl: await Promise.race([authorizationUrl, code.then(() => { throw new McpOAuthError('provider-error') })]) }
     } catch (error) {
@@ -135,7 +136,7 @@ export class McpConnectorService {
       subject: account.subject, now: oauth.now(),
     })
     try {
-      const tools = await listUpstreamTools(this.deps.fetch, serverUrl(waiting.serverUrl), { Authorization: `Bearer ${tokens.accessToken}` })
+      const tools = await listUpstreamTools(this.deps.fetch, serverUrl(waiting.serverUrl), { ...waiting.headers, Authorization: `Bearer ${tokens.accessToken}` })
       this.finished.set(flowId, { tokens, server: pending.server })
       return { issuer: waiting.issuer, resource: pending.resource, scopes: tokens.scopes, subject: account.subject, accountLabel: account.label, tools }
     } catch (error) {
