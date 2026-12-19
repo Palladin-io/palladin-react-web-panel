@@ -1,10 +1,15 @@
 import { parseOtpauthUri } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY, isTotpField } from '../types'
 import type { ExportEntry, ExportVault } from './serializers'
 
 /** CXF 1.0 carries logins and passkeys; every other Entry type is left out of this file. */
 export function isCxfEntry(entry: Pick<ExportEntry, 'type'>): boolean {
   return entry.type === ENTRY_TYPE_CREDENTIAL || entry.type === ENTRY_TYPE_PASSKEY
+}
+
+/** CXF has no versions and requires a unique item id, so only the current revision is written. */
+function isCurrentCxfEntry(entry: ExportEntry): boolean {
+  return isCxfEntry(entry) && !entry.historical
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -33,8 +38,13 @@ function loginCredentials(entry: ExportEntry): unknown[] {
       ...(entry.password ? { password: field(entry.password, 'concealed-string') } : {}),
     })
   }
-  const totp = entry.totp ? parseOtpauthUri(entry.totp) : null
-  if (totp) {
+  // A login's authenticator is either the native TOTP or a TOTP custom field set up in the panel.
+  const totps = [
+    ...(entry.totp ? [parseOtpauthUri(entry.totp)] : []),
+    ...(entry.customFields ?? []).flatMap((field) => isTotpField(field) ? [field.value] : []),
+  ]
+  for (const totp of totps) {
+    if (!totp) continue
     credentials.push({
       type: 'totp', secret: totp.secret, period: totp.period, digits: totp.digits,
       algorithm: totp.algorithm.toLowerCase(), ...(totp.issuer ? { issuer: totp.issuer } : {}),
@@ -54,7 +64,7 @@ function passkeyCredential(entry: ExportEntry): unknown {
 
 /** FIDO CXF 1.0 JSON of the logins and passkeys in `vaults`, one item per Entry. */
 export function toCxfJson(vaults: ExportVault[], now = new Date()): string {
-  const items = vaults.flatMap((vault) => vault.entries.filter(isCxfEntry).map((entry) => {
+  const items = vaults.flatMap((vault) => vault.entries.filter(isCurrentCxfEntry).map((entry) => {
     const credentials = entry.type === ENTRY_TYPE_PASSKEY ? [passkeyCredential(entry)] : loginCredentials(entry)
     if (entry.notes) credentials.push({ type: 'note', content: field(entry.notes) })
     const url = entry.type === ENTRY_TYPE_PASSKEY ? `https://${entry.passkey!.rpId}` : entry.url
