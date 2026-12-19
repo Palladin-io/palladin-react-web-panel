@@ -35,7 +35,7 @@ describe('CXF export', () => {
   })
 
   it('writes a TOTP set up as a custom field and leaves previous versions out', () => {
-    const totp = { secret: 'KRSXG5CTMVRXEZLU', algorithm: 'SHA256' as const, digits: 8, period: 60, issuer: 'Panel' }
+    const totp = { secret: 'JBSWY3DPEHPK3PXP', algorithm: 'SHA256' as const, digits: 8, period: 60, issuer: 'Panel' }
     const file = JSON.parse(toCxfJson([{ id: 'vault', name: 'Work', entries: [
       { id: 'login', name: 'Panel 2FA', type: ENTRY_TYPE_CREDENTIAL, username: 'bob', password: 'pw',
         customFields: [{ id: 'f1', label: 'Authenticator', type: 'totp', value: totp }] },
@@ -44,7 +44,7 @@ describe('CXF export', () => {
     const items = file.accounts[0].items
     expect(items).toHaveLength(1)
     expect(items[0].credentials).toContainEqual(
-      { type: 'totp', secret: 'KRSXG5CTMVRXEZLU', period: 60, digits: 8, algorithm: 'sha256', issuer: 'Panel' })
+      { type: 'totp', secret: 'JBSWY3DPEHPK3PXP', period: 60, digits: 8, algorithm: 'sha256', issuer: 'Panel' })
     expect(JSON.stringify(file)).not.toContain('"old"')
   })
 
