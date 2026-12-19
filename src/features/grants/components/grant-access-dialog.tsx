@@ -1,5 +1,3 @@
-import type { GrantFieldSelection } from '../../../shared/types/grant-field-selection'
-import { EntryGrantFieldSelection } from './entry-grant-field-selection'
 import { useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -126,21 +124,18 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
   const [reviewedScriptRevision, setReviewedScriptRevision] = useState<string | null>(null)
 
   // Subject selection (resolved on confirm).
-  const [fieldChoice, setFieldChoice] = useState<{ target: string; value: GrantFieldSelection } | null>(null)
   const [subject, setSubject] = useState<ResolvedSubject | null>(null)
   const syncedVaults = useMemberSyncStore((state) => state.vaults)
   const currentSubject = subject && ({
     ...subject,
     ...targetReadiness(subject.vaultId, subject.entryId, syncedVaults),
   })
-  const fieldTarget = currentSubject ? `${currentSubject.vaultId}:${currentSubject.entryId}:${currentSubject.agentId}` : ''
-  const fieldSelection: GrantFieldSelection = fieldChoice?.target === fieldTarget ? fieldChoice.value : { mode: 'all' }
+  const subjectTarget = currentSubject ? `${currentSubject.vaultId}:${currentSubject.entryId}:${currentSubject.agentId}` : ''
   const [mcpScope, setMcpScope] = useState<McpScope>({ kind: 'readOnly' })
   const isMcp = currentSubject?.type === GRANT_TYPE_MCP_ACCESS
   const { reviewedRevision: reviewedMcpRevision, renew: renewMcpRevision } = useReviewedMcpRevision(
     isMcp ? currentSubject.vaultId : '', isMcp ? currentSubject.entryId ?? '' : '')
-  const fieldsValid = isMcp ? isMcpScopeComplete(mcpScope) : currentSubject?.type !== GRANT_TYPE_GRANULAR
-    || fieldSelection.mode === 'all' || fieldSelection.fieldIds.length > 0
+  const fieldsValid = !isMcp || isMcpScopeComplete(mcpScope)
   const fullVaultId = currentSubject?.type === GRANT_TYPE_FULL
     ? currentSubject.vaultId
     : mode.kind === 'agent-for-vault'
@@ -212,7 +207,6 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
         type: currentSubject.type,
         entryId: currentSubject.entryId,
         reviewedScriptRevision: reviewedScriptRevision ?? undefined,
-        ...(currentSubject.type === GRANT_TYPE_GRANULAR ? { fieldSelection } : {}),
         policy: grantPolicyToBody(policyInput),
         methods: effectiveMethods,
       },
@@ -288,14 +282,8 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           </WarningZone>
         )}
 
-        {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId ? (
-          <EntryGrantFieldSelection key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
-            value={fieldSelection} onChange={(value) => setFieldChoice({ target: fieldTarget, value })}
-            disabled={isPending} />
-        ) : null}
-
         {isMcp && currentSubject.entryId ? (
-          <McpServerScopeFields key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
+          <McpServerScopeFields key={subjectTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
             value={mcpScope} onChange={setMcpScope} disabled={isPending} />
         ) : null}
 

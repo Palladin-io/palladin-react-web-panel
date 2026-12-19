@@ -2096,14 +2096,6 @@
       "email_marketing": "With your consent, we will send you emails with Palladin news and offers. Essential transactional, account and security messages are sent independently of this consent. You can withdraw consent in Privacy settings."
     }
   },
-  "grants.fields.title": "Shared fields",
-  "grants.fields.all": "All fields",
-  "grants.fields.selected": "Selected fields",
-  "grants.fields.future": "Includes fields added later, unless excluded by the entry policy.",
-  "grants.fields.choose": "Choose fields",
-  "grants.fields.required": "Select at least one field.",
-  "grants.fields.loading": "Loading available fields…",
-  "grants.fields.unavailable": "Could not load the fields. Reopen this dialog to retry.",
   "vault.entries.totp.agentAccess": "Allow granted agents to use 2FA",
   "security.sharedUnlock.browser.not-configured": "No extension identity is configured for this panel.",
   "security.sharedUnlock.browser.connecting": "Connecting to the extension…",

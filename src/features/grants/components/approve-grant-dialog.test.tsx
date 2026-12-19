@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
@@ -79,15 +79,13 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(onConfirm.mock.calls[0][0]).toHaveProperty('expiresAt')
   })
 
-  it('lets the owner restrict this grant to selected fields', async () => {
+  it('lets the approver add a channel the agent did not request', async () => {
     const user = userEvent.setup()
     renderDialog()
-    expect(screen.getByLabelText('Shared fields')).toHaveValue('all')
-    await user.selectOptions(screen.getByLabelText('Shared fields'), 'selected')
-    await user.click(screen.getByRole('button', { name: 'Choose fields' }))
-    await user.click(screen.getByRole('option', { name: 'totp' }))
+    await user.click(screen.getByRole('combobox', { name: /^delivery$/i }))
+    await user.click(within(screen.getByRole('option', { name: /^Hermes/ })).getByRole('button'))
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password'], 'selected')
+    expect(onConfirm.mock.calls[0][1]).toEqual(expect.arrayContaining(['exec', 'inject', 'hermes']))
   })
 
   it('a quick-duration chip sets the expiry', async () => {
@@ -232,10 +230,10 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(onConfirm.mock.calls[0][1]).toEqual(['inject'])
   })
 
-  it('defaults to all current and future grantable fields', async () => {
+  it('always shares every grantable field and offers no field selection', async () => {
     const user = userEvent.setup()
     renderDialog()
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Shared fields')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password', 'totp'], 'all')
   })

@@ -1,5 +1,4 @@
-import { GrantFieldSelectionFields } from './grant-field-selection'
-import type { GrantFieldSelection, GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
+import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
@@ -51,7 +50,7 @@ export interface ApproveGrantDialogProps {
 
 /**
  * Approval dialog for a pending grant. The user chooses the lifetime and
- * requested methods and Entry field selection; all shareable fields is the default.
+ * delivery channels, defaulting to what the agent requested.
  * The parent hook performs the zero-knowledge re-encryption.
  */
 export function ApproveGrantDialog({
@@ -65,8 +64,6 @@ export function ApproveGrantDialog({
   const [kind, setKind] = useState<GrantPolicyKind>(DEFAULT_GRANT_POLICY_KIND)
   const [expiresAt, setExpiresAt] = useState('')
   const [queryLimit, setQueryLimit] = useState('')
-  const [fieldSelection, setFieldSelection] = useState<GrantFieldSelection>({ mode: 'all' })
-  const fieldsValid = fieldSelection.mode === 'all' || fieldSelection.fieldIds.length > 0
   const [error, setError] = useState<string | null>(null)
 
   // What the agent asked for — used as the default selection and highlighted in the field.
@@ -89,10 +86,8 @@ export function ApproveGrantDialog({
       setMethodsError('grants.methods.errorNoneSelected')
       return
     }
-    if (!fieldsValid) return
-    onConfirm(grantPolicyToBody(input), methods,
-      fieldSelection.mode === 'all' ? review.fields.map((field) => field.id) : fieldSelection.fieldIds,
-      fieldSelection.mode)
+    // Agents always receive every grantable field (product decision); there is no field selection.
+    onConfirm(grantPolicyToBody(input), methods, review.fields.map((field) => field.id), 'all')
   }
 
   return (
@@ -106,7 +101,7 @@ export function ApproveGrantDialog({
           <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
-          <Button variant="positive" size="sm" onClick={handleConfirm} disabled={isPending || !fieldsValid} className="flex-[2]">
+          <Button variant="positive" size="sm" onClick={handleConfirm} disabled={isPending} className="flex-[2]">
             {isPending ? t('grants.approve.approving') : t('grants.approve.approve')}
           </Button>
         </DialogFooter>
@@ -149,14 +144,11 @@ export function ApproveGrantDialog({
           <ScriptGrantContractSummary {...review.scriptContract} />
         ) : null}
 
-        {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantFieldSelectionFields
-          fields={review.fields} value={fieldSelection} onChange={setFieldSelection} disabled={isPending} /> : null}
-
         <GrantMethodsSelect
           idPrefix="approve"
           value={methods}
           requested={requestedMethods}
-          allowed={requestedMethods}
+          {...(grant.type === GRANT_TYPE_SCRIPT_EXECUTION ? { allowed: requestedMethods } : {})}
           disabled={isPending}
           error={methodsError}
           onChange={(m) => {
