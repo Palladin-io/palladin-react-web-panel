@@ -4,8 +4,8 @@ import { wipeVaultSigningKey } from '@palladin/crypto'
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import {
-  isMcpCryptoError, MCP_GRANT_EXPIRED, MCP_RECIPIENT_CHANGED, openMcpMemberScope, scopeOfCopy, sealMcpGrantPackage,
-  type McpGrantPackage, type McpGrantScopeV1, type McpPackageEntry,
+  isMcpCryptoError, MCP_GRANT_EXPIRED, MCP_RECIPIENT_CHANGED, sealMcpGrantPackage,
+  type McpGrantPackage, type McpPackageEntry,
 } from '../../../shared/crypto/mcp-grant'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import { hasApiErrorKey } from '../../../shared/api/error-response'
@@ -140,31 +140,16 @@ export function nextPackageRevision(revision: string): string {
   return (BigInt(revision) + 1n).toString()
 }
 
-/** The opened copy of a grant: its scope, the granted Agent key and the expiry. */
-export function openGrantCopy(
-  context: Pick<McpPackageContext, 'organizationId' | 'vaultId' | 'vaultKey' | 'vaultKeyVersion'>, server: McpPackageEntry,
-  grant: Pick<McpDependentGrant, 'grantId' | 'packageRevision' | 'memberScope'>, stateKeyVersion?: number,
-): McpGrantScopeV1 {
-  if (server.secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
-  const { organizationId, vaultId, vaultKey, vaultKeyVersion } = context
-  return openMcpMemberScope(vaultKey, {
-    organizationId, vaultId, entryId: server.entryId, grantId: grant.grantId, packageRevision: grant.packageRevision, vaultKeyVersion,
-    stateKeyVersion: stateKeyVersion ?? server.secret.content.stateKey.version,
-  }, grant.memberScope)
-}
-
 /**
- * The next package of an existing grant with the scope, Agent key and expiry of its copy. `rotatedFrom` is the verified
- * current server when the same request rotates its state key: the copy opens at its version and goes to the core as is.
+ * The next package of an existing grant: the core opens its encrypted copy and keeps scope, Agent key and expiry.
+ * `rotatedFrom` is the verified current server when the same request rotates its state key.
  */
 function resealGrant(
   context: McpPackageContext, entries: McpPackageEntries, grant: McpDependentGrant, rotatedFrom?: McpMemberSecret,
 ): McpGrantPackage {
-  const copy = openGrantCopy(context, entries.server, grant, rotatedFrom?.content.stateKey.version)
   try {
     return sealMcpGrantPackage({
       ...context, ...entries, grantId: grant.grantId, packageRevision: nextPackageRevision(grant.packageRevision),
-      toolScope: scopeOfCopy(copy),
       basis: rotatedFrom ? { kind: 'rotatedScope', copy: grant.memberScope, previous: rotatedFrom } : { kind: 'openedScope', copy: grant.memberScope },
       agent: {
         agentId: grant.agentId, accessEpoch: grant.agentAccessEpoch, publicKey: grant.recipientPublicKey,

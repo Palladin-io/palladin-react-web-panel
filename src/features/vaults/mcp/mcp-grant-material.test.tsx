@@ -43,8 +43,8 @@ function grant(grantId: string, scope: McpScope, patch: { packageRevision?: stri
   const publicKey = toBase64(recipient.publicKey)
   return {
     grantId, agentId, agentAccessEpoch: 2, recipientKeyVersion: 4, recipientPublicKey: publicKey,
-    recipientKeySuiteId: recipient.keySuiteId, mcpEntryId: entryId, packageRevision: '4', needsRefresh: true,
-    memberScope: sealMcpGrantScope(vaultKey, scopeContext(grantId, '4'), {
+    recipientKeySuiteId: recipient.keySuiteId, mcpEntryId: entryId, packageRevision: '1', needsRefresh: true,
+    memberScope: sealMcpGrantScope(vaultKey, scopeContext(grantId, '1'), {
       scope, stateKeyVersion: 1, expiresAt: copy.expiresAt ?? null,
       recipient: { agentId, agentAccessEpoch: 2, agentKeyVersion: 4, keySuiteId: recipient.keySuiteId, publicKey: toBase64Url(fromBase64(copy.publicKey ?? publicKey)) },
     }), ...patch,
@@ -89,10 +89,10 @@ describe('changing the Key of an MCP server', () => {
     const packages = await reseal()
     expect(packages).toHaveLength(2)
     packages.forEach((item, index) => {
-      expect(item.package).toMatchObject({ grantId: GRANTS[index], packageRevision: '5', mcpRevision: '3' })
+      expect(item.package).toMatchObject({ grantId: GRANTS[index], packageRevision: '2', mcpRevision: '3' })
       expect(item.package.scopes.find(({ isMcp }) => !isMcp)).toMatchObject({ entryId: MCP_KEY_ENTRY_ID, entryRevision: '8' })
     })
-    expect(openMcpGrantScope(vaultKey, { ...scopeContext(GRANTS[1], '5'), stateKeyVersion: 1 }, packages[1].memberScope)).toMatchObject({ kind: 'selected', tools: ['query-run'] })
+    expect(openMcpGrantScope(vaultKey, { ...scopeContext(GRANTS[1], '2'), stateKeyVersion: 1 }, packages[1].memberScope)).toMatchObject({ kind: 'selected', tools: ['query-run'] })
     // The new value is not saved yet, so only the server is read again.
     expect(mocks.getEntry).toHaveBeenCalledTimes(1)
   })
@@ -141,12 +141,12 @@ describe('changing the Key of an MCP server', () => {
     const { signing } = await mocks.loadSigning.mock.results[0].value
     const payload = openMcpAccessPackageAsAgent(packages[0].package, agent.privateKey, {
       organizationId, vaultId, mcpEntryId: entryId, grantId: GRANTS[1], agentId: AGENT_ID, agentAccessEpoch: 2,
-      mcpRevision: '4', packageRevision: '5', recipientAgentKeyVersion: 4, vaultSigningPublication: signing.publication,
+      mcpRevision: '4', packageRevision: '2', recipientAgentKeyVersion: 4, vaultSigningPublication: signing.publication,
     })
     if (rotated.secret.entryType !== 'mcp') throw new Error('MCP server expected')
     expect(payload.stateKey).toEqual(rotated.secret.content.stateKey)
     // The members' copy moves to the new state key version with the same scope.
-    expect(openMcpGrantScope(vaultKey, { ...scopeContext(GRANTS[1], '5'), stateKeyVersion: rotated.newStateKeyVersion }, packages[0].memberScope))
+    expect(openMcpGrantScope(vaultKey, { ...scopeContext(GRANTS[1], '2'), stateKeyVersion: rotated.newStateKeyVersion }, packages[0].memberScope))
       .toMatchObject({ kind: 'readOnly', stateKeyVersion: rotated.newStateKeyVersion })
   })
 
@@ -164,7 +164,8 @@ describe('changing the Key of an MCP server', () => {
   it('refuses to renew a grant from the copy of another grant', async () => {
     const [first, second] = [grant(GRANTS[0], { kind: 'all' }), grant(GRANTS[1], { kind: 'readOnly' })]
     mocks.getDependents.mockResolvedValue({ mcpEntryIds: [entryId], grants: [{ ...first, memberScope: second.memberScope }] })
-    await expect(reseal()).rejects.toThrow()
+    // Only the core opens the copy; it is bound to its own grant.
+    await expect(reseal()).rejects.toThrow('cryptographic envelope descriptor is invalid')
   })
 
   it('leaves out a grant that has expired', async () => {
@@ -256,7 +257,7 @@ describe('access kept by a restored server', () => {
     mocks.changeScope.mockRejectedValue(new HTTPError(Response.json({ code: 'mcp-package-stale' }, { status: 409 }), new Request('https://api.example.invalid'), {} as never))
     expect(await repairMcpGrants(vaultId, entryId)).toEqual({ repaired: 1, failedAgentIds: [] })
     expect(mocks.changeScope).toHaveBeenCalledTimes(1)
-    expect(mocks.changeScope).toHaveBeenCalledWith(vaultId, entryId, GRANTS[0], expect.objectContaining({ expectedPackageRevision: '4' }))
+    expect(mocks.changeScope).toHaveBeenCalledWith(vaultId, entryId, GRANTS[0], expect.objectContaining({ expectedPackageRevision: '1' }))
   })
 
   it('runs when a member with both permissions opens the server, and not for others', async () => {

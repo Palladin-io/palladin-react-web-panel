@@ -86,7 +86,7 @@ export function useApproveMcpRequest() {
       return withMcpGrantSession(grant.vaultId, async (session) => {
         const entries = await openReviewedMcpEntries(session, grant.entryId, reviewedRevision)
         const material = sealMcpGrantPackage({
-          ...session, ...entries, grantId: grant.id, packageRevision: '1', agent, toolScope: scope, basis: { kind: 'newDecision', expiresAt },
+          ...session, ...entries, grantId: grant.id, packageRevision: '1', agent, basis: { kind: 'newDecision', expiresAt, scope },
         })
         session.assertSession()
         return decide(() => approveMcpGrant(grant.vaultId, grant.entryId, grant.id, { ...material, ...policy }))

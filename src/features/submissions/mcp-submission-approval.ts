@@ -48,7 +48,7 @@ export async function approveAsMcpServer(input: ApproveAsMcpServerInput): Promis
     const { policy, expiresAt } = mcpGrantPolicy(grant.policy)
     return { grantId, ...policy, ...sealMcpGrantPackage({
       organizationId, vaultId, server: { entryId, revision: '1', secret }, keyEntry, grantId, packageRevision: '1',
-      agent: recipient, toolScope: grant.scope, vaultSigning, vaultKey, vaultKeyVersion, basis: { kind: 'newDecision', expiresAt },
+      agent: recipient, vaultSigning, vaultKey, vaultKeyVersion, basis: { kind: 'newDecision', expiresAt, scope: grant.scope },
     }) }
   }) : undefined
   assertSession(privateKey)

@@ -32,20 +32,21 @@ export interface McpGrantPackageInput {
   /** '1' for a new grant, else the current revision + 1. */
   packageRevision: string
   agent: McpPackageRecipient
-  toolScope: McpScope
   vaultSigning: VaultSigningKey
   /** The members' copy of the scope is sealed under the Vault key. */
   vaultKey: SecretKeyHandle
   /** From the member's own opened Vault key envelope. */
   vaultKeyVersion: number
   /**
-   * Only a member's decision that creates access names a new Agent key and expiry. Every later revision passes the
-   * encrypted copy at the current package revision; the core opens it, keeps its Agent key and expiry, refuses another
-   * Agent key with `mcp-recipient-changed` and an expired grant with `mcp-grant-expired`, and returns the next copy.
-   * A state key rotation passes the copy at the replaced version and `previous`, the verified current server.
+   * Only a member's decision that creates access names a new Agent key, expiry and scope. Every later revision passes
+   * the encrypted copy at the current package revision; the core opens it, keeps its Agent key, expiry and scope,
+   * refuses another Agent key with `mcp-recipient-changed` and an expired grant with `mcp-grant-expired`, and returns
+   * the next copy. A state key rotation passes the copy at the replaced version and `previous`, the verified current
+   * server. Only `scopeChange`, a member's decision about an existing grant, names another scope.
    */
-  basis: { kind: 'newDecision'; expiresAt: string | null } | { kind: 'openedScope'; copy: McpObjectEnvelope }
+  basis: { kind: 'newDecision'; expiresAt: string | null; scope: McpScope } | { kind: 'openedScope'; copy: McpObjectEnvelope }
     | { kind: 'rotatedScope'; copy: McpObjectEnvelope; previous: MemberSecretV1 }
+    | { kind: 'scopeChange'; copy: McpObjectEnvelope; scope: McpScope }
 }
 
 /** `YYYY-MM-DDTHH:MM:SSZ`, the only form an MCP document accepts. */
@@ -69,7 +70,6 @@ function canonicalScope(scope: McpScope): McpScope {
 /** Seals the package for the Agent and the members' copy of its scope at the same revision. */
 export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackage {
   const { organizationId, vaultId, server, keyEntry, grantId, packageRevision, agent, vaultSigning, vaultKey, vaultKeyVersion, basis } = input
-  const toolScope = canonicalScope(input.toolScope)
   if (server.secret.entryType !== 'mcp') throw new Error('Entry is not an MCP server')
   if (server.secret.content.auth.kind === 'header' && keyEntry?.entryId !== server.secret.content.auth.keyEntryId) {
     throw new Error('The API key of this MCP server is missing')
@@ -88,14 +88,15 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
   const now = mcpInstant(new Date())
   try {
     const sealed = sealMcpAccessPackage({
-      ...scope, grantId, agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, packageRevision, scope: toolScope,
+      ...scope, grantId, agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, packageRevision,
       mcpRevision: server.revision, encodedMemberSecret: encode(server.secret),
       ...(keyEntry ? { keyEntry: { entryId: keyEntry.entryId, entryRevision: keyEntry.revision, encodedMemberSecret: encode(keyEntry.secret) } } : {}),
       recipientAgentKey: { keySuiteId: agent.keySuiteId, keyVersion: agent.keyVersion, publicKey: fromBase64(agent.publicKey) },
       vaultSigningPublication: vaultSigning.publication, vaultSigningPrivateKey: vaultSigning.privateKey,
-      basis: basis.kind === 'newDecision' ? { kind: 'newDecision' }
+      basis: basis.kind === 'newDecision' ? { kind: 'newDecision', scope: canonicalScope(basis.scope) }
         : basis.kind === 'openedScope' ? { kind: 'openedScope', copy: basis.copy, vaultKey, vaultKeyVersion, now }
-        : { kind: 'rotatedScope', copy: basis.copy, vaultKey, vaultKeyVersion, previous: encode(basis.previous), now },
+        : basis.kind === 'rotatedScope' ? { kind: 'rotatedScope', copy: basis.copy, vaultKey, vaultKeyVersion, previous: encode(basis.previous), now }
+        : { kind: 'scopeChange', copy: basis.copy, vaultKey, vaultKeyVersion, scope: canonicalScope(basis.scope), now },
     })
     if (basis.kind !== 'newDecision') {
       if (!sealed.memberScope) throw new Error('The core returned no members\' copy')
@@ -104,7 +105,7 @@ export function sealMcpGrantPackage(input: McpGrantPackageInput): McpGrantPackag
     return {
       package: sealed.package,
       memberScope: sealMcpGrantScope(vaultKey, { ...scope, grantId, packageRevision, vaultKeyVersion }, {
-        scope: toolScope, stateKeyVersion: material.stateKeyVersion, expiresAt: basis.expiresAt,
+        scope: canonicalScope(basis.scope), stateKeyVersion: material.stateKeyVersion, expiresAt: basis.expiresAt,
         recipient: { agentId: agent.agentId, agentAccessEpoch: agent.accessEpoch, agentKeyVersion: agent.keyVersion, keySuiteId: agent.keySuiteId, publicKey: toBase64Url(fromBase64(agent.publicKey)) },
       }),
     }

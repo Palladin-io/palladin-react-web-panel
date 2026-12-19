@@ -56,7 +56,7 @@ export async function createMcpAccessGrant({ vaultId, entryId, agentId, reviewed
     const entries = await openReviewedMcpEntries(session, entryId, reviewedRevision)
     const grantId = randomUuid()
     const material = sealMcpGrantPackage({
-      ...session, ...entries, grantId, packageRevision: '1', agent, toolScope: scope, basis: { kind: 'newDecision', expiresAt },
+      ...session, ...entries, grantId, packageRevision: '1', agent, basis: { kind: 'newDecision', expiresAt, scope },
     })
     session.assertSession()
     await createMcpGrant(vaultId, entryId, { grantId, agentId, ...material, ...policy })
@@ -84,8 +84,8 @@ export async function changeMcpAccessScope({ vaultId, entryId, grantId, agentId,
     let material: ReturnType<typeof sealMcpGrantPackage>
     try {
       material = sealMcpGrantPackage({
-        ...session, ...entries, grantId, agent, toolScope: scope, packageRevision: nextPackageRevision(shown.packageRevision),
-        basis: { kind: 'openedScope', copy: shown.copy },
+        ...session, ...entries, grantId, agent, packageRevision: nextPackageRevision(shown.packageRevision),
+        basis: { kind: 'scopeChange', copy: shown.copy, scope },
       })
     } catch (error) {
       if (isMcpCryptoError(error, MCP_RECIPIENT_CHANGED)) throw new McpRecipientChangedError(agentId)

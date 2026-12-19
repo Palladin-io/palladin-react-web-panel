@@ -87,7 +87,7 @@ function expectPackage(sealed: McpAccessPackageV1, grantId: string, patch: objec
 const grantRow = (patch: object = {}) => ({
   id: GRANT_ID, vaultId, type: 'mcpAccess', status: 'active', entryId, agentId: AGENT_ID, agentName: 'Deploy Agent', methods: 'Call',
   entryScopes: [], scriptScopes: [], createdAt: '2026-12-01T00:00:00Z', canRevoke: true, canGrantAgain: false, activeCoveringGrantIds: [],
-  mcpScopeKind: 'selected', packageRevision: '4', memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '4'), ...patch,
+  mcpScopeKind: 'selected', packageRevision: '1', memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '1'), ...patch,
 })
 
 function setIndex(revision: string) {
@@ -345,15 +345,15 @@ describe('MCP access in the grants panel', () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Scope changed'))
     const [, , grantId, body] = mocks.changeMcpGrantScope.mock.calls[0]
     expect(grantId).toBe(GRANT_ID)
-    expect(body.expectedPackageRevision).toBe('4')
-    expectPackage(body.package, GRANT_ID, { packageRevision: '5', scopeKind: 'readOnly' })
-    expect(openScope(body.memberScope, GRANT_ID, '5')).toMatchObject({ kind: 'readOnly' })
+    expect(body.expectedPackageRevision).toBe('1')
+    expectPackage(body.package, GRANT_ID, { packageRevision: '2', scopeKind: 'readOnly' })
+    expect(openScope(body.memberScope, GRANT_ID, '2')).toMatchObject({ kind: 'readOnly' })
   }, 30_000)
 
   it('asks to revoke and grant again when the server names another Agent key', async () => {
     const user = userEvent.setup()
     const other = await memberKeyPair()
-    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '4', GRANT_ID, toBase64(other.publicKey)) })], nextCursor: null }, isPending: false, isError: false })
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ memberScope: scopeEnvelope({ kind: 'selected', tools: ['flag-create', 'query-run'] }, '1', GRANT_ID, toBase64(other.publicKey)) })], nextCursor: null }, isPending: false, isError: false })
     show(<OrgGrantsPanel entryId={entryId} />)
     await user.click(await screen.findByRole('button', { name: 'Change scope' }))
     await user.click(screen.getByRole('combobox', { name: 'Tools' }))
@@ -371,10 +371,10 @@ describe('MCP access in the grants panel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   }, 30_000)
 
-  it.each([['another grant', { grantId: '3a5e0000-0000-4000-8000-0000000000af' }], ['an older package', { revision: '3' }]])(
-    'falls back to the kind when the scope belongs to %s, and offers no change', async (_name, { grantId, revision = '4' }: { grantId?: string; revision?: string }) => {
+  it.each([['another grant', { grantId: '3a5e0000-0000-4000-8000-0000000000af' }], ['an older package', { listed: '2' }]])(
+    'falls back to the kind when the scope belongs to %s, and offers no change', async (_name, { grantId, listed = '1' }: { grantId?: string; listed?: string }) => {
     mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({
-      memberScope: scopeEnvelope({ kind: 'selected', tools: ['query-run'] }, revision, grantId),
+      packageRevision: listed, memberScope: scopeEnvelope({ kind: 'selected', tools: ['query-run'] }, '1', grantId),
     })] }, isPending: false, isError: false })
     show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('Selected tools')).toBeInTheDocument()
@@ -383,7 +383,7 @@ describe('MCP access in the grants panel', () => {
   })
 
   it('promises no delete for read and write only when the catalog has no unmarked tool', async () => {
-    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ mcpScopeKind: 'readWrite', memberScope: scopeEnvelope({ kind: 'readWrite' }, '4') })] }, isPending: false, isError: false })
+    mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow({ mcpScopeKind: 'readWrite', memberScope: scopeEnvelope({ kind: 'readWrite' }, '1') })] }, isPending: false, isError: false })
     const { unmount } = show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('Read & write')).toBeInTheDocument()
     unmount()
