@@ -92,6 +92,14 @@ describe('passkey import', () => {
     expect(result.skipped.passkeys).toEqual([{ label: 'Example', reason: 'passkeyInvalid' }])
   })
 
+  it('keeps the notes of a CXF item that holds only a passkey', () => {
+    const result = parseText(JSON.stringify({ version: { major: 1, minor: 0 }, accounts: [{ items: [{ title: 'Example', credentials: [
+      { type: 'note', content: { fieldType: 'string', value: 'recovery at desk' } },
+      { type: 'passkey', credentialId: 'Y3JlZA', rpId: 'login.example.com', username: 'alice', userHandle: 'dXNlci0x', key: es256.privateKey },
+    ] }] }] }))
+    expect(result.entries).toEqual([expect.objectContaining({ type: ENTRY_TYPE_PASSKEY, notes: 'recovery at desk' })])
+  })
+
   it('restores a passkey from a Palladin JSON export with every stored field and its Entry metadata', () => {
     const passkey = passkeyFields(passkeySecret(-49).content as PasskeyContentV1)
     const result = parseText(toPalladinJson([{ id: 'vault', name: 'Vault', entries: [{

@@ -304,8 +304,8 @@ const cxf: JsonProfile = {
             passkeys.push(cxfPasskey(label, credential, item.creationAt))
           }
         }
-        if (passkeys.length === 0 || login.password || login.totp) out.push(login)
-        out.push(...passkeys)
+        if (passkeys.length === 0 || login.password || login.totp) out.push(login, ...passkeys)
+        else out.push(...passkeys.map((passkey) => ({ ...passkey, notes: login.notes })))
       }
     }
     return out
