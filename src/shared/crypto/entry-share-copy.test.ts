@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { entryShareCopySecret, missingEntryShareCopyFields } from './entry-share-copy'
-import { encodeMemberSecret, parseMemberSecret, type EntryShareSnapshot } from '@palladin/crypto'
+import { createEntryShareSnapshot, encodeMemberSecret, parseMemberSecret, type EntryShareSnapshot, type PasskeyContentV1 } from '@palladin/crypto'
+import { passkeySecret } from '../../features/vaults/vault-test-fixtures'
 import fixture from './fixtures/entry-share-v1.json'
 
 const snapshot = fixture.snapshot as EntryShareSnapshot
@@ -86,5 +87,24 @@ describe('Received snapshot to independent Entry', () => {
     expect(secret.content.customFields[0].value).toMatchObject({ secret: 'JBSWY3DPEHPK3PXP', digits: 6 })
     expect(secret.agentFieldAccess[secret.content.customFields[0].id]).toBe('onGrantDerived')
     expect(secret.agentFieldAccess['key.value']).toBe('onGrantValue')
+  })
+
+  it('saves a received passkey as the same key with its notes and custom fields', () => {
+    for (const algorithm of [-7, -49] as const) {
+      const source = passkeySecret(algorithm)
+      const copy = entryShareCopySecret(createEntryShareSnapshot(source), form)
+      const { customFields: _fields, ...passkey } = source.content as PasskeyContentV1
+      expect(copy).toMatchObject({ memberLabel: 'My copy', description: 'Work account', entryType: 'passkey', content: passkey })
+      expect((copy.content as PasskeyContentV1).customFields).toMatchObject([{ label: 'Device', type: 'concealed', value: 'kept' }])
+      expect(copy.agentFieldAccess['passkey.privateKey']).toBe('onGrantRuntime')
+      expect(parseMemberSecret(encodeMemberSecret(copy))).toEqual(copy)
+    }
+  })
+
+  it('refuses a passkey without its private key', () => {
+    const shared = createEntryShareSnapshot(passkeySecret(-7))
+    const partial = { ...shared, fields: shared.fields.filter((field) => field.id !== 'passkey.privateKey') }
+    expect(missingEntryShareCopyFields(shared)).toEqual([])
+    expect(() => entryShareCopySecret(partial, form)).toThrow('Shared copy cannot be saved with these fields')
   })
 })

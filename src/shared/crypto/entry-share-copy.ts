@@ -2,12 +2,13 @@ import { randomUuid } from './random-uuid'
 import { z } from 'zod'
 import {
   parseEntryShareSnapshot, type EntryShareSnapshot, parseOtpauthUri, encodeMemberSecret, type MemberSecretV1,
+  passkeyFromEntryShare,
 } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 
 const requiredFields = {
-  key: [], credential: [], script: ['script.interpreter'],
+  key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
 } as const
 
@@ -58,6 +59,9 @@ export function entryShareCopySecret(snapshot: EntryShareSnapshot, form: EntrySh
       cvv: get('creditCard.cvv'),
       expiryMonth: get('creditCard.expiryMonth') ?? '', expiryYear: get('creditCard.expiryYear') ?? '',
       billingAddress: get('creditCard.billingAddress') }
+    // toMemberSecret writes notes and custom fields from `common`.
+    else if (source.entryType === 'passkey') payload = { ...common, type: 4,
+      passkey: { ...passkeyFromEntryShare(source), notes: null, customFields: [] } }
     else payload = { ...common, type: 2, script: get('script.source') ?? '', refs: [],
       interpreter: z.enum(['bash', 'sh', 'node', 'python']).parse(get('script.interpreter')) }
     const secret = toMemberSecret({ label: choices.title, agentLabel: choices.title, description: get('description'),
