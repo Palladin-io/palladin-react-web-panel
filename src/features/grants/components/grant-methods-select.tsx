@@ -53,7 +53,7 @@ function useRevealWhileOpen(open: boolean, trigger: RefObject<HTMLElement | null
     const previous = scroller.scrollTop
     const behavior: ScrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
     scroller.scrollBy({ top: (top + bottom) / 2 - (view.top + view.bottom) / 2, behavior })
-    restore.current = () => scroller.scrollTo({ top: previous, behavior })
+    restore.current = () => requestAnimationFrame(() => scroller.scrollTo({ top: previous, behavior }))
   }, [open, trigger, list])
 }
 
