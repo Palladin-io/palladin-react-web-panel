@@ -2,7 +2,7 @@ import {
   buildAgentWrappedVaultKey, createAgentDiscoveryMaterial, createVaultProtocolPayload, encodeMemberVaultMetadata,
   ENVELOPE_PURPOSE, fromBase64, fromBase64Url, generateHybridVaultSigningKey, KEY_WRAPPER_PURPOSE, openCurrentMemberSecret,
   openEntryKey, openMemberIndex, openMemberVaultKeyHandle, openMemberVaultMetadata, openVaultAgentMessagePrivateKeyHandle,
-  openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, resealCurrentCanonicalEntry, sealEntryKey,
+  openVaultDerivedKey, openVaultSigningKey, RECIPIENT_KEY_KIND, resealCurrentCanonicalEntry, resealUnsupportedEntryForRotation, sealEntryKey,
   concatBytes, decodeUuid, decryptPresentationAsset, encodeU16, encodeU64, encodeUtf8, encryptPresentationAsset, pinSigningKey,
   PresentationAssetError, sealVaultDerivedEnvelope, sealVaultDerivedKey, sha256Digest, toBase64Url, verifyVaultObjectWithSuite, signVaultSigningKeyContinuity, toBase64, vaultSigningPublication,
   vaultSigningPublicKeyContract, verifyAgentWrappedVaultKey, wrapKeyForRecipient,
@@ -341,40 +341,62 @@ export interface RotationEntryHead {
   entryId: string
   currentRevision: string
   currentKeyVersion: number
+  memberIndex: VaultEnvelopeContract<Record<string, never>>
   memberSecret: VaultEnvelopeContract<{ operation: 1 | 2 | 3 | 4 | 5 }>
+}
+
+/** The current AgentDiscovery of an Entry, as the rotation source returns it. */
+export interface RotationEntryDiscovery {
+  sourceRevision: string
+  envelope: VaultEnvelopeContract<Record<string, never>>
 }
 
 /**
  * Re-encrypts one current Entry head for the target generation at its unchanged
  * revision and key version under its existing Entry DEK, so earlier revisions that
  * share that key version stay readable. The returned Entry key is that DEK
- * re-wrapped under the target Vault key.
+ * re-wrapped under the target Vault key. An Entry of a type this client does not
+ * know is resealed byte for byte by the core without being read.
  */
 export async function reencryptEntryHead(
   keyring: RotationKeyring,
   plan: RotationPlan,
   head: RotationEntryHead,
   currentEntryKey: EntryKeyEnvelope,
-  agentDiscoveryRevision: string | null,
+  discovery: RotationEntryDiscovery | null,
 ): Promise<CanonicalEntryEnvelopes> {
   const coordinates = entryCoordinates(plan, currentEntryKey)
   bound(coordinates.entryId === head.entryId && currentEntryKey.descriptor.keyVersion === head.currentKeyVersion,
     'Entry key does not match the current Entry head')
-  const secret = await openCurrentMemberSecret(currentEntryKey, head.memberSecret, keyring.current.vaultKey,
-    { ...coordinates, revision: head.currentRevision })
+  const expected = { ...coordinates, revision: head.currentRevision }
+  const target = {
+    ...coordinates,
+    revision: head.currentRevision,
+    entryKeyRevision: nextRevision(currentEntryKey.descriptor.resourceRevision),
+    entryKeyVersion: head.currentKeyVersion,
+    // The backend keeps the MemberIndex of a head at the Entry's current revision.
+    memberIndexRevision: head.currentRevision,
+    agentDiscoveryRevision: discovery?.sourceRevision ?? head.currentRevision,
+    vaultKeyVersion: plan.targetEpoch.vaultKeyVersion,
+    vdkVersion: plan.targetEpoch.vdkVersion,
+    memberKeyGeneration: plan.targetMemberKeyGeneration,
+  }
+  const index = await openMemberIndex(currentEntryKey, head.memberIndex, keyring.current.vaultKey, expected)
+  if (index.entryType === 'unsupported') {
+    return resealUnsupportedEntryForRotation(target, {
+      entryKey: currentEntryKey, memberIndex: head.memberIndex, memberSecret: head.memberSecret,
+      revision: head.currentRevision, memberIndexRevision: head.currentRevision,
+      agentDiscovery: discovery?.envelope ?? null, agentDiscoveryRevision: discovery?.sourceRevision,
+    }, {
+      current: { vaultKey: keyring.current.vaultKey, vaultDiscoveryKey: keyring.current.vdk },
+      target: { vaultKey: keyring.target.vaultKey, vaultDiscoveryKey: keyring.target.vdk },
+    })
+  }
+  const secret = await openCurrentMemberSecret(currentEntryKey, head.memberSecret, keyring.current.vaultKey, expected)
   const dek = openEntryKey(currentEntryKey, keyring.current.vaultKey, coordinates)
   try {
-    return await resealCurrentCanonicalEntry({
-      ...coordinates,
-      revision: head.currentRevision,
-      entryKeyRevision: nextRevision(currentEntryKey.descriptor.resourceRevision),
-      entryKeyVersion: head.currentKeyVersion,
-      memberIndexRevision: head.currentRevision,
-      agentDiscoveryRevision: agentDiscoveryRevision ?? head.currentRevision,
-      vaultKeyVersion: plan.targetEpoch.vaultKeyVersion,
-      vdkVersion: plan.targetEpoch.vdkVersion,
-      memberKeyGeneration: plan.targetMemberKeyGeneration,
-    }, secret, dek, keyring.target.vaultKey, keyring.target.vdk, head.memberSecret.descriptor.binding.operation)
+    return await resealCurrentCanonicalEntry(target, secret, dek, keyring.target.vaultKey, keyring.target.vdk,
+      head.memberSecret.descriptor.binding.operation)
   } finally {
     dek.free()
   }
@@ -578,8 +600,11 @@ export const rotationTrialOpen = {
     envelopes: Omit<CanonicalEntryEnvelopes, 'agentDiscovery'>,
   ) {
     const expected = { ...plan.scope, ...head }
-    await openMemberIndex(envelopes.entryKey, envelopes.memberIndex, keyring.target.vaultKey, expected)
-    await openCurrentMemberSecret(envelopes.entryKey, envelopes.memberSecret, keyring.target.vaultKey, expected)
+    const index = await openMemberIndex(envelopes.entryKey, envelopes.memberIndex, keyring.target.vaultKey, expected)
+    // This client cannot parse the MemberSecret of an unknown type; the read-back digest already binds it.
+    if (index.entryType !== 'unsupported') {
+      await openCurrentMemberSecret(envelopes.entryKey, envelopes.memberSecret, keyring.target.vaultKey, expected)
+    }
   },
 
   fullGrant(keyring: RotationKeyring, wrapper: AgentWrappedVaultKeyContract) {

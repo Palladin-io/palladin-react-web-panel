@@ -3,9 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { sealXWingPackageWithRandomness } from '@palladin/crypto-testing'
 import {
-  concatBytes, encodeKeyWrapperContext, encodeUtf8, ENVELOPE_PURPOSE, generateRecipientKeyPairHandle, RECIPIENT_KEY_KIND,
+  concatBytes, createPasskey, encodeKeyWrapperContext, encodeUtf8, ENVELOPE_PURPOSE, generateRecipientKeyPairHandle, RECIPIENT_KEY_KIND,
   recipientFingerprint, sealVaultDerivedEnvelope, sha256Digest, toBase64Url, VAULT_XCHACHA20_POLY1305_V1,
-  type SecretKeyHandle,
+  type MemberSecretV1, type SecretKeyHandle,
 } from '@palladin/crypto'
 
 interface VaultScope {
@@ -45,4 +45,23 @@ export function runHook<T>(hook: () => T) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children)
   return renderHook(hook, { wrapper }).result
+}
+
+/** A passkey MemberSecret with every optional field, a FIDO2 extension and a custom field. */
+export function passkeySecret(algorithm: -7 | -49): MemberSecretV1 {
+  const { content } = createPasskey({ rpId: 'login.example.com', rpName: 'Example', userHandle: 'dXNlci0x', username: 'alice',
+    userDisplayName: 'Alice Example', algorithms: [algorithm], createdAt: '2026-12-16T10:20:30.123Z' })
+  return {
+    schema: 'palladin.member-secret.v1', memberLabel: 'Example', agentLabel: 'Example', discoverable: true,
+    description: 'Work account', icon: { kind: 'glyph', value: 'passkey' }, color: '#60A5FA', entryType: 'passkey',
+    content: { ...content, fido2Extensions: { hmacSecret: { seed: 'cHJmLXNlY3JldA', nested: [1, null, true] } }, notes: 'first',
+      customFields: [{ id: 'custom:55555555-5555-4555-8555-555555555555', label: 'Device', type: 'concealed', value: 'kept' }] },
+    agentFieldAccess: {
+      memberLabel: 'never', agentLabel: 'discovery', description: 'discovery', icon: 'never', color: 'never', entryType: 'discovery',
+      'passkey.credentialId': 'onGrantRuntime', 'passkey.rpId': 'discovery', 'passkey.rpName': 'never',
+      'passkey.userHandle': 'onGrantRuntime', 'passkey.username': 'discovery', 'passkey.userDisplayName': 'never',
+      'passkey.algorithm': 'onGrantRuntime', 'passkey.privateKey': 'onGrantRuntime', 'passkey.createdAt': 'never',
+      'passkey.fido2Extensions': 'never', notes: 'never', 'custom:55555555-5555-4555-8555-555555555555': 'onGrantRuntime',
+    },
+  }
 }

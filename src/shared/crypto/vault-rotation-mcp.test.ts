@@ -25,7 +25,7 @@ describe('a Vault key rotation with an MCP server in the Vault', () => {
     const keyring = { current: { vaultKey: current.vaultKey, vdk: current.vdk }, target: { vaultKey: target.vaultKey, vdk: target.vdk } } as unknown as RotationKeyring
 
     const rotated = await reencryptEntryHead(keyring, plan, {
-      entryId, currentRevision: '3', currentKeyVersion: 1, memberSecret: envelopes.memberSecret,
+      entryId, currentRevision: '3', currentKeyVersion: 1, memberIndex: envelopes.memberIndex, memberSecret: envelopes.memberSecret,
     }, envelopes.entryKey, null)
 
     const coordinates = { organizationId, vaultId, entryId, revision: '3' }
