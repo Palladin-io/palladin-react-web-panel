@@ -7,7 +7,7 @@ import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
 import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 
 const requiredFields = {
-  key: [], credential: [], script: ['script.interpreter'],
+  key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
 } as const
 

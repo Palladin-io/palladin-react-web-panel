@@ -9,7 +9,8 @@ import { SecretInput } from '../../../shared/components/secret-input'
 import { CopyButton } from '../../../shared/components/copy-button'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { Icon } from '../../../shared/components/icon'
-import type { EntryShareField } from '@palladin/crypto'
+import type { EntryShareField, EntryShareSnapshot } from '@palladin/crypto'
+import type { TFunction } from 'i18next'
 import { EntryIcon } from '../components/entry-icon'
 import { normalizeEntryType } from '../../../shared/types/entry-type'
 import { sharingFieldLabel } from './sharing-field-label'
@@ -141,7 +142,8 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
     setExtensionPrepared(true)
     setExtensionUncertain(result !== 'pending')
   }
-  const extensionReady = received && !saved && extensionStatus === 'ready'
+  // Extensions save a received passkey only from CVT-863.
+  const extensionReady = received && !saved && extensionStatus === 'ready' && reception.snapshot?.entryType !== 'passkey'
   const canContinueAccount = !!onContinueToAccount && !canSave
   const hasAction = available && ((reception.phase === 'welcome' && !reception.busy)
     || (reception.phase === 'verification' && supported)
@@ -229,7 +231,7 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
               <p className="share-field-label">{t(`sharing.type.${reception.snapshot.entryType}`)}</p>
             </div>
             <div>
-              {reception.snapshot.fields.map((field) => <ReceivedField key={field.id} field={field} />)}
+              {receivedFields(reception.snapshot, t, i18n.language).map((field) => <ReceivedField key={field.id} field={field} />)}
             </div>
             {received ? linkPolicy : null}
             </div>
@@ -273,11 +275,33 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
   </main>
 }
 
+const DESCRIPTIVE_FIELDS = ['passkey.algorithm', 'passkey.createdAt']
+
+const PASSKEY_SIGNATURES: Record<string, string> = {
+  '-7': 'vault.entries.passkey.signatureStandard',
+  '-49': 'vault.entries.passkey.signaturePostQuantum',
+}
+
+/** A passkey shows what its Entry detail shows; the other fields travel only to the saved copy. */
+function receivedFields(snapshot: EntryShareSnapshot, t: TFunction, language: string): EntryShareField[] {
+  if (snapshot.entryType !== 'passkey') return snapshot.fields
+  const shown = ['passkey.rpId', 'passkey.username', 'passkey.algorithm', 'passkey.createdAt', 'passkey.privateKey']
+  return snapshot.fields.filter((field) => !field.id.startsWith('passkey.') || shown.includes(field.id))
+    .sort((a, b) => order(a.id) - order(b.id))
+    .map((field) => field.id === 'passkey.algorithm' ? { ...field, value: t(PASSKEY_SIGNATURES[field.value] ?? field.value) }
+      : field.id === 'passkey.createdAt' ? { ...field, value: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(field.value)) }
+        : field)
+  function order(id: string) { const index = shown.indexOf(id); return index < 0 ? shown.length : index }
+}
+
 function ReceivedField({ field }: { field: EntryShareField }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(false)
   const label = sharingFieldLabel(field, t)
   const concealed = field.type !== 'text'
+  if (DESCRIPTIVE_FIELDS.includes(field.id)) return <div data-share-field className="share-received-row">
+    <div><span className="share-field-label">{label}</span><span className="share-field-value block">{field.value}</span></div>
+  </div>
   return <div data-share-field className="share-received-row">
     <div className="min-w-0">
     <span className="share-field-label">{label}</span>
