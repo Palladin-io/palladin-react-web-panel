@@ -15,6 +15,8 @@ const input = {
 }
 const es256 = createPasskey({ ...input, algorithms: [-7] }).content
 const mlDsa = createPasskey({ ...input, algorithms: [-49] }).content
+/** A CXF credential's PKCS#8 `key` member. */
+const withKey = (pkcs8: string) => ({ key: pkcs8 })
 
 function bitwardenPasskey(overrides: Record<string, unknown> = {}) {
   return {
@@ -77,7 +79,7 @@ describe('passkey import', () => {
         credentials: [
           { type: 'basic-auth', username: { fieldType: 'string', value: 'alice' }, password: { fieldType: 'concealed-string', value: 'pw' } },
           { type: 'passkey', credentialId: 'Y3JlZA', rpId: 'login.example.com', username: 'alice', userDisplayName: 'Alice',
-            userHandle: 'dXNlci0x', key: mlDsa.privateKey, fido2Extensions: { hmacCredentials: [] } },
+            userHandle: 'dXNlci0x', ...withKey(mlDsa.privateKey), fido2Extensions: { hmacCredentials: [] } },
           { type: 'passkey', credentialId: 'b3RoZXI', rpId: 'login.example.com', username: 'alice', userHandle: 'dXNlci0x', key: 'AAAA' },
         ],
       }] }],
@@ -95,7 +97,7 @@ describe('passkey import', () => {
   it('keeps the notes of a CXF item that holds only a passkey', () => {
     const result = parseText(JSON.stringify({ version: { major: 1, minor: 0 }, accounts: [{ items: [{ title: 'Example', credentials: [
       { type: 'note', content: { fieldType: 'string', value: 'recovery at desk' } },
-      { type: 'passkey', credentialId: 'Y3JlZA', rpId: 'login.example.com', username: 'alice', userHandle: 'dXNlci0x', key: es256.privateKey },
+      { type: 'passkey', credentialId: 'Y3JlZA', rpId: 'login.example.com', username: 'alice', userHandle: 'dXNlci0x', ...withKey(es256.privateKey) },
     ] }] }] }))
     expect(result.entries).toEqual([expect.objectContaining({ type: ENTRY_TYPE_PASSKEY, notes: 'recovery at desk' })])
   })
