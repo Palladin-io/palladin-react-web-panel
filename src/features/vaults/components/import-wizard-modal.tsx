@@ -694,8 +694,7 @@ function skippedCounters(reasons: Record<string, number>): [string, number][] {
 
 /** A passkey usually shares its name with the login to the same service; neither conflicts with the other. */
 function conflictKey(label: string, passkey: boolean): string {
-  const normalized = label.trim().toLowerCase()
-  return passkey ? `passkey:${normalized}` : normalized
+  return `${passkey ? 'passkey' : 'entry'}:${label.trim().toLowerCase()}`
 }
 
 function entryConflictKey(entry: ImportableEntry): string {

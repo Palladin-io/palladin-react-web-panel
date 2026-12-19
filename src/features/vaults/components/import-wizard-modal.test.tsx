@@ -190,6 +190,19 @@ describe('ImportWizardModal', () => {
     expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'GitHub' }], overwrites: [] })
   })
 
+  it('does not match a login named like a prefixed passkey key against that passkey', async () => {
+    existingEntries.data = [{ id: 'passkey-entry', label: 'GitHub', type: ENTRY_TYPE_PASSKEY }]
+    const json = JSON.stringify({ version: 1, vaults: [{ entries: [
+      { name: 'passkey:GitHub', type: 'credential', username: 'octocat', password: 'pw' },
+    ] }] })
+    const { container } = render(<ImportWizardModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File([json], 'palladin.json', { type: 'application/json' }))
+    await screen.findByText('passkey:GitHub')
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'passkey:GitHub' }], overwrites: [] })
+  })
+
   it('adds a conflicting passkey under a new name instead of overwriting the stored one', async () => {
     existingEntries.data = [{ id: 'passkey-entry', label: 'GitHub', type: ENTRY_TYPE_PASSKEY }]
     const { content } = createPasskey({ rpId: 'github.com', rpName: null, userHandle: 'dXNlci0x', username: 'octocat',

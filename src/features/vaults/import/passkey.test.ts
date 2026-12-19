@@ -92,12 +92,18 @@ describe('passkey import', () => {
     expect(result.skipped.passkeys).toEqual([{ label: 'Example', reason: 'passkeyInvalid' }])
   })
 
-  it('restores a passkey from a Palladin JSON export with every stored field', () => {
+  it('restores a passkey from a Palladin JSON export with every stored field and its Entry metadata', () => {
     const passkey = passkeyFields(passkeySecret(-49).content as PasskeyContentV1)
-    const result = parseText(toPalladinJson([{ id: 'vault', name: 'Vault', entries: [
-      { id: 'entry', name: 'Example', type: ENTRY_TYPE_PASSKEY, notes: 'first', passkey: passkey as never },
-    ] }]))
-    expect(result.entries).toEqual([expect.objectContaining({ type: ENTRY_TYPE_PASSKEY, label: 'Example', notes: 'first', passkey })])
+    const result = parseText(toPalladinJson([{ id: 'vault', name: 'Vault', entries: [{
+      id: 'entry', name: 'Example', type: ENTRY_TYPE_PASSKEY, notes: 'first', passkey,
+      description: 'Work account', agentLabel: 'Example login', color: '#60A5FA', discoverable: false,
+      customFields: [{ id: 'f1', label: 'Device', type: 'concealed', value: 'kept' }],
+    }] }]))
+    expect(result.entries).toEqual([expect.objectContaining({
+      type: ENTRY_TYPE_PASSKEY, label: 'Example', notes: 'first', passkey, description: 'Work account',
+      agentLabel: 'Example login', color: '#60A5FA', hiddenFromAgents: true,
+      fields: [expect.objectContaining({ label: 'Device', type: 'concealed', value: 'kept' })],
+    })])
   })
 
   it('never imports an Entry of an unknown type from Palladin JSON as a login', () => {

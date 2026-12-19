@@ -223,10 +223,6 @@ const palladin: JsonProfile = {
       for (const entry of vault.entries) {
         if (!isObject(entry)) continue
         const type = normalizeEntryType(entry.type)
-        if (type === ENTRY_TYPE_PASSKEY) {
-          out.push({ ...palladinPasskey(entry), sourceId: str(entry.id), state: lifecycleState(entry), historical: entry.historical === true })
-          continue
-        }
         out.push({
           ...(type === ENTRY_TYPE_MCP ? { type, mcp: entry } : !isGenericEntryType(type) ? { unsupported: 'unsupportedType' } : { type }),
           sourceId: str(entry.id),
@@ -251,6 +247,7 @@ const palladin: JsonProfile = {
           refs: entry.refs,
           state: lifecycleState(entry),
           historical: entry.historical === true,
+          ...(type === ENTRY_TYPE_PASSKEY ? palladinPasskey(entry) : {}),
         })
       }
     }
