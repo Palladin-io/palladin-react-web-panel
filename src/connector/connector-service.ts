@@ -69,7 +69,8 @@ export class McpConnectorService {
       releaseSignIn: async input => { this.finished.delete(input.flowId); return null },
       listTools: input => listUpstreamTools(this.deps.fetch, this.examinedUrl(input.url), requestHeaders(input.headers)),
     }
-    return operations[op](request).catch((error: unknown) => { throw new McpConnectorError(failureOf(error)) })
+    // Checks of the request may throw at once; they fail the operation like everything else.
+    return Promise.resolve().then(() => operations[op](request)).catch((error: unknown) => { throw new McpConnectorError(failureOf(error)) })
   }
 
   private async detect(url: string): Promise<McpDetection> {
