@@ -1,5 +1,5 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useId, useState, type MouseEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
@@ -26,6 +26,37 @@ export interface GrantMethodsSelectProps {
 
 const WARNING_ICON_CLASS = 'text-[#D4820A] dark:text-[#F0C040]'
 
+function scrollParent(node: HTMLElement): Element {
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el
+  }
+  return document.scrollingElement ?? document.documentElement
+}
+
+// Centres the open list in its scroll container when it does not fit, and scrolls back on close.
+function useRevealWhileOpen(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
+  const restore = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    if (!open) {
+      restore.current?.()
+      restore.current = null
+      return
+    }
+    if (!trigger.current || !list.current) return
+    const scroller = scrollParent(list.current)
+    const isPage = scroller === document.scrollingElement || scroller === document.documentElement
+    const view = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect()
+    const top = trigger.current.getBoundingClientRect().top
+    const bottom = list.current.getBoundingClientRect().bottom
+    if (top >= view.top && bottom <= view.bottom) return
+    const previous = scroller.scrollTop
+    const behavior: ScrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    scroller.scrollBy({ top: (top + bottom) / 2 - (view.top + view.bottom) / 2, behavior })
+    restore.current = () => scroller.scrollTo({ top: previous, behavior })
+  }, [open, trigger, list])
+}
+
 export function GrantMethodsSelect({
   idPrefix,
   value,
@@ -38,6 +69,9 @@ export function GrantMethodsSelect({
   const { t } = useTranslation()
   const listId = useId()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  useRevealWhileOpen(open, triggerRef, listRef)
 
   const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
   const restricted = selectable.length < GRANT_METHODS_DISPLAY_ORDER.length
@@ -94,6 +128,7 @@ export function GrantMethodsSelect({
   const control = (
       <div className="relative">
         <button
+          ref={triggerRef}
           id={`${idPrefix}-methods`}
           type="button"
           role="combobox"
@@ -118,6 +153,7 @@ export function GrantMethodsSelect({
 
         {open && (
           <ul
+            ref={listRef}
             id={listId}
             role="listbox"
             aria-multiselectable="true"
