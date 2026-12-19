@@ -34,9 +34,13 @@ export async function findSignIn(deps: Pick<McpOAuthDeps, 'fetch'>, serverUrl: s
   if (!url) throw new McpUpstreamError('invalid-url')
   let mismatch = false
   let onlyMissing = challengeParameter(challenge, 'resource_metadata') === null
+  let unreachable = false
   for (const candidate of protectedResourceMetadataUrls(url, challenge)) {
     // One address that fails must not hide the others, but only a plain 404 proves that there is no document.
-    const answer = await readMetadata(deps.fetch, candidate.href, signal).catch(() => ({ status: 0, document: null }))
+    const answer = await readMetadata(deps.fetch, candidate.href, signal).catch((error: unknown) => {
+      if (error instanceof McpUpstreamError && error.code === 'unreachable') unreachable = true
+      return { status: 0, document: null }
+    })
     signal?.throwIfAborted()
     const document = answer.document && readResourceMetadata(serverUrl, candidate.href, answer.document)
     if (document && document !== 'mismatch') return document
@@ -44,6 +48,8 @@ export async function findSignIn(deps: Pick<McpOAuthDeps, 'fetch'>, serverUrl: s
     if (answer.status !== 404) onlyMissing = false
   }
   if (mismatch) throw new McpOAuthError('mcp-resource-mismatch')
+  // A page cannot tell CORS from a network failure: such a server may still sign in where nothing blocks the answer.
+  if (unreachable) throw new McpUpstreamError('unreachable')
   if (!onlyMissing) throw new McpOAuthError('unavailable')
   // A server without the document: only its own origin may then be the authorization server, and it must say so itself.
   const issuer = url.origin

@@ -38,10 +38,12 @@ export interface McpConnectorOperations {
   beginSignIn: { request: { url: string }; result: { flowId: string; authorizationUrl: string } }
   /** The address the provider sent the window back to. */
   completeSignIn: { request: { flowId: string; callbackUrl: string }; result: McpSignedIn }
-  /** Hands the tokens over once, to be sealed at once; the connector forgets them. */
+  /** Hands the tokens over to be sealed at once. The connector can still end the sign-in until it is released. */
   takeTokenState: { request: { flowId: string }; result: McpTokenStateV1 }
-  /** Ends a sign-in nobody will save. */
+  /** Ends a sign-in nobody will save, also one still being completed, before it answers. */
   discardSignIn: { request: { flowId: string }; result: null }
+  /** The tokens may belong to a stored server now: forgotten without ending the sign-in. */
+  releaseSignIn: { request: { flowId: string }; result: null }
   /** `headers` carry the key and the extra headers; they go to `url` alone. */
   listTools: { request: { url: string; headers: Record<string, string> }; result: McpToolPages }
 }

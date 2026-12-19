@@ -1,4 +1,5 @@
 import type { McpTokenStateV1 } from '@palladin/crypto'
+import { HTTPError } from 'ky'
 import { sealEntryShareCopy } from '../../../../shared/crypto/entry-share-copy-encryption'
 import { newMcpKeySecret, newMcpServerSecret, sealNewMcpObjects, type McpSubmissionPayload } from '../../../../shared/crypto/mcp-create'
 import type { McpSignedIn } from '../../../../shared/mcp-connector/protocol'
@@ -42,6 +43,20 @@ export async function saveConnectedMcpServer({ vaultId, name, server, catalog, c
     ...sealNewMcpObjects(secret, { organizationId, vaultId, entryId }, { catalog, ...(connection.kind === 'oauth' ? { tokenState: connection.tokenState } : {}) }),
   }
   assertSession(privateKey)
-  await createMcpServer(vaultId, body)
+  try {
+    await createMcpServer(vaultId, body)
+  } catch (error) {
+    // Only a clear refusal proves that nothing was stored; anything else may hide a saved server.
+    const refused = error instanceof HTTPError && error.response.status < 500 && error.response.status !== 429
+    throw refused ? error : new McpSaveOutcomeUnknownError()
+  }
   return entryId
+}
+
+/** The server may have been stored with these tokens, so they must not be ended. */
+export class McpSaveOutcomeUnknownError extends Error {
+  constructor() {
+    super('The MCP server may have been saved')
+    this.name = 'McpSaveOutcomeUnknownError'
+  }
 }

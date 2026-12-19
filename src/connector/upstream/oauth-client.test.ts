@@ -48,14 +48,14 @@ describe('finding the sign-in of a server', () => {
       await expect(code(findSignIn(deps, MCP_URL, 'Bearer'))).resolves.toBe('unavailable')
     })
     it.each([
-      ['a server error', () => new Response(null, { status: 500 })],
-      ['a broken document', () => new Response('<html>', { status: 200 })],
-      ['a redirect to a missing page', () => new Response(null, { status: 302, headers: { location: '/gone' } })],
-      ['a network error', () => { throw new TypeError('Failed to fetch'); }],
-    ])('does not take %s for a missing document', async (_name, reply) => {
+      ['a server error', () => new Response(null, { status: 500 }), 'unavailable'],
+      ['a broken document', () => new Response('<html>', { status: 200 }), 'unavailable'],
+      ['a redirect to a missing page', () => new Response(null, { status: 302, headers: { location: '/gone' } }), 'unreachable'],
+      ['a network error', () => { throw new TypeError('Failed to fetch') }, 'unreachable'],
+    ])('does not take %s for a missing document', async (_name, reply, expected) => {
       provider.once('GET /.well-known/oauth-protected-resource', reply)
       provider.once(METADATA, Response.json(own))
-      await expect(code(findSignIn(deps, MCP_URL, 'Bearer'))).resolves.toBe('unavailable')
+      await expect(code(findSignIn(deps, MCP_URL, 'Bearer'))).resolves.toBe(expected)
       expect(provider.sent('/.well-known/oauth-authorization-server')).toEqual([])
     })
     it('does not apply when the challenge names a document', async () => {

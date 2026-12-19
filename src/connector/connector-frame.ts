@@ -2,7 +2,7 @@
 import { MCP_CONNECTOR_HELLO, type McpConnectorOperation, type McpConnectorRequest, type McpConnectorResponse } from '../shared/mcp-connector/protocol'
 import { McpConnectorError, type McpConnectorService } from './connector-service'
 
-const OPERATIONS: readonly McpConnectorOperation[] = ['detect', 'beginSignIn', 'completeSignIn', 'takeTokenState', 'discardSignIn', 'listTools']
+const OPERATIONS: readonly McpConnectorOperation[] = ['detect', 'beginSignIn', 'completeSignIn', 'takeTokenState', 'discardSignIn', 'releaseSignIn', 'listTools']
 
 export function acceptPanel(frame: Window, panelOrigin: string, service: Promise<McpConnectorService>): () => void {
   const onMessage = (event: MessageEvent) => {

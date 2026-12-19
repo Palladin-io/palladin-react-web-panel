@@ -45,6 +45,8 @@ export class McpConnectorService {
   private readonly deps: McpConnectorDeps
   private readonly waiting = new Map<string, WaitingSignIn>()
   private readonly finished = new Map<string, FinishedSignIn>()
+  /** Exchanges in flight; a discard waits for them, so no token it ends can appear afterwards. */
+  private readonly completing = new Map<string, Promise<unknown>>()
 
   constructor(deps: McpConnectorDeps) {
     this.deps = deps
@@ -54,9 +56,10 @@ export class McpConnectorService {
     const operations: { [O in McpConnectorOperation]: (request: McpConnectorOperations[O]['request']) => Promise<McpConnectorOperations[O]['result']> } = {
       detect: input => this.detect(input.url),
       beginSignIn: input => this.beginSignIn(input.url),
-      completeSignIn: input => this.completeSignIn(input.flowId, input.callbackUrl),
+      completeSignIn: input => this.completing.get(input.flowId) ? Promise.reject(new McpOAuthError('cancelled')) : this.completeSignIn(input.flowId, input.callbackUrl),
       takeTokenState: input => this.takeTokenState(input.flowId),
       discardSignIn: input => this.discardSignIn(input.flowId),
+      releaseSignIn: async input => { this.finished.delete(input.flowId); return null },
       listTools: input => listUpstreamTools(this.deps.fetch, serverUrl(input.url), input.headers),
     }
     return operations[op](request).catch((error: unknown) => { throw new McpConnectorError(failureOf(error)) })
@@ -108,7 +111,13 @@ export class McpConnectorService {
     }
   }
 
-  private async completeSignIn(flowId: string, callbackUrl: string): Promise<McpSignedIn> {
+  private completeSignIn(flowId: string, callbackUrl: string): Promise<McpSignedIn> {
+    const completion = this.exchange(flowId, callbackUrl)
+    this.completing.set(flowId, completion)
+    return completion.finally(() => this.completing.delete(flowId))
+  }
+
+  private async exchange(flowId: string, callbackUrl: string): Promise<McpSignedIn> {
     const waiting = this.waiting.get(flowId)
     if (!waiting) throw new McpOAuthError('cancelled')
     waiting.callback.resolve(callbackUrl)
@@ -139,12 +148,12 @@ export class McpConnectorService {
   private async takeTokenState(flowId: string): Promise<McpTokenStateV1> {
     const finished = this.finished.get(flowId)
     if (!finished) throw new McpOAuthError('cancelled')
-    this.finished.delete(flowId)
     return finished.tokens
   }
 
   private async discardSignIn(flowId: string): Promise<null> {
     this.forget(flowId, new McpOAuthError('cancelled'))
+    await this.completing.get(flowId)?.catch(() => undefined)
     const finished = this.finished.get(flowId)
     this.finished.delete(flowId)
     if (finished) await revokeSignIn(this.oauth(null), finished.server, finished.tokens)

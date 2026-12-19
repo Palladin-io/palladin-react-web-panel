@@ -13,7 +13,8 @@ vi.mock('../../api/vault-api', () => ({ issueEntryCreationChallenges: mocks.chal
 vi.mock('../../../../shared/crypto/entry-share-copy-encryption', () => ({ sealEntryShareCopy: mocks.seal }))
 vi.mock('../mcp-api', () => ({ createMcpServer: mocks.create }))
 
-import { saveConnectedMcpServer } from './save-connected-mcp-server'
+import { McpSaveOutcomeUnknownError, saveConnectedMcpServer } from './save-connected-mcp-server'
+import { HTTPError } from 'ky'
 
 const { organizationId, vaultId } = { ...MCP_SCOPE, organizationId: '00000000-0000-4000-8000-000000000001' }
 const SERVER = { url: 'https://mcp.example.com/mcp', host: 'mcp.example.com', extraHeaders: [{ name: 'X-Region', value: 'eu' }] }
@@ -74,5 +75,18 @@ describe('saving a server connected in the browser', () => {
       signedIn: { issuer: 'https://auth.example.com', resource: 'https://other.example.com/mcp', scopes: ['mcp'], subject: null, accountLabel: null },
     } })).rejects.toThrow('mcp-resource-mismatch')
     expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('tells a refusal from an answer that may hide a stored server', async () => {
+    const save = () => saveConnectedMcpServer({ vaultId, name: 'Analytics', server: SERVER, catalog: CATALOG, connection: {
+      kind: 'apiKey', headerName: 'X-Api-Key', prefix: '', value: 'synthetic-key', keyLabel: 'Analytics API key',
+    } })
+    const refusal = new HTTPError(new Response(null, { status: 409 }), new Request('https://api.example.invalid'), {} as never)
+    mocks.create.mockRejectedValueOnce(refusal)
+    await expect(save()).rejects.toBe(refusal)
+    for (const lost of [new TypeError('Failed to fetch'), new HTTPError(new Response(null, { status: 502 }), new Request('https://api.example.invalid'), {} as never)]) {
+      mocks.create.mockRejectedValueOnce(lost)
+      await expect(save()).rejects.toBeInstanceOf(McpSaveOutcomeUnknownError)
+    }
   })
 })

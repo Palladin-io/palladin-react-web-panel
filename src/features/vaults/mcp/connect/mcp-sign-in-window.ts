@@ -17,16 +17,20 @@ export function openMcpSignInWindow(browser: Window = window): McpSignInWindow |
   if (!popup) return null
   const channel = new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL)
   const expected = `${browser.location.origin}${MCP_WEB_CALLBACK_PATH}?`
+  // Another tab may sign in at the same time; only the answer to this window's own request is taken.
+  let state: string | null = null
   const answer = new Promise<string>((resolve) => {
     channel.onmessage = ({ data }: MessageEvent<{ callbackUrl?: unknown }>) => {
       const url = data?.callbackUrl
-      if (typeof url === 'string' && url.startsWith(expected)) resolve(url)
+      if (state !== null && typeof url === 'string' && url.startsWith(expected) && new URL(url).searchParams.get('state') === state) resolve(url)
     }
   })
   return {
     show: (authorizationUrl) => {
-      if (new URL(authorizationUrl).protocol !== 'https:') throw new Error('Sign-in page is not https')
-      popup.location.href = authorizationUrl
+      const page = new URL(authorizationUrl)
+      if (page.protocol !== 'https:') throw new Error('Sign-in page is not https')
+      state = page.searchParams.get('state')
+      popup.location.href = page.href
     },
     answer,
     close: () => {

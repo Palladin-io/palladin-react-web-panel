@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MCP_WEB_CALLBACK_CHANNEL } from '../../../../shared/mcp-connector/protocol'
 import { McpConnectError, type McpTransport } from '../connect/mcp-connector'
+import { McpSaveOutcomeUnknownError } from '../connect/save-connected-mcp-server'
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), handOver: vi.fn(), toastSuccess: vi.fn() }))
-vi.mock('../connect/save-connected-mcp-server', () => ({ saveConnectedMcpServer: mocks.save }))
+vi.mock('../connect/save-connected-mcp-server', async (original) => ({ ...await original<object>(), saveConnectedMcpServer: mocks.save }))
 vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
 vi.mock('../../../../shared/hooks/use-website-icon', () => ({ useWebsiteIcon: () => null }))
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }))
@@ -53,7 +54,8 @@ async function openForm(url = MCP_URL) {
   render(<QueryClientProvider client={new QueryClient()}>
     <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={onClose} connector={async () => transport} />
   </QueryClientProvider>)
-  await user.type(screen.getByRole('textbox', { name: 'URL or JSON configuration' }), url)
+  await user.click(screen.getByRole('textbox', { name: 'URL or JSON configuration' }))
+  await user.paste(url)
   await user.click(screen.getByRole('button', { name: 'Connect' }))
   return { user, onClose }
 }
@@ -78,15 +80,41 @@ describe('connecting an MCP server in the browser', () => {
     }))
   })
 
-  it('ignores an answer for another address on the channel', async () => {
+  it('ignores an answer for another address or another sign-in on the channel', async () => {
     const { user } = await openForm()
     await user.click(await screen.findByRole('button', { name: 'Sign in' }))
-    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: 'https://evil.example.invalid/oauth/mcp/web-callback?code=c' })
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: 'https://evil.example.invalid/oauth/mcp/web-callback?code=c&state=s' })
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=other-tab` })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls.some(({ op }) => op === 'completeSignIn')).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } })
     expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('ends the sign-in after a refused save, and keeps it when the server may have been stored', async () => {
+    for (const [error, settled] of [[new Error('refused'), 'discardSignIn'], [new McpSaveOutcomeUnknownError(), 'releaseSignIn']] as const) {
+      calls = []
+      mocks.save.mockRejectedValueOnce(error)
+      const { user } = await openForm()
+      await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+      await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+      new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+      await user.click(await screen.findByRole('button', { name: 'Save Entry' }))
+      expect(await screen.findByText('Could not save the server.')).toBeInTheDocument()
+      expect(calls.at(-1)).toEqual({ op: settled, request: { flowId: 'flow-1' } })
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
+  it('keeps a pasted Basic scheme with its key', async () => {
+    answers.detect = { kind: 'apiKey' }
+    const { user } = await openForm(JSON.stringify({ mcpServers: { analytics: { url: MCP_URL, headers: { Authorization: 'Basic c3ludGhldGlj' } } } }))
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
+    await waitFor(() => expect(calls.some(({ op }) => op === 'listTools')).toBe(true))
+    expect(calls.find(({ op }) => op === 'listTools')?.request).toEqual({ url: MCP_URL, headers: { Authorization: 'Basic c3ludGhldGlj' } })
   })
 
   it('tests a typed key before it saves the server with a new Key Entry', async () => {

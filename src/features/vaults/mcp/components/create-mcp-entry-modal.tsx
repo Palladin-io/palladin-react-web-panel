@@ -54,7 +54,8 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
     if (!server) { setError(mcpInputError(input, parsed)); return }
     if (!connector) { setIsConnecting(true); return }
     setName(suggestedName)
-    setKeyValue(server.auth?.secret ?? '')
+    // The pasted scheme stays with the key, so `Basic` is not taken for a bearer token.
+    setKeyValue(server.auth?.secret ? server.auth.prefix + server.auth.secret : '')
     setKeyHeader(server.auth?.headerName ?? server.keyHeaderCandidates[0] ?? 'Authorization')
     void connect.detect()
   }
@@ -106,7 +107,8 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
             <FeedbackSlot visible={error !== null} color="red">{error ? t(`mcp.create.error.${error}`) : null}</FeedbackSlot>
           </div>
           {parsed.servers.length > 1 ? (
-            <FormSelect id="mcp-entry-server" label={t('mcp.detail.server')} value={String(serverIndex)} onChange={(event) => setServerIndex(Number(event.target.value))}>
+            <FormSelect id="mcp-entry-server" label={t('mcp.detail.server')} value={String(serverIndex)} disabled={step.kind !== 'idle'}
+              onChange={(event) => setServerIndex(Number(event.target.value))}>
               {parsed.servers.map((item, index) => <option key={item.name} value={String(index)}>{item.name}</option>)}
             </FormSelect>
           ) : null}
