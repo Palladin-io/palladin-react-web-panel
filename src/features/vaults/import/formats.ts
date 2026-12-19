@@ -22,6 +22,7 @@ export const FORMAT_NAMES: Record<ImportFormat, string> = {
   'roboform-csv': 'RoboForm (CSV)',
   'protonpass-json': 'Proton Pass (JSON / ZIP)',
   'palladin-json': 'Palladin (JSON)',
+  'cxf-json': 'FIDO CXF (JSON)',
   'palladin-csv': 'Palladin (CSV)',
   manual: 'Custom CSV (manual mapping)',
 }

@@ -9,6 +9,7 @@ import { Icon } from '../../../shared/components/icon'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { analytics } from '../../../shared/lib/analytics'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
+import type { PasskeySkipReason } from '../../../shared/crypto/passkey-import'
 import {
   applyColumnMapping,
   formatName,
@@ -45,6 +46,15 @@ const SKIPPED_REASON_LABEL: Record<string, string> = {
   historical: 'vault.import.countSkippedHistorical',
   script: 'vault.import.countSkippedScript',
   unsupportedType: 'vault.import.countSkippedUnsupported',
+  passkeyAlgorithm: 'vault.import.countSkippedPasskey',
+  passkeyCounter: 'vault.import.countSkippedPasskey',
+  passkeyInvalid: 'vault.import.countSkippedPasskey',
+}
+
+const SKIPPED_PASSKEY_REASON: Record<PasskeySkipReason, string> = {
+  passkeyAlgorithm: 'vault.import.passkeyAlgorithm',
+  passkeyCounter: 'vault.import.passkeyCounter',
+  passkeyInvalid: 'vault.import.passkeyInvalid',
 }
 type Step = 'upload' | 'preview' | 'importing' | 'done'
 
@@ -110,15 +120,14 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     // projection. Plaintext labels must not be required from the backend.
     for (const item of decryptedVault?.entries.values() ?? []) {
       const label = item.payload?.memberLabel?.trim()
-      // A passkey often shares its name with the login to the same service, and an import never replaces it.
-      if (label && item.payload?.entryType !== 'passkey') map.set(label.toLowerCase(), item.entryId)
+      if (label) map.set(conflictKey(label, item.payload?.entryType === 'passkey'), item.entryId)
     }
     for (const item of entriesQuery.data ?? []) {
       // The canonical zero-knowledge list intentionally does not expose a
       // plaintext label. Older/local responses may still contain one, so only
       // use it for conflict matching when it is actually present.
       const label = typeof item.label === 'string' ? item.label.trim() : ''
-      if (label && item.type !== ENTRY_TYPE_PASSKEY) map.set(label.toLowerCase(), item.id)
+      if (label) map.set(conflictKey(label, item.type === ENTRY_TYPE_PASSKEY), item.id)
     }
     return map
   }, [decryptedVault, entriesQuery.data])
@@ -129,7 +138,7 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
   )
 
   const conflictCount = useMemo(
-    () => entries.filter((e) => existingLabels.has(e.label.trim().toLowerCase())).length,
+    () => entries.filter((e) => existingLabels.has(entryConflictKey(e))).length,
     [entries, existingLabels],
   )
 
@@ -162,18 +171,18 @@ function ImportWizardBody({ vault, onClose }: { vault: Vault; onClose: () => voi
     const overwrites: ImportOverwrite[] = []
     const used = new Set(existingByLabel.keys())
     for (const entry of entries) {
-      const key = entry.label.trim().toLowerCase()
-      const existingId = existingByLabel.get(key)
+      const existingId = existingByLabel.get(entryConflictKey(entry))
       if (!existingId) {
         creates.push(entry)
         continue
       }
       if (strategy === 'skip') continue
-      if (strategy === 'overwrite') {
+      // Overwriting a passkey would destroy its key, so a conflicting passkey is always added under a new name.
+      if (strategy === 'overwrite' && entry.type !== ENTRY_TYPE_PASSKEY) {
         overwrites.push({ entryId: existingId, entry })
         continue
       }
-      const renamed = uniqueLabel(entry.label, used)
+      const renamed = uniqueLabel(entry.label, entry.type === ENTRY_TYPE_PASSKEY, used)
       creates.push({ ...entry, label: renamed })
     }
     return { creates, overwrites }
@@ -470,24 +479,22 @@ function PreviewStep({
         {archivedCount > 0 ? (
           <Counter color="var(--cv-t2)" label={t('vault.import.countArchived')} value={archivedCount} />
         ) : null}
-        {Object.entries(skipped.reasons).map(([reason, count]) => (
-          <Counter
-            key={reason}
-            color="var(--cv-t3)"
-            label={t(SKIPPED_REASON_LABEL[reason] ?? 'vault.import.countSkipped')}
-            value={count}
-          />
+        {skippedCounters(skipped.reasons).map(([label, count]) => (
+          <Counter key={label} color="var(--cv-t3)" label={t(label)} value={count} />
         ))}
       </div>
 
-      {entries.length > 0 ? (
+      {entries.length > 0 || skipped.passkeys ? (
         <ul className="flex max-h-[15rem] flex-col gap-1 overflow-y-auto">
           {entries.slice(0, 200).map((entry, i) => (
             <EntryPreviewRow
               key={i}
               entry={entry}
-              conflict={existingLabels.has(entry.label.trim().toLowerCase())}
+              conflict={existingLabels.has(entryConflictKey(entry))}
             />
+          ))}
+          {skipped.passkeys?.map((item, i) => (
+            <SkippedPasskeyRow key={`skipped-${i}`} label={item.label} reason={t(SKIPPED_PASSKEY_REASON[item.reason])} />
           ))}
         </ul>
       ) : (
@@ -609,9 +616,26 @@ function EntryPreviewRow({ entry, conflict }: { entry: ImportableEntry; conflict
         {entry.type === ENTRY_TYPE_MCP ? null : entry.password || entry.value ? (
           <Icon name="password" size={13} className="text-[var(--cv-t3)]" />
         ) : null}
+        {entry.type === ENTRY_TYPE_PASSKEY ? <Badge>{t('entries.type.passkey')}</Badge> : null}
         {entry.type !== ENTRY_TYPE_MCP && entry.totp ? <Badge>{t('vault.import.badgeTotp')}</Badge> : null}
         {entry.notes ? <Icon name="sticky_note_2" size={13} className="text-[var(--cv-t3)]" /> : null}
         {conflict ? <Badge amber>{t('vault.import.badgeConflict')}</Badge> : null}
+      </div>
+    </li>
+  )
+}
+
+function SkippedPasskeyRow({ label, reason }: { label: string; reason: string }) {
+  const { t } = useTranslation()
+  return (
+    <li className="flex items-center gap-2 rounded-lg bg-[var(--cv-card-bg)] px-2.5 py-1.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-ui font-medium text-[var(--cv-t3)]">{label}</p>
+        <p className="truncate text-micro text-[var(--cv-t3)]">{reason}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Badge>{t('entries.type.passkey')}</Badge>
+        <Badge amber>{t('vault.import.badgeSkipped')}</Badge>
       </div>
     </li>
   )
@@ -658,14 +682,34 @@ function ConflictStrategyPicker({
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/** Skip reasons that share a label (the passkey reasons) are counted together. */
+function skippedCounters(reasons: Record<string, number>): [string, number][] {
+  const counters = new Map<string, number>()
+  for (const [reason, count] of Object.entries(reasons)) {
+    const label = SKIPPED_REASON_LABEL[reason] ?? 'vault.import.countSkipped'
+    counters.set(label, (counters.get(label) ?? 0) + count)
+  }
+  return [...counters]
+}
+
+/** A passkey usually shares its name with the login to the same service; neither conflicts with the other. */
+function conflictKey(label: string, passkey: boolean): string {
+  const normalized = label.trim().toLowerCase()
+  return passkey ? `passkey:${normalized}` : normalized
+}
+
+function entryConflictKey(entry: ImportableEntry): string {
+  return conflictKey(entry.label, entry.type === ENTRY_TYPE_PASSKEY)
+}
+
 /** Append " (2)", " (3)"… until the label is unique within `used`; records it. */
-function uniqueLabel(base: string, used: Set<string>): string {
+function uniqueLabel(base: string, passkey: boolean, used: Set<string>): string {
   let counter = 2
   let candidate = `${base} (${counter})`
-  while (used.has(candidate.trim().toLowerCase())) {
+  while (used.has(conflictKey(candidate, passkey))) {
     counter += 1
     candidate = `${base} (${counter})`
   }
-  used.add(candidate.trim().toLowerCase())
+  used.add(conflictKey(candidate, passkey))
   return candidate
 }
