@@ -157,7 +157,7 @@ export function GrantMethodsSelect({
             id={listId}
             role="listbox"
             aria-multiselectable="true"
-            className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto
+            className="absolute left-0 right-0 top-full z-20 mt-1 max-h-[70vh] overflow-y-auto
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
