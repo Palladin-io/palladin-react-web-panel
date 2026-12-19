@@ -1,5 +1,6 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
@@ -26,35 +27,32 @@ export interface GrantMethodsSelectProps {
 
 const WARNING_ICON_CLASS = 'text-[#D4820A] dark:text-[#F0C040]'
 
-function scrollParent(node: HTMLElement): Element {
-  for (let el = node.parentElement; el; el = el.parentElement) {
-    const { overflowY } = getComputedStyle(el)
-    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el
-  }
-  return document.scrollingElement ?? document.documentElement
-}
-
-// Centres the open list in its scroll container when it does not fit, and scrolls back on close.
-function useRevealWhileOpen(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
-  const restore = useRef<(() => void) | null>(null)
+// Opens towards the side with more room (upwards near the bottom of a dialog) and never leaves the viewport.
+function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
+  const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' })
   useLayoutEffect(() => {
-    if (!open) {
-      restore.current?.()
-      restore.current = null
-      return
+    if (!open) return
+    const place = () => {
+      const rect = trigger.current?.getBoundingClientRect()
+      if (!rect || !list.current) return
+      const below = window.innerHeight - rect.bottom - 12
+      const above = rect.top - 12
+      const up = list.current.scrollHeight > below && above > below
+      setStyle({
+        position: 'fixed', left: rect.left, width: rect.width, maxHeight: up ? above : below,
+        ...(up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      })
     }
-    if (!trigger.current || !list.current) return
-    const scroller = scrollParent(list.current)
-    const isPage = scroller === document.scrollingElement || scroller === document.documentElement
-    const view = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect()
-    const top = trigger.current.getBoundingClientRect().top
-    const bottom = list.current.getBoundingClientRect().bottom
-    if (top >= view.top && bottom <= view.bottom) return
-    const previous = scroller.scrollTop
-    const behavior: ScrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    scroller.scrollBy({ top: (top + bottom) / 2 - (view.top + view.bottom) / 2, behavior })
-    restore.current = () => requestAnimationFrame(() => scroller.scrollTo({ top: previous, behavior }))
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+      setStyle({ position: 'fixed', visibility: 'hidden' })
+    }
   }, [open, trigger, list])
+  return style
 }
 
 export function GrantMethodsSelect({
@@ -71,7 +69,7 @@ export function GrantMethodsSelect({
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  useRevealWhileOpen(open, triggerRef, listRef)
+  const listStyle = useListPlacement(open, triggerRef, listRef)
 
   const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
   const restricted = selectable.length < GRANT_METHODS_DISPLAY_ORDER.length
@@ -151,13 +149,14 @@ export function GrantMethodsSelect({
           <Icon name="expand_more" size={16} color="var(--cv-t3)" />
         </div>
 
-        {open && (
+        {open && createPortal(
           <ul
             ref={listRef}
             id={listId}
             role="listbox"
             aria-multiselectable="true"
-            className="absolute left-0 right-0 top-full z-20 mt-1 max-h-[70vh] overflow-y-auto
+            style={listStyle}
+            className="z-[100] overflow-y-auto
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
@@ -200,7 +199,8 @@ export function GrantMethodsSelect({
                 </li>
               )
             })}
-          </ul>
+          </ul>,
+          document.body,
         )}
       </div>
   )
