@@ -1,8 +1,9 @@
-import { MCP_WEB_CALLBACK_CHANNEL, MCP_WEB_CALLBACK_PATH } from '../../../../shared/mcp-connector/protocol'
+import { MCP_WEB_CALLBACK_CHANNEL, MCP_WEB_CALLBACK_PATH, type McpSignInPage } from '../../../../shared/mcp-connector/protocol'
+import { McpConnectError } from './mcp-connector'
 
 export interface McpSignInWindow {
   /** Sends the window to the provider; only an `https:` page, never a script on this origin. */
-  show(authorizationUrl: string): void
+  show(page: Omit<McpSignInPage, 'flowId'>): void
   /** The address the provider sent the window back to. */
   answer: Promise<string>
   close(): void
@@ -17,19 +18,28 @@ export function openMcpSignInWindow(browser: Window = window): McpSignInWindow |
   if (!popup) return null
   const channel = new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL)
   const expected = `${browser.location.origin}${MCP_WEB_CALLBACK_PATH}?`
-  // Another tab may sign in at the same time; only the answer to this window's own request is taken.
-  let state: string | null = null
-  const answer = new Promise<string>((resolve) => {
+  let request: { state: string; issuer: string; issRequired: boolean } | null = null
+  const answer = new Promise<string>((resolve, reject) => {
     channel.onmessage = ({ data }: MessageEvent<{ callbackUrl?: unknown }>) => {
       const url = data?.callbackUrl
-      if (state !== null && typeof url === 'string' && url.startsWith(expected) && new URL(url).searchParams.get('state') === state) resolve(url)
+      if (!request || typeof url !== 'string' || !url.startsWith(expected)) return
+      const parameters = new URL(url).searchParams
+      const states = parameters.getAll('state')
+      // Another tab may sign in at the same time; only the answer to this window's own request is taken.
+      if (states.length !== 1 || states[0] !== request.state) return
+      // This request's answer from another provider is a mix-up: it never reaches the connector.
+      const issuers = parameters.getAll('iss')
+      const issuerOk = issuers.length === 0 ? !request.issRequired : issuers.length === 1 && issuers[0] === request.issuer
+      if (issuerOk) resolve(url)
+      else reject(new McpConnectError('sign-in-unsupported'))
     }
   })
   return {
-    show: (authorizationUrl) => {
+    show: ({ authorizationUrl, issuer, issRequired }) => {
       const page = new URL(authorizationUrl)
-      if (page.protocol !== 'https:') throw new Error('Sign-in page is not https')
-      state = page.searchParams.get('state')
+      const state = page.searchParams.get('state')
+      if (page.protocol !== 'https:' || !state) throw new Error('Sign-in page is not https')
+      request = { state, issuer, issRequired }
       popup.location.href = page.href
     },
     answer,

@@ -96,11 +96,17 @@ test('the web sign-in window only hands the answer to the panel and drops it, ne
   assert.deepEqual(page.match(/<script[^>]*>/g), ['<script src="/oauth/mcp/web-callback.js">']);
   assert.doesNotMatch(page, /<link|<img|<form|http/i);
   const script = await readFile(new URL('../public/oauth/mcp/web-callback.js', import.meta.url), 'utf8');
+  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8');
   assert.match(script, /^window\.opener = null$/m);
   assert.match(script, /new BroadcastChannel\('palladin-mcp-web-callback'\)/);
   assert.match(script, /history\.replaceState\(null, '', location\.pathname\)/);
   assert.doesNotMatch(script, /fetch|XMLHttpRequest|postMessage\(.*opener|localStorage|sessionStorage/);
-  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8');
+  // It never acts on the answer: no parameter is read, and the address is cleared before the answer leaves the page.
+  assert.doesNotMatch(script, /searchParams|URLSearchParams|\.get\(|location\.(search|hash)\s*[^|)\s]/);
+  assert.ok(script.indexOf('history.replaceState') < script.indexOf('postMessage'));
+  const mobile = headers.match(/\/oauth\/mcp\/callback\n  Cache-Control: no-store\n  Content-Security-Policy: ([^\n]*)/)[1];
+  const web = headers.match(/\/oauth\/mcp\/web-callback\n  Cache-Control: no-store\n  Content-Security-Policy: ([^\n]*)/)[1];
+  assert.equal(web, mobile);
   assert.match(headers, /\/oauth\/mcp\/web-callback\n  Cache-Control: no-store\n  Content-Security-Policy: default-src 'none'; script-src 'self';/);
   let middleware;
   mcpClientMetadataPlugin({}).configureServer({ middlewares: { use: (value) => { middleware = value; } } });

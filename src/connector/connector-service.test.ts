@@ -56,7 +56,8 @@ describe('finding out how a server signs in', () => {
 
 describe('signing in from the web panel', () => {
   it('returns to the panel, exchanges the code here and keeps the tokens until the panel releases them', async () => {
-    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
+    const { flowId, authorizationUrl, issuer, issRequired } = await service.run('beginSignIn', { url: MCP_URL, headers: {} })
+    expect([issuer, issRequired]).toEqual([ISSUER, true])
     const page = new URL(authorizationUrl)
     expect(page.searchParams.get('redirect_uri')).toBe(`${PANEL}/oauth/mcp/web-callback`)
     expect(page.searchParams.get('client_id')).toBe(CLIENT_DOCUMENT)

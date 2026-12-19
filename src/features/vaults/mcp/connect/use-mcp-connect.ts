@@ -118,7 +118,7 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
       flowId = begun.flowId
       if (!current()) throw new McpConnectError('cancelled')
       held.current.flowId = flowId
-      window.show(begun.authorizationUrl)
+      window.show(begun)
       const callbackUrl = await window.answer
       window.close()
       const { tools, ...signedIn } = await connector.call('completeSignIn', { flowId, callbackUrl })

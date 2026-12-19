@@ -1,7 +1,7 @@
 /** The operations of the MCP connector. One sign-in waits at a time per flow; everything lives in this frame's memory. */
 import { mcpServerOrigin, type McpTokenStateV1 } from '@palladin/crypto'
 import {
-  MCP_WEB_CALLBACK_PATH, type McpConnectorFailure, type McpConnectorOperation, type McpConnectorOperations, type McpDetection, type McpSignedIn,
+  MCP_WEB_CALLBACK_PATH, type McpConnectorFailure, type McpSignInPage, type McpConnectorOperation, type McpConnectorOperations, type McpDetection, type McpSignedIn,
 } from '../shared/mcp-connector/protocol'
 import { McpUpstreamError, publicHttpsUrl } from './upstream/http'
 import {
@@ -83,7 +83,7 @@ export class McpConnectorService {
     }
   }
 
-  private async beginSignIn(url: string, headers: Record<string, string>): Promise<{ flowId: string; authorizationUrl: string }> {
+  private async beginSignIn(url: string, headers: Record<string, string>): Promise<McpSignInPage> {
     const target = serverUrl(url)
     const { fetch } = this.deps
     const { challenge } = await probeUpstream(fetch, target)
@@ -93,11 +93,14 @@ export class McpConnectorService {
     const returned = new Promise<string>((resolve, reject) => { callback = { resolve, reject } })
     // A sign-in can end before the provider's page was asked for; then nobody waits for this answer.
     returned.catch(() => undefined)
-    let shown!: (url: string) => void
-    const authorizationUrl = new Promise<string>(resolve => { shown = resolve })
+    let shown!: (page: Omit<McpSignInPage, 'flowId'>) => void
+    const page = new Promise<Omit<McpSignInPage, 'flowId'>>(resolve => { shown = resolve })
     const code = requestCode(this.oauth({
       redirectUri: `${this.deps.panelOrigin}${MCP_WEB_CALLBACK_PATH}`,
-      launch: async page => { shown(page); return returned },
+      launch: async (authorizationUrl, _interactive, server) => {
+        shown({ authorizationUrl, issuer: server.issuer, issRequired: server.issAdvertised })
+        return returned
+      },
     }), {
       issuer: document.issuer, resource: document.resource,
       scopes: offered => requestedScopes(challengeParameter(challenge, 'scope'), document.scopes, offered),
@@ -105,7 +108,7 @@ export class McpConnectorService {
     const timer = setTimeout(() => this.forget(flowId, new McpOAuthError('cancelled')), SIGN_IN_LIFETIME_MS)
     this.waiting.set(flowId, { serverUrl: url, issuer: document.issuer, headers, callback, code, timer })
     try {
-      return { flowId, authorizationUrl: await Promise.race([authorizationUrl, code.then(() => { throw new McpOAuthError('provider-error') })]) }
+      return { flowId, ...await Promise.race([page, code.then((): never => { throw new McpOAuthError('provider-error') })]) }
     } catch (error) {
       this.forget(flowId, error)
       throw error

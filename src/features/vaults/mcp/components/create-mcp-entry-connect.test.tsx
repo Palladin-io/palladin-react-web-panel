@@ -38,7 +38,7 @@ beforeEach(() => {
   calls = []
   answers = {
     detect: { kind: 'oauth', issuerHost: 'auth.example.com' },
-    beginSignIn: { flowId: 'flow-1', authorizationUrl: 'https://auth.example.com/authorize?state=s' },
+    beginSignIn: { flowId: 'flow-1', authorizationUrl: 'https://auth.example.com/authorize?state=s', issuer: 'https://auth.example.com', issRequired: false },
     completeSignIn: { issuer: 'https://auth.example.com', resource: MCP_URL, scopes: ['mcp'], subject: 'u', accountLabel: 'synthetic@example.invalid', tools: TOOLS },
     takeTokenState: TOKENS, discardSignIn: null, listTools: TOOLS,
   }
@@ -134,6 +134,30 @@ describe('connecting an MCP server in the browser', () => {
     new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
     expect(await screen.findByText('Could not connect to the server.')).toBeInTheDocument()
     expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } })
+  })
+
+  it.each([
+    ['another issuer', '&iss=https%3A%2F%2Fevil.example.invalid', false],
+    ['two issuers', '&iss=https%3A%2F%2Fauth.example.com&iss=https%3A%2F%2Fevil.example.invalid', false],
+    ['no issuer from a provider that names itself', '', true],
+  ])('forwards no answer with %s to the connector', async (_name, issuer, issRequired) => {
+    answers.beginSignIn = { ...answers.beginSignIn as object, issRequired }
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s${issuer}` })
+    expect(await screen.findByText("This server's sign-in is not supported.")).toBeInTheDocument()
+    expect(calls.some(({ op }) => op === 'completeSignIn')).toBe(false)
+    expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } })
+  })
+
+  it('forwards no answer with two states', async () => {
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s&state=s` })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls.some(({ op }) => op === 'completeSignIn')).toBe(false)
   })
 
   it('keeps a pasted Basic scheme with its key', async () => {

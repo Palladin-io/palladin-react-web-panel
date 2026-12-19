@@ -16,7 +16,8 @@ const REVOCATION_TIMEOUT_MS = 10_000
 /** The provider's page in a window of its own, and the address it sends back to. */
 export interface McpIdentity {
   redirectUri: string
-  launch(url: string, interactive: boolean): Promise<string | undefined>
+  /** `server` is what the answer will be checked against; the web panel checks it first as well. */
+  launch(url: string, interactive: boolean, server: AuthorizationServer): Promise<string | undefined>
 }
 
 export interface McpOAuthDeps {
@@ -123,7 +124,7 @@ export async function requestCode(
     ...(scopes.length ? { scope: scopes.join(' ') } : {}), ...(interactive ? {} : { prompt: 'none' }),
   })) url.searchParams.set(name, value)
   signal?.throwIfAborted()
-  const answer = await identity.launch(url.href, interactive).catch((error: unknown) => {
+  const answer = await identity.launch(url.href, interactive, server).catch((error: unknown) => {
     // The browser tells a page it could not open from a window the member closed only by this text.
     throw new McpOAuthError(error instanceof Error && error.message.includes('could not be loaded') ? 'provider-error' : 'cancelled')
   })
