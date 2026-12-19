@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseGrantMethods, serializeGrantMethods } from './grant-methods'
+import { allowsMcpCalls, grantMethodsFromMask, grantMethodsMask, parseGrantMethods, serializeGrantMethods } from './grant-methods'
 
 describe('parseGrantMethods', () => {
   it('parses a combined-flags string', () => {
@@ -38,5 +38,28 @@ describe('serializeGrantMethods', () => {
       'exec',
       'inject',
     ])
+  })
+})
+
+describe('grant method masks', () => {
+  it('uses the registered Hermes and Playwright bits', () => {
+    expect(grantMethodsMask(['get', 'hermes'])).toBe(17)
+    expect(grantMethodsMask(['get', 'inject', 'hermes'])).toBe(21)
+    expect(grantMethodsMask(['hermes', 'playwright'])).toBe(48)
+    expect(grantMethodsFromMask(17)).toEqual(['get', 'hermes'])
+    expect(grantMethodsFromMask(21)).toEqual(['get', 'inject', 'hermes'])
+    expect(grantMethodsFromMask(48)).toEqual(['hermes', 'playwright'])
+  })
+
+  it('rejects Call and unregistered bits as a granular delivery mask', () => {
+    expect(grantMethodsFromMask(8)).toEqual([])
+    expect(grantMethodsFromMask(9)).toEqual([])
+    expect(grantMethodsFromMask(64)).toEqual([])
+  })
+
+  it('keeps Call out of the delivery channels and reports it separately', () => {
+    expect(parseGrantMethods('Get, Call, Hermes, Playwright')).toEqual(['get', 'hermes', 'playwright'])
+    expect(allowsMcpCalls('Get, Call')).toBe(true)
+    expect(serializeGrantMethods(['playwright', 'hermes', 'inject'])).toBe('Inject, Hermes, Playwright')
   })
 })

@@ -4,10 +4,11 @@ import { HTTPError } from 'ky'
 import { openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, toStorableImportDraft, type AgentVisibilityPolicy, type EntryDraft } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV3, encodeMemberSecret, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
+  encodeMemberSecret, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId, parsePublicAssetIconReference, projectAgentDiscovery, publicAssetIconReference,
   KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
+import { buildGranularGrantEnvelope, type CanonicalGrantEnvelope } from '../../shared/crypto/grant-envelope'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   getOrgGrants,
@@ -561,7 +562,7 @@ export function useImportEntries() {
             agentDiscoveryChanged,
             ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
             deliveryPolicy,
-            grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
+            grantEnvelopes: [] as CanonicalGrantEnvelope[],
             mcpGrantPackages: await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId: input.vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault) }, privateKey,
               { entryId, revision: nextRevision, secret: nextSecret }),
           }
@@ -578,7 +579,7 @@ export function useImportEntries() {
               .map((fieldId) => grantPayloadPolicyFieldId(nextSecret.entryType, fieldId))
               .filter((fieldId) => grantable.has(fieldId))
             if (approvedFieldIds.length === 0) throw new Error('Active grant has no permitted fields')
-            material.grantEnvelopes.push(await buildCanonicalGrantEnvelopeV3({
+            material.grantEnvelopes.push(await buildGranularGrantEnvelope({
               secret: nextSecret,
               agentPublicKey: grant.agentPublicKey,
               agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

@@ -27,7 +27,7 @@ describe('notificationCardPresentation', () => {
           agentIconKey: 'smart_toy',
           entryLabel: 'GitHub Token',
           vaultName: 'Production',
-          methods: 'get · inject',
+          methods: 'Get, Inject, Hermes',
           reason: 'deploy pipeline',
         },
       }),
@@ -52,6 +52,9 @@ describe('notificationCardPresentation', () => {
     expect(card.rows[0].value).toEqual({
       kind: 'entry', entry: 'GitHub Token', vault: 'Production',
     })
+    expect(card.rows[1].value).toEqual({ kind: 'i18nList', keys: [
+      'grants.methods.injectLabel', 'grants.methods.hermesLabel', 'grants.methods.getLabel',
+    ] })
     expect(card.rows[2].value).toEqual({ kind: 'text', text: 'deploy pipeline' })
   })
 
