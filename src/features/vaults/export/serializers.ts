@@ -37,8 +37,6 @@ export interface ExportEntry {
   refs?: ScriptRef[]
   /** MCP servers only; the reference to a Key or sign-in Entry outside the file is left out. */
   mcp?: McpServerConfig
-  /** MCP servers only: false for a server hidden from Agents. */
-  discoverable?: boolean
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
