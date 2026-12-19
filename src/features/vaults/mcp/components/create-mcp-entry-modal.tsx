@@ -72,10 +72,27 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose }: CreateMcpEnt
               {parsed.servers.map((item, index) => <option key={item.name} value={String(index)}>{item.name}</option>)}
             </FormSelect>
           ) : null}
-          {server ? <ReadCard><ServerRow host={server.host} /></ReadCard> : null}
+          <ServerSlot host={server?.host ?? null} />
         </>}
       </div>
     </ModalShell>
+  )
+}
+
+/** Slides in like `FeedbackSlot` once an address is recognised and out the same way; the last host stays while closing. */
+function ServerSlot({ host }: { host: string | null }) {
+  const [shown, setShown] = useState(host)
+  if (host && host !== shown) setShown(host)
+  const open = host !== null
+  return (
+    // The negative margin takes back the column gap while the slot is closed.
+    <div data-testid="mcp-server-slot" inert={!open} aria-hidden={!open || undefined}
+      className="-mt-3 grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
+      style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}>
+      <div className="min-h-0 overflow-hidden">
+        {shown ? <div className="pt-3"><ReadCard><ServerRow host={shown} /></ReadCard></div> : null}
+      </div>
+    </div>
   )
 }
 
