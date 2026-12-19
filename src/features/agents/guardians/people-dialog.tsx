@@ -31,7 +31,7 @@ import {
   useReassignOwner,
   useRevocationPreview,
 } from './use-guardianship'
-import { useAgentRole, useGuardianPeople, useMyVaults, type GuardianPerson, type VaultPresentation } from './use-guardian-data'
+import { useAgentRole, useGuardianCandidates, useMyVaults, usePersonNames, type GuardianPerson, type VaultPresentation } from './use-guardian-data'
 
 /** Checkbox list for a choice that is confirmed later: first guardian, handover to someone new, pairing. */
 export function VaultChoice({ vaults, hidden, onChange, fill = false }: {
@@ -62,16 +62,17 @@ export function VaultChoice({ vaults, hidden, onChange, fill = false }: {
 }
 
 /** Vaults the caller is not in: only their number and who shows them. */
-function OtherVaults({ guardianship, people }: { guardianship: AgentGuardianship; people: Map<string, GuardianPerson> }) {
+function OtherVaults({ guardianship }: { guardianship: AgentGuardianship }) {
   const { t } = useTranslation()
-  const others = guardianship.otherVaults.filter((item) => item.vaultCount > 0 && people.has(item.shownBy))
+  const others = guardianship.otherVaults.filter((item) => item.vaultCount > 0)
+  const names = usePersonNames(others.map((item) => item.shownBy))
   if (others.length === 0) return null
   return (
     <section className="flex flex-col gap-2">
       <SectionHeader>{t('guardians.otherVaults')}</SectionHeader>
       <div className={`${LIST_CLASSES} subtle-scrollbar max-h-[20rem] overflow-y-auto`}>
         {others.map((item) => (
-          <PersonRow key={item.shownBy} person={people.get(item.shownBy)!} meta={t('guardians.vaultCount', { count: item.vaultCount })} />
+          <PersonRow key={item.shownBy} person={names(item.shownBy)} meta={t('guardians.vaultCount', { count: item.vaultCount })} />
         ))}
       </div>
     </section>
@@ -89,7 +90,8 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const { people, byId } = useGuardianPeople()
+  const { people: candidates } = useGuardianCandidates(agent.agentId, kind === 'add' ? 'guardian' : 'owner')
+  const names = usePersonNames(guardianship.ownerId ? [guardianship.ownerId] : [])
   const myVaults = useMyVaults()
   const role = useAgentRole(agent, guardianship)
   const [query, setQuery] = useState('')
@@ -101,9 +103,7 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   const reassign = useReassignOwner(agent.agentId)
 
   const team = [...(guardianship.ownerId ? [guardianship.ownerId] : []), ...guardianship.guardianIds]
-  const current = kind === 'add' ? team : guardianship.ownerId ? [guardianship.ownerId] : []
-  const candidates = people.filter((person) => person.usesAgents && !current.includes(person.id))
-  const matches = (person: GuardianPerson) => matchesQuery(`${person.name} ${person.email}`, query)
+  const matches = (person: GuardianPerson) => matchesQuery(person.name, query)
   const shownByMe = guardianship.myVaults.filter((vault) => vault.shownByMe)
     .flatMap((vault) => myVaults.byId.get(vault.vaultId) ?? [])
   const anyVisible = guardianship.myVaults.some((vault) => vault.visible) || guardianship.otherVaults.some((item) => item.vaultCount > 0)
@@ -134,7 +134,7 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   }
 
   if (confirming) {
-    const names = shortList(picked.map((id) => byId.get(id)?.name ?? ''))
+    const pickedNames = shortList(picked.map((id) => candidates.find((person) => person.id === id)?.name ?? ''))
     return (
       <GuardianDialog fill title={title} confirm={withCount(confirm, count)} cancel={t('guardians.back')} pending={pending}
         onCancel={() => setConfirming(false)} onClose={onClose} onConfirm={finish}>
@@ -142,14 +142,14 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
           <SectionHeader>{t('guardians.visibleVaults')}</SectionHeader>
           {shownByMe.length ? <VaultChoice fill vaults={shownByMe} hidden={hidden} onChange={setHidden} /> : null}
         </section>
-        <OtherVaults guardianship={guardianship} people={byId} />
+        <OtherVaults guardianship={guardianship} />
         <RevokedZone preview={confirmPreview.data} entryName={myVaults.entryName} />
-        <DangerZone title={t('guardians.namesRiskTitle')} description={t(picked.length > 1 ? 'guardians.namesRiskMany' : 'guardians.namesRisk', { names })}>{null}</DangerZone>
+        <DangerZone title={t('guardians.namesRiskTitle')} description={t(picked.length > 1 ? 'guardians.namesRiskMany' : 'guardians.namesRisk', { names: pickedNames })}>{null}</DangerZone>
       </GuardianDialog>
     )
   }
 
-  const previousOwner = guardianship.ownerId ? byId.get(guardianship.ownerId)?.name ?? agent.ownerName ?? '' : ''
+  const previousOwner = guardianship.ownerId ? names(guardianship.ownerId).name || agent.ownerName || '' : ''
   const preview = transferPreview.data as ReassignPreview | undefined
   return (
     <GuardianDialog fill title={title} confirm={withCount(needsConfirmation ? t('guardians.next') : confirm, count)}

@@ -7,6 +7,7 @@ export interface GuardianshipVault {
   visible: boolean
   shownByMe: boolean
   shownBy: string[]
+  activeGrantCount?: number
 }
 
 /** Vaults the caller is not a member of: only how many each person shows. */
@@ -48,6 +49,14 @@ export interface VaultAgentVisibility {
   visible: boolean
   shownByMe: boolean
   shownBy: string[]
+}
+
+/** `guardian`: not yet the owner or a guardian; `owner`: anyone but the current owner. */
+export type CandidatePurpose = 'guardian' | 'owner'
+
+export interface GuardianCandidate {
+  userId: string
+  displayName: string
 }
 
 const agentPath = (agentId: string) => `api/agents/${encodeURIComponent(agentId)}`
@@ -110,4 +119,8 @@ export function getVaultAgentVisibility(vaultId: string, signal?: AbortSignal): 
   return api.get(`api/vaults/${encodeURIComponent(vaultId)}/agent-visibility`, { signal })
     .json<{ items: VaultAgentVisibility[] }>()
     .then((response) => response.items)
+}
+
+export function getGuardianCandidates(agentId: string, purpose: CandidatePurpose, signal?: AbortSignal): Promise<GuardianCandidate[]> {
+  return api.get(`${agentPath(agentId)}/guardian-candidates`, { searchParams: { purpose }, signal }).json<GuardianCandidate[]>()
 }

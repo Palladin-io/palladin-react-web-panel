@@ -135,6 +135,8 @@ export interface MemberRemovalPreflight {
   /** The revoked accesses in the caller's Vaults, for their Entry names. */
   revokedGrants?: { grantId: string; vaultId: string; entryId: string | null }[]
   foreignVaultCount?: number
+  /** Current members with an Agents permission who can take over the person's Agents. */
+  ownerCandidates?: { userId: string; displayName: string }[]
 }
 
 export interface VaultRotationHistory {

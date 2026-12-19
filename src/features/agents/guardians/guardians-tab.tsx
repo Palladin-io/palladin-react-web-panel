@@ -23,7 +23,7 @@ import {
 } from './guardian-ui'
 import { PeopleDialog } from './people-dialog'
 import { removeGuardianPreview, useGuardianship, useRemoveGuardian, useRevocationPreview } from './use-guardianship'
-import { useAgentRole, useGuardianPeople, useMyVaults, type GuardianPerson } from './use-guardian-data'
+import { useAgentRole, useMyVaults, usePersonNames, type GuardianPerson } from './use-guardian-data'
 
 export function GuardiansActions({ agent, initiallyAdding = false }: { agent: Agent; initiallyAdding?: boolean }) {
   const { t } = useTranslation()
@@ -44,20 +44,18 @@ export function GuardiansTab({ agent }: { agent: Agent }) {
   const viewerId = useAuthStore((state) => state.userId)
   const guardianship = useGuardianship(agent.agentId)
   const role = useAgentRole(agent, guardianship.data)
-  const { byId } = useGuardianPeople()
   const [removing, setRemoving] = useState<GuardianPerson | null>(null)
   const [transferring, setTransferring] = useState(false)
   const [search, setSearch] = useState('')
   const [roles, setRoles] = useState<Set<string>>(new Set())
   const [sort, setSort] = useState('name-asc')
   const data = guardianship.data
+  const names = usePersonNames(data ? [...(data.ownerId ? [data.ownerId] : []), ...data.guardianIds] : [])
   if (!data) return null
-  // A person missing from the directory (e.g. being removed) still appears under the name the Agent carries.
-  const personOf = (id: string): GuardianPerson => byId.get(id) ?? {
-    id,
-    name: (agent.ownerId === id ? agent.ownerName : agent.guardians?.find((g) => g.userId === id)?.displayName) ?? '',
-    email: '',
-    usesAgents: true,
+  // The Agent also carries the names, for a person the directory does not know yet.
+  const personOf = (id: string): GuardianPerson => {
+    const known = names(id)
+    return known.name ? known : { id, name: (agent.ownerId === id ? agent.ownerName : agent.guardians?.find((g) => g.userId === id)?.displayName) ?? '' }
   }
   const people = [
     ...(data.ownerId ? [{ person: personOf(data.ownerId), role: 'owner' as const }] : []),
@@ -65,7 +63,7 @@ export function GuardiansTab({ agent }: { agent: Agent }) {
   ]
   const query = search.trim().toLocaleLowerCase()
   const shown = people
-    .filter((item) => (roles.size === 0 || roles.has(item.role)) && `${item.person.name} ${item.person.email}`.toLocaleLowerCase().includes(query))
+    .filter((item) => (roles.size === 0 || roles.has(item.role)) && item.person.name.toLocaleLowerCase().includes(query))
     .sort((a, b) => a.person.name.localeCompare(b.person.name) * (sort === 'name-asc' ? 1 : -1))
   return (
     <div className="flex flex-col">
@@ -92,9 +90,7 @@ export function GuardiansTab({ agent }: { agent: Agent }) {
               <MemberAvatar name={person.name} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]">{person.name}</span>
-                <span className="truncate text-meta text-[var(--cv-t3)]">
-                  {person.email ? `${person.email} · ` : ''}{t(personRole === 'owner' ? 'guardians.owner' : 'guardians.guardian')}
-                </span>
+                <span className="truncate text-meta text-[var(--cv-t3)]">{t(personRole === 'owner' ? 'guardians.owner' : 'guardians.guardian')}</span>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {personRole === 'owner' && role.administers ? (

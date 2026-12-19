@@ -1,21 +1,19 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { getOrganizationMembers, ORGANIZATION_MEMBERS_QUERY_KEY } from '../../../shared/api/organization-members-api'
+import { useOrganizationMemberDirectory } from '../../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../../shared/lib/organization-scope'
-import { canAdministerAgents, canUseAgents } from '../../../shared/lib/permissions'
+import { canAdministerAgents } from '../../../shared/lib/permissions'
 import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import { useAuthStore } from '../../auth/stores/auth-store'
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
 import { buildMemberVaultList } from '../../vaults/sync/member-vault-list'
 import type { Agent } from '../api/agents-api'
-import type { AgentGuardianship } from './guardianship-api'
+import { getGuardianCandidates, type AgentGuardianship, type CandidatePurpose } from './guardianship-api'
 
+/** A person as the clients know them: the member directory has no e-mail addresses. */
 export interface GuardianPerson {
   id: string
   name: string
-  email: string
-  /** Only people with an Agents permission can own or look after an Agent. */
-  usesAgents: boolean
 }
 
 export interface VaultPresentation {
@@ -26,25 +24,25 @@ export interface VaultPresentation {
   entryCount: number
 }
 
-export function useGuardianPeople() {
+/** Names of known people (owner, guardians, people who show Vaults) from the shared member directory. */
+export function usePersonNames(userIds: readonly string[]) {
   const accessToken = useAuthStore((state) => state.accessToken)
-  const organizationId = organizationIdFromAccessToken(accessToken)
-  const members = useQuery({
-    queryKey: [...ORGANIZATION_MEMBERS_QUERY_KEY, organizationId ?? 'session'],
-    queryFn: getOrganizationMembers,
-    staleTime: 30_000,
-    enabled: organizationId !== null,
+  const directory = useOrganizationMemberDirectory(organizationIdFromAccessToken(accessToken), userIds)
+  return useCallback((userId: string): GuardianPerson => ({ id: userId, name: directory.nameById[userId] ?? '' }), [directory.nameById])
+}
+
+/** Current members with an Agents permission who can become a guardian or the owner of this Agent. */
+export function useGuardianCandidates(agentId: string, purpose: CandidatePurpose) {
+  const query = useQuery({
+    queryKey: ['agents', agentId, 'guardian-candidates', purpose],
+    queryFn: ({ signal }) => getGuardianCandidates(agentId, purpose, signal),
+    staleTime: 0,
   })
-  const people = useMemo<GuardianPerson[]>(() => (members.data ?? [])
-    .filter((member) => member.status.toLowerCase() === 'active')
-    .map((member) => ({
-      id: member.userId,
-      name: member.displayName.trim() || member.email,
-      email: member.email,
-      usesAgents: canUseAgents(member.effectivePermissions),
-    })), [members.data])
-  const byId = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
-  return { people, byId, isPending: members.isPending }
+  const people = useMemo<GuardianPerson[]>(() => (query.data ?? []).map((candidate) => ({
+    id: candidate.userId,
+    name: candidate.displayName,
+  })), [query.data])
+  return { people, isPending: query.isPending }
 }
 
 /** The caller's Vaults with names decrypted locally by the member sync store. */

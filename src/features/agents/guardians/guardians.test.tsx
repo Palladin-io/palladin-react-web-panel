@@ -16,7 +16,8 @@ const api = vi.hoisted(() => ({
   previewHideVault: vi.fn(),
   previewRemoveGuardian: vi.fn(),
   removeGuardian: vi.fn(),
-  getMembers: vi.fn(),
+  getDirectory: vi.fn(),
+  getCandidates: vi.fn(),
   preflight: vi.fn(),
   getAgents: vi.fn(),
 }))
@@ -30,10 +31,11 @@ vi.mock('./guardianship-api', async (importOriginal) => ({
   previewHideVault: api.previewHideVault,
   previewRemoveGuardian: api.previewRemoveGuardian,
   removeGuardian: api.removeGuardian,
+  getGuardianCandidates: api.getCandidates,
 }))
-vi.mock('../../../shared/api/organization-members-api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../shared/api/organization-members-api')>()),
-  getOrganizationMembers: api.getMembers,
+vi.mock('../../../shared/api/organization-member-directory-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../shared/api/organization-member-directory-api')>()),
+  getOrganizationMemberDirectory: api.getDirectory,
 }))
 vi.mock('../../vaults/rotation/rotation-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../vaults/rotation/rotation-api')>()),
@@ -55,10 +57,7 @@ const { AgentVaultsTab } = await import('./visible-vaults')
 const { RemoveMemberDialog } = await import('./remove-member-dialog')
 const { MemberAgentsTab } = await import('./member-agents-tab')
 
-const member = (userId: string, displayName: string, permissions = PERMISSION_AGENT_OWN) => ({
-  userId, displayName, email: `${userId}@example.com`, publicKey: null, roles: [], effectivePermissions: permissions,
-  isOwner: false, joinedAt: '2026-01-01T00:00:00Z', status: 'Active',
-})
+const person = (userId: string, displayName: string) => ({ userId, displayName })
 
 const agent: Agent = {
   agentId: 'agent-1', name: 'Deploy Bot', status: 'active', type: null, iconKey: null, iconColor: null,
@@ -95,10 +94,9 @@ function renderWithQueries(ui: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks()
   useAuthStore.setState({ userId: 'me', permissions: PERMISSION_AGENT_OWN })
-  api.getMembers.mockResolvedValue([
-    member('me', 'Me Owner'), member('piotr', 'Piotr Nowak'), member('ania', 'Ania Kowalska'),
-    member('ola', 'Ola Wiśniewska'), member('hr', 'Ewa HR', 1 | 2),
-  ])
+  api.getDirectory.mockResolvedValue([person('me', 'Me Owner'), person('piotr', 'Piotr Nowak'), person('ania', 'Ania Kowalska')])
+  // The backend offers only current members with an Agents permission who are not on the team yet.
+  api.getCandidates.mockResolvedValue([person('ania', 'Ania Kowalska'), person('ola', 'Ola Wiśniewska')])
   api.getAgentGuardianship.mockResolvedValue(guardianship())
   useMemberSyncStore.setState({
     vaults: new Map([vault('v-board', 'Zarząd', [['e-bank', 'Bank firmowy']])]) as never,
@@ -108,8 +106,10 @@ beforeEach(() => {
 describe('Guardians tab', () => {
   it('names the owner and guardians with their roles and offers the owner its actions', async () => {
     renderWithQueries(<GuardiansTab agent={agent} />)
-    expect(await screen.findByText('piotr@example.com · Guardian')).toBeInTheDocument()
-    expect(screen.getByText('me@example.com · Owner')).toBeInTheDocument()
+    expect(await screen.findByText('Piotr Nowak')).toBeInTheDocument()
+    expect(screen.getByText('Guardian')).toBeInTheDocument()
+    expect(screen.getByText('Owner')).toBeInTheDocument()
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hand over' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
@@ -146,8 +146,7 @@ describe('Adding guardians', () => {
     api.addGuardians.mockResolvedValue(undefined)
     renderWithQueries(<GuardiansActions agent={agent} initiallyAdding />)
     const dialog = await screen.findByRole('dialog', { name: 'Add guardian' })
-    // People without an Agents permission cannot look after an Agent.
-    expect(within(dialog).queryByRole('checkbox', { name: 'Ewa HR' })).not.toBeInTheDocument()
+    await waitFor(() => expect(api.getCandidates).toHaveBeenCalledWith('agent-1', 'guardian', expect.anything()))
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Ania Kowalska' }))
     await user.type(within(dialog).getByPlaceholderText('Search people'), 'ola')
     await user.click(within(dialog).getByRole('checkbox', { name: 'Ola Wiśniewska' }))
@@ -190,6 +189,7 @@ describe('Removing a member', () => {
       vaultCount: 3, deletedVaultCount: 1,
       ownedAgents: [{ agentId: 'a1', name: 'Deploy Bot', status: 'active', revokedGrantCount: 2 }, { agentId: 'a2', name: 'Old Bot', status: 'deactivated' }],
       revokedGrantCount: 4, revokedGrants: [{ grantId: 'g1', vaultId: 'v-board', entryId: 'e-bank' }], foreignVaultCount: 0,
+      ownerCandidates: [person('ania', 'Ania Kowalska')],
     })
     const onConfirm = vi.fn()
     renderWithQueries(<RemoveMemberDialog memberId="piotr" name="Piotr Nowak" isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)

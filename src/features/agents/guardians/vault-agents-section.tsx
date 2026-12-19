@@ -15,7 +15,7 @@ import { useAgents } from '../use-agents'
 import { CHECK_CLASSES, EMPTY_SEARCH_CLASSES, ROW_CLASSES } from './guardian-ui'
 import { matchesQuery } from './guardian-format'
 import { useShowVault, useVaultAgentVisibility } from './use-guardianship'
-import { useGuardianPeople, useMyVaults } from './use-guardian-data'
+import { useMyVaults, usePersonNames } from './use-guardian-data'
 import { useVaultHiding } from './use-vault-hiding'
 
 /** Vault settings: the caller's own and guarded Agents in one list, so a new Vault is shown to many Agents at once. */
@@ -25,7 +25,7 @@ export function VaultAgentsSection({ vaultId }: { vaultId: string }) {
   const agents = useAgents()
   const visibility = useVaultAgentVisibility(vaultId)
   const { byId: vaults } = useMyVaults()
-  const { byId: people } = useGuardianPeople()
+  const names = usePersonNames([...new Set((visibility.data ?? []).flatMap((item) => item.shownBy))])
   const show = useShowVault()
   const hiding = useVaultHiding()
   const [query, setQuery] = useState('')
@@ -49,7 +49,7 @@ export function VaultAgentsSection({ vaultId }: { vaultId: string }) {
         <FilterList items={sorted} matches={matches} className="subtle-scrollbar max-h-[20rem] overflow-y-auto">
           {(agent) => {
             const others = (states.get(agent.agentId)?.shownBy ?? []).filter((id) => id !== viewerId)
-              .map((id) => people.get(id)?.name ?? '').filter(Boolean)
+              .map((id) => names(id).name).filter(Boolean)
             const shown = isShown(agent.agentId)
             return (
               <label className={`${ROW_CLASSES} cursor-pointer transition-colors hover:bg-[var(--cv-list-item-hover)]`}>

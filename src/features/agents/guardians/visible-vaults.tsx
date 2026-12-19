@@ -23,7 +23,7 @@ import {
 import { withCount } from './guardian-format'
 import { useGuardianship, useShowVaults } from './use-guardianship'
 import { useVaultHiding } from './use-vault-hiding'
-import { useAgentRole, useGuardianPeople, useMyVaults, type VaultPresentation } from './use-guardian-data'
+import { useAgentRole, useMyVaults, usePersonNames, type VaultPresentation } from './use-guardian-data'
 
 /** Opens the picker of the caller's Vaults the Agent does not see yet. */
 export function ShowVaultsButton({ agent }: { agent: Agent }) {
@@ -79,7 +79,7 @@ export function AgentVaultsTab({ agent }: { agent: Agent }) {
   const guardianship = useGuardianship(agent.agentId)
   const role = useAgentRole(agent, guardianship.data)
   const { byId: vaults } = useMyVaults()
-  const { byId: people } = useGuardianPeople()
+  const names = usePersonNames([...new Set((guardianship.data?.myVaults ?? []).flatMap((item) => item.shownBy))])
   const hiding = useVaultHiding()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('name-asc')
@@ -104,10 +104,10 @@ export function AgentVaultsTab({ agent }: { agent: Agent }) {
       </div>
       <div className="flex flex-col gap-2">
         {rows.map(({ item, vault }) => {
-          const names = item.shownBy.filter((id) => id !== viewerId).map((id) => people.get(id)?.name ?? '').filter(Boolean)
+          const others = item.shownBy.filter((id) => id !== viewerId).map((id) => names(id).name).filter(Boolean)
           const entries = t('vault.entries', { count: vault.entryCount })
-          const meta = names.length
-            ? `${entries} · ${t(item.shownByMe ? 'guardians.alsoShownBy' : 'guardians.shownBy', { names: shortList(names) })}`
+          const meta = others.length
+            ? `${entries} · ${t(item.shownByMe ? 'guardians.alsoShownBy' : 'guardians.shownBy', { names: shortList(others) })}`
             : entries
           return (
             <div key={vault.id} className={STATIC_CARD_CLASSES}>

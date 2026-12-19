@@ -46,7 +46,7 @@ export function PersonRow({ person, meta, leading, children }: {
       <MemberAvatar name={person.name} />
       <div className="min-w-0 flex-1 basis-28">
         <Tooltip content={person.name} className="block min-w-0 truncate text-ui font-medium text-[var(--cv-t1)]">{person.name}</Tooltip>
-        {meta === null ? null : <p className="truncate text-meta text-[var(--cv-t3)]">{meta ?? person.email}</p>}
+        {meta ? <p className="truncate text-meta text-[var(--cv-t3)]">{meta}</p> : null}
       </div>
       {children}
     </div>

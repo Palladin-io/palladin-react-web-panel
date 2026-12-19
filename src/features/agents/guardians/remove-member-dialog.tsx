@@ -30,7 +30,7 @@ import {
   SummaryRow,
 } from './guardian-ui'
 import { matchesQuery } from './guardian-format'
-import { useGuardianPeople, useMyVaults } from './use-guardian-data'
+import { useMyVaults, type GuardianPerson } from './use-guardian-data'
 
 /** With more Agents, one choice covers all of them and the individual choices open on demand. */
 const FEW_AGENTS = 3
@@ -63,11 +63,12 @@ export function RemoveMemberDialog({ memberId, name, isPending, onConfirm, onCan
     <GuardianDialog danger width={560} title={t('guardians.member.title', { name })} confirm={t('guardians.member.zone')}
       pending={isPending} disabled={preflight.isPending} onClose={onCancel} onConfirm={() => onConfirm(reassignments)}>
       <div className={READ_CARD_CLASSES}>
-        <PersonRow person={{ id: memberId, name, email: '', usesAgents: true }}
+        <PersonRow person={{ id: memberId, name }}
           meta={decidable.length ? t('guardians.member.ownerOf', { count: decidable.length }) : null} />
       </div>
       {decidable.length ? (
-        <OwnedAgents memberId={memberId} owned={decidable} owners={owners} onChange={setOwners} />
+        <OwnedAgents owned={decidable} candidates={(preflight.data?.ownerCandidates ?? []).map((c) => ({ id: c.userId, name: c.displayName }))}
+          owners={owners} onChange={setOwners} />
       ) : null}
       {preflight.data ? <RemovalVaults preflight={preflight.data} /> : null}
     </GuardianDialog>
@@ -100,19 +101,17 @@ function RemovalVaults({ preflight }: { preflight: MemberRemovalPreflight }) {
   )
 }
 
-function OwnedAgents({ memberId, owned, owners, onChange }: {
-  memberId: string
+function OwnedAgents({ owned, candidates, owners, onChange }: {
   owned: MemberRemovalOwnedAgent[]
+  candidates: GuardianPerson[]
   owners: Record<string, string>
   onChange: (owners: Record<string, string>) => void
 }) {
   const { t } = useTranslation()
-  const { people, byId } = useGuardianPeople()
   const { canManage } = useAgentPermissions()
   const agents = useAgents('all', canManage)
   const icons = useMemo(() => new Map((agents.data ?? []).map((agent) => [agent.agentId, agent])), [agents.data])
   const [query, setQuery] = useState('')
-  const candidates = people.filter((person) => person.usesAgents && person.id !== memberId)
   const rows = owned.map((agent) => ({ ...agent, id: agent.agentId, label: agent.name ?? t('agents.unnamed') }))
   const matches = (agent: (typeof rows)[number]) => matchesQuery(agent.label, query)
   const heading = (
@@ -156,7 +155,7 @@ function OwnedAgents({ memberId, owned, owners, onChange }: {
   const common = values.size === 1 ? [...values][0] : null
   const counts = new Map<string, number>()
   for (const agent of owned) counts.set(owners[agent.agentId] ?? '', (counts.get(owners[agent.agentId] ?? '') ?? 0) + 1)
-  const parts = [...counts].map(([id, count]) => `${id ? byId.get(id)?.name ?? '' : t('guardians.member.deactivate')}: ${count}`)
+  const parts = [...counts].map(([id, count]) => `${id ? candidates.find((person) => person.id === id)?.name ?? '' : t('guardians.member.deactivate')}: ${count}`)
   const summary = parts.length > 3 ? `${parts.slice(0, 3).join(' · ')}\u00A0+${parts.length - 3}` : parts.join(' · ')
   return (
     <section className="flex flex-col gap-2">
