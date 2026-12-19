@@ -437,6 +437,19 @@ describe('useRotationNotifications', () => {
     expect(pendingRotationCount(orphaned.result.current)).toBe(0)
   })
 
+  it('asks to rotate the one Vault hidden from an Agent and names the Agent', async () => {
+    mocks.recent.mockReturnValue([])
+    mocks.pending.mockReturnValue([{
+      ...rotation('rotation-hidden', 'vault-a'),
+      cause: 'AgentVaultHidden',
+      reasons: [{ principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', occurredAt: '2026-12-15T10:00:00Z' }],
+    }])
+    const { result } = cards()
+    await waitFor(() => expect(result.current).toMatchObject([{
+      type: 'key_rotation_required', actionState: 'pending', metadata: { removed: 'Build bot', vaults: 'Team' },
+    }]))
+  })
+
   it.each(['failed', 'unchecked', 'prepare'] as const)('keeps asking for action while an own Vault is %s', async (step) => {
     mocks.others.mockReturnValue([{
       principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1, rotatorMemberIds: ['member-2'], vaultsWithoutRotatorCount: 0,

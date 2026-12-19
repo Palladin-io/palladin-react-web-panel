@@ -126,8 +126,9 @@ function RemoveGuardianDialog({ agent, guardian, self, admin, onClose }: {
   const preview = useRevocationPreview(['remove-guardian', agent.agentId, guardian.id], removeGuardianPreview(agent.agentId, guardian.id))
   const remove = useRemoveGuardian(agent.agentId)
   const confirm = () => remove.mutate(guardian.id, {
-    onSuccess: () => {
+    onSuccess: ({ revokedGrantCount }) => {
       onClose()
+      if (revokedGrantCount) toast.success(t('guardians.revokedDone', { count: revokedGrantCount }))
       // Someone who stepped down no longer sees the Agent unless they administer Agents.
       if (self && !admin) void navigate({ to: '/agents' })
     },

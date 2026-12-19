@@ -11,7 +11,7 @@ import { Tooltip } from '../../../shared/components/tooltip'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
 import { SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
 import { useAuthStore } from '../../auth'
-import { PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
+import { canUseAgents, PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { getAgent } from '../../agents'
 import { AgentAvatar } from '../../agents/components/agent-avatar'
 import {
@@ -120,17 +120,19 @@ export function OrgGrantsPanel({
 
   // Gate the fetch on GrantManage — without it the backend returns 403, so the
   // embeds (agent/vault/entry tabs) must never trigger the request. Render a
-  // self-contained empty state instead.
+  // self-contained empty state instead. An Agent's own tab is the exception: its owner,
+  // guardians and administrators list its accesses in the Vaults they are members of.
   const permissions = useAuthStore((s) => s.permissions)
   const canManage = (permissions & PERMISSION_GRANT_MANAGE) !== 0
+  const canList = canManage || (agentId !== undefined && canUseAgents(permissions))
 
   // Fetch the org list, scoped to the given filter (mutually exclusive embeds).
   // No server status filter — we filter client-side so the multi-select works
   // without N requests. Pending is always dropped here.
   const scope = agentId ? { agentId } : vaultId ? { vaultId } : entryId ? { entryId } : {}
-  const grants = useOrgGrants(scope, canManage)
+  const grants = useOrgGrants(scope, canList)
   const vaultGrants = useOrgGrants({ vaultId: mcpServerVaultId }, canManage && mcpServerVaultId !== undefined)
-  const located = useLocatedOrgGrant(scope, highlightGrantId, grants.data, canManage)
+  const located = useLocatedOrgGrant(scope, highlightGrantId, grants.data, canList)
   // Vault names and Entry labels are encrypted vault metadata and therefore
   // intentionally do not come from the backend grant projection. Resolve them
   // from the in-memory member sync store when the Vault is unlocked; keep any
@@ -305,7 +307,7 @@ export function OrgGrantsPanel({
         />
       </div>
 
-      {!canManage ? (
+      {!canList ? (
         <div
           className="flex flex-col items-center gap-2 rounded-2xl border border-dashed
             border-[var(--cv-empty-border)] bg-[var(--cv-empty-bg)] p-8 text-center"

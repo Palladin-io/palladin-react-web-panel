@@ -130,7 +130,13 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
     const done = { onSuccess: onClose, onError: () => toast.error(t('guardians.error')) }
     if (kind === 'add') add.mutate({ userIds: picked, hiddenVaultIds: hidden }, done)
     else if (mine) handOver.mutate({ newOwnerId: picked[0], hiddenVaultIds: hidden }, done)
-    else reassign.mutate(picked[0], done)
+    else reassign.mutate(picked[0], {
+      ...done,
+      onSuccess: ({ revokedGrantCount }) => {
+        onClose()
+        if (revokedGrantCount) toast.success(t('guardians.revokedDone', { count: revokedGrantCount }))
+      },
+    })
   }
 
   if (confirming) {

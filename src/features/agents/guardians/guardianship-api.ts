@@ -77,16 +77,22 @@ export async function addGuardians(agentId: string, userIds: string[], hiddenVau
   await api.post(`${agentPath(agentId)}/guardians`, { json: { userIds, hiddenVaultIds } })
 }
 
-export async function removeGuardian(agentId: string, userId: string): Promise<void> {
-  await api.delete(`${agentPath(agentId)}/guardians/${encodeURIComponent(userId)}`)
+/** What a change did once committed. */
+export interface RevocationResult {
+  hiddenVaultCount: number
+  revokedGrantCount: number
+}
+
+export function removeGuardian(agentId: string, userId: string): Promise<RevocationResult> {
+  return api.delete(`${agentPath(agentId)}/guardians/${encodeURIComponent(userId)}`).json<RevocationResult>()
 }
 
 export async function handOverAgent(agentId: string, newOwnerId: string, hiddenVaultIds: string[]): Promise<void> {
   await api.post(`${agentPath(agentId)}/owner/hand-over`, { json: { newOwnerId, hiddenVaultIds } })
 }
 
-export function reassignAgentOwner(agentId: string, newOwnerId: string): Promise<{ revokedGrantCount: number }> {
-  return api.post(`${agentPath(agentId)}/owner/reassign`, { json: { newOwnerId } }).json<{ revokedGrantCount: number }>()
+export function reassignAgentOwner(agentId: string, newOwnerId: string): Promise<RevocationResult> {
+  return api.post(`${agentPath(agentId)}/owner/reassign`, { json: { newOwnerId } }).json<RevocationResult>()
 }
 
 // Read-only previews (contract v1.1). The backend computes them with the same rules as the change itself.
