@@ -12,7 +12,7 @@ import { getEncryptedVault, getMemberSnapshotPage } from '../sync/member-sync-ap
 import {
   claimRotation, commitRotation, getRotationAssets, getRotationDiscoveries, getRotationEntryHeads, getRotationEntryKeys,
   getRotationFullGrants, getRotationMembers, getRotationPublicKeys, prepareRotationBatch, putRotationAsset, RotationHttpError,
-  type RotationBatch, type RotationClaim, type RotationEntryKey, type RotationMemberSource, type VaultRotation,
+  type RotationBatch, type RotationClaim, type RotationDiscoverySource, type RotationEntryKey, type RotationMemberSource, type VaultRotation,
 } from './rotation-api'
 import { PreparedSetMismatchError, readBackPreparedSet, SentItems } from './rotation-readback'
 import { RotationUncheckedError, type RotationCheck } from './rotation-unchecked-error'
@@ -287,13 +287,13 @@ async function prepareEntries(
   batches: BatchUploader,
 ): Promise<void> {
   const fence = () => lease.fence
-  const discoveryRevisions = new Map<string, string>()
+  const discoveries = new Map<string, RotationDiscoverySource>()
   if (plan.rotatesVdk) {
     let after: string | null = null
     do {
       await lease.renewIfDue()
       const page = await getRotationDiscoveries(fence(), after)
-      for (const item of page.items) discoveryRevisions.set(item.envelope.descriptor.scope.entryId ?? '', item.sourceRevision)
+      for (const item of page.items) discoveries.set(item.envelope.descriptor.scope.entryId ?? '', item)
       after = page.nextAfterId
     } while (after)
   }
@@ -314,11 +314,11 @@ async function prepareEntries(
     await lease.renewIfDue()
     const page = await getRotationEntryHeads(fence(), after)
     for (const head of page.items) {
-      const discoveryRevision = discoveryRevisions.get(head.entryId) ?? null
-      if (!plan.rotatesVaultKey && discoveryRevision === null) continue
+      const discovery = discoveries.get(head.entryId) ?? null
+      if (!plan.rotatesVaultKey && discovery === null) continue
       const currentKey = entryKeys.get(entryKeyId(head.entryId, head.currentKeyVersion))
       if (!currentKey) throw new RotationRestart()
-      const sealed = await reencryptEntryHead(keyring, plan, head, currentKey, discoveryRevision)
+      const sealed = await reencryptEntryHead(keyring, plan, head, currentKey, discovery)
       if (plan.rotatesVaultKey) {
         entryKeys.delete(entryKeyId(head.entryId, head.currentKeyVersion))
         await batches.add('entryKeys', sealed.entryKey)
@@ -326,9 +326,9 @@ async function prepareEntries(
           sourceRevision: head.currentRevision, memberIndex: sealed.memberIndex, memberSecret: sealed.memberSecret,
         })
       }
-      if (discoveryRevision !== null) {
+      if (discovery !== null) {
         if (!sealed.agentDiscovery) throw new RotationRestart()
-        await batches.add('entryDiscoveries', { sourceRevision: discoveryRevision, envelope: sealed.agentDiscovery })
+        await batches.add('entryDiscoveries', { sourceRevision: discovery.sourceRevision, envelope: sealed.agentDiscovery })
       }
     }
     after = page.nextAfterId
