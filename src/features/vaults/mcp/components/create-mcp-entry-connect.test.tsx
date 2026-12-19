@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MCP_WEB_CALLBACK_CHANNEL } from '../../../../shared/mcp-connector/protocol'
@@ -11,8 +11,14 @@ vi.mock('../connect/save-connected-mcp-server', async (original) => ({ ...await 
 vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
 vi.mock('../../../../shared/hooks/use-website-icon', () => ({ useWebsiteIcon: () => null }))
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: { select: (state: object) => unknown }) => select({ location: { pathname: '/vaults', href: '/vaults' } }),
+}))
 
 import { CreateMcpEntryModal } from './create-mcp-entry-modal'
+import { AuthenticatedSessionBoundary } from '../../../auth/components/authenticated-session-boundary'
+import { useAuthStore } from '../../../auth'
 
 const MCP_URL = 'https://mcp.example.com/mcp'
 const TOOLS = { protocolVersion: '2026-07-28', messages: [JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [
@@ -202,6 +208,25 @@ describe('connecting an MCP server in the browser', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(transport.close).not.toHaveBeenCalled()
     ended()
+    await waitFor(() => expect(transport.close).toHaveBeenCalled())
+  })
+
+  it('ends the sign-in at the provider when the Vault locks with the dialog open', async () => {
+    useAuthStore.setState({ accessToken: 'synthetic', isVaultLocked: false, sessionRevalidating: false })
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={new QueryClient()}><AuthenticatedSessionBoundary>
+      <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={vi.fn()} connector={async () => transport} />
+    </AuthenticatedSessionBoundary></QueryClientProvider>)
+    await user.click(screen.getByRole('textbox', { name: 'URL or JSON configuration' }))
+    await user.paste(MCP_URL)
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+    await screen.findByText('synthetic@example.invalid')
+    act(() => useAuthStore.setState({ isVaultLocked: true }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } }))
     await waitFor(() => expect(transport.close).toHaveBeenCalled())
   })
 

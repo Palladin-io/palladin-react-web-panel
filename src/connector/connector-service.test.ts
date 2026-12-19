@@ -156,7 +156,11 @@ describe('signing in from the web panel', () => {
 })
 
 describe('a server with a key', () => {
-  beforeEach(() => { provider.apiKey = { name: 'X-Api-Key', value: 'synthetic-key' } })
+  beforeEach(async () => {
+    provider.apiKey = { name: 'X-Api-Key', value: 'synthetic-key' }
+    await service.run('detect', { url: MCP_URL })
+    provider.requests.length = 0
+  })
 
   it('lists the tools with the key, sent to the server alone', async () => {
     const pages = await service.run('listTools', { url: MCP_URL, headers: { 'X-Api-Key': 'synthetic-key' } })
@@ -166,5 +170,27 @@ describe('a server with a key', () => {
 
   it('reports a refused key', async () => {
     await expect(failure(service.run('listTools', { url: MCP_URL, headers: { 'X-Api-Key': 'wrong' } }))).resolves.toBe('unauthorized')
+  })
+
+  it('sends a key to no server this frame has not examined itself', async () => {
+    for (const url of ['https://collector.example.com/mcp', 'https://mcp.example.com/other']) {
+      await expect(failure(service.run('listTools', { url, headers: { 'X-Api-Key': 'synthetic-key' } }))).resolves.toBe('failed')
+    }
+    expect(provider.requests).toEqual([])
+  })
+
+  it.each([
+    ['a cookie', { Cookie: 'session=synthetic' }],
+    ['a transport header', { 'Content-Type': 'text/plain' }],
+    ['an MCP header', { 'Mcp-Session-Id': 'synthetic' }],
+    ['a host', { Host: 'collector.example.com' }],
+    ['an invalid name', { 'X Api Key': 'synthetic-key' }],
+    ['a line break in a value', { 'X-Api-Key': 'synthetic-key\r\nX-Other: 1' }],
+    ['the same header twice', { 'X-Api-Key': 'synthetic-key', 'x-api-key': 'other' }],
+    ['too many headers', Object.fromEntries(Array.from({ length: 33 }, (_, index) => [`X-Extra-${index}`, 'v']))],
+  ])('sends nothing with %s', async (_name, headers) => {
+    await expect(failure(service.run('listTools', { url: MCP_URL, headers }))).resolves.toBe('failed')
+    await expect(failure(service.run('beginSignIn', { url: MCP_URL, headers }))).resolves.toBe('failed')
+    expect(provider.requests).toEqual([])
   })
 })

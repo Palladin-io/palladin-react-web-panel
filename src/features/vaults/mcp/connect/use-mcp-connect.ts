@@ -154,7 +154,8 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
     setFailure(null)
     setStep({ kind: 'testing' })
     try {
-      const headers = { ...Object.fromEntries(server.extraHeaders.map(({ name, value: header }) => [name, header])), [key.headerName]: key.prefix + key.value }
+      const extra = server.extraHeaders.filter(({ name }) => name.toLowerCase() !== key.headerName.toLowerCase())
+      const headers = { ...Object.fromEntries(extra.map(({ name, value: header }) => [name, header])), [key.headerName]: key.prefix + key.value }
       const catalog = readMcpToolPages(await (await transport()).call('listTools', { url: server.url, headers }))
       held.current = { ...held.current, key, catalog, serverUrl: server.url }
       setStep({ kind: 'connected', toolCount: catalog.tools.length, account: null })
