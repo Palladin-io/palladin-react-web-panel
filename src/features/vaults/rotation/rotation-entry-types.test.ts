@@ -1,7 +1,7 @@
 import { sealEntryPlaintexts } from '@palladin/crypto-testing'
 import {
   ENVELOPE_PURPOSE, openCurrentMemberSecret, openEntryKey, openMemberIndex,
-  openVaultDerivedKey, sealCurrentCanonicalEntry, sealVaultDerivedEnvelope, VAULT_XCHACHA20_POLY1305_V1, type SecretKeyHandle,
+  openVaultDerivedKey, sealCurrentCanonicalEntry, sealVaultDerivedEnvelope, VAULT_XCHACHA20_POLY1305_V1, type MemberSecretV1, type SecretKeyHandle,
 } from '@palladin/crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
@@ -21,6 +21,25 @@ const plan = {
   baseMemberKeyGeneration: 1, targetMemberKeyGeneration: 2,
   baseEpoch: { vaultKeyVersion: 1, vdkVersion: 1 }, targetEpoch: { vaultKeyVersion: 2, vdkVersion: 2 },
 } as RotationPlan
+// Synthetic MCP server Entry, as in palladin-protocol contracts/mcp-access/v1.
+const mcpSecret = {
+  schema: 'palladin.member-secret.v1', memberLabel: 'Synthetic analytics', agentLabel: 'analytics', discoverable: true,
+  description: null, icon: null, color: null, entryType: 'mcp',
+  agentFieldAccess: {
+    memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never', entryType: 'discovery',
+    'mcp.authKind': 'discovery', 'mcp.catalogKey': 'discovery', 'mcp.connection': 'onGrantRuntime', 'mcp.host': 'discovery', notes: 'never',
+  },
+  content: {
+    server: { url: 'https://mcp.example.com/mcp?tenant=1', host: 'mcp.example.com' },
+    auth: { kind: 'oauth', issuer: 'https://auth.example.com', resource: 'https://mcp.example.com/mcp?tenant=1', scopes: ['events', 'mcp'],
+      preRegisteredClient: null, subject: 'synthetic-user-1', accountLabel: 'synthetic@example.invalid' },
+    extraHeaders: [{ name: 'X-Region', value: 'eu' }],
+    stateKey: { version: 1, value: 'B2mxL5tB-Lo8Stl2TOcwRLKtJ_HkTPaOlqOAIUHsKNw' },
+    catalogKey: { value: 'llw6WvvHu1i69sAtsVCuSLdc7vIr15MvGXC2DbRMoI8' },
+    policyKey: { value: 'Epajx542itdMM0wDHt0iSU6KkFgrNi57_imuwhUxT74' },
+    signInEntryId: '3a5e0000-0000-4000-8000-0000000000a7', notes: null, customFields: [],
+  },
+} as unknown as MemberSecretV1
 const index = {
   schema: 'palladin.member-index.v1', entryType: 'futureType', memberLabel: 'Future entry', description: null,
   icon: null, color: null, username: 'alice', urlDomain: 'example.com', customIndex: [],
@@ -94,8 +113,12 @@ describe('reencryptEntryHead', () => {
       .rejects.toThrow()
   })
 
-  it.each([['ES256', -7], ['ML-DSA-65', -49]] as const)('keeps the key and every field of a %s passkey', async (_name, algorithm) => {
-    const secret = passkeySecret(algorithm)
+  it.each([
+    ['an ES256 passkey', () => passkeySecret(-7), 'passkey'],
+    ['an ML-DSA-65 passkey', () => passkeySecret(-49), 'passkey'],
+    ['an MCP server', () => mcpSecret, 'mcp'],
+  ] as const)('keeps the keys and every field of %s', async (_name, makeSecret, entryType) => {
+    const secret = makeSecret()
     const sealed = await sealCurrentCanonicalEntry({
       ...scope, entryId, revision: '7', entryKeyRevision: '1', entryKeyVersion: 3, vaultKeyVersion: 1, vdkVersion: 1, memberKeyGeneration: 1,
     }, secret, current.vaultKey, current.vdk, 5)
@@ -107,7 +130,7 @@ describe('reencryptEntryHead', () => {
     await expect(openCurrentMemberSecret(rotated.entryKey, rotated.memberSecret, target.vaultKey, expected))
       .resolves.toEqual(await openCurrentMemberSecret(sealed.entryKey, sealed.memberSecret, current.vaultKey, expected))
     await expect(openMemberIndex(rotated.entryKey, rotated.memberIndex, target.vaultKey, expected))
-      .resolves.toMatchObject({ entryType: 'passkey', username: 'alice', urlDomain: 'login.example.com' })
+      .resolves.toMatchObject({ entryType })
   })
 })
 
