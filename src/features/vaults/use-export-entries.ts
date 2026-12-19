@@ -283,7 +283,8 @@ export function useExportEntries() {
                     record.state,
                     detail.currentRevision,
                   )]
-                  if (input.includeHistory) {
+                  // CXF has no versions; history would only be decrypted and counted, never written.
+                  if (input.includeHistory && input.format !== 'cxf') {
                     result.push(...await loadHistory(detail, vaultKey, metadata.name, record.state, input.signal))
                   }
                   return result

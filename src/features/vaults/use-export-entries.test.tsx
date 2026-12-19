@@ -151,6 +151,16 @@ describe('useExportEntries', () => {
     expect(cxf.accounts[0].items.map((item: { title: string }) => item.title)).toEqual(['active'])
   })
 
+  it('never loads previous versions for a CXF file', async () => {
+    const { result } = renderHook(useExportEntries, { wrapper })
+    result.current.mutate({
+      vaults: [{ id: 'vault', name: 'Production' }], format: 'cxf',
+      includeArchived: false, includeDeleted: false, includeHistory: true, onFileReady: () => undefined,
+    })
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
+    expect(mocks.getHistory).not.toHaveBeenCalled()
+  })
+
   it('exports active current entries by default and wipes the delivered byte buffer', async () => {
     let delivered: Uint8Array | undefined
     let plaintext = ''
