@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openMemberSecret: vi.fn(async () => ({ schemaVersion: 1, entryType: 'credential' })),
   buildEnvelope: vi.fn(),
-  buildEnvelopeV4: vi.fn(),
+  buildEnvelopeV5: vi.fn(),
   buildScriptPackage: vi.fn(),
   loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
   listFields: vi.fn(() => ['credential.password', 'credential.username']),
@@ -32,7 +32,7 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.o
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV3: mocks.buildEnvelope,
-  buildCanonicalGrantEnvelopeV4: mocks.buildEnvelopeV4,
+  buildCanonicalGrantEnvelopeV5: mocks.buildEnvelopeV5,
   wipe: mocks.wipe,
   listGrantableFieldIds: mocks.listFields,
 }))
@@ -108,7 +108,7 @@ describe('useApproveGrant', () => {
       accessEpoch: 2,
     })
     mocks.buildEnvelope.mockResolvedValue({ descriptor: { purpose: 'grantPayload' } })
-    mocks.buildEnvelopeV4.mockResolvedValue({ descriptor: { purpose: 'grantPayload', version: 4 } })
+    mocks.buildEnvelopeV5.mockResolvedValue({ descriptor: { purpose: 'grantPayload', version: 5 } })
     mocks.buildScriptPackage.mockResolvedValue({
       contractVersion: 1,
       scriptRevision: '7',
@@ -154,11 +154,11 @@ describe('useApproveGrant', () => {
     expect(mocks.wipe).toHaveBeenCalledTimes(1)
   })
 
-  it('approves a widened request with Hermes as GrantPayload v4 for every field', async () => {
+  it('approves a widened request with Hermes as GrantPayload v5 for every field', async () => {
     const { result } = renderHook(() => useApproveGrant(), { wrapper: wrapper(queryClient()) })
     await result.current.mutateAsync({ ...granularInput, methods: ['get', 'hermes'], requestedMethods: 1 })
     expect(mocks.buildEnvelope).not.toHaveBeenCalled()
-    expect(mocks.buildEnvelopeV4).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.buildEnvelopeV5).toHaveBeenCalledWith(expect.objectContaining({
       approvedMethods: 17, approvedFieldIds: ['credential.password', 'credential.username'],
     }))
     expect(mocks.approve).toHaveBeenCalledWith(granularInput.vaultId, granularInput.grantId, expect.objectContaining({

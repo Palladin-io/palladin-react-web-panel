@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   openSigningKey: vi.fn(async () => new Uint8Array(64)),
   decrypt: vi.fn(async () => ({ schemaVersion: 1, entryType: 'key' })),
   produce: vi.fn(),
-  produceV4: vi.fn(),
+  produceV5: vi.fn(),
   fields: vi.fn(() => [{ id: 'value' }]),
   buildFull: vi.fn(),
   buildScriptPackage: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.decrypt }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV3: mocks.produce, buildCanonicalGrantEnvelopeV4: mocks.produceV4,
+  buildCanonicalGrantEnvelopeV3: mocks.produce, buildCanonicalGrantEnvelopeV5: mocks.produceV5,
   listGrantableFields: mocks.fields,
   wipe: mocks.wipe,
   buildAgentWrappedVaultKey: mocks.buildFull,
@@ -87,7 +87,7 @@ describe('useCreateGrant', () => {
       memberSecret: {},
     })
     mocks.produce.mockResolvedValue({ descriptor: { binding: {} } })
-    mocks.produceV4.mockResolvedValue({ descriptor: { binding: {} } })
+    mocks.produceV5.mockResolvedValue({ descriptor: { binding: {} } })
     mocks.loadSigning.mockImplementation(async () => ({
       vault: (await mocks.getVault.mock.results[0].value),
       signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 6 }, privateKey: await signingKeyHandle() },
@@ -156,14 +156,14 @@ describe('useCreateGrant', () => {
     expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({ fieldSelectionMode: 'all' }))
   })
 
-  it('produces GrantPayload v4 with every field when Hermes or Playwright is granted', async () => {
+  it('produces GrantPayload v5 with every field when Hermes or Playwright is granted', async () => {
     mocks.fields.mockReturnValueOnce([{ id: 'value' }, { id: 'custom:token' }, { id: 'notes' }])
     const { result } = renderHook(() => useCreateGrant(), { wrapper })
     await result.current.mutateAsync({ vaultId: 'v1', entryId: 'entry', agentId: 'agent',
       agentPublicKey: 'public', recipientAgentKeyVersion: 1, agentAccessEpoch: 1, type: 'granular',
       policy: {}, methods: ['hermes', 'playwright'] })
     expect(mocks.produce).not.toHaveBeenCalled()
-    expect(mocks.produceV4).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.produceV5).toHaveBeenCalledWith(expect.objectContaining({
       approvedFieldIds: ['value', 'custom:token', 'notes'], approvedMethods: 48,
     }))
     expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({

@@ -36,9 +36,9 @@ Grants are managed in one canonical `OrgGrantsPanel`, embedded in the Inbox Gran
 
 CVT-573: Grant construction and grantable-field presentation delegate to
 `@palladin/crypto`. Creation, approval, submission approval, import and atomic refresh use
-`buildGranularGrantEnvelope` (`shared/crypto/grant-envelope.ts`): `buildCanonicalGrantEnvelopeV4`
+`buildGranularGrantEnvelope` (`shared/crypto/grant-envelope.ts`): `buildCanonicalGrantEnvelopeV5`
 when the approved methods include Hermes (16) or Playwright (32), otherwise
-`buildCanonicalGrantEnvelopeV3`, because runtimes before GrantPayload v4 cannot open v4. Its encrypted `palladin.grant-payload.v3`
+`buildCanonicalGrantEnvelopeV3`, because runtimes before GrantPayload v5 cannot open v5. Its encrypted `palladin.grant-payload.v3`
 is v2 plus the Member's label on each granted custom field, so an Agent can
 select custom fields by name; labels are never identifiers or authorization.
 It contains typed TOTP source parameters for native runtime derivation, including
@@ -47,7 +47,7 @@ Plaintext and complete
 ScriptExecution package producers are thin adapters to the shared current
 contract, including exact Discovery references, derived TOTP and Key URL content.
 No local grant or Script package crypto producer remains. The manifest and
-lockfile pin the published registry release 0.24.0; clean installs do not depend
+lockfile pin the published registry release 0.25.0; clean installs do not depend
 on a local tarball or a feature-branch package.
 
 The org grants panel, grant-access dialog, and approve/deny dialogs are **exported and consumed by `vaults`** (entry/vault Agents tabs) and **`notifications`** (inline approve/deny). Approval and regrant always resolve the current Agent key metadata before producing envelopes; notification metadata is not trusted as cryptographic context. Changes here ripple into both.
