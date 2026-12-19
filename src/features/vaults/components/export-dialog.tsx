@@ -10,6 +10,7 @@ import { analytics } from '../../../shared/lib/analytics'
 import { downloadBytesFile } from '../../../shared/lib/download-file'
 import { exportAudit } from '../api/vault-api'
 import { useMemberSyncStore } from '../sync/member-sync-store'
+import { isExportable } from '../export/exportable'
 import { ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
 import { useExportEntries, type ExportFormat } from '../use-export-entries'
 
@@ -50,9 +51,10 @@ function ExportDialogBody({
       .map((entry) => normalizeEntryType(entry.payload?.entryType))
     return {
       passkeys: types.filter((type) => type === ENTRY_TYPE_PASSKEY).length,
-      unsupported: types.filter((type) => type === ENTRY_TYPE_UNSUPPORTED).length,
+      unsupported: types.filter((type) => type !== ENTRY_TYPE_PASSKEY
+        && (type === ENTRY_TYPE_UNSUPPORTED || !isExportable(type, format))).length,
     }
-  }, [includeArchived, includeDeleted, syncedVaults, vaults])
+  }, [format, includeArchived, includeDeleted, syncedVaults, vaults])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -144,6 +146,13 @@ function ExportDialogBody({
               onSelect={() => setFormat('csv')}
               disabled={isBusy}
             />
+            <FormatOption
+              active={format === 'cxf'}
+              title={t('vault.export.cxfTitle')}
+              subtitle={t('vault.export.cxfSubtitle')}
+              onSelect={() => setFormat('cxf')}
+              disabled={isBusy}
+            />
           </div>
         </fieldset>
 
@@ -163,7 +172,7 @@ function ExportDialogBody({
                 {passkeys}
               </ReadRow>
             ) : null}
-            {unsupported > 0 ? <ReadRow label={t('vault.export.unsupportedSkipped')}>{unsupported}</ReadRow> : null}
+            {unsupported > 0 ? <ReadRow label={t(format === 'cxf' ? 'vault.export.cxfSkipped' : 'vault.export.unsupportedSkipped')}>{unsupported}</ReadRow> : null}
           </ReadCard>
         ) : null}
 

@@ -9,11 +9,12 @@ import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from '.
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from './types'
 import { isExportable } from './export/exportable'
+import { toCxfJson } from './export/cxf'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type MemberEntryState } from './sync/member-sync-store'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 
-export type ExportFormat = 'csv' | 'json'
+export type ExportFormat = 'csv' | 'json' | 'cxf'
 
 export interface ExportEntriesInput {
   vaults: { id: string; name: string }[]
@@ -277,11 +278,11 @@ export function useExportEntries() {
 
         throwIfCancelled(input.signal, privateKey)
         const slug = timestampSlug()
-        const filename = `palladin-export-${slug}.${input.format}`
+        const filename = input.format === 'cxf' ? `palladin-export-${slug}-cxf.json` : `palladin-export-${slug}.${input.format}`
         const mime = input.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
         const serialized = input.format === 'csv'
           ? toPalladinCsv(exportVaults.flatMap((vault) => vault.entries))
-          : toPalladinJson(exportVaults)
+          : input.format === 'cxf' ? toCxfJson(exportVaults) : toPalladinJson(exportVaults)
         fileBytes = new TextEncoder().encode(serialized)
         input.onFileReady({ filename, mime, content: fileBytes })
         return {
