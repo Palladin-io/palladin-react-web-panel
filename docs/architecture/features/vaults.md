@@ -152,11 +152,26 @@ back every other field, including `fido2Extensions` and custom fields. Every wri
 `injectOnly` delivery policy. `PasskeyDetails` masks the private key like a password and shows a
 `DangerZone` while it is revealed; list rows offer no reveal or copy.
 
-Sharing, Agent grants and approval (`ungrantableEntryType`), Script references, export and import do
-not support a passkey yet: its Sharing and Agents tabs are hidden, a pending request can only be
-denied, export counts it among the Entries left out, and Palladin JSON and CSV import skip it
-(`unsupportedType`). An import never matches a login against a passkey of the same name and refuses
-to overwrite one.
+Sharing, Agent grants and approval (`ungrantableEntryType`) and Script references do not support a
+passkey yet: its Sharing and Agents tabs are hidden and a pending request can only be denied.
+
+Export and import (CVT-847/848, `import/passkey.ts`):
+
+- Palladin JSON export writes every stored passkey field under `passkey` (`passkeyFields`), and its import
+  restores them. CSV has no passkey columns: export leaves passkeys out and the dialog shows how many
+  ("Passkeys left out of CSV"; for JSON "Passkeys in the file"), separately from the Entries of an
+  unsupported type it leaves out. CSV import skips a passkey row (`unsupportedType`).
+- Bitwarden JSON: each `login.fido2Credentials` item becomes its own passkey Entry named after the
+  login, next to the login itself; a login holding only passkeys imports as its passkeys (with its notes).
+- FIDO CXF 1.0 JSON (`cxf-json`) import: per item, `basic-auth`/`totp`/`note` make one login and every
+  `passkey` credential its own Entry.
+- An imported private key goes through `importPasskeyPrivateKey` (`shared/crypto/passkey-import.ts`,
+  the core's `normalizePasskeyPrivateKey`). A passkey that cannot be kept is never dropped silently: the
+  preview lists it by name with its reason — unsupported algorithm, a non-zero Bitwarden counter or an
+  incomplete passkey — and counts it under "skipped (passkeys)".
+- New passkeys get the crypto contract's Agent policy in `fieldPolicy`. A passkey and a login of the
+  same name never conflict; a passkey that conflicts with a stored passkey is added under a new name even
+  with the Overwrite strategy, and the overwrite path refuses passkeys in both directions.
 
 ### Entry Details: read-only first, explicit edit
 

@@ -8,6 +8,7 @@ import { presentationIconReference, wipe, type MemberSecretV1, type SecretKeyHan
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from './api/vault-api'
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
+import { passkeyFields } from './import/passkey'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT } from './types'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberEntryState, type MemberIndexRecord } from './sync/member-sync-store'
@@ -85,14 +86,25 @@ function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
 
 function isLeftOut(record: MemberIndexRecord, format: ExportFormat): boolean {
   const type = record.payload?.entryType
-  return type === 'unsupported' || type === 'passkey' || (type === 'mcp' && format !== 'json')
+  return type === 'unsupported' || (format === 'csv' && (type === 'passkey' || type === 'mcp'))
 }
 
-/** Entries in the export scope that the chosen file cannot carry: types added by a newer client, passkeys and, in CSV, MCP servers. */
-export function countLeftOutEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
+export interface ExportScopeCounts {
+  /** Passkeys in the scope: written to JSON, left out of CSV. */
+  passkeys: number
+  /** Types added by a newer client and, in CSV, MCP servers: never written. */
+  leftOut: number
+}
+
+/** What the export scope holds that the dialog reports separately. */
+export function countExportScope(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): ExportScopeCounts {
   const states = selectedStates(scope)
-  return scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
-    .filter((record) => states.has(record.state) && isLeftOut(record, scope.format)).length
+  const records = scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
+    .filter((record) => states.has(record.state))
+  return {
+    passkeys: records.filter((record) => record.payload?.entryType === 'passkey').length,
+    leftOut: records.filter((record) => record.payload?.entryType !== 'passkey' && isLeftOut(record, scope.format)).length,
+  }
 }
 
 function toExportEntry(
@@ -142,6 +154,7 @@ function toExportEntry(
     expiryYear: secret.content.expiryYear,
     billingAddress: secret.content.billingAddress,
   }
+  if (memberSecret.entryType === 'passkey') return { ...common, passkey: passkeyFields(memberSecret.content) }
   if (secret.content.type !== ENTRY_TYPE_CREDENTIAL) throw new ExportProjectionUnavailableError()
   return {
     ...common,
@@ -205,6 +218,7 @@ function clearPlaintext(vaults: ExportVault[]) {
       entry.customFields?.splice(0)
       entry.refs?.splice(0)
       entry.mcp = undefined
+      entry.passkey = undefined
       entry.folder = ''
     }
     vault.entries.length = 0

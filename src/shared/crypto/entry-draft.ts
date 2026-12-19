@@ -174,6 +174,14 @@ function fieldPolicy(
       'creditCard.expiryYear', 'creditCard.billingAddress']) mapped[id] ??= 'never'
   } else if (type === 2) {
     for (const id of ['script.source', 'script.interpreter', 'script.refs']) mapped[id] ??= 'never'
+  } else if (type === ENTRY_TYPE_PASSKEY) {
+    // The crypto contract's passkey policy: the runtime uses the passkey, an Agent never reads it.
+    const shown = policy.discoverable ? 'discovery' : 'never'
+    for (const id of ['passkey.rpId', 'passkey.username']) mapped[id] ??= shown
+    for (const id of ['passkey.credentialId', 'passkey.rpName', 'passkey.userHandle', 'passkey.userDisplayName',
+      'passkey.algorithm', 'passkey.privateKey', 'passkey.createdAt']) mapped[id] ??= 'onGrantRuntime'
+    if (payload.type === ENTRY_TYPE_PASSKEY && payload.passkey.fido2Extensions) mapped['passkey.fido2Extensions'] = 'never'
+    else delete mapped['passkey.fido2Extensions']
   }
   return mapped
 }
