@@ -359,6 +359,18 @@ describe('access that waits for renewal', () => {
     await user.click(screen.getByRole('tab', { name: 'Agents' }))
     expect(await screen.findByText('Access not renewed: Deploy Bot')).toBeInTheDocument()
   })
+
+  it('seals the outdated access again when the member retries', async () => {
+    const user = userEvent.setup()
+    useAuthStore.setState({ permissions: 8 | 32 })
+    mocks.dependents.mockResolvedValue({ mcpEntryIds: [], grants: [{ agentId: 'agent-1', needsRefresh: true }] })
+    renderDetail()
+    await user.click(screen.getByRole('tab', { name: 'Agents' }))
+    await screen.findByText('Access not renewed: Deploy Bot')
+    await waitFor(() => expect(mocks.repair).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(mocks.repair).toHaveBeenCalledTimes(2))
+  })
 })
 
 describe('access of Agents after a change of the server', () => {

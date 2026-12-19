@@ -72,6 +72,13 @@ describe('ending MCP access', () => {
     expect(useEndedMcpAccessStore.getState().failed.size).toBe(0)
   })
 
+  it('shows a failed rotation that Palladin asked for, also without a revocation from this browser', async () => {
+    mocks.server.mockResolvedValue({ policyRevision: policy.context.revision, policy: policy.envelope, tokenState: state.envelope, stateKeyRotationRequired: true })
+    mocks.lease.mockRejectedValueOnce(new Error('lease unavailable'))
+    await expect(rotateMcpServerStateKey(vaultId, entryId)).rejects.toThrow('lease unavailable')
+    expect(useEndedMcpAccessStore.getState().failed.has(endedMcpAccessKey(vaultId, entryId))).toBe(true)
+  })
+
   it('rotates nothing when no revocation is pending and Palladin does not ask', async () => {
     await rotateMcpServerStateKey(vaultId, entryId)
     expect(mocks.rotate).not.toHaveBeenCalled()

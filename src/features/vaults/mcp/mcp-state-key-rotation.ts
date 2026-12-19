@@ -26,6 +26,9 @@ const LOST_RACE = ['mcp-policy-stale', 'mcp-state-stale', 'mcp-package-stale', '
 const MAXIMUM_ATTEMPTS = 5
 
 /** One rotation of the state and policy keys of a server, leaving out the grants this browser ended. False when none is needed. */
+/** Servers whose last answer asked for a rotation; a failure there is shown even without a revocation from here. */
+const rotationRequired = new Set<string>()
+
 async function rotateOnce(vaultId: string, entryId: string, ended: ReadonlySet<string>): Promise<boolean> {
   const { privateKey, cryptoSessionGeneration } = useAuthStore.getState()
   if (!privateKey) throw new Error('Vault is locked')
@@ -34,6 +37,8 @@ async function rotateOnce(vaultId: string, entryId: string, ended: ReadonlySet<s
     useMemberSyncStore.getState().retry()
     throw new McpEntryChangedError()
   }
+  if (server.stateKeyRotationRequired) rotationRequired.add(endedMcpAccessKey(vaultId, entryId))
+  else rotationRequired.delete(endedMcpAccessKey(vaultId, entryId))
   if (ended.size === 0 && !server.stateKeyRotationRequired) return false
   const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
   const previous = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
@@ -65,7 +70,7 @@ async function nextIndexRevision(vaultId: string, entryId: string, seen: string 
   while (currentEntryRevision(vaultId, entryId) === seen && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 250))
 }
 
-/** Servers whose last attempt to end access failed while a revocation from this browser is still pending. */
+/** Servers whose last attempt to end access failed while a revocation is still pending, from here or flagged by Palladin. */
 export const useEndedMcpAccessStore = create<{ failed: ReadonlySet<string> }>(() => ({ failed: new Set() }))
 
 function markFailed(key: string, failed: boolean) {
@@ -120,7 +125,7 @@ export async function rotateMcpServerStateKey(vaultId: string, entryId: string, 
   try {
     await rotation
   } catch (error) {
-    if ((await endedGrantsOf(vaultId, entryId)).size > 0) markFailed(key, true)
+    if (rotationRequired.has(key) || (await endedGrantsOf(vaultId, entryId)).size > 0) markFailed(key, true)
     throw error
   } finally {
     if (running.get(key) === rotation) running.delete(key)

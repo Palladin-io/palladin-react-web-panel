@@ -43,7 +43,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
   // Above the server query: a newer revision reloads the server but must not discard what was typed.
   const [editing, setEditing] = useState<{ description: string } | null>(null)
   const detail = useMcpServer(head)
-  useRepairMcpGrants(head)
+  const repair = useRepairMcpGrants(head)
   const endingAccess = useMcpStateKeyRotation(head, detail.data?.stateKeyRotationRequired)
   const renewal = useMcpAccessRenewal(head)
   const agents = useAgents()
@@ -90,7 +90,7 @@ export function McpEntryDetail({ head, entry, onBack, onDeleted, hideHeader }: M
       ) : null}
       {tab === 'agents' && renewal.failedAgentIds.length > 0 ? (
         <div className="mb-3.5">
-          <ErrorState onRetry={renewal.retry} message={t('mcp.access.renewFailed', {
+          <ErrorState onRetry={() => { repair.retry(); renewal.retry() }} message={t('mcp.access.renewFailed', {
             agents: renewal.failedAgentIds.map((id) => agents.data?.find((agent) => agent.agentId === id)?.name ?? shortenKey(id)).join(', '),
           })} />
         </div>
