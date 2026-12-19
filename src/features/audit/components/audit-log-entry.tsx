@@ -8,7 +8,7 @@ import { Icon } from '../../../shared/components/icon'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
-import type { AuditLogItem } from '../api/audit-api'
+import { auditSubjectMemberId, type AuditLogItem } from '../api/audit-api'
 import { auditEventConfig } from './audit-event-config'
 import { mcpAuditDetails, mcpAuditValues } from './mcp-audit-presentation'
 import { EntityIconFrame } from '../../../shared/components/entity-icon-frame'
@@ -380,7 +380,7 @@ function detailFields(item: AuditLogItem, t: TFunction, slots: SentenceSlots, op
   }
   if (item.actorType !== 'agent' && item.agentId) add('audit.detail.agent', slots.agent, false, options.links.agent)
   add('audit.detail.account', options.targetUserName)
-  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  const isSelfMembership = item.actorType === 'user' && auditSubjectMemberId(item) === item.userId
   if (!isSelfMembership) add('audit.detail.member', options.memberName)
   add('audit.detail.role', metadata.newRoles ?? metadata.role)
   if (item.entryId) {
@@ -524,7 +524,7 @@ function buildChips(
     chips.push(named(slots.actor, ACTOR_PRESENTATION[item.actorType] ?? ACTOR_PRESENTATION.user))
   }
 
-  const isSelfMembership = item.actorType === 'user' && metadata.memberId === item.userId
+  const isSelfMembership = item.actorType === 'user' && auditSubjectMemberId(item) === item.userId
   if (options.memberName && !isSelfMembership) {
     chips.push(named(options.memberName, ACTOR_PRESENTATION.user))
   }
@@ -677,11 +677,33 @@ const VAULT_WIDE_SENTENCES = new Set([
 /** Access to an MCP server names the Agent first: the server stays, only the access changes. */
 const MCP_GRANT_SENTENCE_KEY: Record<string, string> = { 'grant.created': 'mcpGrantCreated', 'grant.revoked': 'mcpGrantRevoked' }
 
+/** Guardianship events name how the change happened; the metadata carries only the kind and person ids. */
+function guardianshipSentenceKey(item: AuditLogItem): string | undefined {
+  const { metadata } = item
+  switch (item.eventType) {
+    case 'agent.owner-changed':
+      if (metadata.change === 'handed-over') return 'agentOwnerHandedOver'
+      if (metadata.change === 'member-removed') return metadata.newOwnerId ? 'agentOwnerAfterMemberRemoved' : 'agentOwnerless'
+      return 'agentOwnerReassigned'
+    case 'agent.guardian-removed':
+      if (metadata.reason === 'resigned') return 'agentGuardianResigned'
+      if (metadata.reason === 'member-removed') return 'agentGuardianMemberRemoved'
+      return 'agentGuardianRemoved'
+    case 'agent.vault-hidden':
+      // "true": someone else still shows the Vault, so the Agent keeps seeing it.
+      return metadata.visible === 'true' ? 'agentVaultNoLongerShownBy' : 'agentVaultHidden'
+    default:
+      return undefined
+  }
+}
+
 function sentenceKey(item: AuditLogItem): string {
   if (item.eventType === 'auth.login-failed' && !item.metadata.targetUserId) return 'loginFailedUnknownTarget'
   // The call may have run: an interrupted call must not read as if nothing happened.
   if (item.eventType === 'mcp.tool-failed' && item.metadata.code === 'interrupted') return 'mcpToolInterrupted'
   if (item.metadata.grantType === 'McpAccess' && item.eventType in MCP_GRANT_SENTENCE_KEY) return MCP_GRANT_SENTENCE_KEY[item.eventType]
+  const guardianship = guardianshipSentenceKey(item)
+  if (guardianship) return guardianship
   const base = SENTENCE_KEY[item.eventType] ?? 'unknown'
   const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId))
   return VAULT_WIDE_SENTENCES.has(item.eventType) && vaultWide ? `${base}Full` : base
@@ -748,6 +770,11 @@ const SENTENCE_KEY: Record<string, string> = {
   'agent.blocked': 'agentBlocked',
   'agent.reactivated': 'agentReactivated',
   'agent.deleted': 'agentDeleted',
+  'agent.owner-changed': 'agentOwnerChanged',
+  'agent.guardian-added': 'agentGuardianAdded',
+  'agent.guardian-removed': 'agentGuardianRemoved',
+  'agent.vault-shown': 'agentVaultShown',
+  'agent.vault-hidden': 'agentVaultHidden',
   'vault.created': 'vaultCreated',
   'vault.updated': 'vaultUpdated',
   'vault.deleted': 'vaultDeleted',

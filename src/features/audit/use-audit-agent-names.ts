@@ -6,7 +6,7 @@ import { organizationIdFromAccessToken } from '../../shared/lib/organization-sco
 import { shortenKey } from '../../shared/lib/shorten-key'
 import { AGENTS_QUERY_KEY, useAgentNames, type Agent } from '../agents'
 import { useAuthStore } from '../auth'
-import type { AuditLogItem } from './api/audit-api'
+import { auditSubjectMemberId, type AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
 
 // Repair attempts live exactly as long as the shared Agent cache entry, so remounts
@@ -50,7 +50,7 @@ export function useAuditAgentNames(
     () => items.flatMap((item) => [
       ...(item.actorType === 'user' && item.userId ? [item.userId] : []),
       ...(item.metadata.targetUserId ? [item.metadata.targetUserId] : []),
-      ...(item.metadata.memberId ? [item.metadata.memberId] : []),
+      ...[auditSubjectMemberId(item)].filter((id): id is string => Boolean(id)),
     ]),
     [items],
   )
@@ -137,7 +137,7 @@ export function useAuditAgentNames(
   }, [memberNameById])
 
   const resolveMemberName = useCallback((item: AuditLogItem) => {
-    const id = item.metadata.memberId
+    const id = auditSubjectMemberId(item)
     return id ? memberNameById[id] ?? shortenKey(id) : undefined
   }, [memberNameById])
 

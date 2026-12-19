@@ -44,6 +44,9 @@ Rules:
 - Green is `#10B981` (never `#2EC4B6`).
 - `agent.enrolled` = info / blue.
 - Pending / peach = `grant.requested` (request access).
+- Agent owners and guardians (CVT-940): `agent.owner-changed`, `agent.guardian-added` and `agent.vault-shown` are info;
+  `agent.guardian-removed` and `agent.vault-hidden` are neutral. Their people come from the member directory
+  (`guardianId`, `newOwnerId`, else `previousOwnerId`), the Vault name only from local member state.
 - MCP servers: calls, connections and approvals are success; failures, denials, rejections and a required reconnect are
   danger; token refresh and catalog change are neutral; classification, settings and scope changes are info.
 

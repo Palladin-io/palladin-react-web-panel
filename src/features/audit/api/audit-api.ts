@@ -22,6 +22,11 @@ export const AUDIT_EVENT_TYPES = [
   'agent.blocked',
   'agent.reactivated',
   'agent.deleted',
+  'agent.owner-changed',
+  'agent.guardian-added',
+  'agent.guardian-removed',
+  'agent.vault-shown',
+  'agent.vault-hidden',
   'vault.created',
   'vault.updated',
   'vault.deleted',
@@ -261,4 +266,13 @@ export async function getAuditExportDownloadUrl(jobId: string): Promise<string> 
     .get(`api/audit-logs/export/${jobId}/download`)
     .json<{ downloadUrl: string }>()
   return res.downloadUrl
+}
+
+/**
+ * The person an event is about: a membership event's member, or the guardian or owner of a guardianship event
+ * (the new owner, else the one the Agent was left without).
+ */
+export function auditSubjectMemberId(item: Pick<AuditLogItem, 'metadata'>): string | undefined {
+  const { metadata } = item
+  return metadata.memberId ?? metadata.guardianId ?? metadata.newOwnerId ?? metadata.previousOwnerId
 }
