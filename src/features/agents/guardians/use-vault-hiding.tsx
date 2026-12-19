@@ -8,6 +8,7 @@ import { agentDisplayName } from '../components/agent-presentation'
 import { previewHideVault, type RevocationPreview } from './guardianship-api'
 import { GuardianDialog, LIST_CLASSES, ROW_CLASSES, RevokedZone, VaultRow } from './guardian-ui'
 import { useHideVault } from './use-guardianship'
+import { useRevocationFeedback } from './use-revocation-feedback'
 import { useMyVaults, type VaultPresentation } from './use-guardian-data'
 
 type AgentIdentity = Pick<Agent, 'agentId' | 'name' | 'iconKey' | 'iconColor'>
@@ -18,13 +19,12 @@ export function useVaultHiding() {
   const queryClient = useQueryClient()
   const { entryName } = useMyVaults()
   const hide = useHideVault()
+  const feedback = useRevocationFeedback()
   const [hiding, setHiding] = useState<{ agent: AgentIdentity; vault: VaultPresentation; preview: RevocationPreview } | null>(null)
   const commit = (agentId: string, vault: VaultPresentation) => hide.mutate({ agentId, vaultId: vault.id }, {
     onSuccess: (result) => {
       setHiding(null)
-      const rotation = result.rotationRequired ? { description: `${t('guardians.rotation.recommended')}: ${vault.name}` } : undefined
-      if (result.revokedGrantCount) toast.success(t('guardians.revokedDone', { count: result.revokedGrantCount }), rotation)
-      else if (rotation) toast.info(t('guardians.rotation.recommended'), { description: vault.name })
+      void feedback(result.revokedGrantCount, { vaultIds: result.rotationRequired ? [vault.id] : [] })
     },
     onError: () => toast.error(t('guardians.error')),
   })

@@ -39,7 +39,8 @@ export interface RemoveMemberDialogProps {
   memberId: string
   name: string
   isPending: boolean
-  onConfirm: (agentOwnerReassignments: AgentOwnerReassignment[]) => void
+  /** Also receives the revoked accesses of the confirmed preview, for the confirmation after the removal. */
+  onConfirm: (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => void
   onCancel: () => void
 }
 
@@ -61,7 +62,7 @@ export function RemoveMemberDialog({ memberId, name, isPending, onConfirm, onCan
   const decidable = (preflight.data?.ownedAgents ?? []).filter((agent) => agent.status !== AGENT_STATUS_DEACTIVATED)
   return (
     <GuardianDialog danger width={560} title={t('guardians.member.title', { name })} confirm={t('guardians.member.zone')}
-      pending={isPending} disabled={preflight.isPending} onClose={onCancel} onConfirm={() => onConfirm(reassignments)}>
+      pending={isPending} disabled={preflight.isPending} onClose={onCancel} onConfirm={() => onConfirm(reassignments, preflight.data?.revokedGrantCount ?? 0)}>
       <div className={READ_CARD_CLASSES}>
         <PersonRow person={{ id: memberId, name }}
           meta={decidable.length ? t('guardians.member.ownerOf', { count: decidable.length }) : null} />
@@ -180,7 +181,7 @@ export interface RemoveMemberZoneProps {
   memberId: string
   name: string
   isPending: boolean
-  onConfirm: (agentOwnerReassignments: AgentOwnerReassignment[]) => Promise<void>
+  onConfirm: (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => Promise<void>
 }
 
 export function RemoveMemberZone({ memberId, name, isPending, onConfirm }: RemoveMemberZoneProps) {
@@ -196,7 +197,7 @@ export function RemoveMemberZone({ memberId, name, isPending, onConfirm }: Remov
       </DangerZone>
       {open ? (
         <RemoveMemberDialog memberId={memberId} name={name} isPending={isPending} onCancel={() => setOpen(false)}
-          onConfirm={(reassignments) => void onConfirm(reassignments).then(() => setOpen(false), () => setOpen(false))} />
+          onConfirm={(reassignments, revoked) => void onConfirm(reassignments, revoked).then(() => setOpen(false), () => setOpen(false))} />
       ) : null}
     </>
   )

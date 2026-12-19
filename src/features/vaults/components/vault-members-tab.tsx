@@ -17,7 +17,7 @@ import { useAuthStore } from '../../auth'
 import type { VaultMember } from '../api/vault-members-api'
 import { usePendingRotations } from '../use-pending-rotations'
 import { useRequestMemberRemoval, useVaultMembers } from '../use-vault-members'
-import { RemoveMemberDialog } from '../../agents'
+import { RemoveMemberDialog, useRevocationFeedback } from '../../agents'
 import type { AgentOwnerReassignment } from '../rotation/rotation-api'
 import { useRotationStore } from '../rotation/rotation-store'
 import { useAccessRemovedPrompt } from '../rotation/use-key-rotation'
@@ -37,6 +37,7 @@ export function VaultMembersTab({
   const rotations = usePendingRotations(canView)
   const localStep = useRotationStore((state) => state.steps[vaultId])
   const promptRotation = useAccessRemovedPrompt()
+  const revocationFeedback = useRevocationFeedback()
   const removal = useRequestMemberRemoval(vaultId)
   const [selected, setSelected] = useState<VaultMember | null>(null)
   const [requestedIds, setRequestedIds] = useState<Set<string>>(() => new Set())
@@ -60,13 +61,14 @@ export function VaultMembersTab({
     ),
   })
 
-  const confirmRemoval = (agentOwnerReassignments: AgentOwnerReassignment[]) => {
+  const confirmRemoval = (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => {
     if (!selected) return
     const memberId = selected.memberId
     removal.mutate({ memberId, agentOwnerReassignments }, {
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)
+        void revocationFeedback(revokedGrantCount, { principalId: memberId })
         void promptRotation('member', memberId, memberName(selected))
       },
       onError: () => toast.error(t('vault.members.removalError')),

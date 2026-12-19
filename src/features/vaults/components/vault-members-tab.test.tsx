@@ -10,6 +10,7 @@ const memberHooks = vi.hoisted(() => ({
 }))
 const pendingRotations = vi.hoisted(() => vi.fn())
 const rotationStore = vi.hoisted(() => vi.fn())
+const revocationFeedback = vi.hoisted(() => vi.fn())
 const toastMocks = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
 const promptRotation = vi.hoisted(() => vi.fn())
 
@@ -20,11 +21,12 @@ vi.mock('../rotation/rotation-store', () => ({
 }))
 // The removal dialog (Agents, revoked accesses) has its own tests; here it only confirms.
 vi.mock('../../agents', () => ({
-  RemoveMemberDialog: ({ name, onConfirm }: { name: string; onConfirm: (reassignments: never[]) => void }) => (
+  RemoveMemberDialog: ({ name, onConfirm }: { name: string; onConfirm: (reassignments: never[], revoked: number) => void }) => (
     <div role="dialog" aria-label={`Remove from organization: ${name}`}>
-      <button type="button" onClick={() => onConfirm([])}>Remove from organization</button>
+      <button type="button" onClick={() => onConfirm([], 2)}>Remove from organization</button>
     </div>
   ),
+  useRevocationFeedback: () => revocationFeedback,
 }))
 vi.mock('../rotation/use-key-rotation', () => ({ useAccessRemovedPrompt: () => promptRotation }))
 vi.mock('sonner', () => ({ toast: toastMocks }))
@@ -128,6 +130,7 @@ describe('VaultMembersTab', () => {
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(promptRotation).toHaveBeenCalledWith('member', activeMember.memberId, 'Alice Admin')
+    expect(revocationFeedback).toHaveBeenCalledWith(2, { principalId: activeMember.memberId })
   })
 
   it('keeps the dialog open and reports a failed removal request', async () => {

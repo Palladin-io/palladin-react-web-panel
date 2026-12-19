@@ -23,6 +23,7 @@ import {
 } from './guardian-ui'
 import { PeopleDialog } from './people-dialog'
 import { removeGuardianPreview, useGuardianship, useRemoveGuardian, useRevocationPreview } from './use-guardianship'
+import { useRevocationFeedback } from './use-revocation-feedback'
 import { useAgentRole, useMyVaults, usePersonNames, type GuardianPerson } from './use-guardian-data'
 
 export function GuardiansActions({ agent, initiallyAdding = false }: { agent: Agent; initiallyAdding?: boolean }) {
@@ -125,10 +126,11 @@ function RemoveGuardianDialog({ agent, guardian, self, admin, onClose }: {
   const { entryName } = useMyVaults()
   const preview = useRevocationPreview(['remove-guardian', agent.agentId, guardian.id], removeGuardianPreview(agent.agentId, guardian.id))
   const remove = useRemoveGuardian(agent.agentId)
+  const feedback = useRevocationFeedback()
   const confirm = () => remove.mutate(guardian.id, {
     onSuccess: ({ revokedGrantCount }) => {
       onClose()
-      if (revokedGrantCount) toast.success(t('guardians.revokedDone', { count: revokedGrantCount }))
+      void feedback(revokedGrantCount, { principalId: agent.agentId })
       // Someone who stepped down no longer sees the Agent unless they administer Agents.
       if (self && !admin) void navigate({ to: '/agents' })
     },

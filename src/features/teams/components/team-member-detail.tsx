@@ -15,7 +15,7 @@ import { useWideScreen } from '../../../shared/hooks/use-wide-screen'
 import type { OrganizationMember } from '../api/team-members-api'
 import { useUpdateMemberRoles } from '../use-update-member-roles'
 import { useRemoveMember } from '../use-remove-member'
-import { MemberAgentsTab, RemoveMemberZone } from '../../agents'
+import { MemberAgentsTab, RemoveMemberZone, useRevocationFeedback } from '../../agents'
 import { canAdministerAgents } from '../../../shared/lib/permissions'
 import { useAccessRemovedPrompt } from '../../vaults/rotation/use-key-rotation'
 
@@ -91,6 +91,7 @@ function TeamMemberDetailBody({
   const update = useUpdateMemberRoles()
   const removal = useRemoveMember()
   const promptRotation = useAccessRemovedPrompt()
+  const revocationFeedback = useRevocationFeedback()
   const [activeTab, setActiveTab] = useState<TeamMemberTab>('general')
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(
     member.roles.map((role) => role.id),
@@ -192,9 +193,10 @@ function TeamMemberDetailBody({
                 memberId={member.userId}
                 name={displayName}
                 isPending={removal.isPending}
-                onConfirm={async (agentOwnerReassignments) => {
+                onConfirm={async (agentOwnerReassignments, revokedGrantCount) => {
                   try {
                     await removal.mutateAsync({ memberId: member.userId, agentOwnerReassignments })
+                    void revocationFeedback(revokedGrantCount, { principalId: member.userId })
                     void promptRotation('member', member.userId, displayName)
                   } catch {
                     toast.error(t('vault.members.removalError'))

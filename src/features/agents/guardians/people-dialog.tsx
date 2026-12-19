@@ -31,6 +31,7 @@ import {
   useReassignOwner,
   useRevocationPreview,
 } from './use-guardianship'
+import { useRevocationFeedback } from './use-revocation-feedback'
 import { useAgentRole, useGuardianCandidates, useMyVaults, usePersonNames, type GuardianPerson, type VaultPresentation } from './use-guardian-data'
 
 /** Checkbox list for a choice that is confirmed later: first guardian, handover to someone new, pairing. */
@@ -101,6 +102,7 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   const add = useAddGuardians(agent.agentId)
   const handOver = useHandOver(agent.agentId)
   const reassign = useReassignOwner(agent.agentId)
+  const feedback = useRevocationFeedback()
 
   const team = [...(guardianship.ownerId ? [guardianship.ownerId] : []), ...guardianship.guardianIds]
   const matches = (person: GuardianPerson) => matchesQuery(person.name, query)
@@ -127,16 +129,16 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   )
 
   const finish = () => {
-    const done = { onSuccess: onClose, onError: () => toast.error(t('guardians.error')) }
-    if (kind === 'add') add.mutate({ userIds: picked, hiddenVaultIds: hidden }, done)
-    else if (mine) handOver.mutate({ newOwnerId: picked[0], hiddenVaultIds: hidden }, done)
-    else reassign.mutate(picked[0], {
-      ...done,
-      onSuccess: ({ revokedGrantCount }) => {
-        onClose()
-        if (revokedGrantCount) toast.success(t('guardians.revokedDone', { count: revokedGrantCount }))
-      },
-    })
+    // Adding and handing over report no counts; the preview the user confirmed has them.
+    const confirmed = (confirming ? confirmPreview : transferPreview).data?.revokedGrantCount ?? 0
+    const done = (revokedGrantCount: number) => {
+      onClose()
+      void feedback(revokedGrantCount, { principalId: agent.agentId })
+    }
+    const onError = () => toast.error(t('guardians.error'))
+    if (kind === 'add') add.mutate({ userIds: picked, hiddenVaultIds: hidden }, { onSuccess: () => done(confirmed), onError })
+    else if (mine) handOver.mutate({ newOwnerId: picked[0], hiddenVaultIds: hidden }, { onSuccess: () => done(confirmed), onError })
+    else reassign.mutate(picked[0], { onSuccess: ({ revokedGrantCount }) => done(revokedGrantCount), onError })
   }
 
   if (confirming) {

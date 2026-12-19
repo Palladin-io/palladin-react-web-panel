@@ -200,7 +200,7 @@ describe('Removing a member', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'What happens to Deploy Bot' }), { target: { value: 'ania' } })
     await waitFor(() => expect(api.preflight).toHaveBeenLastCalledWith('piotr', [{ agentId: 'a1', newOwnerId: 'ania' }], expect.anything()))
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
-    expect(onConfirm).toHaveBeenCalledWith([{ agentId: 'a1', newOwnerId: 'ania' }])
+    expect(onConfirm).toHaveBeenCalledWith([{ agentId: 'a1', newOwnerId: 'ania' }], 4)
   })
 })
 

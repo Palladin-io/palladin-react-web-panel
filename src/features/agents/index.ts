@@ -29,5 +29,6 @@ export { RemoveMemberDialog, RemoveMemberZone } from './guardians/remove-member-
 export { MemberAgentsTab } from './guardians/member-agents-tab'
 export { VaultAgentsSection } from './guardians/vault-agents-section'
 export { useGuardianship, useVaultAgentVisibility } from './guardians/use-guardianship'
+export { useRevocationFeedback } from './guardians/use-revocation-feedback'
 // Shared agent glyph reused by the Notification Center card header.
 export { AgentAvatar } from './components/agent-avatar'
