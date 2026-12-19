@@ -1,0 +1,185 @@
+/** The operations of the MCP connector. One sign-in waits at a time per flow; everything lives in this frame's memory. */
+import { mcpServerOrigin, type McpTokenStateV1 } from '@palladin/crypto'
+import {
+  MCP_WEB_CALLBACK_PATH, type McpConnectorFailure, type McpConnectorOperation, type McpConnectorOperations, type McpDetection, type McpSignedIn,
+} from '../shared/mcp-connector/protocol'
+import { McpUpstreamError, publicHttpsUrl } from './upstream/http'
+import {
+  exchangeCode, findAuthorizationServer, findSignIn, requestCode, revokeSignIn, tokenStateOf, type McpIdentity, type McpOAuthDeps, type PendingCode,
+} from './upstream/oauth-client'
+import { accountOf, challengeParameter, chooseClient, McpOAuthError, requestedScopes, type AuthorizationServer } from './upstream/oauth-rules'
+import { listUpstreamTools, probeUpstream } from './upstream/tools-list'
+
+/** A sign-in the member did not finish is dropped; the provider's page cannot take longer than this. */
+const SIGN_IN_LIFETIME_MS = 10 * 60_000
+
+export interface McpConnectorDeps {
+  /** Every request to an MCP or authorization server goes through here; a blind tunnel replaces it later. */
+  fetch: typeof fetch
+  panelOrigin: string
+  clientMetadataUrl: string | null
+  clientName: string
+  now(): number
+  randomId(): string
+}
+
+export class McpConnectorError extends Error {
+  readonly failure: McpConnectorFailure
+  constructor(failure: McpConnectorFailure) {
+    super(failure)
+    this.failure = failure
+  }
+}
+
+interface WaitingSignIn {
+  serverUrl: string
+  issuer: string
+  callback: { resolve(url: string): void; reject(error: unknown): void }
+  code: Promise<PendingCode>
+  timer: ReturnType<typeof setTimeout>
+}
+
+interface FinishedSignIn { tokens: McpTokenStateV1; server: AuthorizationServer }
+
+export class McpConnectorService {
+  private readonly deps: McpConnectorDeps
+  private readonly waiting = new Map<string, WaitingSignIn>()
+  private readonly finished = new Map<string, FinishedSignIn>()
+
+  constructor(deps: McpConnectorDeps) {
+    this.deps = deps
+  }
+
+  run<K extends McpConnectorOperation>(op: K, request: McpConnectorOperations[K]['request']): Promise<McpConnectorOperations[K]['result']> {
+    const operations: { [O in McpConnectorOperation]: (request: McpConnectorOperations[O]['request']) => Promise<McpConnectorOperations[O]['result']> } = {
+      detect: input => this.detect(input.url),
+      beginSignIn: input => this.beginSignIn(input.url),
+      completeSignIn: input => this.completeSignIn(input.flowId, input.callbackUrl),
+      takeTokenState: input => this.takeTokenState(input.flowId),
+      discardSignIn: input => this.discardSignIn(input.flowId),
+      listTools: input => listUpstreamTools(this.deps.fetch, serverUrl(input.url), input.headers),
+    }
+    return operations[op](request).catch((error: unknown) => { throw new McpConnectorError(failureOf(error)) })
+  }
+
+  private async detect(url: string): Promise<McpDetection> {
+    const target = serverUrl(url)
+    const { fetch } = this.deps
+    const { status, challenge } = await probeUpstream(fetch, target)
+    if (status >= 200 && status < 300) throw new McpConnectorError('auth-not-required')
+    if (status === 404 || status >= 500 || (status >= 300 && status < 400)) throw new McpUpstreamError('not-found')
+    try {
+      const document = await findSignIn({ fetch }, url, challenge)
+      const server = await findAuthorizationServer({ fetch }, document.issuer).catch((error: unknown) => { if (error instanceof McpOAuthError) throw error; return null })
+      if (server && !chooseClient(server, this.deps.clientMetadataUrl)) return { kind: 'apiKey' }
+      return { kind: 'oauth', issuerHost: new URL(document.issuer).host }
+    } catch (error) {
+      if (error instanceof McpOAuthError && error.code === 'unavailable') return { kind: 'apiKey' }
+      throw error
+    }
+  }
+
+  private async beginSignIn(url: string): Promise<{ flowId: string; authorizationUrl: string }> {
+    const target = serverUrl(url)
+    const { fetch } = this.deps
+    const { challenge } = await probeUpstream(fetch, target)
+    const document = await findSignIn({ fetch }, url, challenge)
+    const flowId = this.deps.randomId()
+    let callback!: WaitingSignIn['callback']
+    const returned = new Promise<string>((resolve, reject) => { callback = { resolve, reject } })
+    // A sign-in can end before the provider's page was asked for; then nobody waits for this answer.
+    returned.catch(() => undefined)
+    let shown!: (url: string) => void
+    const authorizationUrl = new Promise<string>(resolve => { shown = resolve })
+    const code = requestCode(this.oauth({
+      redirectUri: `${this.deps.panelOrigin}${MCP_WEB_CALLBACK_PATH}`,
+      launch: async page => { shown(page); return returned },
+    }), {
+      issuer: document.issuer, resource: document.resource,
+      scopes: offered => requestedScopes(challengeParameter(challenge, 'scope'), document.scopes, offered),
+    }, { interactive: true })
+    const timer = setTimeout(() => this.forget(flowId, new McpOAuthError('cancelled')), SIGN_IN_LIFETIME_MS)
+    this.waiting.set(flowId, { serverUrl: url, issuer: document.issuer, callback, code, timer })
+    try {
+      return { flowId, authorizationUrl: await Promise.race([authorizationUrl, code.then(() => { throw new McpOAuthError('provider-error') })]) }
+    } catch (error) {
+      this.forget(flowId, error)
+      throw error
+    }
+  }
+
+  private async completeSignIn(flowId: string, callbackUrl: string): Promise<McpSignedIn> {
+    const waiting = this.waiting.get(flowId)
+    if (!waiting) throw new McpOAuthError('cancelled')
+    waiting.callback.resolve(callbackUrl)
+    let pending: PendingCode
+    try {
+      pending = await waiting.code
+    } finally {
+      this.forget(flowId)
+    }
+    const oauth = this.oauth(null)
+    const grant = await exchangeCode(oauth, pending)
+    const account = accountOf(grant.idToken, grant.accessToken, grant.scopes ?? pending.scopes)
+    const tokens = tokenStateOf(grant, {
+      issuer: waiting.issuer, serverOrigin: mcpServerOrigin(waiting.serverUrl), clientId: pending.clientId, requested: pending.scopes,
+      subject: account.subject, now: oauth.now(),
+    })
+    try {
+      const tools = await listUpstreamTools(this.deps.fetch, serverUrl(waiting.serverUrl), { Authorization: `Bearer ${tokens.accessToken}` })
+      this.finished.set(flowId, { tokens, server: pending.server })
+      return { issuer: waiting.issuer, resource: pending.resource, scopes: tokens.scopes, subject: account.subject, accountLabel: account.label, tools }
+    } catch (error) {
+      // Tokens nobody can save must not stay valid at the provider.
+      await revokeSignIn(oauth, pending.server, tokens)
+      throw error
+    }
+  }
+
+  private async takeTokenState(flowId: string): Promise<McpTokenStateV1> {
+    const finished = this.finished.get(flowId)
+    if (!finished) throw new McpOAuthError('cancelled')
+    this.finished.delete(flowId)
+    return finished.tokens
+  }
+
+  private async discardSignIn(flowId: string): Promise<null> {
+    this.forget(flowId, new McpOAuthError('cancelled'))
+    const finished = this.finished.get(flowId)
+    this.finished.delete(flowId)
+    if (finished) await revokeSignIn(this.oauth(null), finished.server, finished.tokens)
+    return null
+  }
+
+  private forget(flowId: string, reason?: unknown): void {
+    const waiting = this.waiting.get(flowId)
+    if (!waiting) return
+    this.waiting.delete(flowId)
+    clearTimeout(waiting.timer)
+    if (reason !== undefined) waiting.callback.reject(reason)
+    void waiting.code.catch(() => undefined)
+  }
+
+  private oauth(identity: McpIdentity | null): McpOAuthDeps {
+    const { fetch, clientMetadataUrl, clientName, now } = this.deps
+    return { fetch, identity: () => identity, clientMetadataUrl: async () => clientMetadataUrl, clientName, now }
+  }
+}
+
+function serverUrl(url: string): URL {
+  const target = publicHttpsUrl(url)
+  if (!target) throw new McpUpstreamError('invalid-url')
+  return target
+}
+
+function failureOf(error: unknown): McpConnectorFailure {
+  if (error instanceof McpConnectorError) return error.failure
+  if (error instanceof McpUpstreamError) {
+    return error.code === 'unreachable' ? 'blocked' : error.code === 'unauthorized' ? 'unauthorized' : error.code === 'too-large' ? 'too-large' : 'failed'
+  }
+  if (error instanceof McpOAuthError) {
+    return error.code === 'cancelled' ? 'cancelled' : error.code === 'access-denied' ? 'access-denied'
+      : error.code.startsWith('mcp-') ? 'sign-in-unsupported' : 'failed'
+  }
+  return 'failed'
+}

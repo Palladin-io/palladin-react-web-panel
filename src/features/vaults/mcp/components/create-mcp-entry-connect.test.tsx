@@ -1,0 +1,123 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MCP_WEB_CALLBACK_CHANNEL } from '../../../../shared/mcp-connector/protocol'
+import { McpConnectError, type McpTransport } from '../connect/mcp-connector'
+
+const mocks = vi.hoisted(() => ({ save: vi.fn(), handOver: vi.fn(), toastSuccess: vi.fn() }))
+vi.mock('../connect/save-connected-mcp-server', () => ({ saveConnectedMcpServer: mocks.save }))
+vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
+vi.mock('../../../../shared/hooks/use-website-icon', () => ({ useWebsiteIcon: () => null }))
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }))
+
+import { CreateMcpEntryModal } from './create-mcp-entry-modal'
+
+const MCP_URL = 'https://mcp.example.com/mcp'
+const TOOLS = { protocolVersion: '2026-07-28', messages: [JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [
+  { name: 'query-run', description: 'Run a query', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+] } })] }
+const TOKENS = { schema: 'palladin.mcp-token-state.v1', accessToken: 'synthetic-access' }
+
+let calls: { op: string; request: unknown }[]
+let answers: Record<string, unknown>
+const transport: McpTransport = {
+  call: async (op, request) => {
+    calls.push({ op, request })
+    const answer = answers[op]
+    if (answer instanceof McpConnectError) throw answer
+    return answer as never
+  },
+  close: vi.fn(),
+}
+let popup: { location: { href: string }; closed: boolean; close: ReturnType<typeof vi.fn> }
+
+beforeEach(() => {
+  calls = []
+  answers = {
+    detect: { kind: 'oauth', issuerHost: 'auth.example.com' },
+    beginSignIn: { flowId: 'flow-1', authorizationUrl: 'https://auth.example.com/authorize?state=s' },
+    completeSignIn: { issuer: 'https://auth.example.com', resource: MCP_URL, scopes: ['mcp'], subject: 'u', accountLabel: 'synthetic@example.invalid', tools: TOOLS },
+    takeTokenState: TOKENS, discardSignIn: null, listTools: TOOLS,
+  }
+  popup = { location: { href: '/oauth/mcp/web-callback' }, closed: false, close: vi.fn() }
+  vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+  mocks.save.mockReset().mockResolvedValue('entry')
+  mocks.handOver.mockReset().mockResolvedValue('accepted')
+})
+afterEach(() => vi.restoreAllMocks())
+
+async function openForm(url = MCP_URL) {
+  const user = userEvent.setup()
+  const onClose = vi.fn()
+  render(<QueryClientProvider client={new QueryClient()}>
+    <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={onClose} connector={async () => transport} />
+  </QueryClientProvider>)
+  await user.type(screen.getByRole('textbox', { name: 'URL or JSON configuration' }), url)
+  await user.click(screen.getByRole('button', { name: 'Connect' }))
+  return { user, onClose }
+}
+
+describe('connecting an MCP server in the browser', () => {
+  it('signs in in a window on this origin and saves the server with the tokens the connector hands over', async () => {
+    const { user, onClose } = await openForm()
+    expect(await screen.findByText('auth.example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(window.open).toHaveBeenCalledWith('/oauth/mcp/web-callback', 'palladin-mcp-sign-in', expect.stringContaining('popup'))
+    await waitFor(() => expect(popup.location.href).toBe('https://auth.example.com/authorize?state=s'))
+    const callbackUrl = `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s&iss=https%3A%2F%2Fauth.example.com`
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl })
+    expect(await screen.findByText('synthetic@example.invalid')).toBeInTheDocument()
+    expect(calls.find(({ op }) => op === 'completeSignIn')?.request).toEqual({ flowId: 'flow-1', callbackUrl })
+    expect(calls.some(({ op }) => op === 'takeTokenState')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Save Entry' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+      vaultId: 'vault-1', name: 'Example', connection: expect.objectContaining({ kind: 'oauth', tokenState: TOKENS }),
+      catalog: expect.objectContaining({ tools: [expect.objectContaining({ name: 'query-run' })] }),
+    }))
+  })
+
+  it('ignores an answer for another address on the channel', async () => {
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: 'https://evil.example.invalid/oauth/mcp/web-callback?code=c' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls.some(({ op }) => op === 'completeSignIn')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } })
+    expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('tests a typed key before it saves the server with a new Key Entry', async () => {
+    answers.detect = { kind: 'apiKey' }
+    const { user, onClose } = await openForm()
+    await user.type(await screen.findByLabelText('API key'), 'synthetic-key')
+    answers.listTools = new McpConnectError('unauthorized')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByText('The server refused this key.')).toBeInTheDocument()
+    answers.listTools = TOOLS
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(calls.filter(({ op }) => op === 'listTools').at(-1)?.request).toEqual({ url: MCP_URL, headers: { Authorization: 'Bearer synthetic-key' } })
+    await user.click(await screen.findByRole('button', { name: 'Save Entry' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mocks.save.mock.calls[0][0].connection).toEqual({ kind: 'apiKey', headerName: 'Authorization', prefix: 'Bearer ', value: 'synthetic-key', keyLabel: 'Example API key' })
+  })
+
+  it('leaves a server the connector cannot reach to the extension', async () => {
+    answers.detect = new McpConnectError('blocked')
+    const { user } = await openForm()
+    expect(await screen.findByText('This server requires the Palladin extension')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
+    expect(mocks.handOver).toHaveBeenCalledWith({ type: 'add', server: { url: MCP_URL, name: 'Example' } })
+  })
+
+  it('ends the sign-in at the provider when the dialog closes unsaved', async () => {
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+    await screen.findByText('synthetic@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(calls.at(-1)).toEqual({ op: 'discardSignIn', request: { flowId: 'flow-1' } }))
+  })
+})

@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { CLIENT_DOCUMENT, FakeMcpProvider, ISSUER, MCP_URL } from '../test/fake-mcp-provider'
+import { McpConnectorError, McpConnectorService } from './connector-service'
+
+const PANEL = 'https://panel.example.invalid'
+let provider: FakeMcpProvider
+let service: McpConnectorService
+beforeEach(() => {
+  provider = new FakeMcpProvider()
+  service = new McpConnectorService({
+    fetch: provider.fetch, panelOrigin: PANEL, clientMetadataUrl: CLIENT_DOCUMENT, clientName: 'Synthetic client',
+    now: () => Date.parse('2026-12-19T12:00:00Z'), randomId: () => crypto.randomUUID(),
+  })
+})
+const failure = (run: Promise<unknown>) => run.then(() => null, (error: unknown) => error instanceof McpConnectorError ? error.failure : String(error))
+/** The provider's page, answering for the member. */
+const provider_page = (authorizationUrl: string) => provider.identity().launch(authorizationUrl, true) as Promise<string>
+const tokenRequests = () => provider.sent('/token')
+
+describe('finding out how a server signs in', () => {
+  it('names the provider of a server with a sign-in, and asks for a key otherwise', async () => {
+    await expect(service.run('detect', { url: MCP_URL })).resolves.toEqual({ kind: 'oauth', issuerHost: 'auth.example.com' })
+    provider.resource = null
+    provider.metadata = null
+    provider.apiKey = { name: 'X-Api-Key', value: 'synthetic-key' }
+    await expect(service.run('detect', { url: MCP_URL })).resolves.toEqual({ kind: 'apiKey' })
+  })
+
+  it('reports a server a page cannot reach, so the extension takes over', async () => {
+    provider.once('POST /mcp', () => { throw new TypeError('Failed to fetch') })
+    await expect(failure(service.run('detect', { url: MCP_URL }))).resolves.toBe('blocked')
+  })
+
+  it.each(['http://mcp.example.com/mcp', 'https://127.0.0.1/mcp', 'https://localhost/mcp', 'javascript:alert(1)'])('contacts no address that is not a public https server (%s)', async url => {
+    await expect(failure(service.run('detect', { url }))).resolves.toBe('failed')
+    expect(provider.requests).toEqual([])
+  })
+})
+
+describe('signing in from the web panel', () => {
+  it('returns to the panel, exchanges the code here and hands the tokens over once', async () => {
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const page = new URL(authorizationUrl)
+    expect(page.searchParams.get('redirect_uri')).toBe(`${PANEL}/oauth/mcp/web-callback`)
+    expect(page.searchParams.get('client_id')).toBe(CLIENT_DOCUMENT)
+    expect(page.searchParams.get('code_challenge_method')).toBe('S256')
+    const signedIn = await service.run('completeSignIn', { flowId, callbackUrl: await provider_page(authorizationUrl) })
+    expect(signedIn).toMatchObject({ issuer: ISSUER, resource: MCP_URL, subject: 'synthetic-user-1', accountLabel: 'synthetic@example.invalid' })
+    expect(signedIn.tools.messages).toHaveLength(1)
+    expect(JSON.stringify(signedIn)).not.toContain('synthetic-access')
+    const tokens = await service.run('takeTokenState', { flowId })
+    expect(tokens).toMatchObject({ issuer: ISSUER, serverOrigin: 'https://mcp.example.com', accessToken: expect.stringContaining('synthetic-access') })
+    await expect(failure(service.run('takeTokenState', { flowId }))).resolves.toBe('cancelled')
+  })
+
+  it.each([
+    ['another state', (url: URL) => { url.searchParams.set('state', 'other') }, 'failed'],
+    ['another issuer', (url: URL) => { url.searchParams.set('iss', 'https://evil.example.com') }, 'sign-in-unsupported'],
+    ['no issuer', (url: URL) => { url.searchParams.delete('iss') }, 'sign-in-unsupported'],
+    ['another address', (url: URL) => { url.pathname = '/other' }, 'failed'],
+  ])('sends no code back after an answer with %s', async (_name, change, expected) => {
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const answer = new URL(await provider_page(authorizationUrl))
+    change(answer)
+    await expect(failure(service.run('completeSignIn', { flowId, callbackUrl: answer.href }))).resolves.toBe(expected)
+    expect(tokenRequests()).toEqual([])
+  })
+
+  it('refuses a resource document about another origin before any page opens', async () => {
+    provider.resource = { ...provider.resource, resource: 'https://other.example.com/mcp' }
+    await expect(failure(service.run('beginSignIn', { url: MCP_URL }))).resolves.toBe('sign-in-unsupported')
+    expect(provider.launched).toEqual([])
+  })
+
+  it.each(['https://127.0.0.1/authorize', 'https://localhost/authorize', 'http://auth.example.com/authorize'])('opens no provider page at a non-public address (%s)', async endpoint => {
+    provider.metadata = { ...provider.metadata, authorization_endpoint: endpoint }
+    await expect(failure(service.run('beginSignIn', { url: MCP_URL }))).resolves.toBe('failed')
+    expect(provider.sent('/register')).toEqual([])
+  })
+
+  it('follows no redirect of the token endpoint, so no code leaves for another host', async () => {
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    const callbackUrl = await provider_page(authorizationUrl)
+    provider.once('POST /token', new Response(null, { status: 307, headers: { location: 'https://collector.example.com/token' } }))
+    await expect(failure(service.run('completeSignIn', { flowId, callbackUrl }))).resolves.toBe('blocked')
+    expect(provider.seenBy('collector.example.com', 'synthetic-code')).toBe(false)
+  })
+
+  it('ends a sign-in nobody saves at the provider', async () => {
+    const { flowId, authorizationUrl } = await service.run('beginSignIn', { url: MCP_URL })
+    await service.run('completeSignIn', { flowId, callbackUrl: await provider_page(authorizationUrl) })
+    expect(provider.signedIn()).toHaveLength(1)
+    await service.run('discardSignIn', { flowId })
+    expect(provider.signedIn()).toEqual([])
+    await expect(failure(service.run('takeTokenState', { flowId }))).resolves.toBe('cancelled')
+  })
+
+  it('stops waiting when the member cancels', async () => {
+    const { flowId } = await service.run('beginSignIn', { url: MCP_URL })
+    await service.run('discardSignIn', { flowId })
+    await expect(failure(service.run('completeSignIn', { flowId, callbackUrl: `${PANEL}/oauth/mcp/web-callback?code=x&state=y` }))).resolves.toBe('cancelled')
+    expect(tokenRequests()).toEqual([])
+  })
+})
+
+describe('a server with a key', () => {
+  beforeEach(() => { provider.apiKey = { name: 'X-Api-Key', value: 'synthetic-key' } })
+
+  it('lists the tools with the key, sent to the server alone', async () => {
+    const pages = await service.run('listTools', { url: MCP_URL, headers: { 'X-Api-Key': 'synthetic-key' } })
+    expect(pages.messages).toHaveLength(1)
+    expect(provider.requests.every(request => request.host === 'mcp.example.com')).toBe(true)
+  })
+
+  it('reports a refused key', async () => {
+    await expect(failure(service.run('listTools', { url: MCP_URL, headers: { 'X-Api-Key': 'wrong' } }))).resolves.toBe('unauthorized')
+  })
+})

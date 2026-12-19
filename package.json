@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node --test build/app-link-associations.node-test.mjs build/mcp-client-metadata.node-test.mjs && tsc -b && vite build",
+    "build:connector": "tsc -b && vite build --config vite.connector.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
