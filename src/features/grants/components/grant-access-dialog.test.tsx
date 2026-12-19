@@ -227,7 +227,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it.each(['creditCard', 'mcp', 'passkey', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
+  it.each(['creditCard', 'mcp', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
     useMemberSyncStore.setState({
       vaults: new Map([['v1', {
         vaultId: 'v1', status: 'ready', failureKind: null, metadata: null, structure: {},
@@ -249,7 +249,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it('excludes credit cards, passkeys and unsupported types from cross-vault targets, and grants an MCP server its tools', async () => {
+  it('excludes credit cards and unsupported types from cross-vault targets, offers passkeys, and grants an MCP server its tools', async () => {
     localSearch.entries = [
       { id: 'card', vaultId: 'v2', vaultName: 'Vault', label: 'Company card', type: 3 },
       { id: 'future', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy future', type: -1 },
@@ -265,7 +265,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Company card')).not.toBeInTheDocument()
     expect(screen.queryByText('Deploy future')).not.toBeInTheDocument()
-    expect(screen.queryByText('Deploy passkey')).not.toBeInTheDocument()
+    expect(screen.getByText('Deploy passkey')).toBeInTheDocument()
     act(() => useMemberSyncStore.setState({ vaults: new Map([['v2', { entries: new Map([['mcp', { state: 'active', corrupt: false, payload: { entryType: 'mcp' } }]]), structure: {}, status: 'ready' }]]) as never }))
     await user.click(screen.getByText('Deploy server'))
     expect(screen.getByText('tools of mcp')).toBeInTheDocument()

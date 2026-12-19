@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { buildCanonicalGrantEnvelopeV3, listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import { buildGrantEnvelope, grantDeliveryPolicy } from '../../shared/crypto/grant-envelope'
+import { listGrantableFieldIds, wipeVaultSigningKey, KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import {
   NOTIFICATIONS_CACHE_ROOT_KEY,
@@ -19,6 +20,7 @@ import type { GrantPolicyBody } from './grant-policy'
 import {
   grantMethodsFromMask,
   grantMethodsMask,
+  PASSKEY_GRANT_METHODS,
   serializeGrantMethods,
   type GrantMethod,
 } from './grant-methods'
@@ -149,7 +151,12 @@ export function useApproveGrant() {
           throw new MissingGrantMaterialError()
         }
         const approvedFieldIds = listGrantableFieldIds(memberSecret)
-        const reviewedFieldIds = [...fieldIds].sort()
+        const passkey = memberSecret.entryType === 'passkey'
+        // A passkey Grant is exactly Inject over the whole passkey; the core refuses anything else too.
+        if (passkey && (approvedMethods !== grantMethodsMask(PASSKEY_GRANT_METHODS) || fieldSelectionMode !== 'all')) {
+          throw new MissingGrantMaterialError()
+        }
+        const reviewedFieldIds = (passkey ? [...approvedFieldIds] : [...fieldIds]).sort()
         const reviewedFieldSet = new Set(reviewedFieldIds)
         const currentFieldIds = [...approvedFieldIds].sort()
         if (reviewedFieldIds.length === 0
@@ -158,7 +165,7 @@ export function useApproveGrant() {
           || (fieldSelectionMode === 'all' && reviewedFieldIds.length !== currentFieldIds.length)) {
           throw new MissingGrantMaterialError()
         }
-        const envelope = await buildCanonicalGrantEnvelopeV3({
+        const envelope = await buildGrantEnvelope({
           secret: memberSecret,
           agentPublicKey: agent.publicKey,
           agentKeySuiteId: agent.keySuiteId ?? KEY_WRAPPER_SUITE.legacy,
@@ -166,6 +173,7 @@ export function useApproveGrant() {
           entryRevision: detail.currentRevision, grantEnvelopeRevision: '1', grantKeyVersion: 1,
           memberKeyGeneration: vault.memberKeyGeneration, recipientKeyVersion: agent.recipientKeyVersion,
           approvedMethods, approvedFieldIds: reviewedFieldIds,
+          deliveryPolicy: grantDeliveryPolicy(detail.deliveryPolicy),
           ...policy, ...('queryLimit' in policy ? { remainingUses: policy.queryLimit } : {}),
         })
         const body: ApproveGrantBody = {

@@ -152,8 +152,9 @@ back every other field, including `fido2Extensions` and custom fields. Every wri
 `injectOnly` delivery policy. `PasskeyDetails` masks the private key like a password and shows a
 `DangerZone` while it is revealed; list rows offer no reveal or copy.
 
-Sharing, Agent grants and approval (`ungrantableEntryType`) and Script references do not support a
-passkey yet: its Sharing and Agents tabs are hidden and a pending request can only be denied.
+Sharing and Script references do not support a passkey yet, so it has no Sharing tab. Agent access
+(CVT-858) works like for other Entries, from the Agents tab and from a pending request, but a GRANULAR passkey
+Grant is exactly Inject over the whole passkey: see `features/grants.md`.
 
 Export and import (CVT-847/848, `import/passkey.ts`):
 

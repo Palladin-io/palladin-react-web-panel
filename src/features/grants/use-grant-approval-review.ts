@@ -10,7 +10,7 @@ import { getCanonicalEntry } from '../vaults/api/vault-api'
 import { getEncryptedVault } from '../vaults/sync/member-sync-api'
 import type { PendingGrant } from './api/pending-grants-api'
 import { isApprovableGrantType } from './api/org-grants-api'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, isGenericEntryType, normalizeEntryType } from '../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDIT_CARD, isGenericEntryType, normalizeEntryType } from '../../shared/types/entry-type'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
@@ -87,7 +87,7 @@ export function useGrantApprovalReview(grant: PendingGrant | null) {
             throw new GrantReviewUnavailableError('entrySecret', { cause: error })
           })
         const entryType = normalizeEntryType(memberSecret.entryType)
-        if (entryType === ENTRY_TYPE_CREDIT_CARD || entryType === ENTRY_TYPE_PASSKEY || !isGenericEntryType(entryType)) {
+        if (entryType === ENTRY_TYPE_CREDIT_CARD || !isGenericEntryType(entryType)) {
           throw new GrantReviewUnavailableError('preflight')
         }
         const decryptedReason = await openEncryptedReason(reason, vault.vaultPrivateKeys, vaultKey, {

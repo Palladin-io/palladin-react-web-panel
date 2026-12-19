@@ -147,7 +147,7 @@ describe('OrgGrantsPanel footer actions', () => {
     expect(screen.getByRole('button', { name: 'Grant again' })).toBeDisabled()
   })
 
-  it.each(['passkey', 'creditCard'])('offers no regrant of a %s', (entryType) => {
+  it.each(['creditCard'])('offers no regrant of a %s', (entryType) => {
     useMemberSyncStore.setState({ vaults: new Map([[expiredGrant.vaultId, { entries: new Map([[expiredGrant.entryId, {
       corrupt: false, payload: { memberLabel: 'GitHub passkey', entryType } }]]) }]]) as never })
     try {
