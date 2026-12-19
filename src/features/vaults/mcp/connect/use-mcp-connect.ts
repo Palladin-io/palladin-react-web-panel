@@ -54,15 +54,24 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
   const held = useRef<Held>(EMPTY)
   const issuerHost = useRef<string | null>(null)
   const attempts = useRef(0)
+  /** Revocations in flight: the connector frame stays until they have finished. */
+  const endings = useRef(new Set<Promise<unknown>>())
+
+  const endSignIn = useCallback((connector: McpTransport | null, flowId: string | null) => {
+    if (!connector || !flowId) return
+    const ending = connector.call('discardSignIn', { flowId }).catch(() => undefined)
+    endings.current.add(ending)
+    void ending.finally(() => endings.current.delete(ending))
+  }, [])
 
   const discard = useCallback(() => {
     attempts.current += 1
     const { transport, window, flowId } = held.current
     window?.close()
-    if (transport && flowId) void transport.call('discardSignIn', { flowId }).catch(() => undefined).finally(() => transport.close())
-    else transport?.close()
+    endSignIn(transport, flowId)
+    if (transport) void Promise.allSettled([...endings.current]).then(() => transport.close())
     held.current = EMPTY
-  }, [])
+  }, [endSignIn])
   // Closing the dialog ends an unsaved sign-in at the provider. The address can change only before connecting.
   useEffect(() => discard, [discard])
 
@@ -119,7 +128,7 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
       setStep({ kind: 'connected', toolCount: catalog.tools.length, account: signedIn.accountLabel ?? signedIn.subject })
     })().catch((error: unknown) => {
       if (flowId) {
-        void held.current.transport?.call('discardSignIn', { flowId }).catch(() => undefined)
+        endSignIn(held.current.transport, flowId)
         if (held.current.flowId === flowId) held.current.flowId = null
       }
       if (held.current.window === window) { window.close(); held.current.window = null }
@@ -132,7 +141,7 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
     attempts.current += 1
     const { transport: connector, flowId, window } = held.current
     window?.close()
-    if (connector && flowId) void connector.call('discardSignIn', { flowId }).catch(() => undefined)
+    endSignIn(connector, flowId)
     held.current = { ...held.current, window: null, flowId: null }
     setStep({ kind: 'signIn', issuerHost: step.issuerHost })
   }
@@ -179,7 +188,7 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
       // A refused save ends the sign-in at the provider; one that may have been stored keeps its tokens. Either way only
       // a new sign-in can save the server again.
       if (error instanceof McpSaveOutcomeUnknownError) release()
-      else if (flowId) { held.current.flowId = null; void connector.call('discardSignIn', { flowId }).catch(() => undefined) }
+      else { held.current.flowId = null; endSignIn(connector, flowId) }
       held.current = { ...held.current, signedIn: null, catalog: null }
       setStep(issuerHost.current ? { kind: 'signIn', issuerHost: issuerHost.current } : { kind: 'idle' })
       return false

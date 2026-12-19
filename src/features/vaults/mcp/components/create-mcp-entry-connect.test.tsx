@@ -31,6 +31,7 @@ const transport: McpTransport = {
   },
   close: vi.fn(),
 }
+beforeEach(() => { vi.mocked(transport.close).mockClear() })
 let popup: { location: { href: string }; closed: boolean; close: ReturnType<typeof vi.fn> }
 
 beforeEach(() => {
@@ -164,6 +165,20 @@ describe('connecting an MCP server in the browser', () => {
     expect(await screen.findByText('This server requires the Palladin extension')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Continue in extension' }))
     expect(mocks.handOver).toHaveBeenCalledWith({ type: 'add', server: { url: MCP_URL, name: 'Example' } })
+  })
+
+  it('keeps the connector until a cancelled sign-in has ended at the provider', async () => {
+    let ended!: () => void
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    answers.discardSignIn = new Promise((resolve) => { ended = () => resolve(null) })
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(transport.close).not.toHaveBeenCalled()
+    ended()
+    await waitFor(() => expect(transport.close).toHaveBeenCalled())
   })
 
   it('ends the sign-in at the provider when the dialog closes unsaved', async () => {

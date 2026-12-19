@@ -38,7 +38,7 @@ export async function findSignIn(deps: Pick<McpOAuthDeps, 'fetch'>, serverUrl: s
   for (const candidate of protectedResourceMetadataUrls(url, challenge)) {
     // One address that fails must not hide the others, but only a plain 404 proves that there is no document.
     const answer = await readMetadata(deps.fetch, candidate.href, signal).catch((error: unknown) => {
-      if (error instanceof McpUpstreamError && error.code === 'unreachable') unreachable = true
+      if (error instanceof McpUpstreamError && (error.code === 'unreachable' || error.code === 'timeout')) unreachable = true
       return { status: 0, document: null }
     })
     signal?.throwIfAborted()

@@ -185,7 +185,8 @@ function serverUrl(url: string): URL {
 function failureOf(error: unknown): McpConnectorFailure {
   if (error instanceof McpConnectorError) return error.failure
   if (error instanceof McpUpstreamError) {
-    return error.code === 'unreachable' ? 'blocked' : error.code === 'unauthorized' ? 'unauthorized' : error.code === 'too-large' ? 'too-large' : 'failed'
+    // A page cannot tell a stalled connection from a blocked one; either may still work from the extension.
+    return error.code === 'unreachable' || error.code === 'timeout' ? 'blocked' : error.code === 'unauthorized' ? 'unauthorized' : error.code === 'too-large' ? 'too-large' : 'failed'
   }
   if (error instanceof McpOAuthError) {
     return error.code === 'cancelled' ? 'cancelled' : error.code === 'access-denied' ? 'access-denied'

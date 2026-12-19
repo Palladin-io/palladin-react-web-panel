@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLIENT_DOCUMENT, FakeMcpProvider, ISSUER, MCP_URL } from '../test/fake-mcp-provider'
 import { McpConnectorError, McpConnectorService } from './connector-service'
 
@@ -29,6 +29,16 @@ describe('finding out how a server signs in', () => {
   it('reports a server a page cannot reach, so the extension takes over', async () => {
     provider.once('POST /mcp', () => { throw new TypeError('Failed to fetch') })
     await expect(failure(service.run('detect', { url: MCP_URL }))).resolves.toBe('blocked')
+  })
+
+  it('leaves a server that does not answer in time to the extension', async () => {
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new DOMException('The operation timed out.', 'TimeoutError')))
+    try {
+      await expect(failure(service.run('detect', { url: MCP_URL }))).resolves.toBe('blocked')
+      await expect(failure(service.run('listTools', { url: MCP_URL, headers: {} }))).resolves.toBe('blocked')
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('does not offer a key for a server whose sign-in document a page cannot read', async () => {
