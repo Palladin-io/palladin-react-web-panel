@@ -74,3 +74,10 @@ export function toCxfJson(vaults: ExportVault[], now = new Date()): string {
     accounts: [{ id: textId('palladin'), username: '', email: '', collections: [], items }],
   }, null, 2)
 }
+
+/** One passkey as a CXF 1.0 file: what its copy button puts on the clipboard, importable like a CXF export. */
+export function toCxfPasskeyJson(name: string, passkey: NonNullable<ExportEntry['passkey']>, notes?: string): string {
+  return toCxfJson([{ id: 'passkey', name: '', entries: [
+    { id: passkey.credentialId, name, type: ENTRY_TYPE_PASSKEY, passkey, ...(notes ? { notes } : {}) },
+  ] }])
+}

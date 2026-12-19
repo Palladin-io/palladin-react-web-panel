@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next'
 import { EntryIcon } from '../components/entry-icon'
 import { normalizeEntryType } from '../../../shared/types/entry-type'
 import { sharingFieldLabel } from './sharing-field-label'
+import { toCxfPasskeyJson } from '../export/cxf'
 import { shareExpiryLabel } from './share-expiry-label'
 import { RecipientProofForm } from './recipient-proof-form'
 import { useShareReception } from './use-share-reception'
@@ -231,7 +232,8 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
               <p className="share-field-label">{t(`sharing.type.${reception.snapshot.entryType}`)}</p>
             </div>
             <div>
-              {receivedFields(reception.snapshot, t, i18n.language).map((field) => <ReceivedField key={field.id} field={field} />)}
+              {receivedFields(reception.snapshot, t, i18n.language).map((field) => <ReceivedField key={field.id} field={field}
+                copyValue={field.id === 'passkey.privateKey' ? receivedPasskeyCxf(reception.snapshot!) : undefined} />)}
             </div>
             {received ? linkPolicy : null}
             </div>
@@ -294,7 +296,16 @@ function receivedFields(snapshot: EntryShareSnapshot, t: TFunction, language: st
   function order(id: string) { const index = shown.indexOf(id); return index < 0 ? shown.length : index }
 }
 
-function ReceivedField({ field }: { field: EntryShareField }) {
+/** Design revision: the product reads the passkey with `passkeyFromEntryShare` (crypto 0.25.0). */
+function receivedPasskeyCxf(snapshot: EntryShareSnapshot): string {
+  const value = (id: string) => snapshot.fields.find((field) => field.id === `passkey.${id}`)?.value
+  const passkey = { credentialId: value('credentialId') ?? '', rpId: value('rpId') ?? '', rpName: value('rpName') ?? null,
+    userHandle: value('userHandle') ?? null, username: value('username') ?? '', userDisplayName: value('userDisplayName') ?? null,
+    algorithm: Number(value('algorithm')) as -7 | -49, privateKey: value('privateKey') ?? '', createdAt: value('createdAt') ?? null }
+  return toCxfPasskeyJson(snapshot.title, passkey as never, snapshot.fields.find((field) => field.id === 'notes')?.value)
+}
+
+function ReceivedField({ field, copyValue }: { field: EntryShareField; copyValue?: string }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(false)
   const label = sharingFieldLabel(field, t)
@@ -306,7 +317,7 @@ function ReceivedField({ field }: { field: EntryShareField }) {
     <div className="min-w-0">
     <span className="share-field-label">{label}</span>
     <SecretInput id={`received-${field.id}`} label={label} labelClassName="sr-only" value={field.value} onChange={() => undefined} readOnly appearance="display"
-      shown={field.type === 'multiline' ? false : concealed ? shown : !shown} onToggleShown={() => setShown(!shown)} copyable copyFeedback clearCopiedSecret={false} />
+      shown={field.type === 'multiline' ? false : concealed ? shown : !shown} onToggleShown={() => setShown(!shown)} copyable copyValue={copyValue} copyFeedback clearCopiedSecret={false} />
     </div>
     {shown && field.type === 'multiline' ? <ModalShell ariaLabel={label} title={label} onClose={() => setShown(false)} trapFocus
       footer={<DialogFooter><Button size="sm" variant="subtle" className="flex-1" onClick={() => setShown(false)}>{t('common.close')}</Button>
