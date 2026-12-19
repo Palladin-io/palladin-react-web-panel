@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from '../../../shared/crypto/entry-draft'
-import { encodeMemberSecret, parseMemberSecret } from '@palladin/crypto'
+import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery } from '@palladin/crypto'
 import { toPalladinCsv, toPalladinJson, type ExportVault } from '../export'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { toImportDraft } from '../use-import-entries'
@@ -143,6 +143,53 @@ describe('palladin-json export → import round-trip', () => {
     }]))
     expect(parsed.entries).toEqual([])
     expect(parsed.skipped).toEqual({ count: 2, reasons: { nonLogin: 2 } })
+  })
+})
+
+describe('Agent visibility on import', () => {
+  const signIn = { id: 's1', label: 'Google', type: 'palladin.signin.v2',
+    value: { provider: 'google', account: 'work', entry: null } }
+  const login = { name: 'Login', type: ENTRY_TYPE_CREDENTIAL, username: 'user', password: 'pass', agentLabel: 'Login' } as const
+  const card = { name: 'Card', type: ENTRY_TYPE_CREDIT_CARD, cardholderName: 'Ada', cardNumber: '4242424242424242',
+    expiryMonth: '12', expiryYear: '2030' } as const
+  const imported = (text: string) => parseText(text).entries.map((entry) => {
+    const draft = toImportDraft(entry)
+    const secret = parseMemberSecret(encodeMemberSecret(toMemberSecret({
+      label: draft.memberLabel, agentLabel: draft.agentLabel, type: draft.entryType,
+      payload: draft.content, policy: draft.policy, vaultId: 'target-vault',
+    })))
+    return { discoverable: secret.discoverable, agentLabel: secret.agentLabel, discovery: projectAgentDiscovery(secret) }
+  })
+  const json = (entries: ExportVault['entries']) => toPalladinJson([{ id: 'source-vault', name: 'Prod', entries }])
+  const hidden = { discoverable: false, agentLabel: null, discovery: null }
+
+  it('keeps an Entry hidden from Agents through JSON and CSV', () => {
+    const entries = [
+      { ...login, discoverable: false, customFields: [signIn] },
+      { ...card, discoverable: false },
+      { name: 'Key', type: ENTRY_TYPE_KEY, value: 'secret', discoverable: false },
+    ]
+    expect(imported(json(entries))).toEqual([hidden, hidden, hidden])
+    const draft = toImportDraft(parseText(json(entries)).entries[0])
+    expect(draft.content.fields).toHaveLength(1)
+    expect(draft.policy.fields[`custom:${draft.content.fields![0].id}`]).toBe('never')
+    expect(imported(toPalladinCsv(entries.slice(0, 2)))).toEqual([hidden, hidden])
+  })
+
+  it('keeps hidden Entries of an export made before the discoverable field', () => {
+    expect(imported(json([{ ...card, agentFieldAccess: { agentLabel: 'never' } }]))).toEqual([hidden])
+  })
+
+  it('never widens access beyond the new-Entry defaults', () => {
+    const [entry] = parseText(json([{ ...login, discoverable: true,
+      agentFieldAccess: { agentLabel: 'discovery', password: 'discovery', notes: 'discovery' } }])).entries
+    expect(toImportDraft(entry).policy).toEqual(defaultAgentVisibilityPolicy(ENTRY_TYPE_CREDENTIAL, []))
+  })
+
+  it('leaves Entries without visibility data and Scripts discoverable', () => {
+    const script = { name: 'Deploy', type: ENTRY_TYPE_SCRIPT, value: 'echo hi', interpreter: 'bash', discoverable: false }
+    expect(imported(json([login, script])).map((entry) => entry.discoverable)).toEqual([true, true])
+    expect(imported('name,url,username,password\nLogin,https://example.com,user,pass')[0].discoverable).toBe(true)
   })
 })
 

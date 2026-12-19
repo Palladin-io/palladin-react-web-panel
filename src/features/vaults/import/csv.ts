@@ -234,6 +234,7 @@ export function extractCsvProfile(
 ): { entries: ImportableEntry[]; skipped: SkippedTally } {
   if (profile.id === 'palladin-csv') return collect(rows, (row) => ({
     ...palladinCsvRaw(row, profile.map),
+    hiddenFromAgents: row.discoverable === 'false',
     state: row.state === 'archived' || row.state === 'deleted' ? row.state : undefined,
     historical: row.historical === 'true',
   }))

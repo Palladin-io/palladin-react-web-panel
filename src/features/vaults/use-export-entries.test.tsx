@@ -247,7 +247,7 @@ describe('useExportEntries', () => {
       for (const entry of Object.values(entries)) {
         expect(entry).toMatchObject({
           agentLabel: 'Agent label', description: 'Entry description', icon: 'builtin:key', color: '#AABBCC',
-          agentFieldAccess: { 'custom:f1': 'never' },
+          discoverable: true, agentFieldAccess: { 'custom:f1': 'never' },
         })
       }
       expect(entries.Credential).toMatchObject({

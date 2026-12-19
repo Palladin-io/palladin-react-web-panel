@@ -53,6 +53,8 @@ export interface ParsedEntry {
   expiryYear?: string
   billingAddress?: string
   agentLabel?: string
+  /** An import can hide an Entry from Agents, never widen their access. */
+  hiddenFromAgents?: boolean
   description?: string
   icon?: string
   color?: string

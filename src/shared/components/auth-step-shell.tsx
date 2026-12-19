@@ -3,6 +3,7 @@ import { ArrowLeft, KeyRound, QrCode } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { AppWordmark } from './app-wordmark'
 import type { AuthMethodSwitch } from './auth-method'
+import { AuthServerRoom } from './auth-server-room'
 import { Button, SUBTLE_ICON_BUTTON_SM_CLASS } from './button'
 import { DangerZone } from './danger-zone'
 import { DialogSurface } from './dialog-surface'
@@ -118,6 +119,7 @@ export function AuthStepShell({
   )
   return (
     <main className="auth-shell flex min-h-dvh flex-col items-center justify-center px-6 py-12 text-[var(--cv-t1)]">
+      <AuthServerRoom />
       {onSubmit
         ? <form noValidate className="contents" onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>{card}</form>
         : card}

@@ -76,3 +76,17 @@ it('explains a cancelled or no longer valid request and offers a new code', asyn
   expect(receive.restart).toHaveBeenCalledOnce()
   receive.state = previous
 })
+
+it('reports a key that could not be saved under the card, not as a wrong key', async () => {
+  store.mockRejectedValueOnce(new Error('synthetic storage failure'))
+  const onStored = vi.fn()
+  const user = userEvent.setup()
+  render(<SecretKeyRequiredStep accountId={accountId} onSecretKeyStored={onStored} onBack={vi.fn()} />)
+  await user.click(screen.getByRole('button', { name: /^enter secret key$/i }))
+  const input = screen.getByLabelText(/secret key/i)
+  await user.type(input, formatSecretKey(accountId, secret))
+  await user.click(screen.getByRole('button', { name: /^continue$/i }))
+  expect(await screen.findByRole('alert')).toHaveAttribute('id', 'auth-step-error')
+  expect(input).toHaveAttribute('aria-invalid', 'false')
+  expect(onStored).not.toHaveBeenCalled()
+})

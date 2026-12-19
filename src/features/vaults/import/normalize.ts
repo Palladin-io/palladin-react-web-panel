@@ -32,6 +32,7 @@ export interface RawEntry {
   expiryYear?: string
   billingAddress?: string
   agentLabel?: string
+  hiddenFromAgents?: boolean
   description?: string
   icon?: string
   color?: string
@@ -128,9 +129,10 @@ function importedScriptRefs(raw: unknown): ScriptRef[] | null {
 
 function importedMetadata(
   raw: RawEntry,
-): Pick<ParsedEntry, 'agentLabel' | 'description' | 'icon' | 'color' | 'fields' | 'sourceFieldIds' | 'sourceId'> {
+): Pick<ParsedEntry, 'agentLabel' | 'hiddenFromAgents' | 'description' | 'icon' | 'color' | 'fields' | 'sourceFieldIds' | 'sourceId'> {
   const metadata = {
     agentLabel: clean(raw.agentLabel),
+    hiddenFromAgents: raw.hiddenFromAgents || undefined,
     description: clean(raw.description),
     icon: clean(raw.icon),
     color: clean(raw.color),

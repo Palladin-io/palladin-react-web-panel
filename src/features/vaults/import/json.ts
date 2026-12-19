@@ -188,9 +188,15 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
   return undefined
 }
 
+function isHiddenFromAgents(entry: Record<string, unknown>): boolean {
+  if (typeof entry.discoverable === 'boolean') return !entry.discoverable
+  // Exports made before the `discoverable` field.
+  return isObject(entry.agentFieldAccess) && entry.agentFieldAccess.agentLabel === 'never'
+}
+
 // ── Palladin (native JSON) ─────────────────────────────────────────────────
 // { version:1, vaults:[{ entries:[{ id, name, type, username, password, value, urlDomain, notes,
-//   totp, card fields, agentLabel, description, icon, color, customFields, interpreter, execution,
+//   totp, card fields, agentLabel, discoverable, description, icon, color, customFields, interpreter, execution,
 //   refs, server, auth, extraHeaders, signInEntryId, state, historical }] }] } — our own export. Script refs and the Key of an MCP server name source Entry `id`s; the
 //   import rewrites them onto the newly created Entries.
 const palladin: JsonProfile = {
@@ -222,6 +228,7 @@ const palladin: JsonProfile = {
           expiryMonth: str(entry.expiryMonth), expiryYear: str(entry.expiryYear),
           billingAddress: str(entry.billingAddress),
           agentLabel: str(entry.agentLabel),
+          hiddenFromAgents: isHiddenFromAgents(entry),
           description: str(entry.description),
           icon: str(entry.icon),
           color: str(entry.color),

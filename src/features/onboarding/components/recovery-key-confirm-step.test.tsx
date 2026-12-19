@@ -51,7 +51,9 @@ describe('RecoveryKeyConfirmStep', () => {
     await user.type(inputs[0], SAMPLE_WORDS[indices[0]])
     await user.click(submit)
     expect(onConfirmed).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(/doesn't match/i)
+    expect(inputs[0]).toHaveAttribute('aria-invalid', 'false')
+    expect(inputs[1]).toHaveAccessibleDescription("Doesn't match")
+    expect(inputs[2]).toHaveAccessibleDescription("Doesn't match")
 
     await user.type(inputs[1], SAMPLE_WORDS[indices[1]])
     await user.type(inputs[2], SAMPLE_WORDS[indices[2]])
@@ -79,10 +81,12 @@ describe('RecoveryKeyConfirmStep', () => {
     const user = userEvent.setup()
     renderStep()
 
-    expect(screen.queryByRole('alert')).toBeNull()
-    await user.type(screen.getAllByLabelText(/^word #\d+$/i)[0], 'notaword')
+    const [first] = screen.getAllByLabelText(/^word #\d+$/i)
+    await user.type(first, 'notaword')
+    expect(first).toHaveAttribute('aria-invalid', 'false')
+    await user.tab()
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/doesn't match/i)
+    expect(first).toHaveAccessibleDescription("Doesn't match")
   })
 
   it('displays the error prop when provided', () => {

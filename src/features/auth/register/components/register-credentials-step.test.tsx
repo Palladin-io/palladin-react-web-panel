@@ -24,9 +24,29 @@ describe('RegisterCredentialsStep', () => {
 
     await user.click(screen.getByRole('button', { name: /continue/i }))
     expect(onContinue).not.toHaveBeenCalled()
-    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Enter a valid email address')
+    expect(screen.getByLabelText(/^master password$/i)).toHaveAccessibleDescription('Master password is required')
+    expect(screen.getByLabelText(/confirm master password/i)).toHaveAccessibleDescription('Confirm your master password')
     expect(screen.getByText(/too short/i)).toBeInTheDocument()
-    expect(screen.getByText(/passwords don't match/i)).toBeInTheDocument()
+  })
+
+  it('names a field error once the user leaves the field, not while typing', async () => {
+    const user = userEvent.setup()
+    render(<RegisterCredentialsStep onContinue={vi.fn()} />)
+    const email = screen.getByLabelText(/email/i)
+    const confirm = screen.getByLabelText(/confirm master password/i)
+
+    await user.type(email, 'user')
+    expect(email).toHaveAttribute('aria-invalid', 'false')
+    await user.type(screen.getByLabelText(/^master password$/i), 'StrongPass123')
+    expect(email).toHaveAccessibleDescription('Enter a valid email address')
+
+    await user.type(confirm, 'Strong')
+    expect(confirm).toHaveAttribute('aria-invalid', 'false')
+    await user.tab()
+    expect(confirm).toHaveAccessibleDescription("Passwords don't match")
+    await user.type(confirm, 'Pass123')
+    expect(confirm).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('passes the trimmed email and password to onContinue', async () => {

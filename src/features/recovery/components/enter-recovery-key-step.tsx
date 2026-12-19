@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clipboard, FileText } from 'lucide-react'
 import { analytics } from '../../../shared/lib/analytics'
-import { AUTH_STEP_ERROR_ID, AuthIconButton, AuthStepShell } from '../../../shared/components/auth-step-shell'
+import { AuthIconButton, AuthStepShell } from '../../../shared/components/auth-step-shell'
 import { Button } from '../../../shared/components/button'
+import { FieldError } from '../../../shared/components/form-field'
 import { FormTextarea } from '../../../shared/components/form-textarea'
 import { MNEMONIC_WORD_COUNT } from '../../../shared/lib/mnemonic'
 
@@ -38,7 +39,8 @@ export function EnterRecoveryKeyStep({
 }: EnterRecoveryKeyStepProps) {
   const { t } = useTranslation()
   const [value, setValue] = useState(initialWords.join(' '))
-  const [localError, setLocalError] = useState<string | null>(null)
+  // Starts with why the last attempt was rejected; any new input clears it.
+  const [error, setError] = useState(errorMessage)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -47,15 +49,14 @@ export function EnterRecoveryKeyStep({
 
   const words = parseMnemonicText(value)
   const wordCountValid = words.length === MNEMONIC_WORD_COUNT
-  const displayedError = localError ?? errorMessage
-  const hasError = displayedError !== null
+  const hasError = error !== null
 
   const handleSubmit = () => {
     if (!wordCountValid) {
-      setLocalError(t('recovery.errorWordCount'))
+      setError(t('recovery.errorWordCount'))
       return
     }
-    setLocalError(null)
+    setError(null)
     onSubmit(words)
   }
 
@@ -63,7 +64,7 @@ export function EnterRecoveryKeyStep({
     try {
       const text = await navigator.clipboard.readText()
       setValue(text)
-      setLocalError(null)
+      setError(null)
     } catch (error) {
       console.error('Failed to read clipboard', error)
     }
@@ -76,7 +77,7 @@ export function EnterRecoveryKeyStep({
       .text()
       .then((text) => {
         setValue(text)
-        setLocalError(null)
+        setError(null)
       })
       .catch((error) => {
         console.error('Failed to read file', error)
@@ -90,7 +91,6 @@ export function EnterRecoveryKeyStep({
 
   return (
     <AuthStepShell
-      error={displayedError}
       title={t('recovery.enterKeyTitle')}
       onSubmit={handleSubmit}
       actions={<Button type="submit" variant="accent" size="sm">
@@ -115,14 +115,15 @@ export function EnterRecoveryKeyStep({
           value={value}
           onChange={(e) => {
             setValue(e.target.value)
-            if (localError) setLocalError(null)
+            setError(null)
           }}
           placeholder={t('recovery.enterKeyPlaceholder')}
           hasError={hasError}
           aria-invalid={hasError}
-          aria-describedby={hasError ? AUTH_STEP_ERROR_ID : undefined}
+          aria-describedby={hasError ? 'recovery-key-input-error' : undefined}
           monospace
         />
+        <FieldError id="recovery-key-input-error" message={error} />
       </div>
 
       <input
