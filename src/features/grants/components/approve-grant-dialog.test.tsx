@@ -258,6 +258,18 @@ describe('ApproveGrantDialog — passkey', () => {
   })
 })
 
+describe('ApproveGrantDialog — passkey service', () => {
+  it('names the site and account of the passkey next to its editable name', () => {
+    useMemberSyncStore.setState({ vaults: new Map([['v1', { metadata: { name: 'Development' }, entries: new Map([['e1', {
+      corrupt: false, payload: { memberLabel: 'Work', entryType: 'passkey', urlDomain: 'login.example.com', username: 'alice' } }]]) }]]) as never })
+    render(<ApproveGrantDialog grant={{ ...grant, entryId: 'e1' }}
+      review={{ ...review, entryLabel: 'Work', entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
+      isPending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText('(Passkey · login.example.com · alice)')).toBeInTheDocument()
+    useMemberSyncStore.setState({ vaults: new Map() })
+  })
+})
+
 describe('ApproveGrantDialog — vault name', () => {
   it('names the Vault from the unlocked projection', () => {
     useMemberSyncStore.setState({ vaults: new Map([['v1', { metadata: { name: 'Development' }, entries: new Map() }]]) as never })
