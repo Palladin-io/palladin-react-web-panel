@@ -72,8 +72,10 @@ export function GrantMethodsSelect({
   const listStyle = useListPlacement(open, triggerRef, listRef)
 
   const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
-  const restricted = selectable.length < GRANT_METHODS_DISPLAY_ORDER.length
-  const allSelected = selectable.length > 0 && selectable.every((m) => value.includes(m))
+  // On an approval "All" means every channel the agent requested; the approver may still add others one by one.
+  const allSet = requested?.length ? selectable.filter((m) => requested.includes(m)) : selectable
+  const restricted = allSet.length < GRANT_METHODS_DISPLAY_ORDER.length
+  const allSelected = allSet.length > 0 && allSet.every((m) => value.includes(m))
 
   function toggle(method: GrantMethod) {
     onChange(value.includes(method) ? value.filter((m) => m !== method) : [...value, method])
@@ -82,7 +84,7 @@ export function GrantMethodsSelect({
   // "All" selects the explicit channel set (every requested one when the request restricts it);
   // the grant never stores an open-ended "all" flag, so a later channel never widens old grants.
   function toggleAll() {
-    onChange(allSelected ? [] : [...selectable])
+    onChange(allSelected ? [] : [...allSet])
   }
 
   const allDesc = t(restricted ? 'grants.methods.allRequestedDesc' : 'grants.methods.allDesc')

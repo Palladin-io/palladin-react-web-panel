@@ -40,7 +40,7 @@ describe('GrantMethodsSelect', () => {
     const user = userEvent.setup()
     render(<GrantMethodsSelect idPrefix="t" value={['exec']} requested={['exec']} onChange={vi.fn()} />)
     await user.click(screen.getByRole('combobox'))
-    expect(screen.getByText(/requested/i)).toBeInTheDocument()
+    expect(screen.getByText('requested', { exact: true })).toBeInTheDocument()
   })
 
   it('shows a placeholder when nothing is selected', () => {
