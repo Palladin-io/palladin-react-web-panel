@@ -1218,7 +1218,7 @@
   "notifications.center.filterType.agent_approved": "Agent approved",
   "notifications.center.filterType.agent_deactivated": "Agent deactivated",
   "notifications.card.rowEntry": "Entry",
-  "notifications.card.rowMethods": "Methods",
+  "notifications.card.rowMethods": "Delivery",
   "notifications.card.rowReason": "Reason",
   "notifications.card.rowHostIp": "Host · Ip",
   "notifications.card.rowPublicKey": "Public key",

@@ -1,4 +1,3 @@
-import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
@@ -44,7 +43,7 @@ export interface ApproveGrantDialogProps {
    * Confirm with the resolved policy (time → expiresAt, uses → queryLimit, lifetime → {}) and the
    * final methods the agent may use.
    */
-  onConfirm: (policy: GrantPolicyBody, methods: GrantMethod[], fieldIds: string[], fieldSelectionMode: GrantFieldSelectionMode) => void
+  onConfirm: (policy: GrantPolicyBody, methods: GrantMethod[]) => void
   onCancel: () => void
 }
 
@@ -86,8 +85,7 @@ export function ApproveGrantDialog({
       setMethodsError('grants.methods.errorNoneSelected')
       return
     }
-    // Agents always receive every grantable field (product decision); there is no field selection.
-    onConfirm(grantPolicyToBody(input), methods, review.fields.map((field) => field.id), 'all')
+    onConfirm(grantPolicyToBody(input), methods)
   }
 
   return (

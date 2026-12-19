@@ -6,11 +6,7 @@ export interface GrantMethodsBadgesProps {
   methods: GrantMethod[]
 }
 
-/**
- * Compact read-only chips showing which methods a grant permits. Rendered on grant cards/detail so
- * a vault owner can see at a glance whether an agent can read the plaintext (`get`) or only use it
- * indirectly (`exec`/`inject`). Renders nothing when the set is empty.
- */
+/** Read-only chips naming the delivery channels a grant permits; nothing when the set is empty. */
 export function GrantMethodsBadges({ methods }: GrantMethodsBadgesProps) {
   const { t } = useTranslation()
   if (methods.length === 0) return null

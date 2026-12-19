@@ -167,6 +167,10 @@ function RowValue({ value }: { value: DetailRowValue }) {
   if (value.kind === 'i18n') {
     return <Tooltip content={t(value.key)} className="block truncate">{t(value.key)}</Tooltip>
   }
+  if (value.kind === 'i18nList') {
+    const text = value.keys.map((key) => t(key)).join(', ')
+    return <Tooltip content={text} className="block truncate">{text}</Tooltip>
+  }
   if (value.kind === 'date') {
     const date = new Date(value.iso)
     return <span>{Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString(i18n.language)}</span>

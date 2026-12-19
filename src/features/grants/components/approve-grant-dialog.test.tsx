@@ -125,7 +125,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
     // Methods default to the privacy-preserving set when the grant requested none.
-    expect(onConfirm).toHaveBeenCalledWith({ queryLimit: 3 }, ['exec', 'inject'], ['password', 'totp'], 'all')
+    expect(onConfirm).toHaveBeenCalledWith({ queryLimit: 3 }, ['exec', 'inject'])
   })
 
   it('confirms with an empty body when Lifetime is selected (neither field)', async () => {
@@ -134,7 +134,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     await user.selectOptions(screen.getByLabelText(/Access type/i), 'lifetime')
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(onConfirm).toHaveBeenCalledWith({}, ['exec', 'inject'], ['password', 'totp'], 'all')
+    expect(onConfirm).toHaveBeenCalledWith({}, ['exec', 'inject'])
   })
 
   it('rejects an invalid usage limit', async () => {
@@ -230,11 +230,9 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(onConfirm.mock.calls[0][1]).toEqual(['inject'])
   })
 
-  it('always shares every grantable field and offers no field selection', async () => {
-    const user = userEvent.setup()
+  it('offers no field selection', () => {
     renderDialog()
     expect(screen.queryByLabelText('Shared fields')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /^approve access$/i }))
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password', 'totp'], 'all')
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })

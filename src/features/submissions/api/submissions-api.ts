@@ -1,4 +1,5 @@
-import type { SigningKeyPublication, buildCanonicalGrantEnvelopeV3 } from '@palladin/crypto'
+import type { SigningKeyPublication } from '@palladin/crypto'
+import type { CanonicalGrantEnvelope } from '../../../shared/crypto/grant-envelope'
 import { api } from '../../../shared/api/client'
 import type {
   AgentEntrySubmission,
@@ -105,7 +106,7 @@ export interface SubmissionGrantBody {
   vaultId: string
   entryId: string
   agentId: string
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>
+  grantEntry: CanonicalGrantEnvelope
   fieldSelectionMode: 'all'
   methods: string
 }

@@ -1,11 +1,11 @@
 import { randomUuid } from '../../shared/crypto/random-uuid'
-import type { GrantFieldSelection } from '../../shared/types/grant-field-selection'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { openMemberSecret } from '../../shared/crypto/entry-protocol'
 import {
-  buildCanonicalGrantEnvelopeV3, listGrantableFields, grantPayloadPolicyFieldId, wipeVaultSigningKey,
-  buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle } from '@palladin/crypto'
+  listGrantableFields, wipeVaultSigningKey, buildAgentWrappedVaultKey, KEY_WRAPPER_SUITE, type SecretKeyHandle,
+} from '@palladin/crypto'
+import { buildGranularGrantEnvelope } from '../../shared/crypto/grant-envelope'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
 import { loadOwnedVaultSigningKey } from '../vaults/signing-key-migration/vault-signing-key-migration'
 import { getCanonicalEntry } from '../vaults/api/vault-api'
@@ -47,7 +47,6 @@ export interface CreateGrantInput {
   agentAccessEpoch: number | null | undefined
   type: GrantType
   entryId?: string
-  fieldSelection?: GrantFieldSelection
   reviewedScriptRevision?: string
   policy: GrantPolicyBody
   methods: GrantMethod[]
@@ -71,7 +70,6 @@ export function useCreateGrant() {
       type,
       entryId,
       reviewedScriptRevision,
-      fieldSelection = { mode: 'all' },
       policy,
       methods,
     }: CreateGrantInput) => {
@@ -176,16 +174,9 @@ export function useCreateGrant() {
           throw new MissingGrantMaterialError()
         }
         const approvedMethods = requestedMethods
-        const grantableFieldIds = listGrantableFields(memberSecret).map((field) => field.id)
-        const selectedFieldIds = fieldSelection.mode === 'selected'
-          ? fieldSelection.fieldIds.map((id) => grantPayloadPolicyFieldId(memberSecret.entryType, id)) : []
-        if (new Set(selectedFieldIds).size !== selectedFieldIds.length) throw new MissingGrantMaterialError()
-        const approvedFieldIds = fieldSelection.mode === 'all' ? grantableFieldIds
-          : selectedFieldIds.filter((id) => grantableFieldIds.includes(id))
-        if (approvedMethods === 0 || approvedFieldIds.length === 0) {
-          throw new MissingGrantMaterialError()
-        }
-        const envelope = await buildCanonicalGrantEnvelopeV3({
+        const approvedFieldIds = listGrantableFields(memberSecret).map((field) => field.id)
+        if (approvedFieldIds.length === 0) throw new MissingGrantMaterialError()
+        const envelope = await buildGranularGrantEnvelope({
           secret: memberSecret,
           agentPublicKey,
           agentKeySuiteId: agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
@@ -200,7 +191,7 @@ export function useCreateGrant() {
           grantId,
           agentId,
           grantEntry: envelope,
-          fieldSelectionMode: fieldSelection.mode,
+          fieldSelectionMode: 'all',
           ...policy,
           methods: serializeGrantMethods(grantMethodsFromMask(approvedMethods)),
         }

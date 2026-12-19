@@ -1242,7 +1242,7 @@
   "notifications.center.filterType.agent_approved": "Agent zatwierdzony",
   "notifications.center.filterType.agent_deactivated": "Agent dezaktywowany",
   "notifications.card.rowEntry": "Wpis",
-  "notifications.card.rowMethods": "Metody",
+  "notifications.card.rowMethods": "Sposób przekazania",
   "notifications.card.rowReason": "Powód",
   "notifications.card.rowHostIp": "Host · Ip",
   "notifications.card.rowPublicKey": "Klucz publiczny",

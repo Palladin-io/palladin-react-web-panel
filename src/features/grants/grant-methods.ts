@@ -1,7 +1,9 @@
+import { GRANT_CREDENTIAL_DELIVERY_METHODS, GRANT_METHODS as GRANT_METHOD_FLAGS } from '@palladin/crypto'
+
 /**
  * Grant methods are the delivery channels an Agent may use for a credential, named in the UI by
  * where the secret goes (see brain/Plans/2026-12-18-delivery-channels.md). Protocol ids stay
- * `get`/`exec`/`inject` because the flags mask is bound into the authenticated grant AAD.
+ * `get`/`exec`/`inject`/`hermes`/`playwright` because the flags mask is bound into the grant AAD.
  *
  * Backend `Grant.Methods` is a [Flags] enum; the API serialises a combined value as a
  * comma-separated string ("get, exec"). These helpers convert between that wire form and
@@ -51,15 +53,14 @@ export const GRANT_METHOD_DESC_KEY: Record<GrantMethod, string> = {
   get: 'grants.methods.getDesc',
 }
 
+/** Call (8) is MCP access only and never a granular delivery channel. */
 const GRANT_METHOD_BITS: Record<GrantMethod, number> = {
-  get: 1,
-  exec: 2,
-  inject: 4,
-  hermes: 8,
-  playwright: 16,
+  get: GRANT_METHOD_FLAGS.get,
+  exec: GRANT_METHOD_FLAGS.exec,
+  inject: GRANT_METHOD_FLAGS.inject,
+  hermes: GRANT_METHOD_FLAGS.hermes,
+  playwright: GRANT_METHOD_FLAGS.playwright,
 }
-
-const GRANT_METHODS_MASK_ALL = GRANT_METHODS.reduce((mask, method) => mask | GRANT_METHOD_BITS[method], 0)
 
 /**
  * Parse the backend's combined-flags string ("get, exec") into a sorted, de-duplicated method list.
@@ -74,6 +75,13 @@ export function parseGrantMethods(raw: string | null | undefined): GrantMethod[]
     .map((s) => s.trim().toLowerCase())
     .filter((s) => known.has(s)) as GrantMethod[]
   return GRANT_METHODS.filter((m) => found.includes(m))
+}
+
+/** Channel label keys in display order, for read-only summaries of a wire methods string. */
+export function grantMethodLabelKeys(raw: string | null | undefined): string[] {
+  const methods = parseGrantMethods(raw)
+  return GRANT_METHODS_DISPLAY_ORDER.filter((method) => methods.includes(method))
+    .map((method) => GRANT_METHOD_LABEL_KEY[method])
 }
 
 /** Whether a FULL grant also lets the Agent call MCP tools. No client offers `call` as a choice. */
@@ -107,6 +115,6 @@ export function grantMethodsMask(methods: readonly GrantMethod[]): number {
 }
 
 export function grantMethodsFromMask(mask: number): GrantMethod[] {
-  if (!Number.isInteger(mask) || mask < 0 || (mask & ~GRANT_METHODS_MASK_ALL) !== 0) return []
+  if (!Number.isInteger(mask) || mask < 0 || (mask & ~GRANT_CREDENTIAL_DELIVERY_METHODS) !== 0) return []
   return GRANT_METHODS.filter((method) => (mask & GRANT_METHOD_BITS[method]) !== 0)
 }
