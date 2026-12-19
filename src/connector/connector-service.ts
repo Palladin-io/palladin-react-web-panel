@@ -48,8 +48,9 @@ export class McpConnectorService {
   private readonly waiting = new Map<string, WaitingSignIn>()
   private readonly finished = new Map<string, FinishedSignIn>()
   /**
-   * Servers this frame has itself examined (`detect`, `beginSignIn`). A key or token goes to no other address, so a
-   * panel taken over by a script cannot turn the connector into a relay to a host of its choosing.
+   * Servers this frame has itself examined (`detect`, `beginSignIn`); a key or token goes to no other address. A panel
+   * taken over by a script can still examine a host it chose first, so the connector remains a narrow relay: one
+   * examined public `https:` host per operation, the closed header list and the size and time limits (contract §10).
    */
   private readonly examined = new Set<string>()
   /** Exchanges in flight; a discard waits for them, so no token it ends can appear afterwards. */
