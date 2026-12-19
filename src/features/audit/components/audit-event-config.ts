@@ -96,6 +96,20 @@ const CONFIG: Record<AuditEventType, AuditEventConfig> = {
   'agent-submission.rewrap-source-served': tone('info', 'output', 'audit.event.agentSubmissionRewrapSourceServed'),
   'agent-submission.restored': tone('success', 'restore', 'audit.event.agentSubmissionRestored'),
   'agent-submission.purged': tone('neutral', 'delete_forever', 'audit.event.agentSubmissionPurged'),
+  'mcp.tool-called': tone('success', 'api', 'audit.event.mcpToolCalled'),
+  'mcp.tool-failed': tone('danger', 'error', 'audit.event.mcpToolFailed'),
+  'mcp.tool-denied': tone('danger', 'block', 'audit.event.mcpToolDenied'),
+  'mcp.connected': tone('success', 'link', 'audit.event.mcpConnected'),
+  'mcp.reconnected': tone('success', 'link', 'audit.event.mcpReconnected'),
+  'mcp.reconnect-required': tone('danger', 'key_off', 'audit.event.mcpReconnectRequired'),
+  'mcp.reconnect-failed': tone('danger', 'key_off', 'audit.event.mcpReconnectFailed'),
+  'mcp.token-refreshed': tone('neutral', 'autorenew', 'audit.event.mcpTokenRefreshed'),
+  'mcp.catalog-changed': tone('neutral', 'difference', 'audit.event.mcpCatalogChanged'),
+  'mcp.catalog-approved': tone('success', 'check_circle', 'audit.event.mcpCatalogApproved'),
+  'mcp.catalog-rejected': tone('danger', 'block', 'audit.event.mcpCatalogRejected'),
+  'mcp.tool-classification-changed': tone('info', 'tune', 'audit.event.mcpToolClassificationChanged'),
+  'mcp.settings-changed': tone('info', 'settings', 'audit.event.mcpSettingsChanged'),
+  'grant.updated': tone('info', 'tune', 'audit.event.grantUpdated'),
   'user.signed-up': tone('info', 'person_add', 'audit.event.userSignedUp'),
   'account.setup-completed': tone('success', 'verified_user', 'audit.event.accountSetupCompleted'),
   'account.recovery-completed': tone('success', 'lock_reset', 'audit.event.accountRecoveryCompleted'),
@@ -132,6 +146,28 @@ export const ENTRY_RELEVANT_EVENT_TYPES: AuditEventType[] = [
   'grant.revoked',
 ]
 
+/** What can happen to an MCP server Entry: its own events, its access and the Entry itself. */
+const MCP_EVENT_TYPES: AuditEventType[] = [
+  'mcp.tool-called',
+  'mcp.tool-failed',
+  'mcp.tool-denied',
+  'mcp.connected',
+  'mcp.reconnected',
+  'mcp.reconnect-required',
+  'mcp.reconnect-failed',
+  'mcp.token-refreshed',
+  'mcp.catalog-changed',
+  'mcp.catalog-approved',
+  'mcp.catalog-rejected',
+  'mcp.tool-classification-changed',
+  'mcp.settings-changed',
+]
+export const MCP_SERVER_EVENT_TYPES: AuditEventType[] = [
+  ...MCP_EVENT_TYPES, 'credential.accessed',
+  'grant.requested', 'grant.created', 'grant.approved', 'grant.updated', 'grant.denied', 'grant.revoked', 'grant.consumed', 'grant.expired',
+  'entry.created', 'entry.updated', 'entry.deleted',
+]
+
 export interface AuditEventCategory {
   /** i18n key for the category heading. */
   labelKey: string
@@ -151,6 +187,7 @@ export const AUDIT_EVENT_CATEGORIES: AuditEventCategory[] = [
       'entry-share.protection-changed', 'entry-share.expired', 'entry-share.revoked',
       'entry-share.ended', 'entry-share.source-access-removed'],
   },
+  { labelKey: 'audit.legend.category.mcp', types: MCP_EVENT_TYPES },
   {
     labelKey: 'audit.legend.category.credentialAccess',
     types: ['credential.accessed', 'credential.access-denied'],
@@ -166,6 +203,7 @@ export const AUDIT_EVENT_CATEGORIES: AuditEventCategory[] = [
       'grant.consumed',
       'grant.expired',
       'grant.superseded',
+      'grant.updated',
     ],
   },
   {

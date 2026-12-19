@@ -13,8 +13,9 @@ export function submissionSummaryKeys(item: Pick<SubmissionListItem, 'submission
     kindKey: item.submissionKind === SUBMISSION_KIND.new ? 'submissions.kindNew'
       : item.submissionKind === SUBMISSION_KIND.update ? 'submissions.kindUpdate' : 'submissions.kindUnknown',
     typeKey: item.entryType === SUBMISSION_ENTRY_TYPE.credential ? 'submissions.typeCredential'
-      : item.entryType === SUBMISSION_ENTRY_TYPE.key ? 'submissions.typeKey' : 'submissions.typeUnknown',
-    icon: item.entryType === SUBMISSION_ENTRY_TYPE.key ? 'key' : 'password',
+      : item.entryType === SUBMISSION_ENTRY_TYPE.key ? 'submissions.typeKey'
+        : item.entryType === SUBMISSION_ENTRY_TYPE.mcp ? 'mcp.type' : 'submissions.typeUnknown',
+    icon: item.entryType === SUBMISSION_ENTRY_TYPE.key ? 'key' : item.entryType === SUBMISSION_ENTRY_TYPE.mcp ? 'dns' : 'password',
   }
 }
 

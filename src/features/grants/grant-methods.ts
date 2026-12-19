@@ -47,6 +47,11 @@ export function parseGrantMethods(raw: string | null | undefined): GrantMethod[]
   return GRANT_METHODS.filter((m) => found.includes(m))
 }
 
+/** Whether a FULL grant also lets the Agent call MCP tools. No client offers `call` as a choice. */
+export function allowsMcpCalls(raw: string | null | undefined): boolean {
+  return (raw ?? '').split(',').some((method) => method.trim().toLowerCase() === 'call')
+}
+
 /**
  * Serialise the UI's method list to the backend wire form. PascalCase member names joined by ", "
  * (e.g. "Get, Exec") — System.Text.Json's flags converter accepts this for the [Flags] enum.

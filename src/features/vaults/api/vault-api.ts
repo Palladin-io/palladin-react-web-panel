@@ -1,3 +1,4 @@
+import type { McpGrantPackage } from '../../../shared/crypto/mcp-grant'
 import { api } from '../../../shared/api/client'
 import { z } from 'zod'
 import type { buildCanonicalGrantEnvelopeV3, ScriptExecutionEncryptedPackageV1, CreateVaultProtocolPayload } from '@palladin/crypto'
@@ -130,7 +131,7 @@ const canonicalEntryDetailSchema = z.object({
   agentDiscoveryRevision: canonicalU64Schema.nullable(),
   agentDiscoveryRevisionHighWatermark: canonicalU64Schema,
   currentKeyVersion: u32Schema,
-  deliveryPolicy: z.enum(['standard', 'execOnly', 'injectOnly']),
+  deliveryPolicy: z.enum(['standard', 'execOnly', 'injectOnly', 'callOnly']),
   createdAt: z.string(),
   createdBy: canonicalUuidSchema,
   updatedAt: z.string(),
@@ -162,9 +163,11 @@ export interface EntryUpdateMaterial {
   memberIndex?: CanonicalEntryEnvelopes['memberIndex']
   agentDiscoveryChanged: boolean
   agentDiscovery?: NonNullable<CanonicalEntryEnvelopes['agentDiscovery']>
-  deliveryPolicy: 'standard' | 'execOnly' | 'injectOnly'
+  deliveryPolicy: 'standard' | 'execOnly' | 'injectOnly' | 'callOnly'
   grantEnvelopes: CanonicalGrantEnvelope[]
   scriptGrantPackages?: ScriptExecutionEncryptedPackageV1[]
+  /** Required for an MCP server with active grants, and for the Key it uses. */
+  mcpGrantPackages?: McpGrantPackage[]
 }
 export interface EntryLifecycleMaterial {
   baseRevision: string

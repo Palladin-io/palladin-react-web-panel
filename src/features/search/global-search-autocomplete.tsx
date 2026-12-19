@@ -267,7 +267,7 @@ export function GlobalSearchAutocomplete({
               )}
               {results.map((item, index) => {
                 const badge = TYPE_BADGES[item.type]
-                const subtitle = item.type === 'entry' ? item.vaultName : null
+                const subtitle = item.type === 'entry' ? [item.vaultName, item.host].filter(Boolean).join(' · ') : null
                 return (
                   <button
                     key={item.type === 'entry' ? `entry:${item.vaultId}:${item.id}` : `${item.type}:${item.id}`}

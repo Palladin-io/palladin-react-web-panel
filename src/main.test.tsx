@@ -2,11 +2,11 @@ import { act, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Root } from 'react-dom/client'
 
-const f = vi.hoisted(() => ({ bootstrap: vi.fn(), lifecycle: vi.fn(), roots: [] as Root[] }))
+const f = vi.hoisted(() => ({ bootstrap: vi.fn(), lifecycle: vi.fn(), roots: [] as Root[], analyticsLoaded: vi.fn(), reset: vi.fn() }))
 vi.mock('./features/auth/session/browser-session', () => ({ bootstrapBrowserSession: f.bootstrap, installBrowserSessionLifecycle: f.lifecycle }))
 vi.mock('./shared/lib/i18n', () => ({}))
 vi.mock('./shared/lib/entry-share-navigation', () => ({ installEntryShareNavigation: vi.fn() }))
-vi.mock('./shared/lib/analytics.ts', () => ({ analytics: { reset: vi.fn() } }))
+vi.mock('./shared/lib/analytics.ts', () => { f.analyticsLoaded(); return { analytics: { reset: f.reset } } })
 vi.mock('./shared/lib/clear-legacy-analytics.ts', () => ({ clearLegacyAnalytics: vi.fn() }))
 vi.mock('./App.tsx', () => ({ default: () => <div>ready application</div> }))
 vi.mock('./shared/components/startup-error', () => ({ StartupError: () => <div role="alert">startup unavailable</div> }))
@@ -84,4 +84,19 @@ it('still wipes captured share material when startup actually fails', async () =
     expect(share.read()).toBeNull()
     expect(share.held.key.every(value => value === 0)).toBe(true)
   } finally { log.mockRestore() }
+})
+
+it('drops the code and state of an unclaimed mobile MCP sign-in before anything starts', async () => {
+  f.analyticsLoaded.mockClear(); f.reset.mockClear()
+  const replace = vi.spyOn(window.history, 'replaceState')
+  window.history.pushState(null, '', '/oauth/mcp/callback?code=synthetic-code&state=synthetic-state#synthetic')
+  f.bootstrap.mockResolvedValue(undefined)
+  await act(async () => { await import('./main'); await vi.advanceTimersByTimeAsync(10_000) })
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe('/oauth/mcp/callback')
+  expect(replace).toHaveBeenCalledWith(null, '', '/oauth/mcp/callback')
+  expect(f.bootstrap).not.toHaveBeenCalled()
+  expect(f.analyticsLoaded).not.toHaveBeenCalled()
+  expect(f.reset).not.toHaveBeenCalled()
+  expect(document.body.textContent).toBe('')
+  replace.mockRestore()
 })

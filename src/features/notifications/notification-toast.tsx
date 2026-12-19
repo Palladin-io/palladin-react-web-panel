@@ -80,6 +80,15 @@ export function showNotificationToast(
     case 'submission_pending':
       toast.info(i18n.t('notifications.submissionPending.title'), opts(i18n.t('notifications.submissionPending.body')))
       break
+    case 'mcp_reconnect_required':
+      toast.warning(i18n.t('notifications.type.mcpReconnectRequired'), opts(serverBody(payload)))
+      break
+    case 'mcp_reconnected':
+      toast.success(i18n.t('notifications.type.mcpReconnected'), opts(serverBody(payload)))
+      break
+    case 'mcp_catalog_pending':
+      toast.info(i18n.t('notifications.type.mcpCatalogPending'), opts(serverBody(payload)))
+      break
     case 'credential_stale':
       toast.warning(i18n.t('notifications.credentialStale.title'), opts(credentialStaleBody(payload)))
       break
@@ -154,6 +163,13 @@ function grantDeniedBody(payload: NotificationPayload): ReactNode {
   const vault = payload.data['vaultName']
   if (!agent || !entry || !vault) return i18n.t('notifications.toast.genericBody')
   return transBody('notifications.grantDenied.body', { agent, entry, vault })
+}
+
+/** MCP server events name only the server, in bold like every other Entry. */
+function serverBody(payload: NotificationPayload): ReactNode {
+  const entry = payload.data['entryLabel']
+  const vault = payload.data['vaultName']
+  return entry && vault ? transBody('notifications.mcpServer.body', { entry, vault }) : i18n.t('notifications.toast.genericBody')
 }
 
 /** agent_pending — "{agent} is awaiting approval". */

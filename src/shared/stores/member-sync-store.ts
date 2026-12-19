@@ -47,6 +47,27 @@ export interface DecryptedMemberVault {
   failureKind: MemberVaultFailureKind | null
 }
 
+/**
+ * The highest revision of each Entry this page has seen. Kept when the store is cleared: a revision never goes
+ * down, so an index with a lower one is an old copy, whatever made the store load it again.
+ */
+const highestRevisions = new Map<string, bigint>()
+
+function rememberRevisions(vaultId: string, records: Iterable<MemberIndexRecord>): void {
+  for (const { entryId, currentRevision } of records) {
+    const key = `${vaultId}:${entryId}`
+    const revision = BigInt(currentRevision)
+    if (revision > (highestRevisions.get(key) ?? 0n)) highestRevisions.set(key, revision)
+  }
+}
+
+/** The revision of an Entry in the verified local index; null when it is missing, unreadable or an old copy. */
+export function currentEntryRevision(vaultId: string, entryId: string): string | null {
+  const record = useMemberSyncStore.getState().vaults.get(vaultId)?.entries.get(entryId)
+  if (!record || record.corrupt || BigInt(record.currentRevision) < (highestRevisions.get(`${vaultId}:${entryId}`) ?? 0n)) return null
+  return record.currentRevision
+}
+
 export function isUnsupportedEntry(
   vaults: ReadonlyMap<string, DecryptedMemberVault>, vaultId: string, entryId: string | null | undefined,
 ): boolean {
@@ -106,30 +127,36 @@ export function memberVaultStructure(vault: MemberVaultSummary): MemberVaultStru
 export const useMemberSyncStore = create<MemberSyncState>((set) => ({
   ...initialState,
   begin: () => set({ status: 'syncing', error: null }),
-  publishVault: (vault) => set((state) => {
-    const vaults = new Map(state.vaults)
-    vaults.set(vault.vaultId, vault)
-    return { vaults }
-  }),
+  publishVault: (vault) => {
+    rememberRevisions(vault.vaultId, vault.entries.values())
+    set((state) => {
+      const vaults = new Map(state.vaults)
+      vaults.set(vault.vaultId, vault)
+      return { vaults }
+    })
+  },
   retainVaults: (vaultIds) => set((state) => ({
     vaults: new Map(Array.from(state.vaults).filter(([vaultId]) => vaultIds.has(vaultId))),
   })),
   removeVault: (vaultId) => set((state) => ({
     vaults: new Map(Array.from(state.vaults).filter(([currentVaultId]) => currentVaultId !== vaultId)),
   })),
-  reconcileEntry: (vaultId, entry) => set((state) => {
-    const vault = state.vaults.get(vaultId)
-    if (!vault) return state
-    const entries = new Map(vault.entries)
-    if ('tombstone' in entry) entries.delete(entry.entryId)
-    else {
-      const current = entries.get(entry.entryId)
-      if (!current || BigInt(current.memberIndexRevision) <= BigInt(entry.memberIndexRevision)) entries.set(entry.entryId, entry)
-    }
-    const vaults = new Map(state.vaults)
-    vaults.set(vaultId, { ...vault, entries })
-    return { vaults }
-  }),
+  reconcileEntry: (vaultId, entry) => {
+    if (!('tombstone' in entry)) rememberRevisions(vaultId, [entry])
+    set((state) => {
+      const vault = state.vaults.get(vaultId)
+      if (!vault) return state
+      const entries = new Map(vault.entries)
+      if ('tombstone' in entry) entries.delete(entry.entryId)
+      else {
+        const current = entries.get(entry.entryId)
+        if (!current || BigInt(current.memberIndexRevision) <= BigInt(entry.memberIndexRevision)) entries.set(entry.entryId, entry)
+      }
+      const vaults = new Map(state.vaults)
+      vaults.set(vaultId, { ...vault, entries })
+      return { vaults }
+    })
+  },
   resetVault: (vaultId) => set((state) => {
     const current = state.vaults.get(vaultId)
     if (!current) return state

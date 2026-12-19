@@ -24,3 +24,12 @@
 /.well-known/assetlinks.json
   Content-Type: application/json
   Cache-Control: public, max-age=3600
+
+/oauth/mcp/client.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=300
+
+# The mobile app's MCP sign-in callback when its link is not claimed: one script drops the code, nothing is kept or sent.
+/oauth/mcp/callback
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'

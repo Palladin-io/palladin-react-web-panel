@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { HTTPError } from 'ky'
 import { openHistoricalMemberSecret, openMemberSecret } from '../../shared/crypto/entry-protocol'
-import { fromMemberSecret, type MemberSecretView } from '../../shared/crypto/entry-draft'
+import { fromMemberSecret, legacyCustomFields } from '../../shared/crypto/entry-draft'
+import { mcpServerConfig } from '../../shared/crypto/mcp-create'
 import { openMemberVaultKey } from '../../shared/crypto/vault-protocol'
-import { wipe, type SecretKeyHandle } from '@palladin/crypto'
+import { presentationIconReference, wipe, type MemberSecretV1, type SecretKeyHandle } from '@palladin/crypto'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from './api/vault-api'
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT } from './types'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberEntryState, type MemberIndexRecord } from './sync/member-sync-store'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -72,7 +73,7 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
-type ExportScope = Pick<ExportEntriesInput, 'vaults' | 'includeArchived' | 'includeDeleted'>
+type ExportScope = Pick<ExportEntriesInput, 'vaults' | 'format' | 'includeArchived' | 'includeDeleted'>
 
 function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
   return new Set<MemberEntryState>([
@@ -82,25 +83,34 @@ function selectedStates(input: ExportScope): ReadonlySet<MemberEntryState> {
   ])
 }
 
-function isLeftOut(record: MemberIndexRecord): boolean {
-  return record.payload?.entryType === 'unsupported' || record.payload?.entryType === 'passkey'
+function isLeftOut(record: MemberIndexRecord, format: ExportFormat): boolean {
+  const type = record.payload?.entryType
+  return type === 'unsupported' || type === 'passkey' || (type === 'mcp' && format !== 'json')
 }
 
-/** Entries in the export scope that no file format here can carry. */
+/** Entries in the export scope that the chosen file cannot carry: types added by a newer client, passkeys and, in CSV, MCP servers. */
 export function countLeftOutEntries(vaults: ReadonlyMap<string, DecryptedMemberVault>, scope: ExportScope): number {
   const states = selectedStates(scope)
   return scope.vaults.flatMap(({ id }) => [...vaults.get(id)?.entries.values() ?? []])
-    .filter((record) => states.has(record.state) && isLeftOut(record)).length
+    .filter((record) => states.has(record.state) && isLeftOut(record, scope.format)).length
 }
 
 function toExportEntry(
   id: string,
-  secret: MemberSecretView,
+  memberSecret: MemberSecretV1,
   folder: string,
   state: MemberEntryState,
   revision: string,
   historical = false,
 ): ExportEntry {
+  const lifecycle = { folder, state, revision, ...(historical ? { historical: true } : {}) }
+  if (memberSecret.entryType === 'mcp') return {
+    id, name: memberSecret.memberLabel, type: ENTRY_TYPE_MCP, notes: memberSecret.content.notes ?? undefined,
+    agentLabel: memberSecret.agentLabel ?? undefined, description: memberSecret.description ?? undefined,
+    icon: presentationIconReference(memberSecret.icon) ?? undefined, color: memberSecret.color ?? undefined,
+    customFields: legacyCustomFields(memberSecret), mcp: mcpServerConfig(memberSecret), discoverable: memberSecret.discoverable, ...lifecycle,
+  }
+  const secret = fromMemberSecret(memberSecret)
   const common = {
     id,
     name: secret.memberLabel,
@@ -113,10 +123,7 @@ function toExportEntry(
     discoverable: secret.agentVisibilityPolicy.discoverable,
     agentFieldAccess: { ...secret.agentVisibilityPolicy.fields },
     customFields: secret.content.fields?.map((field) => ({ ...field })),
-    folder,
-    state,
-    revision,
-    ...(historical ? { historical: true } : {}),
+    ...lifecycle,
   }
   if (secret.content.type === ENTRY_TYPE_KEY) return { ...common, value: secret.content.value, url: secret.content.url }
   if (secret.content.type === ENTRY_TYPE_SCRIPT) return {
@@ -167,7 +174,7 @@ async function loadHistory(
         organizationId: detail.organizationId, vaultId: detail.vaultId,
         entryId: detail.id, revision: item.revision,
       })
-      rows.push(toExportEntry(detail.id, fromMemberSecret(secret), folder, state, item.revision, true))
+      rows.push(toExportEntry(detail.id, secret, folder, state, item.revision, true))
     }
     const next = page.nextBeforeRevision ?? undefined
     if (next && (!cursors.add(next) || next === beforeRevision)) throw new ExportProjectionUnavailableError()
@@ -197,6 +204,7 @@ function clearPlaintext(vaults: ExportVault[]) {
       entry.description = ''
       entry.customFields?.splice(0)
       entry.refs?.splice(0)
+      entry.mcp = undefined
       entry.folder = ''
     }
     vault.entries.length = 0
@@ -220,7 +228,7 @@ export function useExportEntries() {
       const selected = input.vaults.map((target) => {
         const vault = store.vaults.get(target.id)
         if (!vault?.metadata || vault.status !== 'ready') throw new ExportProjectionUnavailableError()
-        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isLeftOut(entry))
+        const entries = [...vault.entries.values()].filter((entry) => states.has(entry.state) && !isLeftOut(entry, input.format))
         if (entries.some((entry) => entry.corrupt || !entry.payload)) throw new ExportProjectionUnavailableError()
         return { target, vault, metadata: vault.metadata, entries }
       })
@@ -254,7 +262,7 @@ export function useExportEntries() {
                   })
                   const result = [toExportEntry(
                     detail.id,
-                    fromMemberSecret(secret),
+                    secret,
                     metadata.name,
                     record.state,
                     detail.currentRevision,

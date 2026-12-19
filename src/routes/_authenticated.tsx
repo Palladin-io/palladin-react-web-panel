@@ -40,7 +40,7 @@ import {
   useNotificationsSummary,
   useWebPush,
 } from '../features/notifications'
-import { MemberSyncProvider, pendingRotationCount, RotationHost, useRotationNotifications } from '../features/vaults'
+import { EndedMcpAccessResumer, MemberSyncProvider, pendingRotationCount, RotationHost, useRotationNotifications } from '../features/vaults'
 import { ApproverKeyReconciler } from '../features/submissions'
 import { ExtensionConnectedToast } from '../features/extension-connect'
 
@@ -179,6 +179,7 @@ function AuthenticatedContent() {
         <SignalRProvider>
           <ApproverKeyReconciler />
           <RotationHost />
+          <EndedMcpAccessResumer />
           <ExtensionConnectedToast />
           <div
             className="app-shell flex h-dvh overflow-hidden"

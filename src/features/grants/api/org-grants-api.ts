@@ -1,4 +1,5 @@
-import type { EncryptedReasonContract, SigningKeyPublication } from '@palladin/crypto'
+import type { EncryptedReasonContract, McpObjectEnvelope, SigningKeyPublication } from '@palladin/crypto'
+import type { McpScopeKind } from '../../../shared/crypto/mcp-grant'
 import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 
 import { api } from "../../../shared/api/client";
@@ -36,6 +37,8 @@ export type GrantStatus = string;
 export const GRANT_TYPE_FULL = "full" as const;
 export const GRANT_TYPE_GRANULAR = "granular" as const;
 export const GRANT_TYPE_SCRIPT_EXECUTION = "scriptExecution" as const;
+/** Access to the tools of one MCP server; created, approved and changed by its own flows. */
+export const GRANT_TYPE_MCP_ACCESS = "mcpAccess" as const;
 export type GrantType = typeof GRANT_TYPE_FULL | typeof GRANT_TYPE_GRANULAR
   | typeof GRANT_TYPE_SCRIPT_EXECUTION;
 
@@ -120,6 +123,11 @@ export interface OrgGrant {
   lastAccessedAt?: string | null
   lastAccessIp?: string | null
   lastAccessHostname?: string | null
+  /** `mcpAccess` only, while the grant is active. The server knows the kind, not the selected tools. */
+  mcpScopeKind?: McpScopeKind | null
+  /** The revision `memberScope` must open at. */
+  packageRevision?: string | null
+  memberScope?: McpObjectEnvelope | null
 }
 
 export interface GetOrgGrantsParams {

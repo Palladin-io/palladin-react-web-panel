@@ -1,12 +1,12 @@
 import Papa from 'papaparse'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, ENTRY_TYPE_UNSUPPORTED, normalizeEntryType } from '../types'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../types'
 import { collectRaw, type RawEntry } from './normalize'
 import type {
   ColumnMapping,
   CsvRow,
   ImportFormat,
   MappableField,
-  ParsedEntry,
+  ImportableEntry,
   SkippedTally,
   UnmappedCsv,
 } from './types'
@@ -204,7 +204,7 @@ function rawFromColumns(row: CsvRow, map: FieldColumns): RawEntry {
 function collect(
   rows: CsvRow[],
   toRaw: (row: CsvRow) => RawEntry,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   return collectRaw(rows.map(toRaw))
 }
 
@@ -221,7 +221,8 @@ function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
   const type = row.type?.trim()
   if (type && row.historical !== undefined) {
     const entryType = normalizeEntryType(/^\d+$/.test(type) ? Number(type) : type)
-    if (entryType === ENTRY_TYPE_UNSUPPORTED || entryType === ENTRY_TYPE_PASSKEY) return { unsupported: 'unsupportedType' }
+    // CSV holds neither an MCP server nor a passkey.
+    if (!isGenericEntryType(entryType) || entryType === ENTRY_TYPE_PASSKEY) return { unsupported: 'unsupportedType' }
   }
   return rawFromColumns(row, map)
 }
@@ -230,7 +231,7 @@ function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
 export function extractCsvProfile(
   rows: CsvRow[],
   profile: CsvProfile,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   if (profile.id === 'palladin-csv') return collect(rows, (row) => ({
     ...palladinCsvRaw(row, profile.map),
     hiddenFromAgents: row.discoverable === 'false',
@@ -263,7 +264,7 @@ export function extractCsvProfile(
 export function applyColumnMapping(
   unmapped: UnmappedCsv,
   mapping: ColumnMapping,
-): { entries: ParsedEntry[]; skipped: SkippedTally } {
+): { entries: ImportableEntry[]; skipped: SkippedTally } {
   const toColumns = (field: MappableField): string[] | undefined =>
     mapping[field] ? [mapping[field] as string] : undefined
   return collect(unmapped.rows, (row) => ({

@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 import { useAuthStore } from '../auth'
+import { mcpMemberSecret } from '../../test/mcp-fixture'
 import { useRestoreArchivedEntries } from './use-restore-archived-entries'
 
 const mocks = vi.hoisted(() => ({
@@ -16,12 +18,15 @@ const mocks = vi.hoisted(() => ({
   wipe: vi.fn(),
   retry: vi.fn(),
   reconcile: vi.fn(),
+  repair: vi.fn(),
+  currentRevision: vi.fn(),
 }))
 
 vi.mock('../../shared/crypto/key-lifetime', async (importOriginal) => {
   const { releaseKey } = await importOriginal<typeof import('../../shared/crypto/key-lifetime')>()
   return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { mocks.wipe(key); releaseKey(key) } }
 })
+vi.mock('./mcp/mcp-grant-material', async (original) => ({ ...await original<typeof import('./mcp/mcp-grant-material')>(), repairMcpGrants: mocks.repair }))
 vi.mock('./sync/member-sync-api', () => ({ getEncryptedVault: mocks.getVault }))
 vi.mock('./api/vault-api', () => ({
   getCanonicalEntry: mocks.getEntry,
@@ -37,6 +42,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   wipe: mocks.wipe,
 }))
+vi.mock('./sync/entry-revision-floor', () => ({ verifiedEntryRevision: async () => mocks.currentRevision() }))
 vi.mock('./sync/member-sync-store', () => ({
   useMemberSyncStore: {
     getState: () => ({ vaults: new Map(), retry: mocks.retry, reconcileEntry: mocks.reconcile }),
@@ -62,6 +68,7 @@ describe('useRestoreArchivedEntries', () => {
     vi.clearAllMocks()
     useAuthStore.setState({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(5) })
     mocks.getVault.mockResolvedValue(vault)
+    mocks.currentRevision.mockReturnValue('1')
     mocks.getEntry.mockImplementation(async (_vaultId: string, entryId: string) => ({ id: entryId,
       organizationId: 'org', vaultId: 'vault', state: 'archived', currentRevision: '1',
       memberIndexRevision: '1', agentDiscoveryRevisionHighWatermark: '0', currentKeyVersion: 1,
@@ -99,6 +106,26 @@ describe('useRestoreArchivedEntries', () => {
     expect(mocks.createMaterial).toHaveBeenCalledWith(expect.objectContaining({ entryKeyRevision: '1', entryKeyVersion: 2 }),
       expect.anything(), expect.anything(), expect.anything(), 4)
     expect(mocks.wipe).toHaveBeenCalledTimes(2)
+  })
+
+  it('repairs the access of a restored MCP server only with both permissions, and stays restored when that fails', async () => {
+    mocks.decrypt.mockResolvedValue(mcpMemberSecret())
+    mocks.repair.mockRejectedValue(new Error('mcp-recipient-changed'))
+    const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
+    for (const permissions of [PERMISSION_VAULT_MANAGE, PERMISSION_VAULT_MANAGE | PERMISSION_GRANT_MANAGE]) {
+      useAuthStore.setState({ permissions })
+      await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: ['server'], failed: [] }) })
+    }
+    expect(mocks.repair).toHaveBeenCalledTimes(1)
+    expect(mocks.repair).toHaveBeenCalledWith('vault', 'server')
+  })
+
+  it.each(['mcp', 'key'])('does not restore an older %s than the one in the member index', async (entryType) => {
+    mocks.decrypt.mockResolvedValue({ entryType })
+    mocks.currentRevision.mockReturnValue('2')
+    const { result } = renderHook(() => useRestoreArchivedEntries('vault'), { wrapper })
+    await act(async () => { expect(await result.current.mutateAsync(['server'])).toEqual({ restored: [], failed: ['server'] }) })
+    expect(mocks.createMaterial).not.toHaveBeenCalled()
   })
 
   it('never posts material prepared by a crypto session invalidated by lock and re-unlock', async () => {

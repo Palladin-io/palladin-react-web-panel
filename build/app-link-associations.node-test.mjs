@@ -19,7 +19,9 @@ test('fresh clones do not associate a domain with any application', () => {
 test('publishes explicit identities and narrow Apple paths, not all paths', () => {
   const documents = appLinkAssociations(environment);
   const apple = JSON.parse(documents['apple-app-site-association']);
-  assert.deepEqual(apple.applinks.details[0].components, [{ '/': '/share/*' }, { '/': '/verify-email' }, { '/': '/agent-pairing/*' }]);
+  assert.deepEqual(apple.applinks.details[0].components, [
+    { '/': '/share/*' }, { '/': '/verify-email' }, { '/': '/agent-pairing/*' }, { '/': '/oauth/mcp/callback' },
+  ]);
   assert.deepEqual(apple.applinks.details[0].appIDs, [environment.PALLADIN_APP_LINK_APPLE_APP_ID]);
   const android = JSON.parse(documents['assetlinks.json']);
   assert.equal(android[0].target.package_name, environment.PALLADIN_APP_LINK_ANDROID_PACKAGE);
@@ -55,9 +57,10 @@ test('Netlify rewrites only exact association URLs before the SPA fallback', asy
   const { readFile } = await import('node:fs/promises');
   const redirects = (await readFile(new URL('../public/_redirects', import.meta.url), 'utf8'))
     .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  assert.deepEqual(redirects.slice(0, 3), [
+  assert.deepEqual(redirects.slice(0, 4), [
     '/.well-known/apple-app-site-association /well-known/apple-app-site-association 200!',
     '/.well-known/assetlinks.json /well-known/assetlinks.json 200!',
+    '/oauth/mcp/callback /oauth/mcp/callback.html 200!',
     '/* /index.html 200',
   ]);
 });

@@ -1,6 +1,8 @@
 import { memo } from 'react'
 import { Link } from '@tanstack/react-router'
 import { NAVIGATION_ROW_CLASSES, SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
+import { ENTRY_TYPE_MCP } from '../../../shared/types/entry-type'
+import { McpAttentionBadge } from '../mcp/components/mcp-attention-badge'
 import type { ReadEntryType } from '../types'
 import { VaultPresentationIcon } from './vault-presentation-icon'
 
@@ -25,6 +27,7 @@ export const EntryNavigationRow = memo(function EntryNavigationRow({
       <p className="truncate text-ui font-medium text-[var(--cv-t1)]">{label}</p>
       {subtitle && <p className="truncate text-meta text-[var(--cv-t3)]">{subtitle}</p>}
     </div>
+    {type === ENTRY_TYPE_MCP ? <McpAttentionBadge entryId={entryId} /> : null}
   </>
   if (disabled) return <div className="flex items-center gap-3 rounded-lg border border-transparent px-3 py-3">{content}</div>
   return <Link

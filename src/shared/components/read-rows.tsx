@@ -10,17 +10,21 @@ export function ReadCard({ children }: { children: ReactNode }) {
   return <div className={`${READ_CARD_CLASSES} flex flex-col divide-y divide-[var(--cv-divider)]`}>{children}</div>
 }
 
-export function ReadRow({ label, meta, hideLabel, actions, stacked, children }: {
+export function ReadRow({ label, meta, hideLabel, actions, actionsAlign = 'start', stacked, footer, children }: {
   label: string
   meta?: string
   hideLabel?: boolean
   actions?: ReactNode
+  /** `center` aligns actions with the whole label and value block, for example a switch. */
+  actionsAlign?: 'start' | 'center'
   stacked?: boolean
+  /** Full-width content below the row, under the actions too, for example expanded details. */
+  footer?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-1 px-4 py-3">
-      <div className="flex items-start gap-3">
+      <div className={`flex gap-3 ${actionsAlign === 'center' ? 'items-center' : 'items-start'}`}>
         <div className="min-w-0 flex-1">
           {hideLabel ? null : (
             <p className="text-meta text-[var(--cv-t3)]">
@@ -32,6 +36,7 @@ export function ReadRow({ label, meta, hideLabel, actions, stacked, children }: 
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
       </div>
       {stacked ? <div className="mt-1">{children}</div> : null}
+      {footer}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 export { SubmissionReviewDialog } from './components/submission-decision-panel'
 export { ApproverKeySection } from './components/approver-key-section'
 export { ApproverKeyReconciler, useCanReviewSubmissions } from './use-approver-keys'
-export { useDenySubmission, useRestoreSubmission, useSubmissionSites, useSubmissions } from './use-submissions'
+export { useDenySubmission, useRestoreSubmission, useMcpSubmissionSummaries, useSubmissionSites, useSubmissions } from './use-submissions'
 export type { SubmissionListItem } from './api/submissions-api'
+export type { McpSubmissionSummary } from './use-submissions'

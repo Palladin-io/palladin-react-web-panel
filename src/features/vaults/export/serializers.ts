@@ -1,5 +1,6 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, type CustomField, type EntryType, type ScriptRef } from '../types'
+import type { McpServerConfig } from '../../../shared/crypto/mcp-create'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_MCP, type CustomField, type EntryType, type ScriptRef } from '../types'
 
 /**
  * A decrypted entry ready for export. `value` holds a KEY entry's single secret;
@@ -10,7 +11,7 @@ export interface ExportEntry {
   /** Source Entry id; lets the importer rewrite Script refs onto the new Entries. */
   id?: string
   name: string
-  type: EntryType
+  type: EntryType | typeof ENTRY_TYPE_MCP
   username?: string
   password?: string
   value?: string
@@ -34,6 +35,8 @@ export interface ExportEntry {
   interpreter?: string
   execution?: ScriptExecutionMetadataV1
   refs?: ScriptRef[]
+  /** MCP servers only; the reference to a Key or sign-in Entry outside the file is left out. */
+  mcp?: McpServerConfig
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
@@ -123,6 +126,7 @@ export function toPalladinCsv(entries: ExportEntry[]): string {
  * `encrypted:false` is explicit so a future encrypted variant is distinguishable.
  */
 export function toPalladinJson(vaults: ExportVault[]): string {
+  const exportedIds = new Set(vaults.flatMap((vault) => vault.entries.map((entry) => entry.id)))
   const payload = {
     version: 1 as const,
     exportedAt: new Date().toISOString(),
@@ -153,6 +157,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         interpreter: entry.interpreter,
         execution: entry.execution,
         refs: entry.refs,
+        ...(entry.mcp ? { ...withExportedReferences(entry.mcp, exportedIds), discoverable: entry.discoverable } : {}),
         customFields: entry.customFields,
         discoverable: entry.discoverable,
         agentFieldAccess: entry.agentFieldAccess,
@@ -163,4 +168,12 @@ export function toPalladinJson(vaults: ExportVault[]): string {
     })),
   }
   return JSON.stringify(payload, null, 2)
+}
+
+function withExportedReferences({ auth, signInEntryId, ...config }: McpServerConfig, exportedIds: ReadonlySet<string | undefined>): McpServerConfig {
+  return {
+    ...config,
+    auth: auth.kind === 'header' && !exportedIds.has(auth.keyEntryId) ? { ...auth, keyEntryId: undefined } : auth,
+    signInEntryId: exportedIds.has(signInEntryId) ? signInEntryId : undefined,
+  }
 }

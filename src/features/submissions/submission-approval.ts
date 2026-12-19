@@ -91,14 +91,14 @@ async function buildDefaultGrant(
 }
 
 /** Independent authority for key use: the JWT organization and principal plus the in-memory Member key. */
-function currentAuthority(): { privateKey: SecretKeyHandle; organizationId: string; memberId: string } {
+export function currentAuthority(): { privateKey: SecretKeyHandle; organizationId: string; memberId: string } {
   const { privateKey, accessToken, userId } = useAuthStore.getState()
   const organizationId = organizationIdFromAccessToken(accessToken)
   if (!privateKey || !organizationId || !userId) throw new SubmissionApprovalLockedError()
   return { privateKey, organizationId, memberId: userId }
 }
 
-function assertSession(privateKey: SecretKeyHandle): void {
+export function assertSession(privateKey: SecretKeyHandle): void {
   if (useAuthStore.getState().privateKey !== privateKey) throw new SubmissionApprovalLockedError()
 }
 

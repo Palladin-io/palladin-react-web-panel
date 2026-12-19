@@ -49,6 +49,13 @@ describe('audit-event-config', () => {
     expect(auditEventConfig('grant.requested').color).toBe('var(--cv-pending)')
   })
 
+  it('colours MCP events by their meaning', () => {
+    for (const type of ['mcp.tool-failed', 'mcp.tool-denied', 'mcp.reconnect-required', 'mcp.reconnect-failed', 'mcp.catalog-rejected']) {
+      expect(auditEventConfig(type).color, type).toBe('var(--cv-primary)')
+    }
+    for (const type of ['mcp.token-refreshed', 'mcp.catalog-changed']) expect(auditEventConfig(type).color, type).toBe('var(--cv-neutral)')
+  })
+
   it('falls back to a neutral config for an unknown event type', () => {
     const cfg = auditEventConfig('something.new')
     expect(cfg.icon).toBe('help')

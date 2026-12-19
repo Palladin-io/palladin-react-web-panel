@@ -104,7 +104,7 @@ describe('useGrantApprovalReview', () => {
     expect(mocks.listFields).not.toHaveBeenCalled()
   })
 
-  it.each(['creditCard', 'passkey', 'unsupported'])('keeps a pending %s request denyable but unavailable for approval', async (entryType) => {
+  it.each(['creditCard', 'mcp', 'passkey', 'unsupported'])('keeps a pending %s request denyable but unavailable for approval', async (entryType) => {
     mocks.openMemberSecret.mockResolvedValue({
       schemaVersion: 1,
       entryType,

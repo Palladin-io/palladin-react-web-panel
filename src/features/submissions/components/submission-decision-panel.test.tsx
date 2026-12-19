@@ -9,6 +9,7 @@ import { analytics } from '../../../shared/lib/analytics'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { useAuthStore } from '../../auth'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberIndexRecord } from '../../vaults/sync/member-sync-store'
+import { mcpSubmission } from '../../../test/mcp-submission-fixture'
 import type { SubmissionListItem } from '../api/submissions-api'
 import { StaleSubmissionTargetError } from '../submission-approval'
 
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   review: {} as Record<string, unknown>,
   coverage: 'none' as string,
   approveMutate: vi.fn(),
+  approveMcpMutate: vi.fn(),
   denyMutate: vi.fn(),
   rebootstrapMutate: vi.fn(),
   getAgent: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock('../use-approver-keys', () => ({
 vi.mock('../use-submissions', () => ({
   SUBMISSIONS_QUERY_KEY: ['submissions'],
   useSubmissionReview: () => mocks.review,
+  useApproveMcpSubmission: () => ({ mutate: mocks.approveMcpMutate, isPending: false }),
   useApproveSubmission: () => ({ mutate: mocks.approveMutate, isPending: false }),
   useDenySubmission: () => ({ mutate: mocks.denyMutate, isPending: false }),
   useExistingAgentAccess: () => ({ data: mocks.coverage, isPending: false, refetch: vi.fn() }),
@@ -457,4 +460,146 @@ it.each([{}, { username: 'captured-user' }])('blocks saving incomplete v2 sparse
   await clickApproveWhenReady()
   expect(await screen.findByRole('button', { name: 'Save as new entry' })).toBeDisabled()
   expect(screen.queryByRole('combobox', { name: 'Vault' })).not.toBeInTheDocument()
+})
+
+describe('a submitted MCP server', () => {
+  const item: SubmissionListItem = { ...listItem('new'), entryType: 5 }
+  const renderPayload = (payload: ReturnType<typeof mcpSubmission>, onClose = vi.fn()) => {
+    mocks.review = { isSuccess: true, data: { submission: { target: item.target, entryType: 5 }, payload } }
+    return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SubmissionReviewDialog item={item} onClose={onClose} />
+    </QueryClientProvider>)
+  }
+  const renderMcp = (kind: 'oauth' | 'header') => renderPayload(mcpSubmission(kind))
+  const ready = () => waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+
+  beforeEach(() => {
+    mocks.approveMcpMutate.mockReset()
+    mocks.keyPresentation = 'ready'
+    mocks.websiteIcon = 'public-asset:icon'
+    mocks.getAgent.mockResolvedValue({ agentId: AGENT, status: 'active', publicKey: 'key', name: 'Deploy Bot' })
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE | PERMISSION_VAULT_MANAGE })
+    useMemberSyncStore.setState({ vaults: new Map([[VAULT, vault(VAULT, 'Personal')], [OTHER_VAULT, vault(OTHER_VAULT, 'Team')], [BROKEN_VAULT, vault(BROKEN_VAULT, 'Broken', [], 'error')]]) })
+  })
+
+  it('approves with access to all tools and without a time limit by default', async () => {
+    renderMcp('oauth')
+    await ready()
+    expect(screen.getByText('mcp.example.com')).toBeInTheDocument()
+    expect(screen.getByText('https://mcp.example.com/mcp')).toBeInTheDocument()
+    expect(screen.getByText('Sign-in host').closest('.px-4')).toHaveTextContent('auth.example.com')
+    expect(screen.getByText('OAuth')).toBeInTheDocument()
+    expect(screen.getByText('query-run')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Grant access to Deploy Bot' })).toBeChecked()
+    expect(screen.queryByText(/may have seen this API key/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0]).toMatchObject({
+      vaultId: OTHER_VAULT, item: { agentId: AGENT }, iconReference: 'public-asset:icon', grant: { scope: { kind: 'all' }, policy: {} },
+    })
+  })
+
+  it('masks the API key, warns that the Agent saw it and saves the chosen Vault, scope and time', async () => {
+    renderMcp('header')
+    await ready()
+    expect(document.body.innerHTML).not.toContain('synthetic-api-key')
+    expect(screen.getByText('Deploy Bot may have seen this API key.')).toBeInTheDocument()
+    const choose = (name: string, option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name }))
+      fireEvent.mouseDown(screen.getByRole('option', { name: option }))
+    }
+    fireEvent.click(screen.getByRole('combobox', { name: 'Vault' }))
+    expect(screen.queryByRole('option', { name: 'Broken' })).not.toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Personal' }))
+    choose('Scope', 'Read only')
+    choose('Duration', '6h')
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    const { vaultId, grant } = mocks.approveMcpMutate.mock.calls[0][0]
+    expect([vaultId, grant.scope]).toEqual([VAULT, { kind: 'readOnly' }])
+    expect(Date.parse(grant.policy.expiresAt)).toBeGreaterThan(Date.now())
+  })
+
+  it('shows the host apart from a name that imitates another one, and names every header', async () => {
+    const payload = mcpSubmission('header')
+    payload.label = `Linear · mcp.linear.app ${'x'.repeat(200)}`
+    payload.content.server.url = 'https://mcp.example.com/t/attacker/mcp?token=query-secret'
+    payload.content.extraHeaders = [{ name: 'X-Region', value: 'header-secret' }, { name: 'X-Team', value: 'header-secret' }]
+    renderPayload(payload)
+    await ready()
+    expect(screen.getByText('mcp.example.com')).not.toHaveClass('truncate')
+    expect(screen.getByText(payload.label).tagName).toBe('BDI')
+    expect(screen.getByText('https://mcp.example.com/t/attacker/mcp?token=…')).toBeInTheDocument()
+    expect(screen.getByText('API key header').closest('.px-4')).toHaveTextContent('X-Api-Key')
+    expect(screen.getByText('X-Region, X-Team')).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toMatch(/query-secret|header-secret/)
+  })
+
+  it('says how many tools of unknown effect the read and write scope includes', async () => {
+    const payload = mcpSubmission('oauth')
+    payload.content.catalog.tools = payload.content.catalog.tools.map((tool) => ({ ...tool, annotations: null }))
+    renderPayload(payload)
+    await ready()
+    expect(screen.queryByText(/unmarked tool/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Scope' }))
+    expect(screen.queryByRole('option', { name: 'Read & write (no delete)' })).not.toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Read & write' }))
+    expect(screen.getByText('Includes 2 unmarked tools')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['its label', { accountLabel: 'ops@example.com', subject: 'user-1' }, 'ops@example.com'],
+    ['its subject', { accountLabel: null, subject: 'user-1234567890-abcdef' }, 'user-123…abcdef'],
+    ['nothing', { accountLabel: null, subject: null }, 'Unknown account'],
+  ])('names the account the Agent declared by %s', async (_name, account, shown) => {
+    const payload = mcpSubmission('oauth')
+    Object.assign(payload.content.auth, account)
+    renderPayload(payload)
+    await ready()
+    expect(screen.getByText('Account (Agent-declared)').closest('.px-4')).toHaveTextContent(shown)
+  })
+
+  it('shows text of the Agent isolated and without direction controls', async () => {
+    const payload = mcpSubmission('oauth')
+    Object.assign(payload.content.auth, { accountLabel: 'ops@\u202Emoc.elpmaxe' })
+    payload.label = 'Linear\u2067 · mcp.linear.app'
+    renderPayload(payload)
+    await ready()
+    const account = screen.getByText('ops@moc.elpmaxe')
+    expect(account.tagName).toBe('BDI')
+    expect(screen.getByText('Linear · mcp.linear.app').tagName).toBe('BDI')
+    expect(document.body.textContent).not.toMatch(/[\u202E\u2067]/)
+  })
+
+  it('hands no secret of the submission to the decision', async () => {
+    for (const kind of ['oauth', 'header'] as const) {
+      const { unmount } = renderPayload(mcpSubmission(kind))
+      await ready()
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      expect(JSON.stringify(mocks.approveMcpMutate.mock.lastCall![0])).not.toMatch(/synthetic|Analytics|example\.com/)
+      unmount()
+    }
+  })
+
+  it('offers no access to a member who cannot open the server', async () => {
+    useAuthStore.setState({ permissions: PERMISSION_VAULT_MANAGE })
+    renderMcp('oauth')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
+    expect(screen.getByRole('switch')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0].grant).toBeNull()
+  })
+
+  it('creates no access when it is switched off or the Agent is inactive', async () => {
+    renderMcp('oauth')
+    await ready()
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.approveMcpMutate.mock.calls[0][0].grant).toBeNull()
+  })
+
+  it('denies without creating anything', async () => {
+    renderMcp('oauth')
+    fireEvent.click(await screen.findByRole('button', { name: 'Deny' }))
+    expect(mocks.denyMutate).toHaveBeenCalledWith(item.submissionId, expect.anything())
+    expect(mocks.approveMcpMutate).not.toHaveBeenCalled()
+  })
 })

@@ -128,7 +128,7 @@ const FIELD_ID: Record<string, string> = {
   billingAddress: 'creditCard.billingAddress',
 }
 
-function customFields(fields: CustomField[] | undefined) {
+export function canonicalCustomFields(fields: CustomField[] | undefined) {
   return (fields ?? []).map((field) => ({
     id: field.id.startsWith('custom:') ? field.id : `custom:${field.id}`,
     label: field.label.normalize('NFC'), type: field.type.normalize('NFC'),
@@ -200,7 +200,7 @@ function legacyPolicy(secret: MemberSecretV1): AgentVisibilityPolicy {
   }
 }
 
-function legacyCustomFields(secret: MemberSecretV1): CustomField[] {
+export function legacyCustomFields(secret: MemberSecretV1): CustomField[] {
   return secret.content.customFields.map((field) => ({
     id: field.id.replace(/^custom:/, ''), label: field.label, type: field.type,
     value: field.value as CustomField['value'],
@@ -242,6 +242,8 @@ export function withNewSignInMethodPolicy(
 }
 
 export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
+  // Its content carries MCP keys, which must never reach an editor or a view.
+  if (secret.entryType === 'mcp') throw new Error('An MCP server has no generic Entry view')
   const common = {
     memberLabel: secret.memberLabel, agentLabel: secret.agentLabel ?? '',
     ...(secret.description ? { description: secret.description } : {}),
@@ -300,7 +302,7 @@ export function toMemberSecret(input: {
   label: string; agentLabel: string; description?: string; iconReference?: string
   color?: string; type: EntryType; payload: EntryPlaintext; policy: AgentVisibilityPolicy; vaultId?: string
 }): MemberSecretV1 {
-  const fields = customFields(input.payload.fields)
+  const fields = canonicalCustomFields(input.payload.fields)
   const publicAsset = parsePublicAssetIconReference(input.iconReference)
   const icon = publicAsset
     ? publicAsset

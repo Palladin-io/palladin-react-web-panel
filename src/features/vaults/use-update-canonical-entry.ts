@@ -19,9 +19,14 @@ import { grantMethodsMask, parseGrantMethods } from '../grants/grant-methods'
 import { updateCanonicalEntry, type CanonicalEntryDetail, type EntryUpdateMaterial } from './api/vault-api'
 import { getEncryptedVault, type EncryptedVaultDetail } from './sync/member-sync-api'
 import { entriesQueryKey, entryDetailQueryKey, entryHistoryQueryKey } from './use-entries'
+import {
+  McpEntryChangedError, McpGrantPermissionError, McpRecipientChangedError, ownVaultKeyVersion, resealMcpGrantsOfEntry, type McpResealOptions,
+} from './mcp/mcp-grant-material'
 import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
+import { assertMcpSuccessor } from '../../shared/crypto/mcp-rotation'
+import { raiseEntryRevisionFloor } from './sync/entry-revision-floor'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class ActiveGrantRefreshRequiredError extends Error {
@@ -43,6 +48,8 @@ export interface UpdateCanonicalEntryInput {
   /** Exact decrypted inputs for immutable-history restore; bypasses lossy presentation adapters. */
   previousCanonicalMemberSecret?: MemberSecretV1
   nextCanonicalMemberSecret?: MemberSecretV1
+  /** MCP state key rotation: grants that end now, and the state key version their copies were sealed with. */
+  mcpGrants?: McpResealOptions
 }
 
 async function activeVaultGrants(vaultId: string): Promise<OrgGrant[]> {
@@ -74,7 +81,14 @@ export async function updateCanonicalEntryNow(
   entryId?: string,
 ) {
   const prepared = await prepareCanonicalEntryUpdate(vaultId, input, entryId)
-  return updateCanonicalEntry(vaultId, entryId ?? input.detail.id, prepared.material)
+  return commitCanonicalEntryUpdate(vaultId, entryId ?? input.detail.id, prepared.material)
+}
+
+/** Saves a prepared revision and remembers it at once, so an older answer cannot bring back what this device replaced. */
+export async function commitCanonicalEntryUpdate(vaultId: string, entryId: string, material: EntryUpdateMaterial) {
+  const saved = await updateCanonicalEntry(vaultId, entryId, material)
+  await raiseEntryRevisionFloor(vaultId, entryId, saved.currentRevision)
+  return saved
 }
 
 /**
@@ -91,6 +105,7 @@ export async function prepareCanonicalEntryUpdate(
     previousCanonicalMemberSecret,
     nextCanonicalMemberSecret,
     vault: boundVault,
+    mcpGrants,
   }: UpdateCanonicalEntryInput,
   entryId?: string,
 ): Promise<PreparedCanonicalEntryUpdate> {
@@ -98,6 +113,7 @@ export async function prepareCanonicalEntryUpdate(
   if (detail.vaultId !== vaultId || detail.id !== targetEntryId) {
     throw new Error('Canonical Entry update scope mismatch')
   }
+  const storedPolicy = detail.deliveryPolicy
   if (cryptoSessionGeneration !== undefined
     && useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration) {
     throw new Error('Vault lock session changed')
@@ -134,6 +150,8 @@ export async function prepareCanonicalEntryUpdate(
       type: previous!.entryType, payload: previous!.content,
       policy: previous!.agentVisibilityPolicy, vaultId,
     })
+    if ((nextSecret.entryType === 'mcp') !== (storedPolicy === 'callOnly')) throw new Error('Canonical Entry update changes the Entry type')
+    assertMcpSuccessor(previousSecret, nextSecret)
     const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
     const granularGrants = grants.filter((grant) => grant.type === GRANT_TYPE_GRANULAR
       && grant.entryId === targetEntryId)
@@ -144,7 +162,8 @@ export async function prepareCanonicalEntryUpdate(
     const nextDiscovery = projectAgentDiscovery(nextSecret)
     const previousDiscovery = projectAgentDiscovery(previousSecret)
     const agentDiscoveryChanged = JSON.stringify(nextDiscovery) !== JSON.stringify(previousDiscovery)
-    const deliveryPolicy = updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), detail.deliveryPolicy)
+    const deliveryPolicy = storedPolicy === 'callOnly' ? storedPolicy
+      : updatedDeliveryPolicy(normalizeEntryType(nextSecret.entryType), storedPolicy)
     const envelopes = await sealCanonicalEntry({
       organizationId: detail.organizationId, vaultId, entryId: targetEntryId,
       revision: nextRevision,
@@ -172,6 +191,8 @@ export async function prepareCanonicalEntryUpdate(
     if (granularGrants.length > 0) {
       const grantEnvelopes = []
       const grantable = new Set(listGrantableFields(nextSecret).map((field) => field.id))
+      // A server has no field grants; the backend refuses them for `callOnly`.
+      if (deliveryPolicy === 'callOnly') throw new ActiveGrantRefreshRequiredError()
       for (const grant of granularGrants) {
         const scope = grant.entryScopes.find((candidate) => candidate.entryId === targetEntryId)
         const methods = parseGrantMethods(grant.methods)
@@ -249,6 +270,10 @@ export async function prepareCanonicalEntryUpdate(
         wipeVaultSigningKey(signing)
       }
     }
+    const mcpGrantPackages = await resealMcpGrantsOfEntry({ organizationId: detail.organizationId, vaultId, vaultKey, vaultKeyVersion: ownVaultKeyVersion(vault) }, privateKey,
+      { entryId: targetEntryId, revision: nextRevision, secret: nextSecret }, mcpGrants).catch((error: unknown) => {
+        throw error instanceof McpGrantPermissionError || error instanceof McpEntryChangedError || error instanceof McpRecipientChangedError ? error : new ActiveGrantRefreshRequiredError()
+      })
     // Ciphertext prepared by an invalidated unlock session must never be
     // submitted, even when the user has already unlocked again.
     if (useAuthStore.getState().privateKey !== privateKey
@@ -256,7 +281,7 @@ export async function prepareCanonicalEntryUpdate(
         && useAuthStore.getState().cryptoSessionGeneration !== cryptoSessionGeneration)) {
       throw new Error('Vault lock session changed')
     }
-    return { material, nextSecret, nextRevision, memberKeyGeneration: vault.memberKeyGeneration }
+    return { material: { ...material, ...(mcpGrantPackages.length > 0 ? { mcpGrantPackages } : {}) }, nextSecret, nextRevision, memberKeyGeneration: vault.memberKeyGeneration }
   } finally {
     releaseKey(vaultKey)
     releaseKey(discoveryKey)

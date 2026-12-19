@@ -1,5 +1,5 @@
-import { DangerZone } from '../../shared/components/danger-zone'
 import { DETAIL_SURFACE_CLASSES } from '../../shared/lib/styles'
+import { useMcpRecipientMessage } from './mcp/use-mcp-recipient-message'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +33,7 @@ import {
   GrantAccessDialog,
   useOrgGrants,
 } from '../grants'
+import { EntryDeletion } from './components/entry-deletion'
 import { EntryIconButton } from './components/entry-icon-button'
 import { EntryAgentsTab } from './components/entry-agents-tab'
 import { EntryLogsTab } from './components/entry-logs-tab'
@@ -54,10 +55,12 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   SCRIPT_INTERPRETERS,
+  isGenericEntryType,
   normalizeEntryType,
   type CustomField,
   type TotpParams,
@@ -100,7 +103,6 @@ import { SectionHeader } from './components/section-header'
 import { EntryIdentityCard, EntryReadView } from './components/entry-read-view'
 import { PasskeyReadOnlyCard } from './components/passkey-details'
 import { discoveryAction } from './components/discovery-toggle'
-import { useDeleteEntry } from './use-delete-entry'
 import {
   getScriptAccessImpact,
   type CanonicalEntryDetail,
@@ -117,6 +119,7 @@ import {
 import { useMemberSyncStore, type MemberIndexRecord } from './sync/member-sync-store'
 import { shortenKey } from '../../shared/lib/shorten-key'
 import { GlobalEntriesPanel } from './global-entries-page'
+import { McpEntryDetail } from './mcp/components/mcp-entry-detail'
 
 export interface EntryDetailPageProps {
   vaultId: string
@@ -180,7 +183,26 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
       message={t('vault.entry.detail.loadError')}
       onRetry={async () => { useMemberSyncStore.getState().retry() }}
     />
-  ) : entryType === ENTRY_TYPE_UNSUPPORTED ? (
+  ) : entryType === ENTRY_TYPE_MCP ? (
+    <McpEntryDetail
+      key={entryId}
+      head={{
+        vaultId, entryId,
+        currentRevision: memberEntry.currentRevision,
+        currentKeyVersion: memberEntry.currentKeyVersion,
+      }}
+      entry={{
+        name: memberEntry.payload.memberLabel,
+        vaultName: vault.data.name,
+        host: memberEntry.payload.urlDomain ?? '',
+        icon: presentationIconReference(memberEntry.payload.icon) ?? undefined,
+        color: memberEntry.payload.color ?? undefined,
+      }}
+      onBack={handleBack}
+      onDeleted={onDeleted}
+      hideHeader={isWide}
+    />
+  ) : !isGenericEntryType(entryType) ? (
     <UnsupportedEntry
       key={entryId}
       vault={vault.data}
@@ -479,7 +501,7 @@ function UnsupportedEntry({ vault, entryId, label, onBack, onDeleted, hideHeader
       <div className={`flex flex-col gap-3.5${hideHeader ? '' : ' mt-3'}`}>
         <EntryIdentityCard label={label} vaultName={vault.name} entryType={ENTRY_TYPE_UNSUPPORTED} />
         <EmptyState title={t('vault.entry.detail.unsupportedType')} />
-        <EntryDeletion vaultId={vault.id} entryId={entryId} label={label} onDeleted={onDeleted} />
+        <EntryDeletion vaultId={vault.id} entryId={entryId} entryType={ENTRY_TYPE_UNSUPPORTED} label={label} onDeleted={onDeleted} />
       </div>
     </>
   )
@@ -503,6 +525,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const permissions = useAuthStore((state) => state.permissions)
   const update = useUpdateCanonicalEntry(vault.id, entry.id)
+  const recipientMessage = useMcpRecipientMessage()
   const repairIcon = useRepairMissingWebsiteIcons(vault.id, entry.id)
 
   // Editable metadata — initialise from server values, reset to the
@@ -887,7 +910,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setPendingScriptSave(null)
         setScriptImpact(null)
       },
-      onError: () => toast.error(t('vault.entry.detail.saveError')),
+      onError: (error) => toast.error(recipientMessage(error) ?? t('vault.entry.detail.saveError')),
     })
   }
 
@@ -988,7 +1011,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     submitUpdate(current, detail)
   }
 
-  const deletion = <EntryDeletion vaultId={vault.id} entryId={entry.id} label={entry.label} onDeleted={onDeleted} />
+  const deletion = <EntryDeletion vaultId={vault.id} entryId={entry.id} entryType={entry.type} label={entry.label} onDeleted={onDeleted} />
 
   const discardDialog = (
     <DiscardChangesDialog
@@ -1460,54 +1483,6 @@ function DiscardChangesDialog({ open, onKeepEditing, onDiscard }: {
 // Danger zone
 // ---------------------------------------------------------------------------
 
-function EntryDeletion({ vaultId, entryId, label, onDeleted }: {
-  vaultId: string
-  entryId: string
-  label: string
-  onDeleted: () => void
-}) {
-  const { t } = useTranslation()
-  const remove = useDeleteEntry(vaultId)
-  const [confirming, setConfirming] = useState(false)
-  const handleDelete = () => {
-    remove.mutate(entryId, {
-      onSuccess: () => {
-        toast.success(t('vault.entry.detail.deleteSuccess'))
-        setConfirming(false)
-        onDeleted()
-      },
-      onError: () => {
-        toast.error(t('vault.entry.detail.deleteError'))
-        setConfirming(false)
-      },
-    })
-  }
-  return (
-    <>
-      <DangerZone title={t('vault.entry.detail.deleteTitle')} description={t('vault.entry.detail.deleteSubtitle')}>
-        <Button variant="accent" size="sm" onClick={() => setConfirming(true)} disabled={remove.isPending}>
-          {t('vault.entry.detail.deleteButton')}
-        </Button>
-      </DangerZone>
-      <DeleteEntryDialog
-        open={confirming}
-        entryLabel={label}
-        isPending={remove.isPending}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirming(false)}
-      />
-    </>
-  )
-}
-
-interface DeleteEntryDialogProps {
-  open: boolean
-  entryLabel: string
-  isPending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}
-
 function ScriptAccessImpactDialog({
   open,
   impact,
@@ -1576,38 +1551,6 @@ function ScriptAccessImpactDialog({
           </p>
         ) : null}
       </div>
-    </ModalShell>
-  )
-}
-
-function DeleteEntryDialog({
-  open,
-  entryLabel,
-  isPending,
-  onConfirm,
-  onCancel,
-}: DeleteEntryDialogProps) {
-  const { t } = useTranslation()
-  if (!open) return null
-  return (
-    <ModalShell
-      onClose={isPending ? undefined : onCancel}
-      ariaLabel={t('vault.entry.detail.deleteConfirmTitle', { label: entryLabel })}
-      title={t('vault.entry.detail.deleteConfirmTitle', { label: entryLabel })}
-      footer={
-        <DialogFooter>
-          <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending} className="flex-1">
-            {t('vault.cancel')}
-          </Button>
-          <Button variant="danger" size="sm" onClick={onConfirm} disabled={isPending} className="flex-[2]">
-            {isPending ? t('vault.deleting') : t('vault.entry.detail.deleteButton')}
-          </Button>
-        </DialogFooter>
-      }
-    >
-      <p className="text-ui text-[var(--cv-t2)]">
-        {t('vault.entry.detail.deleteConfirmText')}
-      </p>
     </ModalShell>
   )
 }
