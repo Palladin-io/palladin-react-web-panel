@@ -107,7 +107,7 @@ describe('useExportEntries', () => {
     ]) }]]) })
   }
 
-  function exportFile(format: 'json' | 'csv') {
+  function exportFile(format: 'json' | 'csv' | 'cxf') {
     const file = { text: '' }
     const { result } = renderHook(useExportEntries, { wrapper })
     result.current.mutate({
@@ -139,6 +139,16 @@ describe('useExportEntries', () => {
     const exported = JSON.parse(file.text).vaults[0].entries.find((entry: { name: string }) => entry.name === 'future')
     const content = passkey.content as PasskeyContentV1
     expect(exported).toMatchObject({ type: 'passkey', notes: content.notes, passkey: passkeyFields(content) })
+  })
+
+  it('writes logins and passkeys to a CXF file and leaves other types out', async () => {
+    addEntry('key')
+    const { result, file } = exportFile('cxf')
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
+    expect(mocks.getEntry).not.toHaveBeenCalledWith('vault', 'future', undefined)
+    const cxf = JSON.parse(file.text)
+    expect(cxf.version).toEqual({ major: 1, minor: 0 })
+    expect(cxf.accounts[0].items.map((item: { title: string }) => item.title)).toEqual(['active'])
   })
 
   it('exports active current entries by default and wipes the delivered byte buffer', async () => {
