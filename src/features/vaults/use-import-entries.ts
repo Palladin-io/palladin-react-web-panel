@@ -22,7 +22,6 @@ import {
   importEntries,
   getCanonicalEntry,
   issueEntryCreationChallenges,
-  updateCanonicalEntry,
   type ImportEntryItem,
 } from './api/vault-api'
 import {
@@ -40,7 +39,7 @@ import { hasApiErrorKey } from '../../shared/api/error-response'
 import { EMPTY_MCP_CATALOG, importedMcpServerSecret, sealNewMcpObjects } from '../../shared/crypto/mcp-create'
 import { createMcpServer } from './mcp/mcp-api'
 import { ownVaultKeyVersion, resealMcpGrantsOfEntry } from './mcp/mcp-grant-material'
-import { prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
+import { commitCanonicalEntryUpdate, prepareCanonicalEntryUpdate } from './use-update-canonical-entry'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { entriesQueryKey } from './use-entries'
 import { vaultQueryKey } from './use-vault'
@@ -629,9 +628,9 @@ export function useImportEntries() {
                   detail, vault, cryptoSessionGeneration,
                   previousCanonicalMemberSecret: previous, nextCanonicalMemberSecret: nextSecret,
                 })
-                await updateCanonicalEntry(input.vaultId, entryId, prepared.material)
+                await commitCanonicalEntryUpdate(input.vaultId, entryId, prepared.material)
               } else {
-                await updateCanonicalEntry(input.vaultId, entryId, await overwriteMaterial(detail, previous, nextSecret, grants))
+                await commitCanonicalEntryUpdate(input.vaultId, entryId, await overwriteMaterial(detail, previous, nextSecret, grants))
               }
               updatedCount += 1
               recordTarget(entry, entryId, draft.policy)

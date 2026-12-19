@@ -26,6 +26,7 @@ import { buildCompleteScriptExecutionPackage } from './script-execution-package'
 import { loadOwnedVaultSigningKey } from './signing-key-migration/vault-signing-key-migration'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 import { assertMcpSuccessor } from '../../shared/crypto/mcp-rotation'
+import { raiseEntryRevisionFloor } from './sync/entry-revision-floor'
 import type { SecretKeyHandle } from '@palladin/crypto'
 
 export class ActiveGrantRefreshRequiredError extends Error {
@@ -80,7 +81,14 @@ export async function updateCanonicalEntryNow(
   entryId?: string,
 ) {
   const prepared = await prepareCanonicalEntryUpdate(vaultId, input, entryId)
-  return updateCanonicalEntry(vaultId, entryId ?? input.detail.id, prepared.material)
+  return commitCanonicalEntryUpdate(vaultId, entryId ?? input.detail.id, prepared.material)
+}
+
+/** Saves a prepared revision and remembers it at once, so an older answer cannot bring back what this device replaced. */
+export async function commitCanonicalEntryUpdate(vaultId: string, entryId: string, material: EntryUpdateMaterial) {
+  const saved = await updateCanonicalEntry(vaultId, entryId, material)
+  await raiseEntryRevisionFloor(vaultId, entryId, saved.currentRevision)
+  return saved
 }
 
 /**

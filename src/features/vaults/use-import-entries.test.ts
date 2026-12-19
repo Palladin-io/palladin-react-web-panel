@@ -21,7 +21,7 @@ const { archiveEntryMock, importEntriesMock, updateEntryMock, fullGrantsMock, ac
     importedCount: body.entries.length,
     entryIds: body.entries.map((_, i) => `e${i}`),
   })),
-  updateEntryMock: vi.fn(async () => undefined),
+  updateEntryMock: vi.fn(async () => ({ currentRevision: '2' })),
   fullGrantsMock: vi.fn(async () => [] as unknown[]),
   activeGrantsMock: vi.fn(async () => ({ items: [] as unknown[], nextCursor: null })),
   grantEnvelopeMock: vi.fn(async ({ grantId, entryId }: { grantId: string; entryId: string }) => ({

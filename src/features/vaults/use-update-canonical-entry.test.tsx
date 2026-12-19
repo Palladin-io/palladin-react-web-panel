@@ -21,8 +21,9 @@ const mocks = vi.hoisted(() => ({
   produce: vi.fn(async () => ({ grantId: 'grant', entryId: 'entry' })),
   buildScriptPackage: vi.fn(async () => ({ grantId: 'script-grant', packageRevision: '10' })),
   resealMcp: vi.fn(async (): Promise<object[]> => []),
-  update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(),
+  update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(), raiseFloor: vi.fn(),
 }))
+vi.mock('./sync/entry-revision-floor', () => ({ raiseEntryRevisionFloor: mocks.raiseFloor }))
 vi.mock('../grants', () => ({
   GRANT_STATUS_ACTIVE: 'active',
   GRANT_TYPE_FULL: 'full',
@@ -268,6 +269,16 @@ describe('useUpdateCanonicalEntry', () => {
     }
     expect(mocks.createMaterial).not.toHaveBeenCalled()
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('remembers a saved revision at once, so a reload cannot accept the Key it replaced', async () => {
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    await result.current.mutateAsync(input as never)
+    expect(mocks.raiseFloor).toHaveBeenCalledWith('vault', 'entry', '2')
+    mocks.raiseFloor.mockClear()
+    mocks.update.mockRejectedValueOnce(new Error('refused'))
+    await expect(result.current.mutateAsync(input as never)).rejects.toThrow('refused')
+    expect(mocks.raiseFloor).not.toHaveBeenCalled()
   })
 
   it('uses exact canonical MemberSecrets for immutable-history restore', async () => {

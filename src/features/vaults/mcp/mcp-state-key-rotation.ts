@@ -110,8 +110,9 @@ const running = new Map<string, Promise<void>>()
  * until then, so a later unlock continues. Rotations of one server run one after another.
  */
 export async function rotateMcpServerStateKey(vaultId: string, entryId: string, endedGrantId?: string): Promise<void> {
-  if (!canManageMcpAccess(useAuthStore.getState().permissions)) return
+  // Recorded first: every later reseal here must leave the grant out, also when another member rotates.
   if (endedGrantId) await recordEndedMcpGrant({ vaultId, entryId, grantId: endedGrantId })
+  if (!canManageMcpAccess(useAuthStore.getState().permissions)) return
   const key = endedMcpAccessKey(vaultId, entryId)
   const rotation = (running.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => rotateUntilCommitted(vaultId, entryId))
   running.set(key, rotation)

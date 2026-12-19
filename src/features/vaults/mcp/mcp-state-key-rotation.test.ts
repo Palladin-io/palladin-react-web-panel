@@ -89,4 +89,11 @@ describe('ending MCP access', () => {
     await rotateMcpServerStateKey(vaultId, entryId, ENDED)
     expect(mocks.rotate).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps a revocation by a member who cannot rotate, so no later reseal here includes it', async () => {
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE })
+    await rotateMcpServerStateKey(vaultId, entryId, ENDED)
+    expect(mocks.rotate).not.toHaveBeenCalled()
+    expect(await readEndedMcpGrants()).toEqual([{ vaultId, entryId, grantId: ENDED }])
+  })
 })
