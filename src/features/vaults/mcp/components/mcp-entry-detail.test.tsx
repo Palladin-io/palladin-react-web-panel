@@ -25,6 +25,9 @@ vi.mock('../mcp-grant-material', async (original) => ({ ...await original<object
 vi.mock('../../../audit/api/audit-api', () => ({ getVaultAuditLogs: mocks.auditLogs }))
 vi.mock('../../../agents', () => ({ AgentAvatar: () => null, useAgents: () => ({ data: [{ agentId: 'agent-1', name: 'Deploy Bot' }] }) }))
 vi.mock('../mcp-extension-handover', () => ({ handOverMcpServer: mocks.handOver }))
+// Never reach a real API: a local backend answering 401 would sign the test out. Offline, as without a backend.
+vi.mock('../../api/vault-api', async (original) => ({ ...await original<object>(), getCanonicalEntry: async () => { throw new TypeError('Failed to fetch') } }))
+vi.mock('../../sync/member-sync-api', async (original) => ({ ...await original<object>(), getEncryptedVault: async () => { throw new TypeError('Failed to fetch') } }))
 vi.mock('../../sync/current-member-entry-reader', () => ({ openCurrentMemberEntrySecret: mocks.openSecret }))
 vi.mock('../../../grants', () => ({
   formatGrantDate: (iso: string) => iso, formatRelativeTime: () => '1h ago', useOrgGrants: () => ({ data: { items: [] } }), agentsCoveringMcpServer: () => new Set(['agent-1']),
