@@ -172,6 +172,10 @@ Export and import (CVT-847/848, `import/passkey.ts`):
   unsupported type it leaves out. CSV import skips a passkey row (`unsupportedType`).
 - Bitwarden JSON: each `login.fido2Credentials` item becomes its own passkey Entry named after the
   login, next to the login itself; a login holding only passkeys imports as its passkeys (with its notes).
+- FIDO CXF 1.0 JSON export (`export/cxf.ts`, export format `cxf`, file `…-cxf.json`) holds only logins
+  (`basic-auth`, `totp` — native or a TOTP custom field — and `note`) and passkeys (with `fido2Extensions`), one
+  item per Entry at its current revision (CXF has no versions, so previous versions are never written); the dialog counts
+  every other type as "Entries CXF cannot hold left out". The export audit records the format `cxf`.
 - FIDO CXF 1.0 JSON (`cxf-json`) import: per item, `basic-auth`/`totp`/`note` make one login and every
   `passkey` credential its own Entry.
 - An imported private key goes through `importPasskeyPrivateKey` (`shared/crypto/passkey-import.ts`,

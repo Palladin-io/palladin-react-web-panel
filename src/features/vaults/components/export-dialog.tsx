@@ -137,6 +137,13 @@ function ExportDialogBody({
               onSelect={() => setFormat('csv')}
               disabled={isBusy}
             />
+            <FormatOption
+              active={format === 'cxf'}
+              title={t('vault.export.cxfTitle')}
+              subtitle={t('vault.export.cxfSubtitle')}
+              onSelect={() => setFormat('cxf')}
+              disabled={isBusy}
+            />
           </div>
         </fieldset>
 
@@ -156,7 +163,7 @@ function ExportDialogBody({
                 {passkeys}
               </ReadRow>
             ) : null}
-            {leftOut > 0 ? <ReadRow label={t('vault.export.unsupportedSkipped')}>{leftOut}</ReadRow> : null}
+            {leftOut > 0 ? <ReadRow label={t(format === 'cxf' ? 'vault.export.cxfSkipped' : 'vault.export.unsupportedSkipped')}>{leftOut}</ReadRow> : null}
           </ReadCard>
         ) : null}
 
