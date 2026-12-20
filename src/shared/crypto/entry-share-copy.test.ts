@@ -93,8 +93,8 @@ describe('Received snapshot to independent Entry', () => {
     for (const algorithm of [-7, -49] as const) {
       const source = passkeySecret(algorithm)
       const copy = entryShareCopySecret(createEntryShareSnapshot(source), form)
-      const { customFields: _fields, ...passkey } = source.content as PasskeyContentV1
-      expect(copy).toMatchObject({ memberLabel: 'My copy', description: 'Work account', entryType: 'passkey', content: passkey })
+      expect(copy).toMatchObject({ memberLabel: 'My copy', description: 'Work account', entryType: 'passkey',
+        content: { ...source.content, customFields: expect.any(Array) } })
       expect((copy.content as PasskeyContentV1).customFields).toMatchObject([{ label: 'Device', type: 'concealed', value: 'kept' }])
       expect(copy.agentFieldAccess['passkey.privateKey']).toBe('onGrantRuntime')
       expect(parseMemberSecret(encodeMemberSecret(copy))).toEqual(copy)

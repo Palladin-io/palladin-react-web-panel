@@ -1,11 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../auth'
 import i18n from '../../../shared/lib/i18n'
 import { captureEntryShareIngress, clearPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
-import { entryShareFragment, prepareEntryShare } from '@palladin/crypto'
+import { createEntryShareSnapshot, entryShareFragment, prepareEntryShare } from '@palladin/crypto'
+import { passkeySecret } from '../vault-test-fixtures'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { EntryShareReceiverPage } from './entry-share-receiver-page'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
@@ -503,5 +504,31 @@ describe('Public sharing receiver', () => {
     expect(api.open).toHaveBeenCalledOnce()
     expect(api.receive).toHaveBeenCalledOnce()
     expect(screen.getByLabelText('Password')).toHaveValue('fixture-only')
+  })
+
+  it('shows a received passkey like its Entry detail and copies it as CXF', async () => {
+    const source = passkeySecret(-49)
+    const packet = await prepareEntryShare(fixture.scope, createEntryShareSnapshot({ ...source,
+      content: { ...source.content, customFields: [] } }))
+    window.history.replaceState(null, '', `/share/${shareId}${entryShareFragment(packet)}`)
+    captureEntryShareIngress(window)
+    api.receive.mockResolvedValue({ ...fixture.scope, nonce: packet.nonce, ciphertext: packet.ciphertext })
+    extension.request.mockResolvedValue('ready')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await open()
+    expect(await screen.findByLabelText('Service')).toHaveValue('login.example.com')
+    expect(screen.getByLabelText('Account')).toHaveValue('alice')
+    expect(screen.getByText('Post-quantum (ML-DSA-65)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Private key')).toHaveClass('secret-mask')
+    expect(screen.queryByText('dXNlci0x')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('[data-share-field]')).toHaveLength(7)
+    // A current extension cannot save a passkey yet (CVT-863).
+    expect(screen.queryByRole('button', { name: 'Save in Palladin extension' })).not.toBeInTheDocument()
+    const key = screen.getByLabelText('Private key').closest('[data-share-field]') as HTMLElement
+    fireEvent.click(within(key).getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
+    const credential = JSON.parse(writeText.mock.calls[0][0]).accounts[0].items[0].credentials[0]
+    expect(credential).toMatchObject({ type: 'passkey', rpId: 'login.example.com', username: 'alice', key: source.content.privateKey })
   })
 })

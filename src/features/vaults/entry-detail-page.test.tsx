@@ -363,13 +363,13 @@ describe('EntryDetailPage — DetailsTab', () => {
       canonicalRefetchMock.mockResolvedValue({ data: KEY_ENTRY })
     })
 
-    it.each(['details', 'sharing'] as const)('opens its details from the %s URL, with an Agents tab but no sharing', async (initialTab) => {
-      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" initialTab={initialTab} />, { wrapper })
+    it('opens its details with every tab', async () => {
+      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
       expect(await screen.findByText('login.example.com')).toBeInTheDocument()
       expect(screen.getByText('first')).toBeInTheDocument()
       expect(screen.queryByText('fixture-private-key')).not.toBeInTheDocument()
-      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'Agents', 'History', 'Logs'])
-      expect(screen.queryByRole('button', { name: /share|password/i })).not.toBeInTheDocument()
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'Sharing', 'Agents', 'History', 'Logs'])
+      expect(screen.queryByRole('button', { name: /password/i })).not.toBeInTheDocument()
     })
 
     it('saves only name, description and notes', async () => {

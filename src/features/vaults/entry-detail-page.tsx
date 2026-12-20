@@ -67,7 +67,6 @@ import {
   type EntryDetail,
   type EntryPlaintext,
   type EntryType,
-  type ReadEntryType,
   type ScriptInterpreter,
   type ScriptRef,
   type Vault,
@@ -130,11 +129,6 @@ export interface EntryDetailPageProps {
 
 type EntryDetailTab = 'details' | 'agents' | 'history' | 'logs' | 'sharing'
 
-/** A passkey cannot be shared yet, so it has no Sharing tab. */
-function isTabAvailable(tab: EntryDetailTab, type: ReadEntryType): boolean {
-  return type !== ENTRY_TYPE_PASSKEY || tab !== 'sharing'
-}
-
 /**
  * Full entry detail screen — opened from the `arrow_forward` action on
  * a row. Hosts the Details / Agents / Logs tab strip; only Details is
@@ -152,9 +146,8 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
   const navigate = useNavigate()
   const vault = useVault(vaultId)
   const memberEntry = useMemberSyncStore((store) => store.vaults.get(vaultId)?.entries.get(entryId))
-  const [selectedTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
+  const [activeTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
   const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
-  const activeTab = isTabAvailable(selectedTab, entryType) ? selectedTab : 'details'
   const canonicalNeeded = activeTab === 'agents' || activeTab === 'history'
   const canonical = useCanonicalEntryDetail(vaultId, entryId, canonicalNeeded)
   const [addAgentOpen, setAddAgentOpen] = useState(false)
@@ -403,7 +396,6 @@ function DetailBody({
           />
         )}
         <EntryDetailTabs
-          entryType={entry.type}
           active={activeTab}
           onChange={handleTabChange}
           wide={hideHeader}
@@ -456,14 +448,13 @@ function DetailBody({
 }
 
 interface EntryDetailTabsProps {
-  entryType: EntryType
   active: EntryDetailTab
   onChange: (next: EntryDetailTab) => void
   wide?: boolean
   actions?: ReactNode
 }
 
-function EntryDetailTabs({ entryType, active, onChange, wide, actions }: EntryDetailTabsProps) {
+function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsProps) {
   const { t } = useTranslation()
   const tabs: { id: EntryDetailTab; label: string }[] = [
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
@@ -475,7 +466,7 @@ function EntryDetailTabs({ entryType, active, onChange, wide, actions }: EntryDe
 
   return (
     <DetailTabBar
-      tabs={tabs.filter(({ id }) => isTabAvailable(id, entryType))}
+      tabs={tabs}
       active={active}
       onChange={onChange}
       ariaLabel={t('vault.entry.detail.tabsLabel')}
