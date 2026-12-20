@@ -130,9 +130,9 @@ export interface EntryDetailPageProps {
 
 type EntryDetailTab = 'details' | 'agents' | 'history' | 'logs' | 'sharing'
 
-/** A passkey can be neither shared nor granted yet, so it has no tab for either. */
+/** A passkey cannot be shared yet, so it has no Sharing tab. */
 function isTabAvailable(tab: EntryDetailTab, type: ReadEntryType): boolean {
-  return type !== ENTRY_TYPE_PASSKEY || (tab !== 'sharing' && tab !== 'agents')
+  return type !== ENTRY_TYPE_PASSKEY || tab !== 'sharing'
 }
 
 /**
@@ -387,8 +387,8 @@ function DetailBody({
     organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
     revision: entry.currentRevision, keyVersion: entry.currentKeyVersion,
   }
-  const tabAction = entry.type === ENTRY_TYPE_PASSKEY ? undefined
-    : activeTab === 'agents' ? agentAction
+  const tabAction = activeTab === 'agents' ? agentAction
+    : entry.type === ENTRY_TYPE_PASSKEY ? undefined
     : activeTab === 'sharing' ? <EntryShareAction scope={sharingScope} />
       : activeTab === 'details' ? <EntryShareAction scope={sharingScope} iconOnly /> : undefined
 

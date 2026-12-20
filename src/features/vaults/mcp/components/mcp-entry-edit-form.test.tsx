@@ -22,6 +22,8 @@ vi.mock('../../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: m
 vi.mock('../../../../shared/api/public-assets-api', async (original) => ({ ...await original<object>(), ensureWebsiteIconsWithin: mocks.icons }))
 vi.mock('../use-mcp-key-entries', () => ({ useMcpKeyEntries: () => [{ id: MCP_KEY_ENTRY_ID, label: 'Server key', type: 0 }, { id: 'other-key', label: 'Other key', type: 0 }] }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }))
+// Without this the form lists Agents from the real API; a local backend answering 401 signs the test out.
+vi.mock('../../../agents', () => ({ useAgents: () => ({ data: [] }) }))
 
 import { useAuthStore } from '../../../auth'
 import { useMemberSyncStore } from '../../sync/member-sync-store'

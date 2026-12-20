@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
 import type { PendingGrant } from '../api/pending-grants-api'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
+import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../../../shared/types/entry-type'
 
 const grant: PendingGrant = {
   id: 'g1',
@@ -57,7 +58,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     // Subtitle emphasises the agent + vault names and shows the entry by name.
     expect(screen.getByText('Deploy Bot')).toBeInTheDocument()
     expect(screen.getByText('Gmail')).toBeInTheDocument()
-    expect(screen.getByText('this vault')).toBeInTheDocument()
+    expect(screen.getByText(/in this vault\.$/)).toBeInTheDocument()
     const select = screen.getByLabelText(/Access type/i)
     expect(select).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /Time Limited/i })).toBeInTheDocument()
@@ -238,5 +239,43 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password', 'totp'], 'all')
+  })
+})
+
+describe('ApproveGrantDialog — passkey', () => {
+  it('grants Inject only, whatever was requested, and warns about unattended sign-in', async () => {
+    const onConfirm = vi.fn()
+    render(<ApproveGrantDialog grant={{ ...grant, encryptedReason: { descriptor: { binding: { requestedMethods: 7 } } } } as PendingGrant}
+      review={{ ...review, entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
+      isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
+    expect(screen.getByRole('combobox', { name: /how the agent/i })).toHaveTextContent('Inject - sign in on the website')
+    expect(screen.queryByText(/^Get|^Exec/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: /how the agent/i }))
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^approve access$/i }))
+    expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject'], [], 'all'])
+  })
+})
+
+describe('ApproveGrantDialog — passkey service', () => {
+  it('names the site and account of the passkey next to its editable name', () => {
+    useMemberSyncStore.setState({ vaults: new Map([['v1', { metadata: { name: 'Development' }, entries: new Map([['e1', {
+      corrupt: false, payload: { memberLabel: 'Work', entryType: 'passkey', urlDomain: 'login.example.com', username: 'alice' } }]]) }]]) as never })
+    render(<ApproveGrantDialog grant={{ ...grant, entryId: 'e1' }}
+      review={{ ...review, entryLabel: 'Work', entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
+      isPending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText('(Passkey · login.example.com · alice)')).toBeInTheDocument()
+    useMemberSyncStore.setState({ vaults: new Map() })
+  })
+})
+
+describe('ApproveGrantDialog — vault name', () => {
+  it('names the Vault from the unlocked projection', () => {
+    useMemberSyncStore.setState({ vaults: new Map([['v1', { metadata: { name: 'Development' }, entries: new Map() }]]) as never })
+    render(<ApproveGrantDialog grant={grant} review={review} isPending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText('Development')).toBeInTheDocument()
+    expect(screen.queryByText(/this vault/)).not.toBeInTheDocument()
+    useMemberSyncStore.setState({ vaults: new Map() })
   })
 })
