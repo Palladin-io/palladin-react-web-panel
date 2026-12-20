@@ -182,6 +182,17 @@ describe('AgentLogsTab', () => {
     expect(mockLogs).toHaveBeenLastCalledWith('agent-1', expect.any(Object), true)
   })
 
+  it('keeps loading pages while no loaded row matches the local filters', async () => {
+    const fetchNextPage = vi.fn()
+    mockLogs.mockReturnValue(logsReturn([row({ entryId: 'entry-2' })], { hasNextPage: true, fetchNextPage }))
+
+    render(<AgentLogsTab agentId="agent-1" />)
+    expect(fetchNextPage).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByPlaceholderText('Search logs…'), { target: { value: 'stripe' } })
+
+    await waitFor(() => expect(fetchNextPage).toHaveBeenCalled())
+  })
+
   it('automatically loads the next cursor page when the sentinel enters view', async () => {
     const fetchNextPage = vi.fn()
     mockLogs.mockReturnValue(logsReturn([row()], {

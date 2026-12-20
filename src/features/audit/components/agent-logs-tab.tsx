@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '../../../shared/components/scroll-area'
 import { canUseAgents, PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
@@ -79,6 +79,12 @@ export function AgentLogsTab({ agentId }: AgentLogsTabProps) {
       vaultNameById,
     ],
   )
+
+  // People, Vaults and search filter loaded rows only; keep loading while no loaded row matches.
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = logs
+  useEffect(() => {
+    if (filtered.length === 0 && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage()
+  }, [filtered.length, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

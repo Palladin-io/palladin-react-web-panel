@@ -2862,6 +2862,7 @@
   "guardians.member.deactivate": "Dezaktywuj",
   "guardians.member.newOwner": "Właściciel: {{name}}",
   "guardians.member.choice": "Co zrobić z agentem {{name}}",
+  "guardians.error": "Coś poszło nie tak. Spróbuj ponownie.",
   "guardians.rotation.recommended": "Zalecana rotacja kluczy",
   "guardians.vaultCount_one": "{{count}} sejf",
   "guardians.vaultCount_few": "{{count}} sejfy",

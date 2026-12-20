@@ -36,7 +36,9 @@ export function useVaultHiding() {
       gcTime: 0,
       retry: false,
     }).catch(() => null)
-    if (preview?.revokedGrantCount) setHiding({ agent, vault, preview })
+    // Without a preview nobody has seen what hiding revokes, so nothing is hidden.
+    if (!preview) toast.error(t('guardians.error'))
+    else if (preview.revokedGrantCount) setHiding({ agent, vault, preview })
     else commit(agent.agentId, vault)
   }
   const dialog = hiding ? (

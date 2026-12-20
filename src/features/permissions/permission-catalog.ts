@@ -15,7 +15,7 @@ const PRESENTATION: Record<string, PermissionPresentation> = {
   vaultcreate: { group: 'vaults', labelKey: 'permissions.flags.vaultCreate', descriptionKey: 'permissions.flags.vaultCreateDescription' },
   vaultmanage: { group: 'vaults', labelKey: 'permissions.flags.vaultManage', descriptionKey: 'permissions.flags.vaultManageDescription' },
   grantmanage: { group: 'vaults', labelKey: 'permissions.flags.grantManage', descriptionKey: 'permissions.flags.grantManageDescription' },
-  agentsown: { group: 'agents', labelKey: 'guardians.perm.agentsOwn', descriptionKey: 'guardians.perm.agentsOwnDescription' },
+  agentown: { group: 'agents', labelKey: 'guardians.perm.agentsOwn', descriptionKey: 'guardians.perm.agentsOwnDescription' },
   agentmanage: { group: 'agents', labelKey: 'guardians.perm.agentsAdmin', descriptionKey: 'guardians.perm.agentsAdminDescription' },
   readapikey: { group: 'agents', labelKey: 'permissions.flags.readApiKey', descriptionKey: 'permissions.flags.readApiKeyDescription' },
   writeapikey: { group: 'agents', labelKey: 'permissions.flags.writeApiKey', descriptionKey: 'permissions.flags.writeApiKeyDescription' },

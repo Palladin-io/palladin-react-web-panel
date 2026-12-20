@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
 import { DangerZone } from '../../../shared/components/danger-zone'
 import { FilterList } from '../../../shared/components/filter-list'
+import { ErrorState } from '../../../shared/components/error-state'
 import { FormSection } from '../../../shared/components/form-section'
 import { FormSelect } from '../../../shared/components/form-select'
 import { READ_CARD_CLASSES } from '../../../shared/components/read-rows'
@@ -62,7 +63,7 @@ export function RemoveMemberDialog({ memberId, name, isPending, onConfirm, onCan
   const decidable = (preflight.data?.ownedAgents ?? []).filter((agent) => agent.status !== AGENT_STATUS_DEACTIVATED)
   return (
     <GuardianDialog danger width={560} title={t('guardians.member.title', { name })} confirm={t('guardians.member.zone')}
-      pending={isPending} disabled={preflight.isPending} onClose={onCancel} onConfirm={() => onConfirm(reassignments, preflight.data?.revokedGrantCount ?? 0)}>
+      pending={isPending} disabled={!preflight.data} onClose={onCancel} onConfirm={() => onConfirm(reassignments, preflight.data?.revokedGrantCount ?? 0)}>
       <div className={READ_CARD_CLASSES}>
         <PersonRow person={{ id: memberId, name }}
           meta={decidable.length ? t('guardians.member.ownerOf', { count: decidable.length }) : null} />
@@ -72,6 +73,7 @@ export function RemoveMemberDialog({ memberId, name, isPending, onConfirm, onCan
           owners={owners} onChange={setOwners} />
       ) : null}
       {preflight.data ? <RemovalVaults preflight={preflight.data} /> : null}
+      {preflight.isError && !preflight.data ? <ErrorState message={t('guardians.error')} onRetry={() => { void preflight.refetch() }} /> : null}
     </GuardianDialog>
   )
 }

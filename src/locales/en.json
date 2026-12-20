@@ -2791,6 +2791,7 @@
   "guardians.member.deactivate": "Deactivate",
   "guardians.member.newOwner": "Owner: {{name}}",
   "guardians.member.choice": "What happens to {{name}}",
+  "guardians.error": "Something went wrong. Try again.",
   "guardians.rotation.recommended": "Key rotation recommended",
   "guardians.vaultCount_one": "{{count}} Vault",
   "guardians.vaultCount_other": "{{count}} Vaults",

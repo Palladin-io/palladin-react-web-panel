@@ -179,6 +179,14 @@ describe('Visible Vaults', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hide Vault' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Accesses revoked: 1', { description: 'Key rotation recommended: Zarząd' }))
   })
+
+  it('does not hide a Vault when the revocation preview fails', async () => {
+    api.previewHideVault.mockRejectedValue(new Error('offline'))
+    renderWithQueries(<AgentVaultsTab agent={agent} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide Vault: Zarząd' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Try again.'))
+    expect(api.hideVault).not.toHaveBeenCalled()
+  })
 })
 
 describe('Removing a member', () => {
@@ -201,6 +209,19 @@ describe('Removing a member', () => {
     await waitFor(() => expect(api.preflight).toHaveBeenLastCalledWith('piotr', [{ agentId: 'a1', newOwnerId: 'ania' }], expect.anything()))
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
     expect(onConfirm).toHaveBeenCalledWith([{ agentId: 'a1', newOwnerId: 'ania' }], 4)
+  })
+
+  it('cannot remove the member until the preflight succeeds', async () => {
+    api.preflight.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+      vaultCount: 1, deletedVaultCount: 0, ownedAgents: [], revokedGrantCount: 0, revokedGrants: [], foreignVaultCount: 0, ownerCandidates: [],
+    })
+    const onConfirm = vi.fn()
+    renderWithQueries(<RemoveMemberDialog memberId="piotr" name="Piotr Nowak" isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
+    expect(screen.getByRole('button', { name: 'Remove from organization' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove from organization' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
+    expect(onConfirm).toHaveBeenCalledWith([], 0)
   })
 })
 
