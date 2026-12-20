@@ -41,7 +41,7 @@ import { useMcpGrantScopes } from '../use-mcp-grant-scopes'
 import type { ShownMcpScope } from '../use-mcp-grants'
 import { useCreateGrant } from '../use-create-grant'
 import { useRevokeOrgGrant } from '../use-revoke-org-grant'
-import { ENTRY_TYPE_MCP, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import { ungrantableEntryType, useMemberSyncStore } from '../../vaults/sync/member-sync-store'
 import {
   formatExpiresIn,
@@ -154,7 +154,9 @@ export function OrgGrantsPanel({
             memberVault?.entries.get(grant.scriptEntryId ?? grant.entryId ?? '')?.payload?.entryType)
           const canGrantAgain = grant.canGrantAgain
             && (grant.type === GRANT_TYPE_MCP_ACCESS ? entryType === ENTRY_TYPE_MCP
-              : isGenericEntryType(entryType) && !ungrantableEntryType(memberVaults, grant.vaultId, grant.scriptEntryId ?? grant.entryId))
+              // Grant again has no passkey confirmation; a passkey is granted anew from its Entry or a request.
+              : isGenericEntryType(entryType) && entryType !== ENTRY_TYPE_PASSKEY
+                && !ungrantableEntryType(memberVaults, grant.vaultId, grant.scriptEntryId ?? grant.entryId))
           return vaultName !== grant.vaultName || entryLabel !== grant.entryLabel || canGrantAgain !== grant.canGrantAgain
             ? { ...grant, vaultName, entryLabel, canGrantAgain }
             : grant

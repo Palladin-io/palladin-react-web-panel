@@ -31,6 +31,14 @@ Grants are managed in one canonical `OrgGrantsPanel`, embedded in the Inbox Gran
 - **Shared re-grant path:** re-grant delegates to the same type-specific client-side creation operation as proactive access. GRANULAR posts one revision-bound envelope to the Entry endpoint, FULL posts one signed `AgentWrappedVaultKey` to the FULL endpoint, and ScriptExecution posts one complete package to the Script endpoint.
 - The policy fields hold an unexported select-class constant — a candidate for the shared `FormSelect`.
 
+- **Passkey Grants (CVT-858):** a passkey is used, never read. Approving a request or granting from the Entry
+  offers only Inject (`PASSKEY_GRANT_METHODS`, labelled "Inject - sign in on the website"), no field selection,
+  and shows `PasskeyGrantWarning` (a DangerZone in the `DialogFooter` `warning` slot) that the Agent signs in
+  without further prompts while access is valid; the subtitle names the service and account (`PasskeyAccount`).
+  `use-approve-grant` and `use-create-grant` refuse any other method mask or a field subset, and
+  `shared/crypto/grant-envelope.ts` seals GrantPayload v4 with the Entry's stored `injectOnly` delivery policy
+  (v3 for every other type). Deny, revoke and re-grant work as for other Entries; Credit Cards stay ungrantable.
+
 ## Cross-feature deps
 
 CVT-573: Grant construction and grantable-field presentation delegate to

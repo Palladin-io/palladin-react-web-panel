@@ -14,14 +14,17 @@ import {
   type GrantPolicyBody,
   type GrantPolicyKind,
 } from '../grant-policy'
+import { useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
+import { PasskeyAccount, PasskeyGrantWarning } from './passkey-grant'
 import {
+  PASSKEY_GRANT_METHODS,
   grantMethodsFromMask,
   type GrantMethod,
 } from '../grant-methods'
 import type { GrantableField } from '@palladin/crypto'
-import type { EntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_PASSKEY, type EntryType } from '../../../shared/types/entry-type'
 import { GRANT_TYPE_SCRIPT_EXECUTION } from '../api/org-grants-api'
 import {
   ScriptGrantContractSummary,
@@ -71,12 +74,14 @@ export function ApproveGrantDialog({
 
   // What the agent asked for — used as the default selection and highlighted in the field.
   const requestedMethods = grantMethodsFromMask(grant.encryptedReason?.descriptor.binding.requestedMethods ?? 0)
-  const [methods, setMethods] = useState<GrantMethod[]>(requestedMethods)
+  const isPasskey = review.entryType === ENTRY_TYPE_PASSKEY
+  const [methods, setMethods] = useState<GrantMethod[]>(isPasskey
+    ? requestedMethods.filter((method) => PASSKEY_GRANT_METHODS.includes(method)) : requestedMethods)
   const [methodsError, setMethodsError] = useState<string | null>(null)
 
   const entryLabel = review.entryLabel
   const agentName = grant.agentName ?? t('grants.approve.fallbackAgent')
-  const vaultName = t('grants.approve.fallbackVault')
+  const vaultName = useMemberSyncStore((state) => state.vaults.get(grant.vaultId)?.metadata?.name)
 
   function handleConfirm() {
     const input = { kind, expiresAt, queryLimit }
@@ -102,7 +107,7 @@ export function ApproveGrantDialog({
       title={t('grants.approve.title')}
       width={440}
       footer={
-        <DialogFooter>
+        <DialogFooter warning={isPasskey ? <PasskeyGrantWarning /> : null}>
           <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
@@ -120,8 +125,11 @@ export function ApproveGrantDialog({
           <span className="font-semibold text-[var(--cv-t1)]">{agentName}</span>{' '}
           {t('grants.approve.subtitleAccessTo')}{' '}
           <span className="font-semibold text-[var(--cv-t1)]">{entryLabel}</span>{' '}
-          {t('grants.approve.subtitleIn')}{' '}
-          <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>.
+          {isPasskey && grant.entryId ? <><PasskeyAccount vaultId={grant.vaultId} entryId={grant.entryId} />{' '}</> : null}
+          {vaultName ? <>
+            {t('grants.approve.subtitleIn')}{' '}
+            <span className="font-semibold text-[var(--cv-t1)]">{vaultName}</span>
+          </> : t('grants.approve.inThisVault')}.
         </p>
 
         <GrantPolicyFields
@@ -149,11 +157,12 @@ export function ApproveGrantDialog({
           <ScriptGrantContractSummary {...review.scriptContract} />
         ) : null}
 
-        {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION ? <GrantFieldSelectionFields
+        {grant.type !== GRANT_TYPE_SCRIPT_EXECUTION && !isPasskey ? <GrantFieldSelectionFields
           fields={review.fields} value={fieldSelection} onChange={setFieldSelection} disabled={isPending} /> : null}
 
         <GrantMethodsSelect
           idPrefix="approve"
+          passkey={isPasskey}
           value={methods}
           requested={requestedMethods}
           allowed={requestedMethods}
