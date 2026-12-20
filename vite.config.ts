@@ -9,11 +9,12 @@ import { assertRequiredClientEnv } from './src/shared/lib/required-client-env'
 import { connectionOrigins } from './build/csp-origins'
 import { firefoxSharedUnlockCsp } from './build/firefox-csp'
 import { appLinkAssociationPlugin } from './build/app-link-associations.mjs'
-import { mcpClientMetadataPlugin } from './build/mcp-client-metadata.mjs'
+import { mcpClientMetadataPlugin, mcpConnectorConfiguration } from './build/mcp-client-metadata.mjs'
 
 const publicAssetOriginPlaceholder = '__PALLADIN_PUBLIC_ASSET_ORIGIN__'
 const connectionOriginsPlaceholder = '__PALLADIN_CONNECTION_ORIGINS__'
 const firefoxOriginPlaceholder = '__PALLADIN_FIREFOX_EXTENSION_SCHEME__'
+const mcpConnectorPlaceholder = '__PALLADIN_MCP_CONNECTOR_ORIGIN__'
 
 function publicAssetOrigin(value: string | undefined): string {
   const configured = value?.trim()
@@ -27,24 +28,27 @@ function publicAssetOrigin(value: string | undefined): string {
   return url.origin
 }
 
-function injectDeploymentCsp(origin: string, connections: string, firefox: string): Plugin {
+function injectDeploymentCsp(origin: string, connections: string, firefox: string, mcpConnector: string): Plugin {
   return {
     name: 'inject-deployment-csp',
     apply: 'build',
     async writeBundle(options) {
       const headersPath = resolve(options.dir ?? 'dist', '_headers')
       const headers = await readFile(headersPath, 'utf8')
-      if (!headers.includes(publicAssetOriginPlaceholder) || !headers.includes(connectionOriginsPlaceholder) || !headers.includes(firefoxOriginPlaceholder)) {
+      if (![publicAssetOriginPlaceholder, connectionOriginsPlaceholder, firefoxOriginPlaceholder, mcpConnectorPlaceholder].every((placeholder) => headers.includes(placeholder))) {
         throw new Error(`Missing deployment CSP placeholder in ${headersPath}`)
       }
       await writeFile(headersPath, headers.replaceAll(publicAssetOriginPlaceholder, origin)
-        .replaceAll(connectionOriginsPlaceholder, connections).replaceAll(firefoxOriginPlaceholder, firefox), 'utf8')
+        .replaceAll(connectionOriginsPlaceholder, connections).replaceAll(firefoxOriginPlaceholder, firefox)
+        .replaceAll(mcpConnectorPlaceholder, mcpConnector), 'utf8')
     },
   }
 }
 
 export default defineConfig(({ command, isPreview, mode }) => {
   const buildEnv = loadEnv(mode, process.cwd(), '')
+  // Only the frame of the connector; the panel's connect-src stays as narrow as before.
+  const mcpConnectorOrigin = mcpConnectorConfiguration(buildEnv)?.connectorOrigin ?? ''
   if (command === 'serve' && !isPreview && mode !== 'test') {
     assertRequiredClientEnv(buildEnv)
   }
@@ -58,8 +62,9 @@ export default defineConfig(({ command, isPreview, mode }) => {
       tailwindcss(),
       injectDeploymentCsp(publicAssetOrigin(
         buildEnv.VITE_PUBLIC_ASSET_URL,
-      ), connectionOrigins(buildEnv.VITE_API_URL, buildEnv.VITE_SIGNALR_HUB_URL, buildEnv.PALLADIN_ALLOW_INSECURE_HTTP_CONNECTIONS === 'true'), firefoxSharedUnlockCsp(buildEnv.VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID)),
+      ), connectionOrigins(buildEnv.VITE_API_URL, buildEnv.VITE_SIGNALR_HUB_URL, buildEnv.PALLADIN_ALLOW_INSECURE_HTTP_CONNECTIONS === 'true'), firefoxSharedUnlockCsp(buildEnv.VITE_SHARED_UNLOCK_FIREFOX_EXTENSION_ID), mcpConnectorOrigin),
     ],
+    define: { 'import.meta.env.VITE_MCP_CONNECTOR_ORIGIN': JSON.stringify(mcpConnectorOrigin) },
     // Pre-bundling would drop the core's `new URL('./…wasm', import.meta.url)` asset reference.
     optimizeDeps: { exclude: ['@palladin/crypto'] },
     test: {

@@ -86,14 +86,14 @@ it('still wipes captured share material when startup actually fails', async () =
   } finally { log.mockRestore() }
 })
 
-it('drops the code and state of an unclaimed mobile MCP sign-in before anything starts', async () => {
+it.each(['/oauth/mcp/callback', '/oauth/mcp/web-callback'])('drops the code and state of an MCP sign-in at %s before anything starts', async (path) => {
   f.analyticsLoaded.mockClear(); f.reset.mockClear()
   const replace = vi.spyOn(window.history, 'replaceState')
-  window.history.pushState(null, '', '/oauth/mcp/callback?code=synthetic-code&state=synthetic-state#synthetic')
+  window.history.pushState(null, '', `${path}?code=synthetic-code&state=synthetic-state#synthetic`)
   f.bootstrap.mockResolvedValue(undefined)
   await act(async () => { await import('./main'); await vi.advanceTimersByTimeAsync(10_000) })
-  expect(window.location.pathname + window.location.search + window.location.hash).toBe('/oauth/mcp/callback')
-  expect(replace).toHaveBeenCalledWith(null, '', '/oauth/mcp/callback')
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe(path)
+  expect(replace).toHaveBeenCalledWith(null, '', path)
   expect(f.bootstrap).not.toHaveBeenCalled()
   expect(f.analyticsLoaded).not.toHaveBeenCalled()
   expect(f.reset).not.toHaveBeenCalled()
