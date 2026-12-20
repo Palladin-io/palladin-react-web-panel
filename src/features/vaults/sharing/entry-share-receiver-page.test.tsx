@@ -523,8 +523,9 @@ describe('Public sharing receiver', () => {
     expect(screen.getByLabelText('Private key')).toHaveClass('secret-mask')
     expect(screen.queryByText('dXNlci0x')).not.toBeInTheDocument()
     expect(document.querySelectorAll('[data-share-field]')).toHaveLength(7)
-    // A current extension cannot save a passkey yet (CVT-863).
-    expect(screen.queryByRole('button', { name: 'Save in Palladin extension' })).not.toBeInTheDocument()
+    // Only an extension that answers the passkey probe offers to save it.
+    expect(await screen.findByRole('button', { name: 'Save in Palladin extension' })).toBeInTheDocument()
+    expect(extension.request).toHaveBeenCalledWith('status', expect.objectContaining({ entryType: 'passkey' }))
     const key = screen.getByLabelText('Private key').closest('[data-share-field]') as HTMLElement
     fireEvent.click(within(key).getByRole('button', { name: 'Copy' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
