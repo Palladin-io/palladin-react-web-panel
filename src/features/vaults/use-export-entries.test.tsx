@@ -8,6 +8,9 @@ import { useAuthStore } from '../auth'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { useExportEntries } from './use-export-entries'
+import { passkeySecret } from './vault-test-fixtures'
+import { passkeyFields } from './import/passkey'
+import type { PasskeyContentV1 } from '@palladin/crypto'
 
 const mocks = vi.hoisted(() => ({
   getVault: vi.fn(),
@@ -97,22 +100,65 @@ describe('useExportEntries', () => {
     mocks.getHistory.mockResolvedValue({ items: [], nextBeforeRevision: null })
   })
 
-  it.each(['unsupported', 'passkey'])('leaves out the type %s without aborting the export', async (entryType) => {
+  function addEntry(entryType: string) {
     const vault = useMemberSyncStore.getState().vaults.get('vault')!
     useMemberSyncStore.setState({ vaults: new Map([['vault', { ...vault, entries: new Map([...vault.entries,
       ['future', { ...vault.entries.get('active')!, entryId: 'future', payload: { memberLabel: 'future', entryType } as never }],
     ]) }]]) })
-    let plaintext = ''
+  }
+
+  function exportFile(format: 'json' | 'csv' | 'cxf') {
+    const file = { text: '' }
     const { result } = renderHook(useExportEntries, { wrapper })
     result.current.mutate({
-      vaults: [{ id: 'vault', name: 'Production' }], format: 'json',
+      vaults: [{ id: 'vault', name: 'Production' }], format,
       includeArchived: false, includeDeleted: false, includeHistory: false,
-      onFileReady: ({ content }) => { plaintext = new TextDecoder().decode(content) },
+      onFileReady: ({ content }) => { file.text = new TextDecoder().decode(content) },
     })
+    return { result, file }
+  }
+
+  it.each([['unsupported', 'json'], ['passkey', 'csv']] as const)('leaves out the type %s from %s without aborting the export', async (entryType, format) => {
+    addEntry(entryType)
+    const { result, file } = exportFile(format)
     await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
     expect(mocks.getEntry).not.toHaveBeenCalledWith('vault', 'future', undefined)
-    expect(plaintext).toContain('secret-active')
-    expect(plaintext).not.toContain('future')
+    expect(file.text).toContain('secret-active')
+    expect(file.text).not.toContain('future')
+  })
+
+  it('writes every stored passkey field to JSON', async () => {
+    addEntry('passkey')
+    const passkey = passkeySecret(-7)
+    // `fromMemberSecret` is the identity here, so the opened secret doubles as its draft.
+    mocks.decryptCurrent.mockImplementation((detail: { id: string }) => Promise.resolve(detail.id === 'future'
+      ? { ...passkey, memberLabel: 'future', agentVisibilityPolicy: { discoverable: true, fields: {} } }
+      : secret(detail.id)))
+    const { result, file } = exportFile('json')
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(2))
+    const exported = JSON.parse(file.text).vaults[0].entries.find((entry: { name: string }) => entry.name === 'future')
+    const content = passkey.content as PasskeyContentV1
+    expect(exported).toMatchObject({ type: 'passkey', notes: content.notes, passkey: passkeyFields(content) })
+  })
+
+  it('writes logins and passkeys to a CXF file and leaves other types out', async () => {
+    addEntry('key')
+    const { result, file } = exportFile('cxf')
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
+    expect(mocks.getEntry).not.toHaveBeenCalledWith('vault', 'future', undefined)
+    const cxf = JSON.parse(file.text)
+    expect(cxf.version).toEqual({ major: 1, minor: 0 })
+    expect(cxf.accounts[0].items.map((item: { title: string }) => item.title)).toEqual(['active'])
+  })
+
+  it('never loads previous versions for a CXF file', async () => {
+    const { result } = renderHook(useExportEntries, { wrapper })
+    result.current.mutate({
+      vaults: [{ id: 'vault', name: 'Production' }], format: 'cxf',
+      includeArchived: false, includeDeleted: false, includeHistory: true, onFileReady: () => undefined,
+    })
+    await waitFor(() => expect(result.current.data?.totalEntries).toBe(1))
+    expect(mocks.getHistory).not.toHaveBeenCalled()
   })
 
   it('exports active current entries by default and wipes the delivered byte buffer', async () => {

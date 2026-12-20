@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { PasskeyContentV1 } from '@palladin/crypto'
 import { DangerZone } from '../../../shared/components/danger-zone'
 import { ReadCard, ReadRow, ReadSecretRow, ReadValueRow } from '../../../shared/components/read-rows'
+import { toCxfPasskeyJson } from '../export/cxf'
+import { passkeyFields } from '../import/passkey'
 
 const MASKED_KEY = '•'.repeat(18)
 
@@ -11,7 +13,7 @@ const SIGNATURE_KEYS: Record<PasskeyContentV1['algorithm'], string> = {
   [-49]: 'vault.entries.passkey.signaturePostQuantum',
 }
 
-export function PasskeyDetails({ passkey, description }: { passkey: PasskeyContentV1; description?: string }) {
+export function PasskeyDetails({ name, passkey, description }: { name: string; passkey: PasskeyContentV1; description?: string }) {
   const { t } = useTranslation()
   const [keyShown, setKeyShown] = useState(false)
   const keyLabel = t('vault.entries.passkey.privateKey')
@@ -21,7 +23,8 @@ export function PasskeyDetails({ passkey, description }: { passkey: PasskeyConte
         {description ? <ReadValueRow label={t('vault.entries.descriptionLabel')} value={description} multiline /> : null}
         <PasskeyIdentityRows passkey={passkey} />
         <ReadSecretRow label={keyLabel} value={passkey.privateKey} monospace
-          copyLabel={t('vault.entries.passkey.copyPrivateKey')} onShownChange={setKeyShown} />
+          copyValue={toCxfPasskeyJson(name, passkeyFields(passkey), passkey.notes ?? undefined)}
+          copyLabel={t('vault.entries.passkey.copyPasskey')} onShownChange={setKeyShown} />
       </ReadCard>
       {keyShown ? (
         <DangerZone title={keyLabel} description={t('vault.entries.passkey.privateKeyWarning')}>{null}</DangerZone>

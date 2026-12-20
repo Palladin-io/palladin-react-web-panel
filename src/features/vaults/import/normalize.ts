@@ -1,12 +1,14 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { parseOtpauthUri, parseScriptExecutionMetadata } from '@palladin/crypto'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
+  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
   type CustomField, type ScriptRef,
 } from '../types'
 import { extractDomain } from '../components/entry-presentation'
 import { isSignInMethodField, parseSignInBinding } from '../sign-in-method'
 import { parseMcpServerConfig } from './mcp'
+import type { ImportedPasskey } from './passkey'
+import type { PasskeySkipReason } from '../../../shared/crypto/passkey-import'
 import type { ImportableEntry, ParsedEntry, SkippedTally } from './types'
 
 /**
@@ -44,7 +46,9 @@ export interface RawEntry {
   execution?: unknown
   refs?: unknown
   /** A row the source format cannot restore, tallied under this reason. */
-  unsupported?: 'script' | 'unsupportedType'
+  unsupported?: 'script' | 'unsupportedType' | PasskeySkipReason
+  /** A passkey whose key the core already accepted. */
+  passkey?: ImportedPasskey
   /** Palladin export lifecycle: deleted and historical rows are skipped, archived rows stay archived. */
   state?: 'active' | 'archived' | 'deleted'
   historical?: boolean
@@ -159,6 +163,10 @@ export function normalizeEntry(raw: RawEntry): ImportableEntry | null {
     const discoverable = !(typeof raw.mcp === 'object' && raw.mcp !== null && (raw.mcp as { discoverable?: unknown }).discoverable === false)
     return { label, type, notes, description, icon, color, fields, sourceId, discoverable, config: parseMcpServerConfig(raw.mcp) }
   }
+  if (type === ENTRY_TYPE_PASSKEY) {
+    if (!raw.passkey) return null
+    return { label, type, username: raw.passkey.username || undefined, url: raw.passkey.rpId, notes, passkey: raw.passkey, ...metadata }
+  }
   if (type === ENTRY_TYPE_CREDIT_CARD) {
     const cardholderName = clean(raw.cardholderName)
     const cardNumber = clean(raw.cardNumber)?.replace(/[ -]/g, '')
@@ -229,6 +237,9 @@ export function collectRaw(raws: RawEntry[]): {
     }
     if (raw.unsupported) {
       tally(skipped, raw.unsupported)
+      if (raw.type === ENTRY_TYPE_PASSKEY) {
+        (skipped.passkeys ??= []).push({ label: clean(raw.label) ?? 'Untitled', reason: raw.unsupported as PasskeySkipReason })
+      }
       continue
     }
     const entry = normalizeEntry(raw)

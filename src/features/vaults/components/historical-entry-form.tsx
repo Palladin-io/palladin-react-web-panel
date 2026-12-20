@@ -311,7 +311,7 @@ export function HistoricalEntryForm({ revision, secret, previousSecret }: Histor
         </div>
       ) : null}
 
-      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails passkey={content.passkey} /> : null}
+      {content.type === ENTRY_TYPE_PASSKEY ? <PasskeyDetails name={secret.memberLabel} passkey={content.passkey} /> : null}
 
       {customFields.length > 0 ? (
         <CustomFieldsView

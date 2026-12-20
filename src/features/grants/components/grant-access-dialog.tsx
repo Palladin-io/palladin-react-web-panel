@@ -41,15 +41,16 @@ import { isMcpScopeComplete } from '../mcp-scope-presentation'
 import { useCreateGrant } from '../use-create-grant'
 import { useCreateMcpGrant } from '../use-mcp-grants'
 import { useOrgGrants } from '../use-org-grants'
-import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, type GrantMethod } from '../grant-methods'
+import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, PASSKEY_GRANT_METHODS, type GrantMethod } from '../grant-methods'
 import { EntityCombobox, type ComboboxOption } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT, isGenericEntryType, isInjectOnlyEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import type { McpScope } from '../../../shared/crypto/mcp-grant'
 import { useAuthStore } from '../../auth'
 import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
 import { McpServerScopeFields } from './mcp-server-scope-fields'
+import { PasskeyAccount, PasskeyGrantWarning } from './passkey-grant'
 import { ScriptGrantSummary } from './script-grant-summary'
 
 /**
@@ -147,9 +148,13 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
       ? mode.vaultId
       : null
   const fullVault = fullVaultId ? syncedVaults.get(fullVaultId) : undefined
+  const entryId = currentSubject ? currentSubject.entryId : mode.kind === 'agent-for-entry' ? mode.entryId : undefined
+  const entryVaultId = currentSubject?.vaultId ?? (mode.kind === 'agent-for-entry' ? mode.vaultId : undefined)
+  const isPasskey = entryId !== undefined && entryVaultId !== undefined
+    && normalizeEntryType(syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.entryType) === ENTRY_TYPE_PASSKEY
   const effectiveMethods: GrantMethod[] = currentSubject?.type === GRANT_TYPE_SCRIPT_EXECUTION
     ? [GRANT_METHOD_EXEC]
-    : methods
+    : isPasskey ? methods.filter((method) => PASSKEY_GRANT_METHODS.includes(method)) : methods
 
   function resetPolicyError() {
     setPolicyError(null)
@@ -232,7 +237,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
       title={t('grants.create.title')}
       width={460}
       footer={
-        <DialogFooter>
+        <DialogFooter warning={isPasskey ? <PasskeyGrantWarning /> : null}>
           <Button variant="subtle" size="sm" onClick={onClose} disabled={isPending} className="flex-1">
             {t('grants.cancel')}
           </Button>
@@ -259,7 +264,13 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
                 b: <strong className="font-semibold text-[var(--cv-t1)]" />,
               }}
             />
-          ) : fullVaultId ? t('grants.create.fullVaultSubtitleFallback') : t('grants.create.subtitle')}
+          ) : fullVaultId ? t('grants.create.fullVaultSubtitleFallback') : isPasskey ? <>
+            {t('grants.passkey.createSubtitle')}{' '}
+            <strong className="font-semibold text-[var(--cv-t1)]">
+              {syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.memberLabel}
+            </strong>{' '}
+            <PasskeyAccount vaultId={entryVaultId} entryId={entryId} />.
+          </> : t('grants.create.subtitle')}
         </p>
 
         {/* Swappable subject segment. Feedback collapses when there is no error. */}
@@ -288,7 +299,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
           </WarningZone>
         )}
 
-        {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId ? (
+        {currentSubject?.type === GRANT_TYPE_GRANULAR && currentSubject.entryId && !isPasskey ? (
           <EntryGrantFieldSelection key={fieldTarget} vaultId={currentSubject.vaultId} entryId={currentSubject.entryId}
             value={fieldSelection} onChange={(value) => setFieldChoice({ target: fieldTarget, value })}
             disabled={isPending} />
@@ -328,6 +339,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
 
         {currentSubject?.type !== GRANT_TYPE_SCRIPT_EXECUTION && !isMcp ? <GrantMethodsSelect
           idPrefix="create-grant"
+          passkey={isPasskey}
           value={effectiveMethods}
           disabled={isPending}
           error={methodsError}
@@ -619,7 +631,7 @@ function CrossVaultEntryPicker({
       .filter(
         (e) =>
           visible.has(e.vaultId) &&
-          !isInjectOnlyEntryType(e.type) &&
+          e.type !== ENTRY_TYPE_CREDIT_CARD &&
           ((e.type === ENTRY_TYPE_MCP && canGrantMcp) || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT

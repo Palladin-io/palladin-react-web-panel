@@ -53,6 +53,20 @@ describe('adding an MCP server', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Continue in the Palladin extension')
   })
 
+  it('slides the recognised server in and out, keeping its host while it closes', async () => {
+    const { user } = await openForm()
+    const slot = screen.getByTestId('mcp-server-slot')
+    expect(slot).toHaveStyle({ gridTemplateRows: '0fr', opacity: '0' })
+    expect(slot).toHaveClass('motion-reduce:transition-none')
+    await user.type(source(), 'https://mcp.example.com/mcp')
+    expect(slot).toHaveStyle({ gridTemplateRows: '1fr', opacity: '1' })
+    expect(slot).not.toHaveAttribute('aria-hidden')
+    await user.clear(source())
+    expect(slot).toHaveStyle({ gridTemplateRows: '0fr', opacity: '0' })
+    expect(slot).toHaveAttribute('aria-hidden', 'true')
+    expect(slot).toHaveTextContent('mcp.example.com')
+  })
+
   it('lets the member choose between several remote servers', async () => {
     const { user } = await openForm()
     await user.click(source())

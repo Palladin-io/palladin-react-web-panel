@@ -3,8 +3,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPasskey } from '@palladin/crypto'
 import { ENTRY_TYPE_PASSKEY, type Vault } from '../types'
 import { ImportWizardModal } from './import-wizard-modal'
+import { passkeyFields } from '../import/passkey'
 import { useAuthStore } from '../../auth'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 
@@ -155,7 +157,7 @@ describe('ImportWizardModal', () => {
       { ...credential('Archived'), state: 'archived' },
       { ...credential('Deleted'), state: 'deleted' },
       { ...credential('Future'), type: 'futureType' },
-      { ...credential('GitHub passkey'), type: 'passkey' },
+      { ...credential('GitHub passkey'), type: 'passkey', passkey: { credentialId: 'Y3JlZA', rpId: 'github.com', privateKey: 'AAAA' } },
     ] }] })
     const { container } = render(
       <ImportWizardModal open vault={VAULT} onClose={vi.fn()} />,
@@ -170,7 +172,9 @@ describe('ImportWizardModal', () => {
     expect(counters).toHaveTextContent('1 archived')
     expect(counters).toHaveTextContent('1 skipped (deleted)')
     expect(counters).toHaveTextContent('1 skipped (older versions)')
-    expect(counters).toHaveTextContent('2 skipped (unsupported type)')
+    expect(counters).toHaveTextContent('1 skipped (unsupported type)')
+    expect(counters).toHaveTextContent('1 skipped (passkeys)')
+    expect(screen.getByText('GitHub passkey').parentElement).toHaveTextContent('Incomplete passkey')
 
     await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
     expect(importMutate.mock.calls[0][0].creates.map(({ label, archived }: { label: string; archived?: boolean }) =>
@@ -184,6 +188,33 @@ describe('ImportWizardModal', () => {
     await screen.findByText('GitHub')
     await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
     expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'GitHub' }], overwrites: [] })
+  })
+
+  it('does not match a login named like a prefixed passkey key against that passkey', async () => {
+    existingEntries.data = [{ id: 'passkey-entry', label: 'GitHub', type: ENTRY_TYPE_PASSKEY }]
+    const json = JSON.stringify({ version: 1, vaults: [{ entries: [
+      { name: 'passkey:GitHub', type: 'credential', username: 'octocat', password: 'pw' },
+    ] }] })
+    const { container } = render(<ImportWizardModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File([json], 'palladin.json', { type: 'application/json' }))
+    await screen.findByText('passkey:GitHub')
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'passkey:GitHub' }], overwrites: [] })
+  })
+
+  it('adds a conflicting passkey under a new name instead of overwriting the stored one', async () => {
+    existingEntries.data = [{ id: 'passkey-entry', label: 'GitHub', type: ENTRY_TYPE_PASSKEY }]
+    const { content } = createPasskey({ rpId: 'github.com', rpName: null, userHandle: 'dXNlci0x', username: 'octocat',
+      userDisplayName: null, algorithms: [-7], createdAt: null })
+    const json = JSON.stringify({ version: 1, vaults: [{ entries: [{ name: 'GitHub', type: 'passkey', passkey: passkeyFields(content) }] }] })
+    const { container } = render(<ImportWizardModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File([json], 'palladin.json', { type: 'application/json' }))
+    await screen.findByText('GitHub')
+    await userEvent.click(screen.getByRole('button', { name: 'Overwrite' }))
+    await userEvent.click(screen.getByRole('button', { name: /^import$/i }))
+    expect(importMutate.mock.calls[0][0]).toMatchObject({ creates: [{ label: 'GitHub (2)', type: ENTRY_TYPE_PASSKEY }], overwrites: [] })
   })
 
   it('imports Palladin JSON Scripts instead of skipping them and explains a refused Script', async () => {

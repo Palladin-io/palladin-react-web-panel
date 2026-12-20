@@ -1,8 +1,9 @@
+import { buildGrantEnvelope } from '../../shared/crypto/grant-envelope'
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { toMemberSecret, type EntryDraft, type MemberSecretView } from '../../shared/crypto/entry-draft'
 import {
-  buildCanonicalGrantEnvelopeV3, GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
+  GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
@@ -185,7 +186,7 @@ export async function prepareCanonicalEntryUpdate(
       agentDiscoveryChanged,
       ...(agentDiscoveryChanged && envelopes.agentDiscovery ? { agentDiscovery: envelopes.agentDiscovery } : {}),
       deliveryPolicy,
-      grantEnvelopes: [] as Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>[],
+      grantEnvelopes: [] as Awaited<ReturnType<typeof buildGrantEnvelope>>[],
       scriptGrantPackages: [] as Awaited<ReturnType<typeof buildCompleteScriptExecutionPackage>>[],
     }
     if (granularGrants.length > 0) {
@@ -207,7 +208,7 @@ export async function prepareCanonicalEntryUpdate(
             .filter((fieldId) => grantable.has(fieldId))
           if (approvedFieldIds.length === 0) throw new ActiveGrantRefreshRequiredError()
           const approvedMethods = grantMethodsMask(methods)
-          grantEnvelopes.push(await buildCanonicalGrantEnvelopeV3({
+          grantEnvelopes.push(await buildGrantEnvelope({
             secret: nextSecret,
             agentPublicKey: grant.agentPublicKey,
             agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,

@@ -29,6 +29,7 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_MCP,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   type EntryPlaintext,
   type ScriptRef,
@@ -230,7 +231,14 @@ function toPlaintext(entry: ParsedEntry): EntryPlaintext {
     expiryMonth: entry.expiryMonth ?? '', expiryYear: entry.expiryYear ?? '',
     billingAddress: entry.billingAddress, notes: entry.notes, fields: entry.fields,
   }
-  // Remaining parsed entries are credentials; key and card payloads return above.
+  if (entry.type === ENTRY_TYPE_PASSKEY) {
+    if (!entry.passkey) throw new Error('Parsed passkey has no key')
+    return {
+      type: ENTRY_TYPE_PASSKEY, passkey: { ...entry.passkey, notes: null, customFields: [] },
+      notes: entry.notes, fields: entry.fields,
+    }
+  }
+  // Remaining parsed entries are credentials; key, card and passkey payloads return above.
   return {
     type: ENTRY_TYPE_CREDENTIAL,
     username: entry.username ?? '',
@@ -608,8 +616,8 @@ export function useImportEntries() {
                 organizationId: detail.organizationId, vaultId: detail.vaultId,
                 entryId: detail.id, revision: detail.currentRevision,
               })
-              // An import never writes a passkey, and replacing one would destroy its key.
-              if (previous.entryType === 'passkey') throw new ImportRefusal('typeMismatch')
+              // Overwriting would destroy a stored passkey key or turn another type into a passkey.
+              if ((previous.entryType === 'passkey') || entry.type === ENTRY_TYPE_PASSKEY) throw new ImportRefusal('typeMismatch')
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')

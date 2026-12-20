@@ -112,8 +112,17 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 
 - Adding a server (`CreateMcpEntryModal`, its own form behind the shared type selector) reads the address or a pasted
-  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's) and
-  continues in the extension, because the panel's CSP allows no connection to an arbitrary server. `mcp-extension-handover.ts`
+  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's). With a
+  connector configured, **Connect** connects the server from the browser (`mcp/connect/`): the panel's CSP stays as it is,
+  and every request to the MCP and authorization server runs in the connector, a page on its own origin (`src/connector/`,
+  built by `npm run build:connector`) framed hidden and sandboxed. The panel talks to it only over a `MessagePort` it posted to
+  the exact origin, with a closed set of operations (`shared/mcp-connector/protocol.ts`); the connector holds no Vault key.
+  The sign-in window opens in the click on this origin (`/oauth/mcp/web-callback`), drops its opener, goes to the provider
+  and returns here; its answer reaches the panel over a `BroadcastChannel` of this origin and the connector checks address,
+  `state` and `iss` and exchanges the code (PKCE). Tokens stay in the connector until the save takes them and seals them at
+  once (`save-connected-mcp-server.ts`); an unsaved sign-in is revoked when the dialog closes. A key is tested with `tools/list`
+  before the server and a new Key Entry are created. A server the connector cannot reach (CORS or network), and every server
+  without a connector, continues in the extension. `mcp-extension-handover.ts`
   is the only sender of `palladin.mcp.handover.v1`: an address and a name for a new server, opaque IDs for a saved one. Headers
   and keys of a pasted configuration are never sent; the form lists the headers to enter again.
 - **Reconnect** in Details uses the same handover. Without the extension both show its store page and the CLI command.
@@ -150,13 +159,34 @@ carries the rpId and `username` the account, so search finds both. `EntryPlainte
 opened content as a whole: an edit changes only name, icon, colour, description and notes and writes
 back every other field, including `fido2Extensions` and custom fields. Every write sends the
 `injectOnly` delivery policy. `PasskeyDetails` masks the private key like a password and shows a
-`DangerZone` while it is revealed; list rows offer no reveal or copy.
+`DangerZone` while it is revealed; its copy button puts the whole passkey on the auto-clearing clipboard as a
+CXF 1.0 file (`toCxfPasskeyJson`), which the CXF import reads back (CVT-840). List rows offer no reveal or copy.
 
-Sharing, Agent grants and approval (`ungrantableEntryType`), Script references, export and import do
-not support a passkey yet: its Sharing and Agents tabs are hidden, a pending request can only be
-denied, export counts it among the Entries left out, and Palladin JSON and CSV import skip it
-(`unsupportedType`). An import never matches a login against a passkey of the same name and refuses
-to overwrite one.
+Sharing and Script references do not support a passkey yet, so it has no Sharing tab. Agent access
+(CVT-858) works like for other Entries, from the Agents tab and from a pending request, but a GRANULAR passkey
+Grant is exactly Inject over the whole passkey: see `features/grants.md`.
+
+Export and import (CVT-847/848, `import/passkey.ts`):
+
+- Palladin JSON export writes every stored passkey field under `passkey` (`passkeyFields`), and its import
+  restores them. CSV has no passkey columns: export leaves passkeys out and the dialog shows how many
+  ("Passkeys left out of CSV"; for JSON "Passkeys in the file"), separately from the Entries of an
+  unsupported type it leaves out. CSV import skips a passkey row (`unsupportedType`).
+- Bitwarden JSON: each `login.fido2Credentials` item becomes its own passkey Entry named after the
+  login, next to the login itself; a login holding only passkeys imports as its passkeys (with its notes).
+- FIDO CXF 1.0 JSON export (`export/cxf.ts`, export format `cxf`, file `…-cxf.json`) holds only logins
+  (`basic-auth`, `totp` — native or a TOTP custom field — and `note`) and passkeys (with `fido2Extensions`), one
+  item per Entry at its current revision (CXF has no versions, so previous versions are never written); the dialog counts
+  every other type as "Entries CXF cannot hold left out". The export audit records the format `cxf`.
+- FIDO CXF 1.0 JSON (`cxf-json`) import: per item, `basic-auth`/`totp`/`note` make one login and every
+  `passkey` credential its own Entry.
+- An imported private key goes through `importPasskeyPrivateKey` (`shared/crypto/passkey-import.ts`,
+  the core's `normalizePasskeyPrivateKey`). A passkey that cannot be kept is never dropped silently: the
+  preview lists it by name with its reason — unsupported algorithm, a non-zero Bitwarden counter or an
+  incomplete passkey — and counts it under "skipped (passkeys)".
+- New passkeys get the crypto contract's Agent policy in `fieldPolicy`. A passkey and a login of the
+  same name never conflict; a passkey that conflicts with a stored passkey is added under a new name even
+  with the Overwrite strategy, and the overwrite path refuses passkeys in both directions.
 
 ### Entry Details: read-only first, explicit edit
 

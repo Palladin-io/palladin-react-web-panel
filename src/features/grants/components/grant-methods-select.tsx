@@ -9,6 +9,7 @@ import {
   GRANT_METHOD_DESC_KEY,
   GRANT_METHOD_GET,
   GRANT_METHOD_LABEL_KEY,
+  PASSKEY_GRANT_METHODS,
   type GrantMethod,
 } from '../grant-methods'
 
@@ -18,6 +19,8 @@ export interface GrantMethodsSelectProps {
   /** Methods the agent requested — flagged in the list so the approver sees what was asked for. */
   requested?: GrantMethod[]
   allowed?: GrantMethod[]
+  /** A passkey can only sign in: Inject is the single option, worded for that. */
+  passkey?: boolean
   disabled?: boolean
   error?: string | null
   onChange: (methods: GrantMethod[]) => void
@@ -34,6 +37,7 @@ export function GrantMethodsSelect({
   value,
   requested,
   allowed,
+  passkey = false,
   disabled,
   error,
   onChange,
@@ -42,13 +46,16 @@ export function GrantMethodsSelect({
   const listId = useId()
   const [open, setOpen] = useState(false)
 
+  const options = passkey ? PASSKEY_GRANT_METHODS : GRANT_METHODS
+  const labelKey = (method: GrantMethod) => passkey ? 'grants.passkey.injectLabel' : GRANT_METHOD_LABEL_KEY[method]
+
   function toggle(method: GrantMethod) {
     onChange(value.includes(method) ? value.filter((m) => m !== method) : [...value, method])
   }
 
   // Canonically-ordered summary, e.g. "Exec, Inject". Empty → placeholder.
-  const summary = GRANT_METHODS.filter((m) => value.includes(m))
-    .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
+  const summary = options.filter((m) => value.includes(m))
+    .map((m) => t(labelKey(m)))
     .join(', ')
 
   return (
@@ -93,7 +100,7 @@ export function GrantMethodsSelect({
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
-            {GRANT_METHODS.map((method) => {
+            {options.map((method) => {
               const checked = value.includes(method)
               const wasRequested = requested?.includes(method)
               const canSelect = allowed?.includes(method) ?? true
@@ -115,16 +122,16 @@ export function GrantMethodsSelect({
                     </span>
                     <span className="flex flex-col gap-0.5">
                       <span className="flex items-center gap-1.5 text-ui font-medium text-[var(--cv-t1)]">
-                        {t(GRANT_METHOD_LABEL_KEY[method])}
+                        {t(labelKey(method))}
                         {wasRequested && (
                           <MetadataBadge >
                             {t('grants.methods.requested')}
                           </MetadataBadge>
                         )}
                       </span>
-                      <span className="text-meta leading-snug text-[var(--cv-t3)]">
+                      {passkey ? null : <span className="text-meta leading-snug text-[var(--cv-t3)]">
                         {t(GRANT_METHOD_DESC_KEY[method])}
-                      </span>
+                      </span>}
                     </span>
                   </button>
                 </li>

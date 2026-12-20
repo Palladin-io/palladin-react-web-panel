@@ -58,20 +58,26 @@ describe('ExportDialog', () => {
     expect(screen.getByText(/contains plaintext secrets/i)).toBeInTheDocument()
   })
 
-  it('counts passkeys and unsupported entries left out of the chosen scope', async () => {
+  it('reports passkeys apart from the entries of unsupported type it leaves out', async () => {
     const entry = (state: string, entryType: string) => ({ state, payload: { entryType } })
     useMemberSyncStore.setState({ vaults: new Map([['vault-1', { entries: new Map([
       ['a', entry('active', 'unsupported')], ['b', entry('active', 'key')], ['c', entry('archived', 'mcp')],
       ['d', entry('active', 'passkey')],
     ]) }]]) as never })
     render(<ExportDialog open vaults={VAULTS} onClose={vi.fn()} />, { wrapper })
-    const row = screen.getByText('Entries of unsupported type left out').parentElement!
-    expect(row).toHaveTextContent(/out2$/)
+    const leftOut = screen.getByText('Entries of unsupported type left out').parentElement!
+    expect(leftOut).toHaveTextContent(/out1$/)
+    expect(screen.getByText('Passkeys in the file').parentElement).toHaveTextContent(/file1$/)
     await userEvent.click(screen.getByRole('checkbox', { name: /archived/i }))
-    expect(row).toHaveTextContent(/out2$/)
-    // CSV has no columns for an MCP server.
+    expect(leftOut).toHaveTextContent(/out1$/)
+    // CSV has no columns for an MCP server or a passkey.
     await userEvent.click(screen.getByRole('button', { name: /csv/i }))
-    expect(row).toHaveTextContent(/out3$/)
+    expect(leftOut).toHaveTextContent(/out2$/)
+    expect(screen.getByText('Passkeys left out of CSV').parentElement).toHaveTextContent(/CSV1$/)
+    // CXF holds only logins and passkeys.
+    await userEvent.click(screen.getByRole('button', { name: /cxf/i }))
+    expect(screen.getByText('Passkeys in the file').parentElement).toHaveTextContent(/file1$/)
+    expect(screen.getByText('Entries CXF cannot hold left out').parentElement).toHaveTextContent(/out3$/)
     useMemberSyncStore.getState().clear()
   })
 
