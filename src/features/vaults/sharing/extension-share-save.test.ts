@@ -50,6 +50,20 @@ describe('optional extension handoff presentation channel', () => {
     await expect(pending).resolves.toBe('ready')
   })
 
+  it('settles a passkey probe that an older extension ignores as unavailable', async () => {
+    vi.useFakeTimers()
+    // An extension without passkey support drops a status request with an unknown member.
+    vi.spyOn(window, 'postMessage').mockImplementation(() => undefined)
+    const pending = requestExtensionShareSave('status', { schema: 'palladin.entry-share.v1', title: 'T', entryType: 'passkey', fields: [] })
+    await vi.advanceTimersByTimeAsync(9_999)
+    let settled = false
+    void pending.then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(2)
+    await expect(pending).resolves.toBe('unavailable')
+  })
+
   it('ignores an unrelated origin and fails closed on timeout', async () => {
     vi.useFakeTimers()
     vi.spyOn(window, 'postMessage').mockImplementation((value) => {

@@ -532,4 +532,20 @@ describe('Public sharing receiver', () => {
     const credential = JSON.parse(writeText.mock.calls[0][0]).accounts[0].items[0].credentials[0]
     expect(credential).toMatchObject({ type: 'passkey', rpId: 'login.example.com', username: 'alice', key: source.content.privateKey })
   })
+
+  it('keeps the web save for a passkey when the extension does not answer the passkey probe', async () => {
+    const source = passkeySecret(-7)
+    const packet = await prepareEntryShare(fixture.scope, createEntryShareSnapshot({ ...source,
+      content: { ...source.content, customFields: [] } }))
+    window.history.replaceState(null, '', `/share/${shareId}${entryShareFragment(packet)}`)
+    captureEntryShareIngress(window)
+    api.receive.mockResolvedValue({ ...fixture.scope, nonce: packet.nonce, ciphertext: packet.ciphertext })
+    extension.request.mockResolvedValue('unavailable')
+    useAuthStore.setState({ userId: 'recipient', accessToken: 'test-token', privateKey: new Uint8Array(32),
+      isVaultLocked: false, emailVerified: true, permissions: 8 })
+    render(<EntryShareReceiverPage shareId={shareId} />)
+    expect(await screen.findByRole('button', { name: 'Save to my vault' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Save in Palladin extension' })).not.toBeInTheDocument()
+    expect(extension.request).toHaveBeenCalledWith('status', expect.objectContaining({ entryType: 'passkey' }))
+  })
 })
