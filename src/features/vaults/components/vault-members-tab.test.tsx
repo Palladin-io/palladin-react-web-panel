@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render as renderBare, screen } from '@testing-library/react'
+import { act, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VaultMembersTab } from './vault-members-tab'
@@ -10,7 +10,7 @@ const memberHooks = vi.hoisted(() => ({
 }))
 const pendingRotations = vi.hoisted(() => vi.fn())
 const rotationStore = vi.hoisted(() => vi.fn())
-const revocationFeedback = vi.hoisted(() => vi.fn())
+const revocationFeedback = vi.hoisted(() => ({ baseline: vi.fn(async () => new Map()), report: vi.fn() }))
 const toastMocks = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
 const promptRotation = vi.hoisted(() => vi.fn())
 
@@ -125,12 +125,12 @@ describe('VaultMembersTab', () => {
     expect(screen.getByRole('dialog', { name: 'Remove from organization: Alice Admin' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
-    expect(mutate).toHaveBeenCalledWith({ memberId: activeMember.memberId, agentOwnerReassignments: [] }, expect.any(Object))
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith({ memberId: activeMember.memberId, agentOwnerReassignments: [] }, expect.any(Object)))
     const callbacks = mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(promptRotation).toHaveBeenCalledWith('member', activeMember.memberId, 'Alice Admin')
-    expect(revocationFeedback).toHaveBeenCalledWith(2, { principalId: activeMember.memberId })
+    expect(revocationFeedback.report).toHaveBeenCalledWith(2, { principalId: activeMember.memberId, baseline: new Map() })
   })
 
   it('keeps the dialog open and reports a failed removal request', async () => {
@@ -138,6 +138,7 @@ describe('VaultMembersTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
     const callbacks = mutate.mock.calls[0][1] as { onError: () => void }
     act(() => callbacks.onError())
     expect(screen.getByRole('dialog')).toBeInTheDocument()

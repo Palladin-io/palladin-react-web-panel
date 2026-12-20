@@ -23,23 +23,37 @@ beforeEach(() => {
 })
 
 it('names the Vaults the change reports for rotation', async () => {
-  await feedback()(2, { vaultIds: ['v-board'] })
+  await feedback().report(2, { vaultIds: ['v-board'] })
   expect(toast.success).toHaveBeenCalledWith('Accesses revoked: 2', { description: 'Key rotation recommended: Zarząd' })
 })
 
-it('finds the Vaults in the pending rotations caused by the principal', async () => {
-  listPendingRotations.mockResolvedValue([
-    { vaultId: 'v-hr', reasons: [{ principalType: 'Agent', principalId: 'agent-1' }] },
-    { vaultId: 'v-board', reasons: [{ principalType: 'Agent', principalId: 'agent-2' }] },
+it('names only the Vaults where the principal gained a rotation reason during the change', async () => {
+  const { baseline, report } = feedback()
+  listPendingRotations.mockResolvedValueOnce([
+    { vaultId: 'v-board', reasons: [{ principalType: 'Agent', principalId: 'agent-1' }] },
   ])
-  await feedback()(0, { principalId: 'agent-1' })
+  const before = await baseline('agent-1')
+  listPendingRotations.mockResolvedValueOnce([
+    { vaultId: 'v-board', reasons: [{ principalType: 'Agent', principalId: 'agent-1' }] },
+    { vaultId: 'v-hr', reasons: [{ principalType: 'Agent', principalId: 'agent-1' }, { principalType: 'Agent', principalId: 'agent-2' }] },
+  ])
+  await report(0, { principalId: 'agent-1', baseline: before })
   expect(toast.info).toHaveBeenCalledWith('Key rotation recommended', { description: 'Kadry' })
+})
+
+it('does not repeat an earlier pending rotation after a change that caused none', async () => {
+  const pending = [{ vaultId: 'v-board', reasons: [{ principalType: 'Agent', principalId: 'agent-1' }] }]
+  listPendingRotations.mockResolvedValue(pending)
+  const { baseline, report } = feedback()
+  await report(0, { principalId: 'agent-1', baseline: await baseline('agent-1') })
+  expect(toast.info).not.toHaveBeenCalled()
 })
 
 it('leaves out the description when no Vault is known', async () => {
   listPendingRotations.mockRejectedValue(new Error('offline'))
-  await feedback()(1, { principalId: 'agent-1' })
+  const { baseline, report } = feedback()
+  await report(1, { principalId: 'agent-1', baseline: await baseline('agent-1') })
   expect(toast.success).toHaveBeenCalledWith('Accesses revoked: 1', undefined)
-  await feedback()(0, { vaultIds: ['unknown'] })
+  await report(0, { vaultIds: ['unknown'] })
   expect(toast.info).not.toHaveBeenCalled()
 })

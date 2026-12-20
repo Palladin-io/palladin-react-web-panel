@@ -8,8 +8,8 @@ import type { AuditLogItem } from './api/audit-api'
 
 const directory = vi.hoisted(() => vi.fn(() => ({ nameById: { sender: 'Sender', member: 'Member' } })))
 vi.mock('../../shared/hooks/use-organization-member-directory', () => ({ useOrganizationMemberDirectory: directory }))
-const agentNames = vi.hoisted(() => ({ current: { data: [] as { agentId: string; name: string }[], isSuccess: true, isFetching: false, refetch: vi.fn() } }))
-vi.mock('../agents', () => ({ AGENTS_QUERY_KEY: ['agents'], useAgentNames: () => agentNames.current }))
+const agentNames = vi.hoisted(() => ({ current: { data: [] as { agentId: string; name: string }[], isSuccess: true, isFetching: false, refetch: vi.fn(), queryKey: ['agents'] } }))
+vi.mock('../agents', () => ({ useAgentNames: () => agentNames.current }))
 let queryClient: QueryClient
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 vi.mock('../auth', () => ({ useAuthStore: (selector: (state: { accessToken: null }) => unknown) => selector({ accessToken: null }) }))
@@ -34,7 +34,7 @@ it('does not resolve or filter an external recipient as a Member, even if an unr
 
 it('refetches the Agent list once when an audit row references an Agent missing from the cache', () => {
   const refetch = vi.fn()
-  agentNames.current = { data: [{ agentId: 'known', name: 'Known agent' }], isSuccess: true, isFetching: false, refetch }
+  agentNames.current = { data: [{ agentId: 'known', name: 'Known agent' }], isSuccess: true, isFetching: false, refetch, queryKey: ['agents'] }
   const expired: AuditLogItem = { id: 'expired', eventType: 'grant.expired', actorType: 'system',
     agentId: 'new-agent', metadata: {}, createdAt: '2026-11-26T10:00:00Z' }
   const { rerender } = renderHook(({ items }) => useAuditAgentNames(items), { initialProps: { items: [expired] }, wrapper })
@@ -46,7 +46,7 @@ it('refetches the Agent list once when an audit row references an Agent missing 
 
 it('shares repair attempts across remounts and surfaces until the Agent cache entry is replaced', () => {
   const refetch = vi.fn()
-  agentNames.current = { data: [], isSuccess: true, isFetching: false, refetch }
+  agentNames.current = { data: [], isSuccess: true, isFetching: false, refetch, queryKey: ['agents'] }
   const deleted: AuditLogItem = { id: 'gone', eventType: 'grant.expired', actorType: 'system',
     agentId: 'deleted-agent', metadata: {}, createdAt: '2026-11-26T10:00:00Z' }
   renderHook(() => useAuditAgentNames([deleted]), { wrapper }).unmount()

@@ -61,14 +61,15 @@ export function VaultMembersTab({
     ),
   })
 
-  const confirmRemoval = (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => {
+  const confirmRemoval = async (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => {
     if (!selected) return
     const memberId = selected.memberId
+    const baseline = await revocationFeedback.baseline(memberId)
     removal.mutate({ memberId, agentOwnerReassignments }, {
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)
-        void revocationFeedback(revokedGrantCount, { principalId: memberId })
+        void revocationFeedback.report(revokedGrantCount, { principalId: memberId, baseline })
         void promptRotation('member', memberId, memberName(selected))
       },
       onError: () => toast.error(t('vault.members.removalError')),
@@ -163,7 +164,7 @@ export function VaultMembersTab({
           name={memberName(selected)}
           isPending={removal.isPending}
           onCancel={() => setSelected(null)}
-          onConfirm={confirmRemoval}
+          onConfirm={(reassignments, revokedGrantCount) => void confirmRemoval(reassignments, revokedGrantCount)}
         />
       ) : null}
     </section>

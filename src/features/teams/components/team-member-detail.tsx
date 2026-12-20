@@ -195,8 +195,9 @@ function TeamMemberDetailBody({
                 isPending={removal.isPending}
                 onConfirm={async (agentOwnerReassignments, revokedGrantCount) => {
                   try {
+                    const baseline = await revocationFeedback.baseline(member.userId)
                     await removal.mutateAsync({ memberId: member.userId, agentOwnerReassignments })
-                    void revocationFeedback(revokedGrantCount, { principalId: member.userId })
+                    void revocationFeedback.report(revokedGrantCount, { principalId: member.userId, baseline })
                     void promptRotation('member', member.userId, displayName)
                   } catch {
                     toast.error(t('vault.members.removalError'))

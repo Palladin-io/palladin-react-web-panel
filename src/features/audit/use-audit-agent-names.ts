@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useOrganizationMemberDirectory } from '../../shared/hooks/use-organization-member-directory'
 import { organizationIdFromAccessToken } from '../../shared/lib/organization-scope'
 import { shortenKey } from '../../shared/lib/shorten-key'
-import { AGENTS_QUERY_KEY, useAgentNames, type Agent } from '../agents'
+import { useAgentNames, type Agent } from '../agents'
 import { useAuthStore } from '../auth'
 import { auditSubjectMemberId, type AuditLogItem } from './api/audit-api'
 import type { AuditFilterOption } from './components/audit-filter-bar'
@@ -73,7 +73,7 @@ export function useAuditAgentNames(
   const { isSuccess: agentsLoaded, isFetching: agentsFetching, refetch: refetchAgents } = agents
   useEffect(() => {
     if (!enabled || !agentsLoaded || agentsFetching) return
-    const cacheEntry = queryClient.getQueryCache().find({ queryKey: AGENTS_QUERY_KEY, exact: true })
+    const cacheEntry = queryClient.getQueryCache().find({ queryKey: agents.queryKey, exact: true })
     if (!cacheEntry) return
     let repaired = repairedAgentIdsByCache.get(cacheEntry)
     if (!repaired) repairedAgentIdsByCache.set(cacheEntry, (repaired = new Set()))
@@ -83,7 +83,7 @@ export function useAuditAgentNames(
     if (missing.length === 0) return
     for (const id of missing) repaired.add(id)
     void refetchAgents()
-  }, [enabled, items, agentNameById, agentsLoaded, agentsFetching, queryClient, refetchAgents])
+  }, [enabled, items, agentNameById, agentsLoaded, agentsFetching, queryClient, refetchAgents, agents.queryKey])
 
   const memberNameById = useMemo(() => {
     return members.nameById

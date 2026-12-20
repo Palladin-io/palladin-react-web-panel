@@ -127,18 +127,21 @@ function RemoveGuardianDialog({ agent, guardian, self, admin, onClose }: {
   const preview = useRevocationPreview(['remove-guardian', agent.agentId, guardian.id], removeGuardianPreview(agent.agentId, guardian.id))
   const remove = useRemoveGuardian(agent.agentId)
   const feedback = useRevocationFeedback()
-  const confirm = () => remove.mutate(guardian.id, {
-    onSuccess: ({ revokedGrantCount }) => {
-      onClose()
-      void feedback(revokedGrantCount, { principalId: agent.agentId })
-      // Someone who stepped down no longer sees the Agent unless they administer Agents.
-      if (self && !admin) void navigate({ to: '/agents' })
-    },
-    onError: () => toast.error(t('guardians.error')),
-  })
+  const confirm = async () => {
+    const baseline = await feedback.baseline(agent.agentId)
+    remove.mutate(guardian.id, {
+      onSuccess: ({ revokedGrantCount }) => {
+        onClose()
+        void feedback.report(revokedGrantCount, { principalId: agent.agentId, baseline })
+        // Someone who stepped down no longer sees the Agent unless they administer Agents.
+        if (self && !admin) void navigate({ to: '/agents' })
+      },
+      onError: () => toast.error(t('guardians.error')),
+    })
+  }
   return (
     <GuardianDialog danger title={t(self ? 'guardians.resignTitle' : 'guardians.removeTitle')} confirm={t(self ? 'guardians.resign' : 'guardians.remove')}
-      pending={remove.isPending} disabled={preview.isPending} onClose={onClose} onConfirm={confirm}>
+      pending={remove.isPending} disabled={preview.isPending} onClose={onClose} onConfirm={() => void confirm()}>
       <div className={READ_CARD_CLASSES}>
         {self ? (
           <div className={ROW_CLASSES}>

@@ -24,7 +24,7 @@ export function useVaultHiding() {
   const commit = (agentId: string, vault: VaultPresentation) => hide.mutate({ agentId, vaultId: vault.id }, {
     onSuccess: (result) => {
       setHiding(null)
-      void feedback(result.revokedGrantCount, { vaultIds: result.rotationRequired ? [vault.id] : [] })
+      void feedback.report(result.revokedGrantCount, { vaultIds: result.rotationRequired ? [vault.id] : [] })
     },
     onError: () => toast.error(t('guardians.error')),
   })

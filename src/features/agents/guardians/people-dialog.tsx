@@ -91,7 +91,7 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const { people: candidates } = useGuardianCandidates(agent.agentId, kind === 'add' ? 'guardian' : 'owner')
+  const { people: candidates, isPending: candidatesPending } = useGuardianCandidates(agent.agentId, kind === 'add' ? 'guardian' : 'owner')
   const names = usePersonNames(guardianship.ownerId ? [guardianship.ownerId] : [])
   const myVaults = useMyVaults()
   const role = useAgentRole(agent, guardianship)
@@ -128,12 +128,13 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
     kind === 'transfer' && picked.length > 0 && guardianship.ownerId !== null && !confirming,
   )
 
-  const finish = () => {
+  const finish = async () => {
     // Adding and handing over report no counts; the preview the user confirmed has them.
     const confirmed = (confirming ? confirmPreview : transferPreview).data?.revokedGrantCount ?? 0
+    const baseline = await feedback.baseline(agent.agentId)
     const done = (revokedGrantCount: number) => {
       onClose()
-      void feedback(revokedGrantCount, { principalId: agent.agentId })
+      void feedback.report(revokedGrantCount, { principalId: agent.agentId, baseline })
     }
     const onError = () => toast.error(t('guardians.error'))
     if (kind === 'add') add.mutate({ userIds: picked, hiddenVaultIds: hidden }, { onSuccess: () => done(confirmed), onError })
@@ -145,7 +146,7 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
     const pickedNames = shortList(picked.map((id) => candidates.find((person) => person.id === id)?.name ?? ''))
     return (
       <GuardianDialog fill title={title} confirm={withCount(confirm, count)} cancel={t('guardians.back')} pending={pending}
-        onCancel={() => setConfirming(false)} onClose={onClose} onConfirm={finish}>
+        onCancel={() => setConfirming(false)} onClose={onClose} onConfirm={() => void finish()}>
         <section className="flex min-h-0 !shrink flex-col gap-2 [&>*]:shrink-0">
           <SectionHeader>{t('guardians.visibleVaults')}</SectionHeader>
           {shownByMe.length ? <VaultChoice fill vaults={shownByMe} hidden={hidden} onChange={setHidden} /> : null}
@@ -162,9 +163,9 @@ export function PeopleDialog({ agent, guardianship, kind, onClose }: {
   return (
     <GuardianDialog fill title={title} confirm={withCount(needsConfirmation ? t('guardians.next') : confirm, count)}
       disabled={picked.length === 0} pending={pending} onClose={onClose}
-      onConfirm={() => (needsConfirmation ? setConfirming(true) : finish())}>
+      onConfirm={() => (needsConfirmation ? setConfirming(true) : void finish())}>
       <SearchBar value={query} onChange={setQuery} placeholder={t('guardians.searchPeople')} className="" />
-      {candidates.some(matches) ? null : <EmptyState icon="group" title={t('guardians.noPeople')} className="p-5" />}
+      {candidatesPending || candidates.some(matches) ? null : <EmptyState icon="group" title={t('guardians.noPeople')} className="p-5" />}
       <FilterList items={candidates} matches={matches} className={FILL_LIST_CLASSES}>
         {(candidate) => (
           <label className="block cursor-pointer transition-colors hover:bg-[var(--cv-list-item-hover)]">
