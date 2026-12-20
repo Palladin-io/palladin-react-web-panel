@@ -1,11 +1,13 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
+import { Tooltip } from '../../../shared/components/tooltip'
 import { FieldFeedback } from '../../../shared/components/form-field'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import {
-  GRANT_METHODS,
+  GRANT_METHODS_DISPLAY_ORDER,
   GRANT_METHOD_DESC_KEY,
   GRANT_METHOD_GET,
   GRANT_METHOD_LABEL_KEY,
@@ -23,12 +25,36 @@ export interface GrantMethodsSelectProps {
   onChange: (methods: GrantMethod[]) => void
 }
 
-/**
- * Compact multi-select dropdown for grant methods. Replaces the tall checkbox stack:
- * the trigger shows a one-line summary of the chosen methods and the options live in a popup, so the
- * dialog stays small no matter how many methods exist. Styled like `EntityCombobox` / the access-type
- * select to match the app. The `get` warning is surfaced compactly — only when `get` is selected.
- */
+const WARNING_ICON_CLASS = 'text-[#D4820A] dark:text-[#F0C040]'
+
+// Opens upwards whenever there is reasonable room above; never leaves the viewport.
+function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
+  const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' })
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const rect = trigger.current?.getBoundingClientRect()
+      if (!rect || !list.current) return
+      const below = window.innerHeight - rect.bottom - 12
+      const above = rect.top - 12
+      const up = above >= Math.min(list.current.scrollHeight, 240) || above > below
+      setStyle({
+        position: 'fixed', left: rect.left, width: rect.width, maxHeight: up ? above : below,
+        ...(up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+      setStyle({ position: 'fixed', visibility: 'hidden' })
+    }
+  }, [open, trigger, list])
+  return style
+}
+
 export function GrantMethodsSelect({
   idPrefix,
   value,
@@ -41,27 +67,68 @@ export function GrantMethodsSelect({
   const { t } = useTranslation()
   const listId = useId()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const listStyle = useListPlacement(open, triggerRef, listRef)
+
+  const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
+  // On an approval "All" means every channel the agent requested; the approver may still add others one by one.
+  const allSet = requested?.length ? selectable.filter((m) => requested.includes(m)) : selectable
+  const restricted = allSet.length < GRANT_METHODS_DISPLAY_ORDER.length
+  const allSelected = allSet.length > 0 && allSet.every((m) => value.includes(m))
 
   function toggle(method: GrantMethod) {
     onChange(value.includes(method) ? value.filter((m) => m !== method) : [...value, method])
   }
 
-  // Canonically-ordered summary, e.g. "Exec, Inject". Empty → placeholder.
-  const summary = GRANT_METHODS.filter((m) => value.includes(m))
-    .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
-    .join(', ')
+  // "All" selects the explicit channel set (every requested one when the request restricts it);
+  // the grant never stores an open-ended "all" flag, so a later channel never widens old grants.
+  function toggleAll() {
+    onChange(allSelected ? [] : [...allSet])
+  }
 
-  return (
-    <div>
-      <label
-        htmlFor={`${idPrefix}-methods`}
-        className="mb-1 block text-meta font-semibold text-[var(--cv-label-text)]"
-      >
+  const allDesc = t(restricted ? 'grants.methods.allRequestedDesc' : 'grants.methods.allDesc')
+  // With a restricted request the summary names the channels, so "All" never hides what is granted.
+  const summary = allSelected && !restricted
+    ? t('grants.methods.allLabel')
+    : GRANT_METHODS_DISPLAY_ORDER.filter((m) => value.includes(m))
+        .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
+        .join(', ')
+
+  const label = (method: GrantMethod) => (
+    <span className="flex items-center gap-1.5">
+      {t(GRANT_METHOD_LABEL_KEY[method])}
+      {method === GRANT_METHOD_GET && <Icon name="warning" size={14} className={WARNING_ICON_CLASS} />}
+    </span>
+  )
+
+  const pressKeepingFocus = (fn: () => void) => (e: MouseEvent) => {
+    // Keep focus on the trigger so the popup stays open for multi-select.
+    e.preventDefault()
+    fn()
+  }
+  const checkMark = (checked: boolean) => (
+    <span className="mt-0.5 w-4 shrink-0">{checked && <Icon name="check" size={16} color="var(--cv-t1)" />}</span>
+  )
+
+  const heading = (
+    <div className="mb-1 flex items-center gap-1">
+      <label htmlFor={`${idPrefix}-methods`} className="block text-meta font-semibold text-[var(--cv-label-text)]">
         {t('grants.methods.legend')}
       </label>
+      <Tooltip content={t('grants.methods.legendHint')} always>
+        <span tabIndex={0} className="inline-flex rounded-sm focus-visible:outline focus-visible:outline-1">
+          <Icon name="info" size={14} color="var(--cv-t3)" />
+          <span className="sr-only">{t('grants.methods.legendHint')}</span>
+        </span>
+      </Tooltip>
+    </div>
+  )
 
+  const control = (
       <div className="relative">
         <button
+          ref={triggerRef}
           id={`${idPrefix}-methods`}
           type="button"
           role="combobox"
@@ -84,60 +151,66 @@ export function GrantMethodsSelect({
           <Icon name="expand_more" size={16} color="var(--cv-t3)" />
         </div>
 
-        {open && (
+        {open && createPortal(
           <ul
+            ref={listRef}
             id={listId}
             role="listbox"
             aria-multiselectable="true"
-            className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto
+            style={listStyle}
+            className="z-[100] overflow-y-auto
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
-            {GRANT_METHODS.map((method) => {
+            <li role="option" aria-selected={allSelected}>
+              <button
+                type="button"
+                disabled={selectable.length === 0}
+                onMouseDown={pressKeepingFocus(toggleAll)}
+                className="flex w-full items-start gap-2 border-b border-[var(--cv-border)] px-3 py-2 text-left
+                  transition-colors hover:bg-[var(--cv-list-item-hover)]"
+              >
+                {checkMark(allSelected)}
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-ui font-medium text-[var(--cv-t1)]">{t('grants.methods.allLabel')}</span>
+                  <span className="text-meta leading-snug text-[var(--cv-t3)]">{allDesc}</span>
+                </span>
+              </button>
+            </li>
+            {GRANT_METHODS_DISPLAY_ORDER.map((method) => {
               const checked = value.includes(method)
-              const wasRequested = requested?.includes(method)
-              const canSelect = allowed?.includes(method) ?? true
+              const canSelect = selectable.includes(method)
               return (
                 <li key={method} role="option" aria-selected={checked}>
                   <button
                     type="button"
                     disabled={!canSelect}
-                    onMouseDown={(e) => {
-                      // Keep focus on the trigger so the popup stays open for multi-select.
-                      e.preventDefault()
-                      if (canSelect) toggle(method)
-                    }}
+                    onMouseDown={pressKeepingFocus(() => canSelect && toggle(method))}
                     className="flex w-full items-start gap-2 px-3 py-2 text-left
                       transition-colors hover:bg-[var(--cv-list-item-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <span className="mt-0.5 w-4 shrink-0">
-                      {checked && <Icon name="check" size={16} color="var(--cv-t1)" />}
-                    </span>
+                    {checkMark(checked)}
                     <span className="flex flex-col gap-0.5">
                       <span className="flex items-center gap-1.5 text-ui font-medium text-[var(--cv-t1)]">
-                        {t(GRANT_METHOD_LABEL_KEY[method])}
-                        {wasRequested && (
-                          <MetadataBadge >
-                            {t('grants.methods.requested')}
-                          </MetadataBadge>
-                        )}
+                        {label(method)}
+                        {requested?.includes(method) && <MetadataBadge>{t('grants.methods.requested')}</MetadataBadge>}
                       </span>
-                      <span className="text-meta leading-snug text-[var(--cv-t3)]">
-                        {t(GRANT_METHOD_DESC_KEY[method])}
-                      </span>
+                      <span className="text-meta leading-snug text-[var(--cv-t3)]">{t(GRANT_METHOD_DESC_KEY[method])}</span>
                     </span>
                   </button>
                 </li>
               )
             })}
-          </ul>
+          </ul>,
+          document.body,
         )}
       </div>
+  )
 
-      {/* Warning Zone — framed like the Danger/Approve zones but in amber. Animates open/closed
-          (grid-rows height + opacity) when the plaintext `get` method is toggled, instead of
-          popping in. Same visual family as ActionZone (rounded-xl + tinted border/bg + uppercase
-          title); amber tokens match the get-warning colour used elsewhere. */}
+  return (
+    <div>
+      {heading}
+      {control}
       <div
         className={`grid transition-all duration-200 ease-out ${
           value.includes(GRANT_METHOD_GET)

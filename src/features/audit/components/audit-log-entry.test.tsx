@@ -107,7 +107,7 @@ describe('AuditLogEntry', () => {
       />,
     )
     expect(screen.getByText(sentence(/^github-copilot used Stripe API Key$/))).toBeInTheDocument()
-    expect(chipLabels()).toEqual(['github-copilot', 'Stripe API Key', 'Whole vault', 'Get'])
+    expect(chipLabels()).toEqual(['github-copilot', 'Stripe API Key', 'Whole vault', 'Direct'])
   })
 
   it('falls back to the opaque agent id when no name resolves', () => {
@@ -272,7 +272,7 @@ describe('AuditLogEntry chip order', () => {
       />,
     )
     expect(chipLabels()).toEqual([
-      'copilot', 'Stripe API Key', 'deploy@example.com', 'Production', 'Whole vault', 'Exec', 'Reason',
+      'copilot', 'Stripe API Key', 'deploy@example.com', 'Production', 'Whole vault', 'Script', 'Reason',
     ])
   })
 
@@ -379,7 +379,7 @@ describe('AuditLogEntry details', () => {
       'Who', 'Event', 'Entry', 'Vault', 'Method', 'Scope', 'When',
     ])
     expect(zone.getByText('Credential accessed')).toBeInTheDocument()
-    expect(zone.getByText('Inject')).toBeInTheDocument()
+    expect(zone.getByText('Palladin extension')).toBeInTheDocument()
     expect(zone.getByText('This entry')).toBeInTheDocument()
     expect(zone.queryByText('IP address')).not.toBeInTheDocument()
     expect(zone.queryByText('Host')).not.toBeInTheDocument()
@@ -457,7 +457,7 @@ describe('AuditLogEntry chip links', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Production' }))
     expect(navigate).toHaveBeenLastCalledWith({ to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
-    expect(screen.queryByRole('button', { name: 'Inject' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Palladin extension' })).not.toBeInTheDocument()
   })
 
   it('never links an agent, entry or vault that no longer resolves', () => {

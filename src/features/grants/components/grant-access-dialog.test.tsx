@@ -184,7 +184,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Agent' }))
     await user.click(screen.getByText('Deploy Bot'))
-    expect(screen.getByRole('combobox', { name: /how the agent may use it/i })).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: /^delivery$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^grant access$/i }))
 
     await waitFor(() => expect(mutateMock).toHaveBeenCalled())
@@ -333,7 +333,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.click(screen.getByText('Deploy Bot'))
     expect(await screen.findByText('Returns deployment status')).toBeInTheDocument()
     expect(screen.getByText(/agent may receive stdout as result/i)).toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: /how the agent may use it/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /^delivery$/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^grant access$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^grant access$/i }))
 

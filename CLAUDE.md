@@ -236,6 +236,7 @@ Every-iteration reuse reference. Reach for the shared component before writing m
 |---------|-----------|-------------|
 | Status / metadata chip | `MetadataBadge` | Neutral outlined chip; semantic text colour only |
 | Destructive section | `DangerZone` | Neutral card with red outline and inline title |
+| Caution section | `WarningZone` | `DangerZone` layout with an amber outline and "Warning Zone" label; risky option or security trade-off |
 | Explanation section | `InfoZone` | `DangerZone` layout with neutral border and plain-text heading; informs without alarming |
 | Search | `SearchBar` | Shared list/global search |
 | Toggle | `ToggleSwitch` | Boolean settings |
@@ -296,7 +297,7 @@ Audit Log event colors → see `docs/architecture/features/audit.md`.
 
 #### No forced UPPERCASE
 
-Never force all-caps on UI text — no `uppercase` Tailwind class and no `text-transform: uppercase`. Render labels, section headers, chips, badges, and buttons in the exact case written in the i18n string (sentence/label case). All-caps hurts readability and is a recurring review finding. The **only** approved exception is the established `WarningZone` amber title; do not introduce new uppercase surfaces without an explicit request.
+Never force all-caps on UI text — no `uppercase` Tailwind class and no `text-transform: uppercase`. Render labels, section headers, chips, badges, and buttons in the exact case written in the i18n string (sentence/label case). All-caps hurts readability and is a recurring review finding. There are no exceptions; do not introduce uppercase surfaces without an explicit request.
 
 ### i18n / Localisation
 

@@ -1,4 +1,3 @@
-import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -72,7 +71,7 @@ export function PendingGrantsPanel({
     }
   }
 
-  function handleApprove(grant: PendingGrant, policy: GrantPolicyBody, methods: GrantMethod[], fieldIds: string[], fieldSelectionMode: GrantFieldSelectionMode) {
+  function handleApprove(grant: PendingGrant, policy: GrantPolicyBody, methods: GrantMethod[]) {
     if (!review.data || !grant.encryptedReason || !isApprovableGrantType(grant.type)) return
     approve.mutate(
       {
@@ -83,8 +82,7 @@ export function PendingGrantsPanel({
         entryId: grant.entryId,
         policy,
         methods,
-        fieldIds,
-        fieldSelectionMode,
+        reviewedFieldIds: review.data.fields.map((field) => field.id),
         reviewedEntryRevision: review.data.entryRevision,
         requestedMethods: grant.encryptedReason.descriptor.binding.requestedMethods,
       },
@@ -191,7 +189,7 @@ export function PendingGrantsPanel({
           grant={approveTarget}
           review={review.data}
           isPending={approve.isPending}
-          onConfirm={(policy, methods, fieldIds, selectionMode) => handleApprove(approveTarget, policy, methods, fieldIds, selectionMode)}
+          onConfirm={(policy, methods) => handleApprove(approveTarget, policy, methods)}
           onCancel={() => setApproveTarget(null)}
         />
       )}

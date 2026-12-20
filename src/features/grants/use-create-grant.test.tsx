@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   openSigningKey: vi.fn(async () => new Uint8Array(64)),
   decrypt: vi.fn(async () => ({ schemaVersion: 1, entryType: 'key' })),
   produce: vi.fn(),
+  produceV5: vi.fn(),
   fields: vi.fn(() => [{ id: 'value' }]),
   buildFull: vi.fn(),
   buildScriptPackage: vi.fn(),
@@ -43,7 +44,8 @@ vi.mock('../../shared/crypto/vault-protocol', () => ({
 vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.decrypt }))
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
-  buildCanonicalGrantEnvelopeV3: mocks.produce, listGrantableFields: mocks.fields,
+  buildCanonicalGrantEnvelopeV3: mocks.produce, buildCanonicalGrantEnvelopeV5: mocks.produceV5,
+  listGrantableFields: mocks.fields,
   wipe: mocks.wipe,
   buildAgentWrappedVaultKey: mocks.buildFull,
   listGrantableFieldIds: vi.fn(() => ['value']),
@@ -85,6 +87,7 @@ describe('useCreateGrant', () => {
       memberSecret: {},
     })
     mocks.produce.mockResolvedValue({ descriptor: { binding: {} } })
+    mocks.produceV5.mockResolvedValue({ descriptor: { binding: {} } })
     mocks.loadSigning.mockImplementation(async () => ({
       vault: (await mocks.getVault.mock.results[0].value),
       signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 6 }, privateKey: await signingKeyHandle() },
@@ -141,38 +144,31 @@ describe('useCreateGrant', () => {
     expect(mocks.wipe).toHaveBeenCalled()
   })
 
-  it.each([['value'], [], ['private-field'], ['value', 'value']])('validates selected scope %j before posting', async (...fieldIds) => {
-    const { result } = renderHook(() => useCreateGrant(), { wrapper })
-    const creating = result.current.mutateAsync({ vaultId: 'v1', entryId: 'entry', agentId: 'agent',
-      agentPublicKey: 'public', recipientAgentKeyVersion: 1, agentAccessEpoch: 1, type: 'granular',
-      fieldSelection: { mode: 'selected', fieldIds }, policy: {}, methods: ['inject'] })
-    if (fieldIds.length === 1 && fieldIds[0] === 'value') {
-      await creating
-      expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({ fieldSelectionMode: 'selected' }))
-      expect(mocks.produce).toHaveBeenCalledWith(expect.objectContaining({ approvedFieldIds: ['value'] }))
-    } else {
-      await expect(creating).rejects.toThrow()
-      expect(mocks.create).not.toHaveBeenCalled()
-      expect(mocks.produce).not.toHaveBeenCalled()
-    }
-  })
-
-  it.each([['value', 'notes'], ['value', 'key.notes']])('retains the currently permitted regrant subset %j', async (...fieldIds) => {
+  it('always grants every grantable field, including custom fields', async () => {
+    mocks.fields.mockReturnValueOnce([{ id: 'value' }, { id: 'custom:token' }, { id: 'notes' }])
     const { result } = renderHook(() => useCreateGrant(), { wrapper })
     await result.current.mutateAsync({ vaultId: 'v1', entryId: 'entry', agentId: 'agent',
       agentPublicKey: 'public', recipientAgentKeyVersion: 1, agentAccessEpoch: 1, type: 'granular',
-      fieldSelection: { mode: 'selected', fieldIds }, policy: {}, methods: ['inject'] })
-    expect(mocks.produce).toHaveBeenCalledWith(expect.objectContaining({ approvedFieldIds: ['value'] }))
-    expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({ fieldSelectionMode: 'selected' }))
+      policy: {}, methods: ['inject'] })
+    expect(mocks.produce).toHaveBeenCalledWith(expect.objectContaining({
+      approvedFieldIds: ['value', 'custom:token', 'notes'], approvedMethods: 4,
+    }))
+    expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({ fieldSelectionMode: 'all' }))
   })
 
-  it('normalizes retained payload notes IDs before applying current policy', async () => {
-    mocks.fields.mockReturnValueOnce([{ id: 'notes' }])
+  it('produces GrantPayload v5 with every field when Hermes or Playwright is granted', async () => {
+    mocks.fields.mockReturnValueOnce([{ id: 'value' }, { id: 'custom:token' }, { id: 'notes' }])
     const { result } = renderHook(() => useCreateGrant(), { wrapper })
     await result.current.mutateAsync({ vaultId: 'v1', entryId: 'entry', agentId: 'agent',
       agentPublicKey: 'public', recipientAgentKeyVersion: 1, agentAccessEpoch: 1, type: 'granular',
-      fieldSelection: { mode: 'selected', fieldIds: ['key.notes', 'key.url'] }, policy: {}, methods: ['inject'] })
-    expect(mocks.produce).toHaveBeenCalledWith(expect.objectContaining({ approvedFieldIds: ['notes'] }))
+      policy: {}, methods: ['hermes', 'playwright'] })
+    expect(mocks.produce).not.toHaveBeenCalled()
+    expect(mocks.produceV5).toHaveBeenCalledWith(expect.objectContaining({
+      approvedFieldIds: ['value', 'custom:token', 'notes'], approvedMethods: 48,
+    }))
+    expect(mocks.create).toHaveBeenCalledWith('v1', 'entry', expect.objectContaining({
+      fieldSelectionMode: 'all', methods: 'Hermes, Playwright',
+    }))
   })
 
   it('rejects a new granular credit-card grant before sealing', async () => {

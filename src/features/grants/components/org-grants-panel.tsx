@@ -231,7 +231,6 @@ export function OrgGrantsPanel({
       toast.error(t('grants.regrant.error'))
       return
     }
-    const previousScope = grant.entryScopes?.find((scope) => scope.entryId === scopedEntryId)
     regrant.mutate(
       {
         vaultId: grant.vaultId,
@@ -243,9 +242,6 @@ export function OrgGrantsPanel({
         recipientAgentKeyVersion,
         agentAccessEpoch,
         type: grant.type,
-        ...(grant.type === 'granular' ? { fieldSelection: previousScope?.fieldSelectionMode === 'all'
-          ? { mode: 'all' as const }
-          : { mode: 'selected' as const, fieldIds: (previousScope?.fieldSelectionMode === 'selected' ? previousScope.selectedFieldIds : undefined) ?? previousScope?.fieldIds ?? [] } } : {}),
         policy,
         methods: parseGrantMethods(grant.methods),
       },

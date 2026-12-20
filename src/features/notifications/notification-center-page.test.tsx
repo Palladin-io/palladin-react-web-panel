@@ -650,7 +650,7 @@ describe("NotificationCenterPage", () => {
           entryId: "e1",
           policy: { queryLimit: 5 },
           methods: ["get"],
-          fieldIds: ["password"],
+          reviewedFieldIds: ["password"],
           reviewedEntryRevision: "7",
           // The cached record carries 2; only the refetched canonical contract carries 1.
           requestedMethods: 1,

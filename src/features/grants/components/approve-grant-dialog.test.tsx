@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApproveGrantDialog } from './approve-grant-dialog'
@@ -79,15 +79,13 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(onConfirm.mock.calls[0][0]).toHaveProperty('expiresAt')
   })
 
-  it('lets the owner restrict this grant to selected fields', async () => {
+  it('lets the approver add a channel the agent did not request', async () => {
     const user = userEvent.setup()
     renderDialog()
-    expect(screen.getByLabelText('Shared fields')).toHaveValue('all')
-    await user.selectOptions(screen.getByLabelText('Shared fields'), 'selected')
-    await user.click(screen.getByRole('button', { name: 'Choose fields' }))
-    await user.click(screen.getByRole('option', { name: 'totp' }))
+    await user.click(screen.getByRole('combobox', { name: /^delivery$/i }))
+    await user.click(within(screen.getByRole('option', { name: /^Hermes/ })).getByRole('button'))
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password'], 'selected')
+    expect(onConfirm.mock.calls[0][1]).toEqual(expect.arrayContaining(['exec', 'inject', 'hermes']))
   })
 
   it('a quick-duration chip sets the expiry', async () => {
@@ -127,7 +125,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
     // Methods default to the privacy-preserving set when the grant requested none.
-    expect(onConfirm).toHaveBeenCalledWith({ queryLimit: 3 }, ['exec', 'inject'], ['password', 'totp'], 'all')
+    expect(onConfirm).toHaveBeenCalledWith({ queryLimit: 3 }, ['exec', 'inject'])
   })
 
   it('confirms with an empty body when Lifetime is selected (neither field)', async () => {
@@ -136,7 +134,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     await user.selectOptions(screen.getByLabelText(/Access type/i), 'lifetime')
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(onConfirm).toHaveBeenCalledWith({}, ['exec', 'inject'], ['password', 'totp'], 'all')
+    expect(onConfirm).toHaveBeenCalledWith({}, ['exec', 'inject'])
   })
 
   it('rejects an invalid usage limit', async () => {
@@ -151,8 +149,8 @@ describe('ApproveGrantDialog — access type dropdown', () => {
   it('defaults approval to exactly the methods in the encrypted request', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const methods = screen.getByRole('combobox', { name: /how the agent may use it/i })
-    expect(methods).toHaveTextContent('Exec, Inject')
+    const methods = screen.getByRole('combobox', { name: /^delivery$/i })
+    expect(methods).toHaveTextContent('Palladin extension, Script')
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0][1]).toEqual(['exec', 'inject'])
   })
@@ -169,7 +167,7 @@ describe('ApproveGrantDialog — access type dropdown', () => {
       />,
     )
 
-    expect(screen.getByRole('combobox', { name: /how the agent may use it/i })).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: /^delivery$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^approve access$/i }))
     expect(onConfirm.mock.calls[0][1]).toEqual(['exec', 'inject'])
   })
@@ -232,11 +230,9 @@ describe('ApproveGrantDialog — access type dropdown', () => {
     expect(onConfirm.mock.calls[0][1]).toEqual(['inject'])
   })
 
-  it('defaults to all current and future grantable fields', async () => {
-    const user = userEvent.setup()
+  it('offers no field selection', () => {
     renderDialog()
+    expect(screen.queryByLabelText('Shared fields')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /^approve access$/i }))
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), ['exec', 'inject'], ['password', 'totp'], 'all')
   })
 })
