@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { mcpClientMetadata, mcpClientMetadataPlugin } from './mcp-client-metadata.mjs';
+import { mcpClientMetadata, mcpClientMetadataPlugin, mcpConnectorConfiguration, mcpConnectorHeaders } from './mcp-client-metadata.mjs';
 
 const extension = `https://${'a'.repeat(32)}.chromiumapp.org/mcp`;
 const environment = {
@@ -20,11 +20,11 @@ test('fresh clones publish no MCP client identity', () => {
   assert.deepEqual(emitted, []);
 });
 
-test('lists every client redirect, the mobile one on the panel origin', () => {
+test('lists every client redirect, the web and mobile ones on the panel origin', () => {
   const document = mcpClientMetadata(environment);
   assert.equal(document.client_id, environment.PALLADIN_MCP_CLIENT_ID_URL);
   assert.deepEqual(document.redirect_uris, [
-    'https://connector.example.test/callback', extension, 'https://panel.example.test/oauth/mcp/callback',
+    'https://panel.example.test/oauth/mcp/web-callback', extension, 'https://panel.example.test/oauth/mcp/callback',
     'http://127.0.0.1/callback', 'http://127.0.0.1:47632/callback',
   ]);
   assert.equal(document.token_endpoint_auth_method, 'none');
@@ -76,4 +76,41 @@ test('the mobile callback is an inert page that only drops the code, never the S
   const request = { url: '/oauth/mcp/callback?code=synthetic&state=synthetic' };
   middleware(request, {}, () => undefined);
   assert.equal(request.url, '/oauth/mcp/callback.html');
+});
+
+test('the connector serves only the panel, on an origin of its own', () => {
+  assert.equal(mcpConnectorConfiguration({}), null);
+  assert.equal(mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_CONNECTOR_ORIGIN: '' }), null);
+  assert.deepEqual(mcpConnectorConfiguration(environment), {
+    connectorOrigin: 'https://connector.example.test', panelOrigin: 'https://panel.example.test',
+    clientMetadataUrl: environment.PALLADIN_MCP_CLIENT_ID_URL, clientName: 'Example',
+  });
+  assert.throws(() => mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_CONNECTOR_ORIGIN: 'https://panel.example.test' }));
+  const headers = mcpConnectorHeaders({ panelOrigin: 'https://panel.example.test' });
+  assert.match(headers, /frame-ancestors https:\/\/panel\.example\.test;/);
+  assert.match(headers, /default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:;/);
+});
+
+test('the web sign-in window only hands the answer to the panel and drops it, never the SPA', async () => {
+  const page = await readFile(new URL('../public/oauth/mcp/web-callback.html', import.meta.url), 'utf8');
+  assert.deepEqual(page.match(/<script[^>]*>/g), ['<script src="/oauth/mcp/web-callback.js">']);
+  assert.doesNotMatch(page, /<link|<img|<form|http/i);
+  const script = await readFile(new URL('../public/oauth/mcp/web-callback.js', import.meta.url), 'utf8');
+  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8');
+  assert.match(script, /^window\.opener = null$/m);
+  assert.match(script, /new BroadcastChannel\('palladin-mcp-web-callback'\)/);
+  assert.match(script, /history\.replaceState\(null, '', location\.pathname\)/);
+  assert.doesNotMatch(script, /fetch|XMLHttpRequest|postMessage\(.*opener|localStorage|sessionStorage/);
+  // It never acts on the answer: no parameter is read, and the address is cleared before the answer leaves the page.
+  assert.doesNotMatch(script, /searchParams|URLSearchParams|\.get\(|location\.(search|hash)\s*[^|)\s]/);
+  assert.ok(script.indexOf('history.replaceState') < script.indexOf('postMessage'));
+  const mobile = headers.match(/\/oauth\/mcp\/callback\n  Cache-Control: no-store\n  Content-Security-Policy: ([^\n]*)/)[1];
+  const web = headers.match(/\/oauth\/mcp\/web-callback\n  Cache-Control: no-store\n  Content-Security-Policy: ([^\n]*)/)[1];
+  assert.equal(web, mobile);
+  assert.match(headers, /\/oauth\/mcp\/web-callback\n  Cache-Control: no-store\n  Content-Security-Policy: default-src 'none'; script-src 'self';/);
+  let middleware;
+  mcpClientMetadataPlugin({}).configureServer({ middlewares: { use: (value) => { middleware = value; } } });
+  const request = { url: '/oauth/mcp/web-callback?code=synthetic&state=synthetic' };
+  middleware(request, {}, () => undefined);
+  assert.equal(request.url, '/oauth/mcp/web-callback.html');
 });

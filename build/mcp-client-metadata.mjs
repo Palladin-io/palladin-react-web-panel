@@ -4,6 +4,8 @@ const configurationKeys = [
 ];
 const DOCUMENT_PATH = '/oauth/mcp/client.json';
 export const MCP_MOBILE_CALLBACK_PATH = '/oauth/mcp/callback';
+// The web sign-in returns to the panel's own origin; the connector only exchanges the code.
+export const MCP_WEB_CALLBACK_PATH = '/oauth/mcp/web-callback';
 // The runtime tries the fixed port first; draft CIMD matches redirects exactly.
 const RUNTIME_REDIRECTS = ['http://127.0.0.1/callback', 'http://127.0.0.1:47632/callback'];
 
@@ -41,12 +43,40 @@ export function mcpClientMetadata(environment) {
     client_name: clientName,
     client_uri: clientId.origin,
     redirect_uris: [
-      ...(connector ? [`${connector.origin}/callback`] : []), ...extensions, ...(mobile ? [mobile.href] : []), ...RUNTIME_REDIRECTS,
+      ...(connector ? [`${clientId.origin}${MCP_WEB_CALLBACK_PATH}`] : []), ...extensions, ...(mobile ? [mobile.href] : []), ...RUNTIME_REDIRECTS,
     ],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     token_endpoint_auth_method: 'none',
   };
+}
+
+/**
+ * What the web panel and the connector page need, or null without a connector: the connector's origin (framed by the
+ * panel), the panel's origin (the only one the connector serves) and the identity the connector signs in with.
+ */
+export function mcpConnectorConfiguration(environment) {
+  const metadata = mcpClientMetadata(environment);
+  const connector = environment.PALLADIN_MCP_CONNECTOR_ORIGIN?.trim();
+  if (!metadata || !connector) return null;
+  const panelOrigin = new URL(metadata.client_id).origin;
+  const connectorOrigin = new URL(connector).origin;
+  if (connectorOrigin === panelOrigin) throw new Error('The MCP connector needs an origin of its own');
+  return { connectorOrigin, panelOrigin, clientMetadataUrl: metadata.client_id, clientName: metadata.client_name };
+}
+
+/** The connector's headers: it may contact any `https:` server, but only the panel may frame it. */
+export function mcpConnectorHeaders({ panelOrigin }) {
+  return [
+    '/*',
+    `  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; frame-ancestors ${panelOrigin}; base-uri 'none'; form-action 'none'`,
+    '  X-Content-Type-Options: nosniff',
+    '  Referrer-Policy: no-referrer',
+    '  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload',
+    '  Permissions-Policy: geolocation=(), microphone=(), camera=()',
+    '  Cache-Control: no-cache',
+    '',
+  ].join('\n');
 }
 
 export function mcpClientMetadataPlugin(environment) {
@@ -66,7 +96,7 @@ export function mcpClientMetadataPlugin(environment) {
           return;
         }
         // As in deployment: the panel never starts here, so it cannot read or send the code.
-        if (path === MCP_MOBILE_CALLBACK_PATH) request.url = `${MCP_MOBILE_CALLBACK_PATH}.html`;
+        if (path === MCP_MOBILE_CALLBACK_PATH || path === MCP_WEB_CALLBACK_PATH) request.url = `${path}.html`;
         next();
       });
     },

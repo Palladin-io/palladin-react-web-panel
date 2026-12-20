@@ -1,3 +1,4 @@
+import { isMcpHeaderName } from '../../../shared/mcp-connector/headers'
 import { mcpServerHost } from '../../../shared/crypto/mcp-server'
 
 export interface McpHeader { name: string; value: string }
@@ -20,12 +21,11 @@ export interface McpInput {
 }
 
 const KEY_HEADERS = new Set(['x-api-key', 'api-key', 'x-auth-token', 'x-access-token', 'private-token', 'x-goog-api-key'])
-const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
-// Set by the transport itself, never by a pasted configuration.
-const TRANSPORT_HEADER = /^(host|accept|cookie|connection|transfer-encoding|origin|content-.*|mcp-.*)$/i
 const PLACEHOLDER = /\$\{[^}]*\}/
 
 /** Reads a URL or an `mcpServers` / `servers` configuration on this device; nothing of it is sent or logged. */
+export { isMcpHeaderName }
+
 export function parseMcpInput(raw: string): McpInput {
   const text = raw.trim()
   if (!text.startsWith('{')) return collect([[null, { url: text }]])
@@ -109,10 +109,6 @@ export function defaultMcpServerName(host: string): string {
   const labels = host.split('.').filter((label) => label !== 'mcp' && label !== 'www')
   const base = labels.length > 1 ? labels[labels.length - 2] : labels[0] ?? host
   return base.charAt(0).toUpperCase() + base.slice(1)
-}
-
-export function isMcpHeaderName(name: string): boolean {
-  return HEADER_NAME.test(name) && !TRANSPORT_HEADER.test(name)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
