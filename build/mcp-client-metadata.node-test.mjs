@@ -83,12 +83,24 @@ test('the connector serves only the panel, on an origin of its own', () => {
   assert.equal(mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_CONNECTOR_ORIGIN: '' }), null);
   assert.deepEqual(mcpConnectorConfiguration(environment), {
     connectorOrigin: 'https://connector.example.test', panelOrigin: 'https://panel.example.test',
-    clientMetadataUrl: environment.PALLADIN_MCP_CLIENT_ID_URL, clientName: 'Example',
+    clientMetadataUrl: environment.PALLADIN_MCP_CLIENT_ID_URL, clientName: 'Example', tunnelUrl: null,
   });
   assert.throws(() => mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_CONNECTOR_ORIGIN: 'https://panel.example.test' }));
-  const headers = mcpConnectorHeaders({ panelOrigin: 'https://panel.example.test' });
+  const headers = mcpConnectorHeaders({ panelOrigin: 'https://panel.example.test', tunnelUrl: null });
   assert.match(headers, /frame-ancestors https:\/\/panel\.example\.test;/);
   assert.match(headers, /default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:;/);
+});
+
+test('with a blind tunnel the connector reaches only the tunnel origin', () => {
+  const tunnel = { ...environment, PALLADIN_MCP_TUNNEL_URL: 'wss://tunnel.example.test/v1' };
+  assert.equal(mcpConnectorConfiguration(tunnel).tunnelUrl, 'wss://tunnel.example.test/v1');
+  const headers = mcpConnectorHeaders(mcpConnectorConfiguration(tunnel));
+  assert.match(headers, /connect-src 'self' wss:\/\/tunnel\.example\.test;/);
+  assert.doesNotMatch(headers, /connect-src[^;]*https:/);
+  assert.equal(mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_TUNNEL_URL: 'ws://127.0.0.1:8787/v1' }).tunnelUrl, 'ws://127.0.0.1:8787/v1');
+  for (const value of ['https://tunnel.example.test/v1', 'ws://tunnel.example.test/v1', 'wss://tunnel.example.test/', 'wss://user@tunnel.example.test/v1', 'wss://tunnel.example.test/v1?x=1']) {
+    assert.throws(() => mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_TUNNEL_URL: value }), value);
+  }
 });
 
 test('the web sign-in window only hands the answer to the panel and drops it, never the SPA', async () => {

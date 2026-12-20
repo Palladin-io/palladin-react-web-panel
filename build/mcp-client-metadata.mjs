@@ -62,14 +62,35 @@ export function mcpConnectorConfiguration(environment) {
   const panelOrigin = new URL(metadata.client_id).origin;
   const connectorOrigin = new URL(connector).origin;
   if (connectorOrigin === panelOrigin) throw new Error('The MCP connector needs an origin of its own');
-  return { connectorOrigin, panelOrigin, clientMetadataUrl: metadata.client_id, clientName: metadata.client_name };
+  const tunnelUrl = mcpTunnelUrl(environment.PALLADIN_MCP_TUNNEL_URL?.trim() ?? '');
+  return { connectorOrigin, panelOrigin, clientMetadataUrl: metadata.client_id, clientName: metadata.client_name, tunnelUrl };
 }
 
-/** The connector's headers: it may contact any `https:` server, but only the panel may frame it. */
-export function mcpConnectorHeaders({ panelOrigin }) {
+/**
+ * The blind tunnel endpoint (contract CVT-865 §14), or null without one: `wss://<host>/v1`, or `ws:` on a loopback
+ * host for local development only.
+ */
+function mcpTunnelUrl(value) {
+  if (!value) return null;
+  let url;
+  try { url = new URL(value); } catch { url = null; }
+  const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!url || !(url.protocol === 'wss:' || (url.protocol === 'ws:' && loopback)) || url.username || url.password
+    || url.search || url.hash || url.pathname !== '/v1') {
+    throw new Error('PALLADIN_MCP_TUNNEL_URL must be wss://<host>/v1');
+  }
+  return url.href;
+}
+
+/**
+ * The connector's headers: only the panel may frame it. With a tunnel it reaches nothing but the tunnel's exact
+ * origin; without one it may contact any `https:` server directly, where CORS allows.
+ */
+export function mcpConnectorHeaders({ panelOrigin, tunnelUrl }) {
+  const upstream = tunnelUrl ? new URL(tunnelUrl).origin : 'https:';
   return [
     '/*',
-    `  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; frame-ancestors ${panelOrigin}; base-uri 'none'; form-action 'none'`,
+    `  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ${upstream}; frame-ancestors ${panelOrigin}; base-uri 'none'; form-action 'none'`,
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: no-referrer',
     '  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload',

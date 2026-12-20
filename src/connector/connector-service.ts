@@ -15,7 +15,7 @@ import { listUpstreamTools, probeUpstream } from './upstream/tools-list'
 const SIGN_IN_LIFETIME_MS = 10 * 60_000
 
 export interface McpConnectorDeps {
-  /** Every request to an MCP or authorization server goes through here; a blind tunnel replaces it later. */
+  /** Every request to an MCP or authorization server goes through here: the blind tunnel where one is configured. */
   fetch: typeof fetch
   panelOrigin: string
   clientMetadataUrl: string | null
