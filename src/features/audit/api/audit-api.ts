@@ -230,6 +230,23 @@ export async function getOrgAuditLogs(
   return projectAuditLogPage(raw)
 }
 
+export type GetAgentAuditLogsParams = Pick<GetOrgAuditLogsParams, 'eventType' | 'from' | 'to' | 'cursor' | 'pageSize'>
+
+/**
+ * One Agent's log (`GET /api/agents/{id}/audit-logs`): readable by its owner, guardians and administrators without
+ * AuditView. Narrower than the org log, so it filters only by event type and dates.
+ */
+export async function getAgentAuditLogs(agentId: string, params: GetAgentAuditLogsParams = {}): Promise<AuditLogPage> {
+  const searchParams = new URLSearchParams()
+  if (params.eventType) searchParams.set('eventType', params.eventType)
+  if (params.from) searchParams.set('from', dateParamToInstant(params.from, false))
+  if (params.to) searchParams.set('to', dateParamToInstant(params.to, true))
+  if (params.cursor) searchParams.set('cursor', params.cursor)
+  if (params.pageSize) searchParams.set('pageSize', String(params.pageSize))
+  const raw = await api.get(`api/agents/${encodeURIComponent(agentId)}/audit-logs`, { searchParams }).json<AuditLogPage>()
+  return projectAuditLogPage(raw)
+}
+
 export interface AuditExportStatus {
   jobId: string
   status: string

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '../../../shared/components/scroll-area'
-import { PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
+import { canUseAgents, PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
 import { useAuthStore } from '../../auth'
 import { filterAuditLogs } from '../audit-log-filter'
 import { csvParam } from '../filter-params'
 import { useAuditLogPresentation } from '../use-audit-log-presentation'
-import { useOrgAuditLogs } from '../use-org-audit-logs'
+import { useAgentAuditLogs } from '../use-org-audit-logs'
 import { AuditFilterBar, type AuditFilterState } from './audit-filter-bar'
 import { AuditLogList } from './audit-log-list'
 
@@ -24,19 +24,20 @@ const EMPTY_FILTER: AuditFilterState = {
   to: '',
 }
 
-/** Keep Agent scope server-side while presentation/search use authorized local labels. */
+/**
+ * Keep Agent scope server-side while presentation/search use authorized local labels. The Agent's own log is open to
+ * its owner and guardians without AuditView; it filters people and Vaults on the loaded rows.
+ */
 export function AgentLogsTab({ agentId }: AgentLogsTabProps) {
   const { t } = useTranslation()
   const permissions = useAuthStore((state) => state.permissions)
-  const canView = (permissions & PERMISSION_AUDIT_VIEW) !== 0
+  const canView = (permissions & PERMISSION_AUDIT_VIEW) !== 0 || canUseAgents(permissions)
   const [filter, setFilter] = useState<AuditFilterState>(EMPTY_FILTER)
 
-  const logs = useOrgAuditLogs(
+  const logs = useAgentAuditLogs(
+    agentId,
     {
-      agentId,
       eventType: csvParam(filter.eventType),
-      userId: csvParam(filter.userId),
-      vaultId: csvParam(filter.vaultId),
       from: filter.from || undefined,
       to: filter.to || undefined,
     },
@@ -44,8 +45,10 @@ export function AgentLogsTab({ agentId }: AgentLogsTabProps) {
   )
 
   const allItems = useMemo(
-    () => (logs.data?.pages ?? []).flatMap((page) => page.items),
-    [logs.data],
+    () => (logs.data?.pages ?? []).flatMap((page) => page.items)
+      .filter((item) => (filter.userId.length === 0 || filter.userId.includes(item.userId ?? ''))
+        && (filter.vaultId.length === 0 || filter.vaultId.includes(item.vaultId ?? ''))),
+    [logs.data, filter.userId, filter.vaultId],
   )
   const presentation = useAuditLogPresentation(allItems, { enabled: canView })
   const {
