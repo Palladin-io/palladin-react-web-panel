@@ -143,8 +143,7 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
     setExtensionPrepared(true)
     setExtensionUncertain(result !== 'pending')
   }
-  // Extensions save a received passkey only from CVT-863.
-  const extensionReady = received && !saved && extensionStatus === 'ready' && reception.snapshot?.entryType !== 'passkey'
+  const extensionReady = received && !saved && extensionStatus === 'ready'
   const canContinueAccount = !!onContinueToAccount && !canSave
   const hasAction = available && ((reception.phase === 'welcome' && !reception.busy)
     || (reception.phase === 'verification' && supported)
