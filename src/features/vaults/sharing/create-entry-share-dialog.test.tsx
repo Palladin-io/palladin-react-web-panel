@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreateEntryShareDialog } from './create-entry-share-dialog'
 import { sharingScope, sharingSource } from './sharing-test-fixtures'
+import { passkeySecret } from '../vault-test-fixtures'
 
 const mocks = vi.hoisted(() => ({ hook: vi.fn(), submit: vi.fn(), success: vi.fn(), error: vi.fn() }))
 vi.mock('./use-share-creation', () => ({ useShareCreation: mocks.hook }))
@@ -43,6 +44,16 @@ describe('Create sharing dialog', () => {
     expect(screen.getByText(/Shares the entire entry/)).toBeInTheDocument()
     expect(screen.queryByText('Choose the fields to share')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create sharing link' })).toBeEnabled()
+  })
+
+  it('shares a whole passkey with one warning that the recipient keeps a copy of the key', async () => {
+    mocks.hook.mockReturnValue({ ...mocks.hook(), source: passkeySecret(-7) })
+    mount()
+    expect(screen.getByText('Copy of the key')).toBeVisible()
+    expect(screen.getByText('The recipient gets a copy of the key. To remove their access, delete the passkey on the site.')).toBeVisible()
+    expect(screen.queryByText(/Shares the entire entry/)).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Create sharing link' }))
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce())
   })
 
   it('submits whole-entry sharing with opt-in first receipt and no field IDs', async () => {

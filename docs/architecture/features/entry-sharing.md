@@ -61,6 +61,17 @@ there is no field-selection UI. An unsupported field blocks the complete share
 rather than silently producing a partial copy. Source Agent policies and refs
 remain outside the copy contract.
 
+A passkey (CVT-861, crypto 0.26.0) is shared whole: every `passkey.*` field,
+including the PKCS#8 private key as a concealed field. The recipient's copy is the
+same key, so revoking the link does not take it back; the create dialog says this
+in one `DangerZone` beside its buttons, and cutting everyone off means deleting the
+passkey on the site. The receiver page shows only the rows of the Entry detail
+(service, account, signature, created, private key) and copies the key as a
+one-passkey CXF file (`toCxfPasskeyJson`); the other passkey fields travel only to
+the saved copy, which `entryShareCopySecret` builds with `passkeyFromEntryShare`.
+The extension save path is hidden for a passkey until the extension supports it
+(CVT-863).
+
 ### Owner-approved creation layout checkpoint (2026-09-21)
 
 The form defaults to anyone with the link, no additional protection, 24 hours,
@@ -91,7 +102,7 @@ The encrypted JSON schema is `palladin.entry-share.v1`:
 }
 ```
 
-Types are `key`, `credential`, `script`, `creditCard`. Field types are `text`,
+Types are `key`, `credential`, `script`, `creditCard`, `passkey`. Field types are `text`,
 `multiline`, `concealed`, `totp`; values are strings, with TOTP represented as an
 `otpauth://totp/` URI containing the selected seed, never a transient generated code.
 Native IDs retain their canonical names, custom IDs retain `custom:` identifiers.

@@ -11,6 +11,8 @@ import { toMemberSecret } from '../../shared/crypto/entry-draft'
 import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2, type PasskeyContentV1 } from '@palladin/crypto'
 import type { AgentFieldAccess } from '../../shared/crypto/entry-draft'
 import type { CanonicalEntryDetail } from './api/vault-api'
+import { sharingScope, sharingTestAccessToken } from './sharing/sharing-test-fixtures'
+import { PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -363,13 +365,23 @@ describe('EntryDetailPage — DetailsTab', () => {
       canonicalRefetchMock.mockResolvedValue({ data: KEY_ENTRY })
     })
 
-    it.each(['details', 'sharing'] as const)('opens its details from the %s URL, with an Agents tab but no sharing', async (initialTab) => {
-      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" initialTab={initialTab} />, { wrapper })
+    it('opens its details with every tab', async () => {
+      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
       expect(await screen.findByText('login.example.com')).toBeInTheDocument()
       expect(screen.getByText('first')).toBeInTheDocument()
       expect(screen.queryByText('fixture-private-key')).not.toBeInTheDocument()
-      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'Agents', 'History', 'Logs'])
-      expect(screen.queryByRole('button', { name: /share|password/i })).not.toBeInTheDocument()
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'Sharing', 'Agents', 'History', 'Logs'])
+      expect(screen.queryByRole('button', { name: /password/i })).not.toBeInTheDocument()
+    })
+
+    it('offers a sharing link from its details and Sharing tab', async () => {
+      const user = userEvent.setup()
+      useAuthStore.setState({ accessToken: sharingTestAccessToken(), permissions: PERMISSION_VAULT_MANAGE })
+      useVaultMock.mockReturnValue({ isPending: false, isError: false, data: { ...VAULT, organizationId: sharingScope.organizationId } })
+      render(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
+      expect(await screen.findByRole('button', { name: 'Share entry' })).toBeInTheDocument()
+      await user.click(screen.getByRole('tab', { name: 'Sharing' }))
+      expect(await screen.findByRole('button', { name: 'Create sharing link' })).toBeInTheDocument()
     })
 
     it('saves only name, description and notes', async () => {

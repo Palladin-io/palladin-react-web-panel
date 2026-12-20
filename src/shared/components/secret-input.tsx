@@ -24,6 +24,8 @@ export interface SecretInputProps {
   onBlur?: () => void
   /** Render a copy-to-clipboard button that copies the value without revealing it. */
   copyable?: boolean
+  /** What the copy button puts on the clipboard when it differs from the shown value. */
+  copyValue?: string
   /** Accessible label for the copy button (e.g. "Copy password"). */
   copyLabel?: string
   copyFeedback?: boolean
@@ -46,7 +48,7 @@ const PADDING_FOR_ACTION_COUNT: Record<number, string> = {
 export function SecretInput({
   id, label, labelClassName, value, onChange, shown, onToggleShown,
   placeholder, disabled, readOnly, monospace, autoComplete = 'off', error, onBlur,
-  borderClass, copyable, copyLabel, copyFeedback, clearCopiedSecret = true, trailingAction, onGenerate, appearance = 'input',
+  borderClass, copyable, copyValue, copyLabel, copyFeedback, clearCopiedSecret = true, trailingAction, onGenerate, appearance = 'input',
 }: SecretInputProps) {
   const { t } = useTranslation()
   const actionCount = 1 + (copyable ? 1 : 0) + (onGenerate ? 1 : 0) + (trailingAction ? 1 : 0)
@@ -99,7 +101,7 @@ export function SecretInput({
         />
         <div className={display ? 'flex shrink-0 items-center gap-0.5' : 'absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5'}>
           {onGenerate ? <PasswordGeneratorPopover onUse={onGenerate} disabled={disabled} /> : null}
-          {copyable ? <CopyButton value={value} label={copyLabel} secret={clearCopiedSecret} feedback={copyFeedback} /> : null}
+          {copyable ? <CopyButton value={copyValue ?? value} label={copyLabel} secret={clearCopiedSecret} feedback={copyFeedback} /> : null}
           <button
             type="button"
             onClick={onToggleShown}
