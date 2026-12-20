@@ -112,8 +112,17 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 
 - Adding a server (`CreateMcpEntryModal`, its own form behind the shared type selector) reads the address or a pasted
-  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's) and
-  continues in the extension, because the panel's CSP allows no connection to an arbitrary server. `mcp-extension-handover.ts`
+  configuration on this device (`mcp-config-input.ts`, checked against the contract's cases; the host rule is the core's). With a
+  connector configured, **Connect** connects the server from the browser (`mcp/connect/`): the panel's CSP stays as it is,
+  and every request to the MCP and authorization server runs in the connector, a page on its own origin (`src/connector/`,
+  built by `npm run build:connector`) framed hidden and sandboxed. The panel talks to it only over a `MessagePort` it posted to
+  the exact origin, with a closed set of operations (`shared/mcp-connector/protocol.ts`); the connector holds no Vault key.
+  The sign-in window opens in the click on this origin (`/oauth/mcp/web-callback`), drops its opener, goes to the provider
+  and returns here; its answer reaches the panel over a `BroadcastChannel` of this origin and the connector checks address,
+  `state` and `iss` and exchanges the code (PKCE). Tokens stay in the connector until the save takes them and seals them at
+  once (`save-connected-mcp-server.ts`); an unsaved sign-in is revoked when the dialog closes. A key is tested with `tools/list`
+  before the server and a new Key Entry are created. A server the connector cannot reach (CORS or network), and every server
+  without a connector, continues in the extension. `mcp-extension-handover.ts`
   is the only sender of `palladin.mcp.handover.v1`: an address and a name for a new server, opaque IDs for a saved one. Headers
   and keys of a pasted configuration are never sent; the form lists the headers to enter again.
 - **Reconnect** in Details uses the same handover. Without the extension both show its store page and the CLI command.

@@ -48,6 +48,8 @@ export async function createMcpServer(vaultId: string, server: NewMcpObjects & {
   entry: CanonicalEntryEnvelopes & { vaultId: string; entryId: string; deliveryPolicy: 'callOnly' }
   /** The existing Key Entry of a server with an API key. */
   keyEntryId?: string
+  /** A new Key Entry for the key the member typed, created with the server. */
+  keyEntry?: CanonicalEntryEnvelopes & { vaultId: string; entryId: string; deliveryPolicy: 'standard' }
 }): Promise<void> {
   await api.post(`api/vaults/${vaultId}/mcp-servers`, { json: server })
 }
