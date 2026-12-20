@@ -135,6 +135,12 @@ jobs:
       VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.STAGING_VITE_FIREBASE_MESSAGING_SENDER_ID }}
       VITE_FIREBASE_APP_ID: ${{ vars.STAGING_VITE_FIREBASE_APP_ID }}
       VITE_FIREBASE_VAPID_KEY: ${{ vars.STAGING_VITE_FIREBASE_VAPID_KEY }}
+      # MCP client metadata and the connector origin; all empty publishes no document and keeps Connect off.
+      PALLADIN_MCP_CLIENT_ID_URL: ${{ vars.STAGING_MCP_CLIENT_ID_URL }}
+      PALLADIN_MCP_CLIENT_NAME: ${{ vars.STAGING_MCP_CLIENT_NAME }}
+      PALLADIN_MCP_CONNECTOR_ORIGIN: ${{ vars.STAGING_MCP_CONNECTOR_ORIGIN }}
+      PALLADIN_MCP_EXTENSION_REDIRECTS: ${{ vars.STAGING_MCP_EXTENSION_REDIRECTS }}
+      PALLADIN_MCP_MOBILE_REDIRECT: ${{ vars.STAGING_MCP_MOBILE_REDIRECT }}
 
     steps:
       - name: Checkout the tested source
@@ -402,3 +408,176 @@ jobs:
             "https://panel.palladin.io/login?source=$SOURCE_SHA"
           grep -qi '^content-type:.*text/html' "$headers"
           grep -qi '^x-content-type-options:.*nosniff' "$headers"
+
+  attest-mcp-connector:
+    name: Build and attest the MCP connector
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_MCP_CONNECTOR_ORIGIN != ''
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Required for GitHub artifact provenance attestations.
+      attestations: write # Required to publish attestations for this repository.
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+      PALLADIN_MCP_CLIENT_ID_URL: ${{ vars.STAGING_MCP_CLIENT_ID_URL }}
+      PALLADIN_MCP_CLIENT_NAME: ${{ vars.STAGING_MCP_CLIENT_NAME }}
+      PALLADIN_MCP_CONNECTOR_ORIGIN: ${{ vars.STAGING_MCP_CONNECTOR_ORIGIN }}
+      PALLADIN_MCP_EXTENSION_REDIRECTS: ${{ vars.STAGING_MCP_EXTENSION_REDIRECTS }}
+      PALLADIN_MCP_MOBILE_REDIRECT: ${{ vars.STAGING_MCP_MOBILE_REDIRECT }}
+
+    steps:
+      - name: Checkout the tested source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the tested connector
+        run: |
+          set -euo pipefail
+          if [[ "$PALLADIN_MCP_CONNECTOR_ORIGIN" != 'https://connect.palladin.io' \
+            || "$PALLADIN_MCP_CLIENT_ID_URL" != 'https://panel.palladin.io/oauth/mcp/client.json' ]]; then
+            echo 'The connector must serve the preproduction panel from connect.palladin.io.' >&2
+            exit 1
+          fi
+          npm ci
+          npm run build:connector -- --mode staging
+          grep -Fq "frame-ancestors https://panel.palladin.io;" dist-connector/_headers
+          jq -n --arg sourceSha "$SOURCE_SHA" '{schemaVersion: 1, sourceSha: $sourceSha}' \
+            > dist-connector/deploy-metadata.json
+          release="$RUNNER_TEMP/connector-release"
+          mkdir -p "$release"
+          artifact="palladin-mcp-connector-$SOURCE_SHA.tar.gz"
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            -czf "$release/$artifact" -C dist-connector .
+          (cd "$release" && sha256sum "$artifact" > SHA256SUMS-connector)
+
+      - name: Attest the connector bundle
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4.1.1
+        with:
+          subject-path: ${{ runner.temp }}/connector-release/palladin-mcp-connector-${{ env.SOURCE_SHA }}.tar.gz
+
+      - name: Retain the connector release
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: connector-release-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/connector-release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy-mcp-connector:
+    name: Deploy the MCP connector to Netlify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_MCP_CONNECTOR_ORIGIN != ''
+    needs: [test, attest-mcp-connector]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://connect.palladin.io
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+      NETLIFY_SITE_ID: ${{ vars.NETLIFY_CONNECTOR_SITE_ID }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+
+    steps:
+      - name: Require Netlify deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in NETLIFY_SITE_ID NETLIFY_AUTH_TOKEN; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "Missing required Netlify configuration: $key" >&2
+              exit 1
+            fi
+          done
+
+      - name: Download the attested connector release
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: connector-release-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/connector-release
+
+      - name: Verify and unpack the connector release
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/connector-release"
+          (cd "$release" && sha256sum --check --strict SHA256SUMS-connector)
+          mkdir -p "$RUNNER_TEMP/connector-dist"
+          tar -xzf "$release/palladin-mcp-connector-$SOURCE_SHA.tar.gz" -C "$RUNNER_TEMP/connector-dist"
+          jq -e --arg sourceSha "$SOURCE_SHA" '.sourceSha == $sourceSha' \
+            "$RUNNER_TEMP/connector-dist/deploy-metadata.json" >/dev/null
+          test -f "$RUNNER_TEMP/connector-dist/index.html"
+          grep -Fq "frame-ancestors https://panel.palladin.io;" "$RUNNER_TEMP/connector-dist/_headers"
+
+      - name: Publish the verified connector atomically
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/palladin-mcp-connector.zip"
+          response="$RUNNER_TEMP/netlify-deploy.json"
+          (cd "$RUNNER_TEMP/connector-dist" && zip -q -r "$archive" .)
+          status_code="$(curl --silent --show-error \
+            --output "$response" \
+            --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            --header 'Content-Type: application/zip' \
+            --data-binary "@$archive" \
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys?title=$SOURCE_SHA")"
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "Netlify rejected the deploy with HTTP $status_code." >&2
+            exit 1
+          fi
+          deploy_id="$(jq -er '.id' "$response")"
+          deploy_url="$(jq -er '.deploy_ssl_url // .ssl_url // .url' "$response")"
+          state="$(jq -er '.state' "$response")"
+          for _ in {1..60}; do
+            case "$state" in
+              ready) break ;;
+              error)
+                echo 'Netlify reported a failed deploy.' >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
+            curl --fail --silent --show-error \
+              --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+              --output "$response" \
+              "https://api.netlify.com/api/v1/deploys/$deploy_id"
+            state="$(jq -er '.state' "$response")"
+          done
+          if [[ "$state" != 'ready' ]]; then
+            echo 'Timed out waiting for Netlify to publish the deploy.' >&2
+            exit 1
+          fi
+          echo "deploy_url=$deploy_url" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-test the deployed connector and its frame policy
+        shell: bash
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.deploy_url }}
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/connector-metadata.json"
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 5 --retry-all-errors --retry-max-time 180 \
+            --output "$output" \
+            "$DEPLOY_URL/deploy-metadata.json?source=$SOURCE_SHA"
+          jq -e --arg sourceSha "$SOURCE_SHA" '.sourceSha == $sourceSha' "$output" >/dev/null
+          headers="$RUNNER_TEMP/connector-headers.txt"
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 5 --retry-all-errors --retry-max-time 180 \
+            --dump-header "$headers" --output /dev/null \
+            "$DEPLOY_URL/?source=$SOURCE_SHA"
+          grep -qi "^content-security-policy:.*frame-ancestors https://panel.palladin.io;" "$headers"
+          grep -qi "^content-security-policy:.*connect-src 'self' https:;" "$headers"

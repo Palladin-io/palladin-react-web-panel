@@ -57,10 +57,11 @@ test('Netlify rewrites only exact association URLs before the SPA fallback', asy
   const { readFile } = await import('node:fs/promises');
   const redirects = (await readFile(new URL('../public/_redirects', import.meta.url), 'utf8'))
     .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  assert.deepEqual(redirects.slice(0, 4), [
+  assert.deepEqual(redirects.slice(0, 5), [
     '/.well-known/apple-app-site-association /well-known/apple-app-site-association 200!',
     '/.well-known/assetlinks.json /well-known/assetlinks.json 200!',
     '/oauth/mcp/callback /oauth/mcp/callback.html 200!',
+    '/oauth/mcp/web-callback /oauth/mcp/web-callback.html 200!',
     '/* /index.html 200',
   ]);
 });

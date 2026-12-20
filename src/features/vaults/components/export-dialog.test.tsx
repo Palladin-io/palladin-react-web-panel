@@ -74,6 +74,10 @@ describe('ExportDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /csv/i }))
     expect(leftOut).toHaveTextContent(/out2$/)
     expect(screen.getByText('Passkeys left out of CSV').parentElement).toHaveTextContent(/CSV1$/)
+    // CXF holds only logins and passkeys.
+    await userEvent.click(screen.getByRole('button', { name: /cxf/i }))
+    expect(screen.getByText('Passkeys in the file').parentElement).toHaveTextContent(/file1$/)
+    expect(screen.getByText('Entries CXF cannot hold left out').parentElement).toHaveTextContent(/out3$/)
     useMemberSyncStore.getState().clear()
   })
 

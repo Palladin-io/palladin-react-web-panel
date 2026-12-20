@@ -58,6 +58,18 @@ the Netlify credential:
   project and `STAGING_VITE_POSTHOG_HOST=https://eu.i.posthog.com`;
 - optional `STAGING_VITE_PUBLIC_ASSET_URL` and
   `STAGING_VITE_FIREBASE_*` values.
+- MCP sign-in: `STAGING_MCP_CLIENT_ID_URL=https://panel.palladin.io/oauth/mcp/client.json`,
+  `STAGING_MCP_CLIENT_NAME`, `STAGING_MCP_CONNECTOR_ORIGIN=https://connect.palladin.io` and the optional
+  `STAGING_MCP_EXTENSION_REDIRECTS` and `STAGING_MCP_MOBILE_REDIRECT`. They become the `PALLADIN_MCP_*` build values
+  of `build/mcp-client-metadata.mjs`; all empty publishes no client document and keeps Connect off.
+
+### MCP connector
+
+With `STAGING_MCP_CONNECTOR_ORIGIN` set, the same workflow builds the connector page (`npm run build:connector`),
+attests it and deploys it to its own Netlify site, never from the panel's bundle. The deploy job checks the release
+checksum, the source revision and that the connector may be framed only by `https://panel.palladin.io`. It needs the
+environment variable `NETLIFY_CONNECTOR_SITE_ID` next to `NETLIFY_SITE_ID`; the token is shared. The site has no
+build of its own and serves `connect.palladin.io` once its DNS record points to it.
 
 Client analytics stays disabled when its release flag is empty or `false`.
 A `true` flag requires both a nonempty project key and the exact EU capture host;
