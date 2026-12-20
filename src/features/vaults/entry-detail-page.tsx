@@ -381,7 +381,6 @@ function DetailBody({
     revision: entry.currentRevision, keyVersion: entry.currentKeyVersion,
   }
   const tabAction = activeTab === 'agents' ? agentAction
-    : entry.type === ENTRY_TYPE_PASSKEY ? undefined
     : activeTab === 'sharing' ? <EntryShareAction scope={sharingScope} />
       : activeTab === 'details' ? <EntryShareAction scope={sharingScope} iconOnly /> : undefined
 
@@ -1414,8 +1413,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--cv-divider)] pt-4">
-          {entry.type === ENTRY_TYPE_PASSKEY ? null : <EntryShareAction scope={{ organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
-            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} footer />}
+          <EntryShareAction scope={{ organizationId: vault.organizationId, vaultId: vault.id, entryId: entry.id,
+            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} footer />
           <div className="ml-auto flex items-center gap-2">
             <Button variant="subtle" size="sm" onClick={handleCancelEdit} disabled={isSaving || !!decryptError}>
               {t('vault.cancel')}

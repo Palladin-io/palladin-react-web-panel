@@ -186,9 +186,9 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
                 .then((secret) => copySecret(secret, entry.type, t))
                 .catch(() => toast.error(t('vault.entries.copyFailed')))
             }}
-          />
+          /></>}
           {organizationId ? <EntryShareAction iconOnly scope={{ organizationId, vaultId, entryId: entry.id,
-            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} /> : null}</>}
+            revision: entry.currentRevision, keyVersion: entry.currentKeyVersion }} /> : null}
           {entry.urlDomain ? (
             <RowAction
               icon="open_in_new"
