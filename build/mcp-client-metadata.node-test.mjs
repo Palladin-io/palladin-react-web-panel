@@ -98,7 +98,7 @@ test('with a blind tunnel the connector reaches only the tunnel origin', () => {
   assert.match(headers, /connect-src 'self' wss:\/\/tunnel\.example\.test;/);
   assert.doesNotMatch(headers, /connect-src[^;]*https:/);
   assert.equal(mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_TUNNEL_URL: 'ws://127.0.0.1:8787/v1' }).tunnelUrl, 'ws://127.0.0.1:8787/v1');
-  for (const value of ['https://tunnel.example.test/v1', 'ws://tunnel.example.test/v1', 'wss://tunnel.example.test/', 'wss://user@tunnel.example.test/v1', 'wss://tunnel.example.test/v1?x=1']) {
+  for (const value of ['https://tunnel.example.test/v1', 'ws://tunnel.example.test/v1', 'wss://tunnel.example.test/', 'wss://user@tunnel.example.test/v1', 'wss://tunnel.example.test/v1?x=1', 'wss://*.example.test/v1', 'wss://*/v1', 'wss://tunnel.*.test/v1']) {
     assert.throws(() => mcpConnectorConfiguration({ ...environment, PALLADIN_MCP_TUNNEL_URL: value }), value);
   }
 });

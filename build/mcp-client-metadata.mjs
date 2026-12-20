@@ -75,7 +75,9 @@ function mcpTunnelUrl(value) {
   let url;
   try { url = new URL(value); } catch { url = null; }
   const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (!url || !(url.protocol === 'wss:' || (url.protocol === 'ws:' && loopback)) || url.username || url.password
+  // A CSP source with a wildcard host would allow more than the tunnel; only one exact host name passes.
+  const exactHost = url && (url.hostname === '[::1]' || /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(url.hostname));
+  if (!url || !exactHost || !(url.protocol === 'wss:' || (url.protocol === 'ws:' && loopback)) || url.username || url.password
     || url.search || url.hash || url.pathname !== '/v1') {
     throw new Error('PALLADIN_MCP_TUNNEL_URL must be wss://<host>/v1');
   }
