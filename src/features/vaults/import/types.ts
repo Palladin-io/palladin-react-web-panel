@@ -1,5 +1,7 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
 import type { McpServerConfig } from '../../../shared/crypto/mcp-create'
+import type { PasskeySkipReason } from '../../../shared/crypto/passkey-import'
+import type { ImportedPasskey } from './passkey'
 import type { CustomField, ENTRY_TYPE_MCP, EntryType, ScriptInterpreter, ScriptRef } from '../types'
 
 /**
@@ -28,6 +30,7 @@ export type ImportFormat =
   | 'roboform-csv'
   | 'protonpass-json'
   | 'palladin-json'
+  | 'cxf-json'
   | 'palladin-csv'
   | 'manual'
 
@@ -69,6 +72,7 @@ export interface ParsedEntry {
   interpreter?: ScriptInterpreter
   execution?: ScriptExecutionMetadataV1
   refs?: ScriptRef[]
+  passkey?: ImportedPasskey
 }
 
 /** An MCP server from a Palladin JSON file. One that cannot be saved stays in the list, so the result can name it. */
@@ -84,6 +88,8 @@ export type ImportableEntry = ParsedEntry | ParsedMcpEntry
 export interface SkippedTally {
   count: number
   reasons: Record<string, number>
+  /** Passkeys that cannot be imported, named one by one so none disappears silently. */
+  passkeys?: { label: string; reason: PasskeySkipReason }[]
 }
 
 /**

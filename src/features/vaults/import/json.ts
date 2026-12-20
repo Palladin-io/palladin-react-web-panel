@@ -1,5 +1,6 @@
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, isGenericEntryType, normalizeEntryType } from '../types'
 import type { RawEntry } from './normalize'
+import { bitwardenPasskeys, cxfPasskey, palladinPasskey } from './passkey'
 import type { ImportFormat } from './types'
 
 /**
@@ -32,15 +33,19 @@ const bitwarden: JsonProfile = {
     (Array.isArray(data.folders) || Array.isArray(data.collections)),
   extract: (data) => {
     if (!isObject(data) || !Array.isArray(data.items)) return []
-    return data.items.map((item): RawEntry => {
-      if (!isObject(item)) return {}
+    return data.items.flatMap((item): RawEntry[] => {
+      if (!isObject(item)) return [{}]
       const login = isObject(item.login) ? item.login : undefined
       const uris = login && Array.isArray(login.uris) ? login.uris : []
       const firstUri = uris.length > 0 && isObject(uris[0]) ? str(uris[0].uri) : undefined
-      // type 1 = login; note/card/identity have no login block, so username /
-      // password / totp stay undefined and the row is dropped downstream for
-      // lack of secret material — no explicit type check needed.
-      return {
+      // A login with passkeys imports as the login and one passkey Entry per passkey; a login that
+      // holds only passkeys imports as the passkeys. Notes, cards and identities have no login block,
+      // so the row is dropped downstream for lack of secret material.
+      const passkeys = bitwardenPasskeys(str(item.name), login?.fido2Credentials)
+      if (passkeys.length > 0 && !str(login?.password) && !str(login?.totp)) {
+        return passkeys.map((passkey) => ({ ...passkey, notes: str(item.notes) }))
+      }
+      return [{
         type: ENTRY_TYPE_CREDENTIAL,
         label: str(item.name),
         username: login ? str(login.username) : undefined,
@@ -48,7 +53,7 @@ const bitwarden: JsonProfile = {
         url: firstUri,
         notes: str(item.notes),
         totp: login ? str(login.totp) : undefined,
-      }
+      }, ...passkeys]
     })
   },
 }
@@ -188,6 +193,10 @@ function findOnePasswordTotp(sections: unknown): string | undefined {
   return undefined
 }
 
+function lifecycleState(entry: Record<string, unknown>): RawEntry['state'] {
+  return entry.state === 'archived' || entry.state === 'deleted' ? entry.state : undefined
+}
+
 function isHiddenFromAgents(entry: Record<string, unknown>): boolean {
   if (typeof entry.discoverable === 'boolean') return !entry.discoverable
   // Exports made before the `discoverable` field.
@@ -215,7 +224,7 @@ const palladin: JsonProfile = {
         if (!isObject(entry)) continue
         const type = normalizeEntryType(entry.type)
         out.push({
-          ...(type === ENTRY_TYPE_MCP ? { type, mcp: entry } : !isGenericEntryType(type) || type === ENTRY_TYPE_PASSKEY ? { unsupported: 'unsupportedType' } : { type }),
+          ...(type === ENTRY_TYPE_MCP ? { type, mcp: entry } : !isGenericEntryType(type) ? { unsupported: 'unsupportedType' } : { type }),
           sourceId: str(entry.id),
           label: str(entry.name),
           username: str(entry.username),
@@ -236,9 +245,67 @@ const palladin: JsonProfile = {
           interpreter: str(entry.interpreter),
           execution: entry.execution,
           refs: entry.refs,
-          state: entry.state === 'archived' || entry.state === 'deleted' ? entry.state : undefined,
+          state: lifecycleState(entry),
           historical: entry.historical === true,
+          ...(type === ENTRY_TYPE_PASSKEY ? palladinPasskey(entry) : {}),
         })
+      }
+    }
+    return out
+  },
+}
+
+// ── FIDO CXF 1.0 (JSON) ────────────────────────────────────────────────────
+// { version:{ major:1 }, exporterRpId, accounts:[{ items:[{ title, creationAt, scope:{ urls },
+//   credentials:[{ type:'basic-auth', username:{ value }, password:{ value } } | { type:'totp', secret }
+//   | { type:'note', content:{ value } } | { type:'passkey', credentialId, rpId, key, … }] }] }] }
+// Passkeys become their own Entries next to the login of the same item.
+function fieldValue(field: unknown): string | undefined {
+  return isObject(field) ? str(field.value) : undefined
+}
+
+function cxfTotp(credential: Record<string, unknown>, label: string | undefined): string | undefined {
+  const secret = str(credential.secret)
+  if (!secret) return undefined
+  const params = new URLSearchParams({ secret })
+  for (const key of ['issuer', 'algorithm', 'digits', 'period'] as const) {
+    const value = credential[key]
+    if (typeof value !== 'string' && typeof value !== 'number') continue
+    params.set(key, key === 'algorithm' ? String(value).toUpperCase() : String(value))
+  }
+  return `otpauth://totp/${encodeURIComponent(str(credential.username) ?? label ?? 'Imported')}?${params}`
+}
+
+const cxf: JsonProfile = {
+  id: 'cxf-json',
+  detect: (data) =>
+    isObject(data) && isObject(data.version) && data.version.major === 1 && Array.isArray(data.accounts),
+  extract: (data) => {
+    if (!isObject(data) || !Array.isArray(data.accounts)) return []
+    const out: RawEntry[] = []
+    for (const account of data.accounts) {
+      if (!isObject(account) || !Array.isArray(account.items)) continue
+      for (const item of account.items) {
+        if (!isObject(item)) continue
+        const label = str(item.title)
+        const credentials = Array.isArray(item.credentials) ? item.credentials.filter(isObject) : []
+        const urls = isObject(item.scope) && Array.isArray(item.scope.urls) ? item.scope.urls : []
+        const login: RawEntry = { type: ENTRY_TYPE_CREDENTIAL, label, url: str(urls[0]) }
+        const passkeys: RawEntry[] = []
+        for (const credential of credentials) {
+          if (credential.type === 'basic-auth') {
+            login.username = fieldValue(credential.username)
+            login.password = fieldValue(credential.password)
+          } else if (credential.type === 'totp') {
+            login.totp = cxfTotp(credential, label)
+          } else if (credential.type === 'note') {
+            login.notes = fieldValue(credential.content)
+          } else if (credential.type === 'passkey') {
+            passkeys.push(cxfPasskey(label, credential, item.creationAt))
+          }
+        }
+        if (passkeys.length === 0 || login.password || login.totp) out.push(login, ...passkeys)
+        else out.push(...passkeys.map((passkey) => ({ ...passkey, notes: login.notes })))
       }
     }
     return out
@@ -248,6 +315,7 @@ const palladin: JsonProfile = {
 /** Ordered most-specific first — Proton's object-shaped `vaults` before the rest. */
 export const JSON_PROFILES: JsonProfile[] = [
   palladin,
+  cxf,
   protonpass,
   bitwarden,
   keeper,

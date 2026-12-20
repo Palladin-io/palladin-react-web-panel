@@ -1,5 +1,6 @@
 import type { ScriptExecutionMetadataV1 } from '@palladin/crypto'
 import type { McpServerConfig } from '../../../shared/crypto/mcp-create'
+import type { ImportedPasskey } from '../import/passkey'
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_MCP, type CustomField, type EntryType, type ScriptRef } from '../types'
 
 /**
@@ -37,6 +38,8 @@ export interface ExportEntry {
   refs?: ScriptRef[]
   /** MCP servers only; the reference to a Key or sign-in Entry outside the file is left out. */
   mcp?: McpServerConfig
+  /** Passkeys only (JSON): every stored field, so a Palladin import restores the same passkey. */
+  passkey?: ImportedPasskey
   folder?: string
   state?: 'active' | 'archived' | 'deleted'
   revision?: string
@@ -157,6 +160,7 @@ export function toPalladinJson(vaults: ExportVault[]): string {
         interpreter: entry.interpreter,
         execution: entry.execution,
         refs: entry.refs,
+        passkey: entry.passkey,
         ...(entry.mcp ? { ...withExportedReferences(entry.mcp, exportedIds), discoverable: entry.discoverable } : {}),
         customFields: entry.customFields,
         discoverable: entry.discoverable,

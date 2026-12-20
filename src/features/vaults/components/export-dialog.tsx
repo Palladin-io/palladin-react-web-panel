@@ -10,7 +10,7 @@ import { analytics } from '../../../shared/lib/analytics'
 import { downloadBytesFile } from '../../../shared/lib/download-file'
 import { exportAudit } from '../api/vault-api'
 import { useMemberSyncStore } from '../sync/member-sync-store'
-import { countLeftOutEntries, useExportEntries, type ExportFormat } from '../use-export-entries'
+import { countExportScope, useExportEntries, type ExportFormat } from '../use-export-entries'
 
 export interface ExportDialogProps {
   open: boolean
@@ -42,8 +42,8 @@ function ExportDialogBody({
   const abortRef = useRef<AbortController | null>(null)
   const isBusy = exportMutation.isPending
   const syncedVaults = useMemberSyncStore((state) => state.vaults)
-  const leftOutCount = useMemo(
-    () => countLeftOutEntries(syncedVaults, { vaults, format, includeArchived, includeDeleted }),
+  const { passkeys, leftOut } = useMemo(
+    () => countExportScope(syncedVaults, { vaults, format, includeArchived, includeDeleted }),
     [format, includeArchived, includeDeleted, syncedVaults, vaults],
   )
 
@@ -149,8 +149,15 @@ function ExportDialogBody({
           <ScopeOption checked={includeHistory} onChange={setIncludeHistory} label={t('vault.export.includeHistory')} />
         </fieldset>
 
-        {leftOutCount > 0 ? (
-          <ReadCard><ReadRow label={t('vault.export.unsupportedSkipped')}>{leftOutCount}</ReadRow></ReadCard>
+        {passkeys + leftOut > 0 ? (
+          <ReadCard>
+            {passkeys > 0 ? (
+              <ReadRow label={t(format === 'csv' ? 'vault.export.passkeysSkipped' : 'vault.export.passkeysIncluded')}>
+                {passkeys}
+              </ReadRow>
+            ) : null}
+            {leftOut > 0 ? <ReadRow label={t('vault.export.unsupportedSkipped')}>{leftOut}</ReadRow> : null}
+          </ReadCard>
         ) : null}
 
         <WarningZone title={t('vault.export.warningTitle')}>
