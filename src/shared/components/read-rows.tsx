@@ -56,9 +56,11 @@ export function ReadValueRow({ label, value, copyLabel, multiline }: {
   )
 }
 
-export function ReadSecretRow({ label, value, copyLabel, monospace, display, onShownChange }: {
+export function ReadSecretRow({ label, value, copyValue, copyLabel, monospace, display, onShownChange }: {
   label: string
   value: string
+  /** What the copy button puts on the clipboard when it differs from the shown value. */
+  copyValue?: string
   copyLabel?: string
   monospace?: boolean
   display?: (shown: boolean) => string
@@ -79,7 +81,7 @@ export function ReadSecretRow({ label, value, copyLabel, monospace, display, onS
       >
         <Icon name={shown ? 'visibility_off' : 'visibility'} size={16} />
       </button>
-      <CopyButton value={value} label={copyLabel} secret />
+      <CopyButton value={copyValue ?? value} label={copyLabel} secret />
     </>}>
       <span className={`block break-all ${monospace || !shown ? 'font-mono tracking-wide' : ''}`}>{text}</span>
     </ReadRow>

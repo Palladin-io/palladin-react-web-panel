@@ -728,7 +728,7 @@
   "vault.entries.passkey.signaturePostQuantum": "Post-quantum (ML-DSA-65)",
   "vault.entries.passkey.created": "Created",
   "vault.entries.passkey.privateKey": "Private key",
-  "vault.entries.passkey.copyPrivateKey": "Copy private key",
+  "vault.entries.passkey.copyPasskey": "Copy passkey",
   "vault.entries.passkey.privateKeyWarning": "Anyone with this key can sign in to this account.",
   "vault.entries.notesPlaceholder": "Optional notes…",
   "vault.entries.addNotes": "Add notes",
