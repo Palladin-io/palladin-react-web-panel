@@ -78,3 +78,13 @@ export interface McpConnectorRequest<K extends McpConnectorOperation = McpConnec
 export type McpConnectorResponse =
   | { id: number; ok: true; result: unknown }
   | { id: number; ok: false; failure: McpConnectorFailure }
+
+/**
+ * The connector asks the panel for a blind tunnel ticket for one host (contract CVT-865 §14.6). Only the panel holds
+ * the Palladin session; it decides, computes the host commitment and keeps the backend from learning the host.
+ */
+export interface McpTunnelTicketAsk { kind: 'tunnel-ticket'; id: number; host: string }
+
+export type McpTunnelTicketAnswer =
+  | { kind: 'tunnel-ticket'; id: number; ticket: string; nonce: string }
+  | { kind: 'tunnel-ticket'; id: number; refused: true }

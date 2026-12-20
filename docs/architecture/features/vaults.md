@@ -121,8 +121,14 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   and returns here; its answer reaches the panel over a `BroadcastChannel` of this origin and the connector checks address,
   `state` and `iss` and exchanges the code (PKCE). Tokens stay in the connector until the save takes them and seals them at
   once (`save-connected-mcp-server.ts`); an unsaved sign-in is revoked when the dialog closes. A key is tested with `tools/list`
-  before the server and a new Key Entry are created. A server the connector cannot reach (CORS or network), and every server
-  without a connector, continues in the extension. `mcp-extension-handover.ts`
+  before the server and a new Key Entry are created. With `PALLADIN_MCP_TUNNEL_URL` the connector reaches servers only through
+  the blind tunnel (contract CVT-865 §14): `@palladin/crypto/mcp-tunnel` ends TLS 1.3 in the connector and the tunnel forwards
+  ciphertext, so servers without CORS connect too. The connector's CSP then allows only the tunnel's `wss:` origin; the
+  panel's CSP is unchanged. For every tunnel connection the connector asks the panel over the port for a ticket
+  (`mcp-tunnel-tickets.ts`): only during an operation the panel started, for its server and at most three other hosts
+  (resource metadata, authorization server), at most sixteen per operation. The panel computes the host commitment in
+  `shared/crypto/mcp-tunnel.ts` and sends only it to `POST api/mcp-tunnel/tickets`. A server the connector cannot reach,
+  and every server without a connector, continues in the extension. `mcp-extension-handover.ts`
   is the only sender of `palladin.mcp.handover.v1`: an address and a name for a new server, opaque IDs for a saved one. Headers
   and keys of a pasted configuration are never sent; the form lists the headers to enter again.
 - **Reconnect** in Details uses the same handover. Without the extension both show its store page and the CLI command.
