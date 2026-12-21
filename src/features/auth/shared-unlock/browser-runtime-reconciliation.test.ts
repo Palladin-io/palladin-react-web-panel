@@ -73,16 +73,17 @@ it.each([false, true])('resumes a stalled extension handoff on the Secret Key st
   const peerId = 'C'.repeat(42) + 'A', generation = 'D'.repeat(42) + 'A', attemptId = 'E'.repeat(42) + 'A'
   emit({ attemptId: peerId, payload: { kind: 'state', stateId: peerId, accountId: scope.accountId, status: 'unlocked', generation,
     source: { organizationId: baseline.context.organizationId } } })
-  const first = sent.find(message => message.payload.kind === 'state')!
+  // The initial preference read may already have superseded the first state.
+  const initial = sent.filter(message => message.payload.kind === 'state').at(-1)!
   // The extension selected a link, but its source preparation stopped before an offer.
-  emit({ attemptId: peerId, payload: { kind: 'link', accountId: scope.accountId, linkId: previousId, webStateId: first.attemptId, extensionStateId: peerId } })
+  emit({ attemptId: peerId, payload: { kind: 'link', accountId: scope.accountId, linkId: previousId, webStateId: initial.attemptId, extensionStateId: peerId } })
   await vi.waitFor(() => expect(sent.some(message => message.payload.kind === 'link-selected')).toBe(true))
   sent.length = 0
   render(createElement(SecretKeyRequiredStep, { accountId: scope.accountId, onBack: vi.fn(), onSecretKeyStored: vi.fn() }))
   await vi.waitFor(() => expect(sent.filter(message => message.payload.kind === 'state')).toHaveLength(1))
   const own = sent.filter(message => message.payload.kind === 'state').at(-1)!
   if (own.payload.kind !== 'state') throw new Error('Missing own state')
-  expect(own.attemptId).not.toBe(first.attemptId)
+  expect(own.attemptId).not.toBe(initial.attemptId)
   expect(own.payload.status).toBe(tokenless ? 'signed-out' : 'locked')
   emit({ attemptId: peerId, payload: { kind: 'link', accountId: scope.accountId, linkId: baseline.context.linkId, webStateId: own.attemptId, extensionStateId: peerId } })
   await vi.waitFor(() => expect(sent.some(message => message.payload.kind === 'link-selected')).toBe(true))
