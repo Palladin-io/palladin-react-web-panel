@@ -101,3 +101,14 @@ existing own authenticated API read with its nonce, route/`assertCurrent`
 checks and the one-read-per-second guard. SignalR connects only while the Vault
 is unlocked, which is when lock propagation matters; a locked document relies on
 peer browser hints, visibility and the backstop.
+
+### Missing device Secret Key
+
+Both password sign-in (signed out) and password unlock (locked) can reach the
+phone / Emergency Kit step. Entering that step requests fresh negotiation once
+on the existing shared-unlock channel: the manual attempt may have interrupted
+the previous exchange without changing the advertised session status. The
+pending account only restricts receiver selection; it is not proof of identity.
+The normal verified handoff issues an independent browser session and installs
+in-memory handles, without transferring or saving a device Secret Key. An
+unlocked extension without a live sharing authorization cannot supply it.
