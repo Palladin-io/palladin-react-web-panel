@@ -8,7 +8,7 @@ import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { FeedbackSlot } from '../../../shared/components/form-field'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { WarningZone } from '../../../shared/components/warning-zone'
-import { AGENT_STATUS_ACTIVE, getAgent, useAgents } from '../../agents'
+import { AGENT_STATUS_ACTIVE, getAgent, useAgents, useGuardianship, useVaultAgentVisibility } from '../../agents'
 import { useVaults } from '../../vaults/use-vaults'
 import { ScriptAgentKeyUpgradeRequiredError } from '../../vaults/signing-key-migration/vault-signing-key-migration'
 import { ungrantableEntryType, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
@@ -431,6 +431,9 @@ function AgentPicker({
 
   const agents = useAgents()
   const vaultGrants = useOrgGrants({ vaultId })
+  // Only an owner or guardian grants up front, and only in a Vault the Agent sees; the backend enforces both.
+  const visibility = useVaultAgentVisibility(vaultId)
+  const visibleTo = useMemo(() => new Set((visibility.data ?? []).filter((item) => item.visible).map((item) => item.agentId)), [visibility.data])
 
   const covered = useMemo(() => {
     const items = vaultGrants.data?.items ?? []
@@ -446,10 +449,10 @@ function AgentPicker({
     const q = query.trim().toLowerCase()
     if (entryId && entryType === null) return []
     return (agents.data ?? [])
-      .filter((a) => a.status === AGENT_STATUS_ACTIVE && !covered.has(a.agentId))
+      .filter((a) => a.status === AGENT_STATUS_ACTIVE && !covered.has(a.agentId) && visibleTo.has(a.agentId))
       .filter((a) => !q || (a.name ?? '').toLowerCase().includes(q))
       .map((a) => ({ id: a.agentId, label: a.name ?? a.agentId }))
-  }, [agents.data, covered, entryId, entryType, query])
+  }, [agents.data, covered, entryId, entryType, query, visibleTo])
 
   return (
     <EntityCombobox
@@ -566,14 +569,15 @@ function VaultPicker({
 
   const vaults = useVaults()
   const covered = useMemo(() => vaultsCoveredByAgent(agentGrants), [agentGrants])
+  const visible = useVisibleVaultIds(agentId)
 
   const options = useMemo<ComboboxOption[]>(() => {
     const q = query.trim().toLowerCase()
     return (vaults.data?.vaults ?? [])
-      .filter((v) => !covered.has(v.id))
+      .filter((v) => !covered.has(v.id) && visible.has(v.id))
       .filter((v) => !q || v.name.toLowerCase().includes(q))
       .map((v) => ({ id: v.id, label: v.name }))
-  }, [vaults.data, covered, query])
+  }, [vaults.data, covered, query, visible])
 
   return (
     <EntityCombobox
@@ -619,12 +623,14 @@ function CrossVaultEntryPicker({
   const entries = useLocalEntrySearch(trimmed, 20, 'label', trimmed.length >= 2)
 
   const coverage = useMemo(() => entryCoverageByAgent(agentGrants), [agentGrants])
+  const visible = useVisibleVaultIds(agentId)
   const canGrantMcp = useAuthStore((state) => canManageMcpAccess(state.permissions))
 
   const options = useMemo<ComboboxOption[]>(() => {
     return entries
       .filter(
         (e) =>
+          visible.has(e.vaultId) &&
           e.type !== ENTRY_TYPE_CREDIT_CARD &&
           ((e.type === ENTRY_TYPE_MCP && canGrantMcp) || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
@@ -635,7 +641,7 @@ function CrossVaultEntryPicker({
               : coverage.fullCoveredVaultIds.has(e.vaultId)),
       )
       .map((e) => ({ id: e.id, label: e.label, sublabel: e.vaultName }))
-  }, [canGrantMcp, entries, coverage])
+  }, [canGrantMcp, entries, coverage, visible])
 
   // Track vaultId for the selected entry so we can build the subject.
   const entryCoordinates = useMemo(() => {
@@ -678,4 +684,10 @@ function CrossVaultEntryPicker({
       }}
     />
   )
+}
+
+/** Vaults the Agent sees, among the caller's; an empty set while the guardianship loads. */
+function useVisibleVaultIds(agentId: string): Set<string> {
+  const guardianship = useGuardianship(agentId)
+  return useMemo(() => new Set((guardianship.data?.myVaults ?? []).filter((vault) => vault.visible).map((vault) => vault.vaultId)), [guardianship.data])
 }

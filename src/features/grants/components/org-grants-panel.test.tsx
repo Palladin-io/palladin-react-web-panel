@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
+import { PERMISSION_AGENT_OWN, PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { useMemberSyncStore } from '../../vaults/sync/member-sync-store'
 import { useLocatedOrgGrant, useOrgGrants } from '../use-org-grants'
 import { formatGrantDate } from './grant-format'
@@ -85,6 +85,20 @@ describe('OrgGrantsPanel footer actions', () => {
       isError: false,
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useOrgGrants>)
+  })
+
+  it('lists an Agent\'s accesses for its owner or guardian without GrantManage, but no other scope', () => {
+    authState.permissions = PERMISSION_AGENT_OWN
+    mockOrgGrants.mockReturnValue({
+      data: { items: [expiredGrant], nextCursor: null }, isPending: false, isError: false, refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useOrgGrants>)
+    const { unmount } = render(<OrgGrantsPanel agentId="agent-1" />)
+    expect(mockOrgGrants).toHaveBeenCalledWith({ agentId: 'agent-1' }, true)
+    expect(screen.getByText('Deploy token')).toBeInTheDocument()
+    unmount()
+
+    render(<OrgGrantsPanel vaultId="vault-1" />)
+    expect(mockOrgGrants).toHaveBeenCalledWith({ vaultId: 'vault-1' }, false)
   })
 
   it('selects and scrolls to the grant opened from an Inbox deep link', () => {

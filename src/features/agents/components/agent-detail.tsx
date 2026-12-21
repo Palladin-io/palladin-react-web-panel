@@ -20,7 +20,11 @@ import {
   type AgentType,
 } from '../api/agents-api'
 import { GrantAccessDialog } from '../../grants'
-import { useAgentPermissions } from '../use-agents'
+import { GuardiansActions, GuardiansTab } from '../guardians/guardians-tab'
+import { PeopleDialog } from '../guardians/people-dialog'
+import { useAgentRole } from '../guardians/use-guardian-data'
+import { useGuardianship } from '../guardians/use-guardianship'
+import { AgentVaultsTab, ShowVaultsButton } from '../guardians/visible-vaults'
 import { AgentApprovalRequiresUnlockError, useApproveAgent } from '../use-approve-agent'
 import { useDeactivateAgent } from '../use-deactivate-agent'
 import { useReactivateAgent } from '../use-reactivate-agent'
@@ -42,11 +46,13 @@ import { ApproveAgentDialog } from './approve-agent-dialog'
 // Tab types
 // ---------------------------------------------------------------------------
 
-type AgentDetailTab = 'details' | 'grants' | 'logs'
+type AgentDetailTab = 'details' | 'guardians' | 'grants' | 'vaults' | 'logs'
 
-const AGENT_TABS: { id: AgentDetailTab; labelKey: string; requiresActive?: boolean }[] = [
+const AGENT_TABS: { id: AgentDetailTab; labelKey: string; requiresActive?: boolean; requiresEnrolled?: boolean }[] = [
   { id: 'details', labelKey: 'agents.tabDetails' },
+  { id: 'guardians', labelKey: 'guardians.tab', requiresEnrolled: true },
   { id: 'grants', labelKey: 'agents.tabGrants', requiresActive: true },
+  { id: 'vaults', labelKey: 'guardians.visibleVaults', requiresActive: true },
   { id: 'logs', labelKey: 'agents.tabLogs' },
 ]
 
@@ -65,7 +71,8 @@ export interface AgentDetailProps {
  */
 export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
   const { t } = useTranslation()
-  const { canManage } = useAgentPermissions()
+  const guardianship = useGuardianship(agent.agentId, agent.status !== AGENT_STATUS_PENDING)
+  const role = useAgentRole(agent, guardianship.data)
   const approve = useApproveAgent()
   const deactivate = useDeactivateAgent()
   const reactivate = useReactivateAgent()
@@ -77,15 +84,16 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
   const [approveOpen, setApproveOpen] = useState(false)
   const [deactivateOpen, setDeactivateOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [assignOwnerOpen, setAssignOwnerOpen] = useState(false)
   const [addAccessOpen, setAddAccessOpen] = useState(false)
 
   const name = agentDisplayName(agent, t('agents.unnamed'))
   const isAgentActive = agent.status === AGENT_STATUS_ACTIVE
-  const canEdit = canManage && isAgentActive
-  const tabs = AGENT_TABS.map(({ id, labelKey, requiresActive }) => ({
+  const canEdit = role.administers && isAgentActive
+  const tabs = AGENT_TABS.map(({ id, labelKey, requiresActive, requiresEnrolled }) => ({
     id,
     label: t(labelKey),
-    disabled: Boolean(requiresActive && !isAgentActive),
+    disabled: Boolean((requiresActive && !isAgentActive) || (requiresEnrolled && agent.status === AGENT_STATUS_PENDING)),
   }))
 
   const handleConfirmApprove = (input: {
@@ -159,9 +167,11 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
           onChange={setActiveTab}
           ariaLabel={t('agents.tabsLabel')}
           wide
-          actions={activeTab === 'grants' ? (
-            <AddButton onClick={() => setAddAccessOpen(true)} label={t('agents.addAccess')} />
-          ) : undefined}
+          actions={activeTab === 'guardians' ? <GuardiansActions agent={agent} />
+            : activeTab === 'vaults' ? <ShowVaultsButton agent={agent} />
+            : activeTab === 'grants' && role.guards ? (
+              <AddButton onClick={() => setAddAccessOpen(true)} label={t('agents.addAccess')} />
+            ) : undefined}
         />
 
         {/* ── Details tab ─────────────────────────────────────────────────── */}
@@ -236,7 +246,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
 
           {/* Action zones */}
           <div className="mt-3.5 flex flex-col gap-3">
-            {agent.status === AGENT_STATUS_PENDING ? (
+            {agent.status === AGENT_STATUS_PENDING && role.admin ? (
               <ActionZone
                 tone="positive"
                 title={t('agents.approveZone')}
@@ -255,7 +265,7 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
               />
             ) : null}
 
-            {agent.status === AGENT_STATUS_ACTIVE ? (
+            {agent.status === AGENT_STATUS_ACTIVE && (role.guards || role.admin) ? (
               <ActionZone
                 tone="danger"
                 title={t('agents.deactivate')}
@@ -273,12 +283,16 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
               />
             ) : null}
 
-            {agent.status === AGENT_STATUS_DEACTIVATED ? (
+            {agent.status === AGENT_STATUS_DEACTIVATED && role.administers ? (
               <ActionZone
                 tone="positive"
                 title={t('agents.reactivateZone')}
-                hint={t('agents.reactivateHint')}
-                action={
+                hint={t(role.ownerless ? 'guardians.ownerless' : 'agents.reactivateHint')}
+                action={role.ownerless ? (
+                  <Button variant="positive" size="sm" icon="person_add" onClick={() => setAssignOwnerOpen(true)} disabled={!guardianship.data}>
+                    {t('guardians.assignOwner')}
+                  </Button>
+                ) : (
                   <Button
                     variant="positive"
                     size="sm"
@@ -288,11 +302,11 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
                   >
                     {reactivate.isPending ? t('agents.reactivating') : t('agents.reactivate')}
                   </Button>
-                }
+                )}
               />
             ) : null}
 
-            {agent.status === AGENT_STATUS_DEACTIVATED ? (
+            {agent.status === AGENT_STATUS_DEACTIVATED && role.administers ? (
               <ActionZone
                 tone="danger"
                 title={t('agents.delete')}
@@ -317,6 +331,8 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
       {/* ── Grants tab ──────────────────────────────────────────────────────
           Reuses the exact Approvals org-grants panel, filtered to this agent —
           one component, two locations. */}
+        {activeTab === 'guardians' ? <ScrollArea><GuardiansTab agent={agent} /></ScrollArea> : null}
+        {activeTab === 'vaults' ? <ScrollArea><AgentVaultsTab agent={agent} /></ScrollArea> : null}
         {activeTab === 'grants' ? (
           <ScrollArea>
             <OrgGrantsPanel agentId={agent.agentId} />
@@ -356,6 +372,10 @@ export function AgentDetail({ agent, renderLogs }: AgentDetailProps) {
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteOpen(false)}
       />
+
+      {assignOwnerOpen && guardianship.data ? (
+        <PeopleDialog agent={agent} guardianship={guardianship.data} kind="transfer" onClose={() => setAssignOwnerOpen(false)} />
+      ) : null}
 
       {addAccessOpen && (
         <GrantAccessDialog

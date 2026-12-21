@@ -16,10 +16,12 @@ export interface AgentApprovalDetails {
 }
 
 /** Who is being approved: the same identity card and read rows as the Agent submission review. */
-export function AgentApprovalSummary({ avatar, name, type, details }: {
+export function AgentApprovalSummary({ avatar, name, type, owner, details }: {
   avatar: ReactNode
   name: string
   type: string
+  /** The person the Agent will belong to. */
+  owner?: string
   details?: AgentApprovalDetails
 }) {
   const { t } = useTranslation()
@@ -37,6 +39,7 @@ export function AgentApprovalSummary({ avatar, name, type, details }: {
       </div>
       {details ? (
         <ReadCard>
+          {owner ? <ReadRow label={t('guardians.owner')}>{owner}</ReadRow> : null}
           <ReadRow label={details.hostnameLabel}><span className="break-words">{details.hostname || '—'}</span></ReadRow>
           <ReadRow label={details.ipLabel}><span className="break-words">{details.ip || '—'}</span></ReadRow>
           <ReadRow label={t('agents.pairing.publicKey')}><span className="break-words">{details.publicKey || '—'}</span></ReadRow>

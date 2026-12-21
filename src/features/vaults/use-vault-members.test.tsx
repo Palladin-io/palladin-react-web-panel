@@ -20,9 +20,9 @@ describe('useRequestMemberRemoval', () => {
     api.delete.mockResolvedValue(undefined)
     const { result } = renderHook(() => useRequestMemberRemoval('vault-1'), { wrapper })
 
-    await act(() => result.current.mutateAsync('member-1'))
+    await act(() => result.current.mutateAsync({ memberId: 'member-1', agentOwnerReassignments: [] }))
 
-    expect(api.delete).toHaveBeenCalledWith('api/organization/members/member-1')
+    expect(api.delete).toHaveBeenCalledWith('api/organization/members/member-1', { json: { agentOwnerReassignments: [] } })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: vaultMembersQueryKey('vault-1') })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ORGANIZATION_MEMBERS_QUERY_KEY })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: pendingRotationsQueryKey })

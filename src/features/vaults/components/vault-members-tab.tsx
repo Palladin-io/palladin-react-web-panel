@@ -17,7 +17,8 @@ import { useAuthStore } from '../../auth'
 import type { VaultMember } from '../api/vault-members-api'
 import { usePendingRotations } from '../use-pending-rotations'
 import { useRequestMemberRemoval, useVaultMembers } from '../use-vault-members'
-import { RemoveMemberDialog } from '../rotation/remove-member-dialog'
+import { RemoveMemberDialog, useRevocationFeedback } from '../../agents'
+import type { AgentOwnerReassignment } from '../rotation/rotation-api'
 import { useRotationStore } from '../rotation/rotation-store'
 import { useAccessRemovedPrompt } from '../rotation/use-key-rotation'
 
@@ -36,6 +37,7 @@ export function VaultMembersTab({
   const rotations = usePendingRotations(canView)
   const localStep = useRotationStore((state) => state.steps[vaultId])
   const promptRotation = useAccessRemovedPrompt()
+  const revocationFeedback = useRevocationFeedback()
   const removal = useRequestMemberRemoval(vaultId)
   const [selected, setSelected] = useState<VaultMember | null>(null)
   const [requestedIds, setRequestedIds] = useState<Set<string>>(() => new Set())
@@ -59,13 +61,15 @@ export function VaultMembersTab({
     ),
   })
 
-  const confirmRemoval = () => {
+  const confirmRemoval = async (agentOwnerReassignments: AgentOwnerReassignment[], revokedGrantCount: number) => {
     if (!selected) return
     const memberId = selected.memberId
-    removal.mutate(memberId, {
+    const baseline = await revocationFeedback.baseline(memberId)
+    removal.mutate({ memberId, agentOwnerReassignments }, {
       onSuccess: () => {
         setRequestedIds((current) => new Set(current).add(memberId))
         setSelected(null)
+        void revocationFeedback.report(revokedGrantCount, { principalId: memberId, baseline })
         void promptRotation('member', memberId, memberName(selected))
       },
       onError: () => toast.error(t('vault.members.removalError')),
@@ -160,7 +164,7 @@ export function VaultMembersTab({
           name={memberName(selected)}
           isPending={removal.isPending}
           onCancel={() => setSelected(null)}
-          onConfirm={confirmRemoval}
+          onConfirm={(reassignments, revokedGrantCount) => void confirmRemoval(reassignments, revokedGrantCount)}
         />
       ) : null}
     </section>

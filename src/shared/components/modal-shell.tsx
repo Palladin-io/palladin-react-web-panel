@@ -24,6 +24,7 @@ export interface ModalShellProps {
   trapFocus?: boolean
   /** Design-pixel max width before density scaling. Defaults to 480 (560 for forms). */
   width?: number
+  fill?: boolean
   children: ReactNode
 }
 
@@ -52,6 +53,7 @@ export function ModalShell({
   surfaceClassName,
   trapFocus = false,
   width = 480,
+  fill = false,
   children,
 }: ModalShellProps) {
   const close = useEffectEvent(() => onClose?.())
@@ -135,7 +137,7 @@ export function ModalShell({
       >
         {backdrop}
         <DialogSurface title={title} titleClassName={titleClassName} footer={footer}
-          footerClassName={footerClassName} onClose={onClose} width={width} className={`relative z-10 shadow-xl ${surfaceClassName ?? ''}`}>
+          footerClassName={footerClassName} onClose={onClose} width={width} fill={fill} className={`relative z-10 shadow-xl ${surfaceClassName ?? ''}`}>
           {children}
         </DialogSurface>
       </div>

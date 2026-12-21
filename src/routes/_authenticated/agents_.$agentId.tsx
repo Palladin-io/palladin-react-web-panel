@@ -3,15 +3,15 @@ import { AgentsPage } from '../../features/agents'
 import { AgentLogsTab } from '../../features/audit'
 import { useAuthStore } from '../../features/auth'
 import {
-  PERMISSION_AGENT_MANAGE,
   canPairAgent,
+  canUseAgents,
   PERMISSION_WRITE_API_KEY,
 } from '../../shared/lib/permissions'
 
 export const Route = createFileRoute('/_authenticated/agents_/$agentId')({
   beforeLoad: () => {
     const { permissions } = useAuthStore.getState()
-    if ((permissions & PERMISSION_AGENT_MANAGE) === 0) {
+    if (!canUseAgents(permissions)) {
       throw redirect({ to: '/vaults' })
     }
   },

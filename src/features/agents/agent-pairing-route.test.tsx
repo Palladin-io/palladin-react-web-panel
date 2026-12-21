@@ -35,7 +35,7 @@ describe('pairing route permission changes', () => {
     mocks.permissions = PERMISSION_AGENT_MANAGE | PERMISSION_READ_API_KEY | PERMISSION_WRITE_API_KEY
   })
 
-  it.each([PERMISSION_READ_API_KEY, PERMISSION_AGENT_MANAGE])('hides approval and redirects after permissions become insufficient (%s)', async (permissions) => {
+  it.each([PERMISSION_READ_API_KEY, 0])('hides approval and redirects after the Agents permissions are lost (%s)', async (permissions) => {
     const { rerender } = render(<Component />)
     expect(screen.getByText('Pairing approval')).toBeInTheDocument()
     mocks.permissions = permissions

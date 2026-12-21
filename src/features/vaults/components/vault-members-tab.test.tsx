@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render as renderBare, screen } from '@testing-library/react'
+import { act, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VaultMembersTab } from './vault-members-tab'
@@ -10,6 +10,7 @@ const memberHooks = vi.hoisted(() => ({
 }))
 const pendingRotations = vi.hoisted(() => vi.fn())
 const rotationStore = vi.hoisted(() => vi.fn())
+const revocationFeedback = vi.hoisted(() => ({ baseline: vi.fn(async () => new Map()), report: vi.fn() }))
 const toastMocks = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
 const promptRotation = vi.hoisted(() => vi.fn())
 
@@ -18,7 +19,15 @@ vi.mock('../use-pending-rotations', () => ({ usePendingRotations: pendingRotatio
 vi.mock('../rotation/rotation-store', () => ({
   useRotationStore: (selector: (state: { steps: Record<string, string> }) => unknown) => selector({ steps: rotationStore() }),
 }))
-vi.mock('../rotation/rotation-api', () => ({ getMemberRemovalPreflight: async () => ({ blockedByLastMember: false, lastMemberVaultCount: 0 }) }))
+// The removal dialog (Agents, revoked accesses) has its own tests; here it only confirms.
+vi.mock('../../agents', () => ({
+  RemoveMemberDialog: ({ name, onConfirm }: { name: string; onConfirm: (reassignments: never[], revoked: number) => void }) => (
+    <div role="dialog" aria-label={`Remove from organization: ${name}`}>
+      <button type="button" onClick={() => onConfirm([], 2)}>Remove from organization</button>
+    </div>
+  ),
+  useRevocationFeedback: () => revocationFeedback,
+}))
 vi.mock('../rotation/use-key-rotation', () => ({ useAccessRemovedPrompt: () => promptRotation }))
 vi.mock('sonner', () => ({ toast: toastMocks }))
 vi.mock('../../auth', () => ({
@@ -113,24 +122,23 @@ describe('VaultMembersTab', () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByText('Remove Alice Admin from the organization? Access will end immediately.')).toBeInTheDocument()
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Remove member' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
+    expect(screen.getByRole('dialog', { name: 'Remove from organization: Alice Admin' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
-    expect(mutate).toHaveBeenCalledWith(activeMember.memberId, expect.any(Object))
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith({ memberId: activeMember.memberId, agentOwnerReassignments: [] }, expect.any(Object)))
     const callbacks = mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(promptRotation).toHaveBeenCalledWith('member', activeMember.memberId, 'Alice Admin')
+    expect(revocationFeedback.report).toHaveBeenCalledWith(2, { principalId: activeMember.memberId, baseline: new Map() })
   })
 
   it('keeps the dialog open and reports a failed removal request', async () => {
     render(<VaultMembersTab vaultId="vault-1" memberCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Remove member' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }))
 
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
     const callbacks = mutate.mock.calls[0][1] as { onError: () => void }
     act(() => callbacks.onError())
     expect(screen.getByRole('dialog')).toBeInTheDocument()
