@@ -426,6 +426,8 @@ jobs:
       PALLADIN_MCP_CONNECTOR_ORIGIN: ${{ vars.STAGING_MCP_CONNECTOR_ORIGIN }}
       PALLADIN_MCP_EXTENSION_REDIRECTS: ${{ vars.STAGING_MCP_EXTENSION_REDIRECTS }}
       PALLADIN_MCP_MOBILE_REDIRECT: ${{ vars.STAGING_MCP_MOBILE_REDIRECT }}
+      # The blind tunnel (CVT-865 §14); with it the connector CSP allows only the tunnel origin.
+      PALLADIN_MCP_TUNNEL_URL: ${{ vars.STAGING_MCP_TUNNEL_URL }}
 
     steps:
       - name: Checkout the tested source
@@ -450,6 +452,9 @@ jobs:
           npm ci
           npm run build:connector -- --mode staging
           grep -Fq "frame-ancestors https://panel.palladin.io;" dist-connector/_headers
+          if [[ -n "$PALLADIN_MCP_TUNNEL_URL" ]]; then
+            grep -Fq "connect-src 'self' wss://tunnel.palladin.io;" dist-connector/_headers
+          fi
           jq -n --arg sourceSha "$SOURCE_SHA" '{schemaVersion: 1, sourceSha: $sourceSha}' \
             > dist-connector/deploy-metadata.json
           release="$RUNNER_TEMP/connector-release"
