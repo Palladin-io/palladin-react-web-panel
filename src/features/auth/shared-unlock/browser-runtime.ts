@@ -194,7 +194,10 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
       if (change.preference && current.authorization?.accountId === change.scope.accountId && current.sourceGeneration) {
         acceptSharedUnlockPreference(change.preference, current.sourceGeneration)
       }
-    } finally { coordinator.cancelPending(change.scope.accountId) }
+    } finally {
+      coordinator.cancelPending(change.scope.accountId,
+        change.preference?.sharedUnlockEnabled ? change.preference.revision : undefined)
+    }
   })
   const preferenceClient: SharedUnlockPreferenceMonitorClient = {
     nonce,

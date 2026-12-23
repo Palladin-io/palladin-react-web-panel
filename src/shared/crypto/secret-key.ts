@@ -1,5 +1,4 @@
 import {
-  declineSharedAccountSecret,
   deleteAccountSecretFromDevice,
   DeviceWrapperError,
   encodeEmergencyKitQr,
@@ -41,7 +40,7 @@ export async function storeDeviceSecretKey(accountId: string, secretKey: Uint8Ar
 
 /** Explicit removal: a failed delete must surface instead of reporting success. */
 export function deleteDeviceSecretKey(accountId: string): Promise<void> {
-  return declineSharedAccountSecret(accountId)
+  return deleteAccountSecretFromDevice(accountId)
 }
 
 /** Best effort cleanup after a failed recovery; storage errors are not actionable there. */

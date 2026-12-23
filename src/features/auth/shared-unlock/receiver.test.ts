@@ -1,5 +1,5 @@
-import 'fake-indexeddb/auto'
-import { deleteAccountSecretFromDevice, openAccountPrivateKeyHandle, fromBase64Url, wipe } from '@palladin/crypto'
+import { IDBFactory } from 'fake-indexeddb'
+import { openAccountPrivateKeyHandle, fromBase64Url, wipe } from '@palladin/crypto'
 import { deriveAccountIdentity } from '../../../shared/crypto/identity-kdf'
 import { deleteDeviceSecretKey, loadDeviceSecretKey, storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
 import { SharedUnlockPreferenceGate } from './preference-gate'
@@ -593,7 +593,7 @@ it('denies a root past the Web absolute ceiling as retired, so the coordinator d
 
 describe('optional extension device enrollment', () => {
   const accountId = baseline.context.accountId
-  afterEach(async () => { await deleteAccountSecretFromDevice(accountId) })
+  beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
   it.each(['accepted', 'declined', 'existing', 'revoked', 'changed', 'corrupt'])('%s', async mode => {
     const secret = await randomBytes(32)
     const previous = await randomBytes(32)

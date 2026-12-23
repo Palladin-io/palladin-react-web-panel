@@ -91,7 +91,7 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
       if (!participant) throw new Error('Missing device continuation')
       return participant.deviceReceipt()
     },
-    async installDevice(packet: string, accountId: string, assertInstalled: () => void) {
+    async installDevice(packet: string, accountId: string, assertInstalled: () => void, signal: AbortSignal) {
       check()
       if (!participant || accountId !== consumed?.context.accountId) throw new Error('Wrong device account')
       const secret = participant.openDevice(packet)
@@ -100,7 +100,7 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
           check()
           assertInstalled()
           if (!consumed || Date.now() >= consumed.context.expiresAtMs) throw new Error('Expired device transfer')
-        })
+        }, signal)
       } finally { wipe(secret) }
     },
     async commitProof() {

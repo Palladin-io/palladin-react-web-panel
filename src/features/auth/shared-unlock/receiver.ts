@@ -1,3 +1,4 @@
+import { combineAbortSignals } from '../../../shared/lib/combine-abort-signals'
 import type { SharedUnlockContext } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { SharedUnlockAuthorizationRetiredError } from './expiry-store'
@@ -94,7 +95,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     return cleanup ?? Promise.resolve()
   }
   const cancel = () => {
-    if (completed) return
+    if (completed) { abort.abort(); return }
     closed = true
     previous = null
     releaseListeners()
@@ -107,7 +108,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
   const unsubscribe = useAuthStore.subscribe((current, before) => {
     // The install action advances crypto generation itself; its final guard
     // distinguishes our publication from synchronous lock/logout/new login.
-    if (current.isVaultLocked && current.cryptoSessionGeneration !== before.cryptoSessionGeneration) cancel()
+    if (completed && (current.cryptoSessionGeneration !== installedGeneration || current.isVaultLocked
+      || current.userId !== binding.accountId)) abort.abort()
+    else if (current.isVaultLocked && current.cryptoSessionGeneration !== before.cryptoSessionGeneration) cancel()
   })
   releaseListeners = () => { clearTimeout(timeout); unsubscribe() }
   const wait = <T>(promise: Promise<T>): Promise<T> => new Promise((resolve, rejectWait) => {
@@ -225,7 +228,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
             assertOwnCurrent()
             const session = { apiUrl, userId: binding.accountId, sessionId: commit.session.sessionId,
               accessToken: commit.session.accessToken }
-            const signal = AbortSignal.timeout(4000)
+            const signal = combineAbortSignals([abort.signal, AbortSignal.timeout(4000)])
             const [preference, state] = await Promise.all([
               api.readPreference(session, signal), api.readSessionState(session, binding.linkId, signal),
             ])
@@ -233,7 +236,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
             if (!preference.sharedUnlockEnabled || preference.revision !== binding.preferenceRevision
               || state.action !== 'none' || !link || link.state !== 'active' || link.linkId !== binding.linkId
               || link.epoch !== binding.linkEpoch || link.lastInvalidationSequence >= commit.authorizationSequence) reject()
-            await receiver.installDevice(packet, binding.accountId, assertOwnCurrent)
+            await receiver.installDevice(packet, binding.accountId, assertOwnCurrent, signal)
           } else input.acknowledge(ack)
         } catch { /* Device enrollment is optional; the committed session is independent. */ }
         return result
