@@ -1,3 +1,9 @@
+import { queryClient } from '../../../shared/api/query-client'
+import { deviceSecretKeyStatus } from '../device-secret-key-status'
+import { IDBFactory } from 'fake-indexeddb'
+import { openAccountPrivateKeyHandle, fromBase64Url, wipe } from '@palladin/crypto'
+import { deriveAccountIdentity } from '../../../shared/crypto/identity-kdf'
+import { deleteDeviceSecretKey, loadDeviceSecretKey, storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
 import { SharedUnlockPreferenceGate } from './preference-gate'
 import { SharedUnlockReconnectStaging } from './reconnect-staging'
 import { SharedUnlockLinkStore } from './link-store'
@@ -44,7 +50,9 @@ async function verifyReceiverProof(publicKey: string, signature: string, message
 }
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }
 
-async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?: SharedUnlockReceiverRoute["publishWithLocalGuards"]; confirmLocalLink?: SharedUnlockReceiverRoute["confirmLocalLink"]; assertFreshAuthorization?: SharedUnlockReceiverRoute["assertFreshAuthorization"]; onInstalled?: SharedUnlockInstalled; pause?: 'consume' | 'commit'; transformConsume?: (op: SharedUnlockOperation) => SharedUnlockOperation;
+const descriptor = { profileId: baseline.keyContext.kdfProfileId, kdfSalt: baseline.keyContext.kdfSalt,
+  securityVersion: baseline.keyContext.securityVersion }
+async function setup(options: { device?: Uint8Array; unlockedAtMs?: number;  publishWithLocalGuards?: SharedUnlockReceiverRoute["publishWithLocalGuards"]; confirmLocalLink?: SharedUnlockReceiverRoute["confirmLocalLink"]; assertFreshAuthorization?: SharedUnlockReceiverRoute["assertFreshAuthorization"]; onInstalled?: SharedUnlockInstalled; pause?: 'consume' | 'commit'; transformConsume?: (op: SharedUnlockOperation) => SharedUnlockOperation;
   transformCommit?: (commit: SharedUnlockCommit) => SharedUnlockCommit; afterInstall?: () => void } = {}) {
   let current = true
   let checkedInstall = false
@@ -90,10 +98,13 @@ async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?:
   const receiver = await beginSharedUnlockReceiver(route, api, options.onInstalled)
   cancels.push(receiver.cancel)
   const masterKey = await randomBytes(32)
+  const identity = options.device && await deriveAccountIdentity({ password: 'synthetic-only', accountId: original.accountId,
+    kdf: descriptor, accountSecret: options.device })
+  if (identity) cancels.push(() => { identity.masterKey.free(); wipe(identity.authCredential) })
   const member = await generateRecipientKeyPairHandle()
-  const source = await createSharedUnlockSourceOffer({ recipientPublicKey: receiver.publicKey, assertCurrent: () => {} })
+  const source = await createSharedUnlockSourceOffer({ deviceTransfer: !!identity, recipientPublicKey: receiver.publicKey, assertCurrent: () => {} })
   const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey),
-    encryptedPrivateKey: toBase64Url(sealAccountPrivateKey(member.privateKey, masterKeyHandle(masterKey), 'master-key')) }
+    encryptedPrivateKey: toBase64Url(sealAccountPrivateKey(member.privateKey, identity?.masterKey ?? masterKeyHandle(masterKey), 'master-key')) }
   const context = { ...original, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) }
   const operation: SharedUnlockOperation = { ...baseline, context, keyContext, recipientPublicKey: receiver.publicKey,
     kemCiphertext: source.kemCiphertext, recipientProofPublicKey: receiver.proofPublicKey,
@@ -102,9 +113,9 @@ async function setup(options: { unlockedAtMs?: number;  publishWithLocalGuards?:
   const participant = source.bind(context, operation.transcriptHash)
   cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0) })
   const ack = vi.fn()
-  const envelope = vi.fn(async () => { events.push('envelope'); return participant.seal(masterKeyHandle(masterKey)) })
+  const envelope = vi.fn(async () => { events.push('envelope'); return participant.seal(identity?.masterKey ?? masterKeyHandle(masterKey)) })
   const input = { operation, kemCiphertext: source.kemCiphertext, envelope, acknowledge: ack }
-  return { receiver, route, masterKey, member, input, operation, ownCommit, fetcher, ack, envelope, events,
+  return { receiver, participant, api, route, masterKey, member, input, operation, ownCommit, fetcher, ack, envelope, events,
     invalidate: () => { current = false }, pendingResponse }
 }
 
@@ -580,4 +591,49 @@ it('denies a root past the Web absolute ceiling as retired, so the coordinator d
   await expect(f.receiver.receive(f.input)).rejects.toBeInstanceOf(SharedUnlockAuthorizationRetiredError)
   expect(useAuthStore.getState().masterKey).toBeNull()
   expect(f.events).toEqual(['consume', 'envelope', 'commit', 'logout'])
+})
+
+describe('optional extension device enrollment', () => {
+  const accountId = baseline.context.accountId
+  beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
+  it.each(['accepted', 'declined', 'existing', 'revoked', 'changed', 'corrupt'])('%s', async mode => {
+    const secret = await randomBytes(32)
+    const previous = await randomBytes(32)
+    if (mode === 'existing') await storeDeviceSecretKey(accountId, previous)
+    const f = await setup({ device: secret })
+    const { context, keyContext } = f.operation
+    vi.spyOn(f.api, 'readPreference').mockResolvedValue({ sharedUnlockEnabled: mode !== 'revoked', revision: context.preferenceRevision })
+    vi.spyOn(f.api, 'readSessionState').mockResolvedValue({ action: 'none', link: { linkId: context.linkId,
+      epoch: context.linkEpoch, state: 'active', revision: 1, lastInvalidationSequence: 0, lastLogoutSequence: 0 } })
+    let installed = false
+    const status = deviceSecretKeyStatus(accountId)
+    let before: boolean | undefined
+    const device = vi.fn(async (_ack, receipt: string) => {
+      if (mode === 'accepted') before = await queryClient.fetchQuery(status)
+      installed = !useAuthStore.getState().isVaultLocked && useAuthStore.getState().userId === accountId
+      const packet = f.participant.sealDevice(receipt, secret)
+      if (mode === 'declined') await deleteDeviceSecretKey(accountId)
+      if (mode === 'changed') f.invalidate()
+      return mode === 'corrupt' ? 'A'.repeat(96) : packet
+    })
+    await f.receiver.receive({ ...f.input, device })
+    if (mode === 'accepted') {
+      expect(before).toBe(false)
+      expect(await queryClient.fetchQuery(status)).toBe(true)
+    }
+    expect(installed).toBe(mode !== 'existing')
+    expect(useAuthStore.getState().isVaultLocked).toBe(false)
+    f.invalidate()
+    useAuthStore.getState().logout()
+    const local = await loadDeviceSecretKey(accountId)
+    if (mode !== 'accepted') {
+      expect(local).toEqual(mode === 'existing' ? previous : null)
+      return
+    }
+    const identity = await deriveAccountIdentity({ accountId, kdf: descriptor, password: 'synthetic-only', accountSecret: local })
+    try {
+      const key = openAccountPrivateKeyHandle(fromBase64Url(keyContext.encryptedPrivateKey, 4096), identity.masterKey, 'master-key')
+      try { expect(key.matches(f.member.privateKey)).toBe(true) } finally { key.free() }
+    } finally { identity.masterKey.free(); wipe(identity.authCredential); if (local) wipe(local) }
+  })
 })

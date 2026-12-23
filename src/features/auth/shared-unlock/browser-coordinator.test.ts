@@ -82,6 +82,30 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Da
 afterEach(() => { expect(vi.getTimerCount()).toBe(0); vi.useRealTimers(); });
 
 describe("automatic browser account/link selection", () => {
+  it.each(["same", "off", "newer"])("handles %s preference refresh during post-install enrollment", async mode => {
+    const f = pair("extension"), preferences = new SharedUnlockPreferenceState();
+    const normal = vi.mocked(f.web.client.receiver).getMockImplementation()!;
+    let cancelled: boolean | undefined;
+    vi.mocked(f.web.client.receiver).mockImplementationOnce(async (...args) => {
+      const receiver = await normal(...args);
+      return { ...receiver, receive: async input => {
+        const result = await receiver.receive(input);
+        preferences.observe({ apiUrl: operation.context.apiOrigin, accountId }, {
+          sharedUnlockEnabled: mode !== "off", revision: args[0].preferenceRevision + Number(mode === "newer"),
+        });
+        cancelled = args[1].aborted;
+        return result;
+      } };
+    });
+    const close = f.start();
+    const unwatch = preferences.subscribe(({ scope, preference }) =>
+      close.web.cancelPending(scope.accountId, preference?.sharedUnlockEnabled ? preference.revision : undefined));
+    try {
+      await settle();
+      expect(f.web.installed()).toBe(true);
+      expect(cancelled).toBe(mode !== "same");
+    } finally { unwatch(); close(); }
+  });
   it.each([[262, 262, true], [259, 262, true], [262, 259, false]] as const)("does not replace equal/newer authority or negotiate replacement over v1 (%s/%s/%s)", async (webSequence, extensionSequence, enabled) => {
     const f = pair("web");
     Object.assign(f.web.route, { authoritySync: enabled }); Object.assign(f.extension.route, { authoritySync: enabled });

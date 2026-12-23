@@ -13,22 +13,10 @@ import { runAccountRemovalCleanups } from '../../../shared/lib/client-profile-cl
 import { logoutAndReload } from '../session/client-session'
 import { clearPushTokenOnLogout } from '../../notifications'
 
-export const DEVICE_SECRET_KEY_QUERY_KEY = ['device-secret-key'] as const
+import { deviceSecretKeyStatus } from '../device-secret-key-status'
 
-/** Whether this browser holds a wrapped Secret Key for the account; never returns the key. */
 export function useDeviceSecretKeyStatus(accountId: string | undefined) {
-  return useQuery({
-    queryKey: [...DEVICE_SECRET_KEY_QUERY_KEY, accountId],
-    enabled: Boolean(accountId),
-    queryFn: async () => {
-      const secret = await loadDeviceSecretKey(accountId!)
-      if (!secret) return false
-      wipe(secret)
-      return true
-    },
-    staleTime: Infinity,
-    gcTime: 0,
-  })
+  return useQuery(deviceSecretKeyStatus(accountId))
 }
 
 /**

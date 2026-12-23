@@ -1,3 +1,6 @@
+import { queryClient } from '../../../shared/api/query-client'
+import { deviceSecretKeyStatus } from '../device-secret-key-status'
+import { combineAbortSignals } from '../../../shared/lib/combine-abort-signals'
 import type { SharedUnlockContext } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { SharedUnlockAuthorizationRetiredError } from './expiry-store'
@@ -94,7 +97,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     return cleanup ?? Promise.resolve()
   }
   const cancel = () => {
-    if (completed) return
+    if (completed) { abort.abort(); return }
     closed = true
     previous = null
     releaseListeners()
@@ -107,7 +110,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
   const unsubscribe = useAuthStore.subscribe((current, before) => {
     // The install action advances crypto generation itself; its final guard
     // distinguishes our publication from synchronous lock/logout/new login.
-    if (current.isVaultLocked && current.cryptoSessionGeneration !== before.cryptoSessionGeneration) cancel()
+    if (completed && (current.cryptoSessionGeneration !== installedGeneration || current.isVaultLocked
+      || current.userId !== binding.accountId)) abort.abort()
+    else if (current.isVaultLocked && current.cryptoSessionGeneration !== before.cryptoSessionGeneration) cancel()
   })
   releaseListeners = () => { clearTimeout(timeout); unsubscribe() }
   const wait = <T>(promise: Promise<T>): Promise<T> => new Promise((resolve, rejectWait) => {
@@ -133,6 +138,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
       kemCiphertext: string
       envelope(signal: AbortSignal): Promise<unknown>
       /** Synchronous browser send after the final local/route check; no raw session. */
+      device?: (result: SharedUnlockAcknowledgement, receipt: string) => Promise<string>
       acknowledge(result: SharedUnlockAcknowledgement): void
     }): Promise<SharedUnlockReceived> {
       if (started) throw new SharedUnlockApiError('conflict')
@@ -212,9 +218,30 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         catch { /* Presentation failure or a newer local session cannot undo completion. */ }
         // Local installation + final authority check complete the handoff. ACK
         // only stops peer pending UI; losing it cannot revoke a valid session.
-        try { input.acknowledge({ operationId: result.operationId,
-          webGeneration: binding.webGeneration, extensionGeneration: binding.extensionGeneration }) }
-        catch { /* no retry/deferred ACK queue; independently valid session survives peer close */ }
+        const ack = { operationId: result.operationId, webGeneration: binding.webGeneration,
+          extensionGeneration: binding.extensionGeneration }
+        try {
+          const receipt = input.device && binding.apiOrigin.startsWith('https://') && binding.webOrigin.startsWith('https://')
+            ? await receiver.deviceReceipt(binding.accountId) : null
+          if (input.device && receipt) {
+            assertOwnCurrent()
+            const packet = await input.device(ack, receipt)
+            assertCurrent()
+            assertOwnCurrent()
+            const session = { apiUrl, userId: binding.accountId, sessionId: commit.session.sessionId,
+              accessToken: commit.session.accessToken }
+            const signal = combineAbortSignals([abort.signal, AbortSignal.timeout(4000)])
+            const [preference, state] = await Promise.all([
+              api.readPreference(session, signal), api.readSessionState(session, binding.linkId, signal),
+            ])
+            const link = state.link
+            if (!preference.sharedUnlockEnabled || preference.revision !== binding.preferenceRevision
+              || state.action !== 'none' || !link || link.state !== 'active' || link.linkId !== binding.linkId
+              || link.epoch !== binding.linkEpoch || link.lastInvalidationSequence >= commit.authorizationSequence) reject()
+            await receiver.installDevice(packet, binding.accountId, assertOwnCurrent, signal)
+            void queryClient.invalidateQueries({ queryKey: deviceSecretKeyStatus(binding.accountId).queryKey, exact: true })
+          } else input.acknowledge(ack)
+        } catch { /* Device enrollment is optional; the committed session is independent. */ }
         return result
       } finally {
         if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); keys = null }

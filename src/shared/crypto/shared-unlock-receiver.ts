@@ -1,6 +1,6 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
 import {
-  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript,
+  canInstallSharedAccountSecret, installSharedAccountSecret, wipe, createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript,
   type SharedUnlockContext, type SharedUnlockIdentityProofContext, type SharedUnlockKeyContext,
   type SharedUnlockRecipientParticipant,
 } from '@palladin/crypto'
@@ -20,7 +20,7 @@ export interface SharedUnlockOperationMaterial {
 
 export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void, transportPolicy: SharedUnlockTransportPolicy = {}) {
   const policy = { allowHttpOrigins: transportPolicy.allowHttpOrigins?.slice() ?? [] }
-  const offer = await createSharedUnlockRecipientOffer({ assertCurrent, transportPolicy: policy })
+  const offer = await createSharedUnlockRecipientOffer({ deviceTransfer: true, assertCurrent, transportPolicy: policy })
   let signer: Awaited<ReturnType<typeof createSharedUnlockIdentityProofSigner>>
   try { assertCurrent(); signer = await createSharedUnlockIdentityProofSigner({ assertCurrent }) }
   catch (error) { offer.dispose(); throw error }
@@ -83,6 +83,25 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
         returned = true
         return keys
       } finally { if (keys && !returned) { releaseKey(keys.masterKey); releaseKey(keys.privateKey) } }
+    },
+    async deviceReceipt(accountId: string) {
+      check()
+      if (accountId !== consumed?.context.accountId || !await canInstallSharedAccountSecret(accountId)) return null
+      check()
+      if (!participant) throw new Error('Missing device continuation')
+      return participant.deviceReceipt()
+    },
+    async installDevice(packet: string, accountId: string, assertInstalled: () => void, signal: AbortSignal) {
+      check()
+      if (!participant || accountId !== consumed?.context.accountId) throw new Error('Wrong device account')
+      const secret = participant.openDevice(packet)
+      try {
+        await installSharedAccountSecret(accountId, secret, () => {
+          check()
+          assertInstalled()
+          if (!consumed || Date.now() >= consumed.context.expiresAtMs) throw new Error('Expired device transfer')
+        }, signal)
+      } finally { wipe(secret) }
     },
     async commitProof() {
       check()
