@@ -1,3 +1,5 @@
+import { queryClient } from '../../../shared/api/query-client'
+import { deviceSecretKeyStatus } from '../device-secret-key-status'
 import { IDBFactory } from 'fake-indexeddb'
 import { openAccountPrivateKeyHandle, fromBase64Url, wipe } from '@palladin/crypto'
 import { deriveAccountIdentity } from '../../../shared/crypto/identity-kdf'
@@ -604,7 +606,10 @@ describe('optional extension device enrollment', () => {
     vi.spyOn(f.api, 'readSessionState').mockResolvedValue({ action: 'none', link: { linkId: context.linkId,
       epoch: context.linkEpoch, state: 'active', revision: 1, lastInvalidationSequence: 0, lastLogoutSequence: 0 } })
     let installed = false
+    const status = deviceSecretKeyStatus(accountId)
+    let before: boolean | undefined
     const device = vi.fn(async (_ack, receipt: string) => {
+      if (mode === 'accepted') before = await queryClient.fetchQuery(status)
       installed = !useAuthStore.getState().isVaultLocked && useAuthStore.getState().userId === accountId
       const packet = f.participant.sealDevice(receipt, secret)
       if (mode === 'declined') await deleteDeviceSecretKey(accountId)
@@ -612,6 +617,10 @@ describe('optional extension device enrollment', () => {
       return mode === 'corrupt' ? 'A'.repeat(96) : packet
     })
     await f.receiver.receive({ ...f.input, device })
+    if (mode === 'accepted') {
+      expect(before).toBe(false)
+      expect(await queryClient.fetchQuery(status)).toBe(true)
+    }
     expect(installed).toBe(mode !== 'existing')
     expect(useAuthStore.getState().isVaultLocked).toBe(false)
     f.invalidate()

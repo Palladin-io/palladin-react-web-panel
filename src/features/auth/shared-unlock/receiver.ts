@@ -1,3 +1,5 @@
+import { queryClient } from '../../../shared/api/query-client'
+import { deviceSecretKeyStatus } from '../device-secret-key-status'
 import { combineAbortSignals } from '../../../shared/lib/combine-abort-signals'
 import type { SharedUnlockContext } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
@@ -237,6 +239,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
               || state.action !== 'none' || !link || link.state !== 'active' || link.linkId !== binding.linkId
               || link.epoch !== binding.linkEpoch || link.lastInvalidationSequence >= commit.authorizationSequence) reject()
             await receiver.installDevice(packet, binding.accountId, assertOwnCurrent, signal)
+            void queryClient.invalidateQueries({ queryKey: deviceSecretKeyStatus(binding.accountId).queryKey, exact: true })
           } else input.acknowledge(ack)
         } catch { /* Device enrollment is optional; the committed session is independent. */ }
         return result
