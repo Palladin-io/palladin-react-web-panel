@@ -20,6 +20,7 @@ interface Receiver<T> {
   readonly proofPublicKey: string;
   cancel(): void;
   receive(input: { operation: Operation; kemCiphertext: string; envelope(signal: AbortSignal): Promise<unknown>;
+    device?: ((result: Acknowledgement, receipt: string) => Promise<string>) | undefined;
     acknowledge(result: Acknowledgement): void }): Promise<T>;
 }
 function deferred<T>() {
@@ -112,9 +113,11 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
   let receiver: Receiver<T> | null = null;
   let phase: "offer" | "preparing" | "handoff" | "installing" = "offer";
   const offered = deferred<void>();
+  const device = deferred<string>();
+  let requested = false;
   const handoff = deferred<{ operation: Operation; envelope: SharedUnlockEnvelope }>();
   const life = lifetime(transport, () => {
-    receiver?.cancel(); offered.reject(new Error("Shared unlock transfer cancelled")); handoff.reject(new Error("Shared unlock transfer cancelled"));
+    device.reject(new Error("Device continuation cancelled")); receiver?.cancel(); offered.reject(new Error("Shared unlock transfer cancelled")); handoff.reject(new Error("Shared unlock transfer cancelled"));
   });
   let unsubscribe = () => {};
   try {
@@ -127,6 +130,9 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
         life.check();
         if (phase === "offer" && payload.kind === "source-offer") {
           phase = "preparing"; offered.resolve(); return;
+        }
+        if (requested && payload.kind === "device-v1") {
+          requested = false; device.resolve(payload.packet); return;
         }
         if (phase === "handoff" && payload.kind === "handoff") {
           phase = "installing"; handoff.resolve(payload); return;
@@ -146,6 +152,18 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
     // transaction owns rollback and the precise successful completion boundary.
     return await activeReceiver.receive({ operation: packet.operation, kemCiphertext: packet.envelope.kemCiphertext,
       envelope: async () => { life.check(); return packet.envelope; },
+      device: attemptId.startsWith("PSKDeviceV1_") ? async (result, receipt) => {
+        life.check();
+        requested = true;
+        const timer = setTimeout(() => device.reject(new Error("Device continuation expired")), 4000);
+        try {
+          transport.sendOperation({ attemptId, payload: { kind: "device-ack-v1", ...result, receipt } });
+          const packet = await device.promise;
+          await transport.verifyCurrent();
+          life.check();
+          return packet;
+        } finally { clearTimeout(timer); }
+      } : undefined,
       acknowledge: result => {
         transport.assertCurrent();
         transport.sendOperation({ attemptId, payload: { kind: "ack", operationId: result.operationId,

@@ -173,7 +173,7 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
                 sharedUnlockExpiry.withCheckpoint(scope(binding.accountId), sequence, deadlineMs, hardDeadlineMs, publish, lease), lease), lease)),
         assertFreshAuthorization: (sequence, deadlineMs, hardDeadlineMs) => sharedUnlockExpiry.checkpoint(scope(binding.accountId), sequence, deadlineMs, hardDeadlineMs),
         assertCurrent: () => {
-          if (signal.aborted || secretKeyStep.getState() !== step || useAuthStore.getState().sessionRevalidating) throw new Error('Shared unlock attempt cancelled')
+          if (signal.aborted || (secretKeyStep.getState() !== step && (useAuthStore.getState().isVaultLocked || secretKeyStep.getState() !== null)) || useAuthStore.getState().sessionRevalidating) throw new Error('Shared unlock attempt cancelled')
           assertCurrent(); localLink.assertCurrent()
           sharedUnlockPreferenceGate.assertAllowed(scope(binding.accountId))
           sharedUnlockPreferences.assertNotDisabled(scope(binding.accountId))

@@ -133,6 +133,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
       kemCiphertext: string
       envelope(signal: AbortSignal): Promise<unknown>
       /** Synchronous browser send after the final local/route check; no raw session. */
+      device?: (result: SharedUnlockAcknowledgement, receipt: string) => Promise<string>
       acknowledge(result: SharedUnlockAcknowledgement): void
     }): Promise<SharedUnlockReceived> {
       if (started) throw new SharedUnlockApiError('conflict')
@@ -212,9 +213,29 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         catch { /* Presentation failure or a newer local session cannot undo completion. */ }
         // Local installation + final authority check complete the handoff. ACK
         // only stops peer pending UI; losing it cannot revoke a valid session.
-        try { input.acknowledge({ operationId: result.operationId,
-          webGeneration: binding.webGeneration, extensionGeneration: binding.extensionGeneration }) }
-        catch { /* no retry/deferred ACK queue; independently valid session survives peer close */ }
+        const ack = { operationId: result.operationId, webGeneration: binding.webGeneration,
+          extensionGeneration: binding.extensionGeneration }
+        try {
+          const receipt = input.device && binding.apiOrigin.startsWith('https://') && binding.webOrigin.startsWith('https://')
+            ? await receiver.deviceReceipt(binding.accountId) : null
+          if (input.device && receipt) {
+            assertOwnCurrent()
+            const packet = await input.device(ack, receipt)
+            assertCurrent()
+            assertOwnCurrent()
+            const session = { apiUrl, userId: binding.accountId, sessionId: commit.session.sessionId,
+              accessToken: commit.session.accessToken }
+            const signal = AbortSignal.timeout(4000)
+            const [preference, state] = await Promise.all([
+              api.readPreference(session, signal), api.readSessionState(session, binding.linkId, signal),
+            ])
+            const link = state.link
+            if (!preference.sharedUnlockEnabled || preference.revision !== binding.preferenceRevision
+              || state.action !== 'none' || !link || link.state !== 'active' || link.linkId !== binding.linkId
+              || link.epoch !== binding.linkEpoch || link.lastInvalidationSequence >= commit.authorizationSequence) reject()
+            await receiver.installDevice(packet, binding.accountId, assertOwnCurrent)
+          } else input.acknowledge(ack)
+        } catch { /* Device enrollment is optional; the committed session is independent. */ }
         return result
       } finally {
         if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); keys = null }
