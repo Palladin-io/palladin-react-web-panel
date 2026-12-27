@@ -244,13 +244,12 @@ describe('ApproveGrantDialog — passkey', () => {
     render(<ApproveGrantDialog grant={{ ...grant, encryptedReason: { descriptor: { binding: { requestedMethods: 7 } } } } as PendingGrant}
       review={{ ...review, entryType: ENTRY_TYPE_PASSKEY, fields: [] }}
       isPending={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
-    expect(screen.getByRole('combobox', { name: /how the agent/i })).toHaveTextContent('Inject - sign in on the website')
-    expect(screen.queryByText(/^Get|^Exec/)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: /how the agent/i }))
+    expect(screen.getByRole('combobox', { name: /^delivery$/i })).toHaveTextContent('Palladin extension')
+    await userEvent.click(screen.getByRole('combobox', { name: /^delivery$/i }))
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1)
     expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^approve access$/i }))
-    expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject'], [], 'all'])
+    expect(onConfirm.mock.calls[0].slice(1)).toEqual([['inject']])
   })
 })
 

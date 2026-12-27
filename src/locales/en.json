@@ -1413,7 +1413,6 @@
   "grants.approve.fallbackEntry": "this entry",
   "grants.approve.inThisVault": "in this vault",
   "grants.passkey.createSubtitle": "Give an agent access to",
-  "grants.passkey.injectLabel": "Inject - sign in on the website",
   "grants.passkey.warningTitle": "Sign-in without prompts",
   "grants.passkey.warning": "The agent can sign in without further prompts while access is valid.",
   "grants.approve.accessTypeLabel": "Access type",

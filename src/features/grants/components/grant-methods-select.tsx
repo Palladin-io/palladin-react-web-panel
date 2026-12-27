@@ -11,6 +11,7 @@ import {
   GRANT_METHOD_DESC_KEY,
   GRANT_METHOD_GET,
   GRANT_METHOD_LABEL_KEY,
+  PASSKEY_GRANT_METHODS,
   type GrantMethod,
 } from '../grant-methods'
 
@@ -20,6 +21,8 @@ export interface GrantMethodsSelectProps {
   /** Methods the agent requested — flagged in the list so the approver sees what was asked for. */
   requested?: GrantMethod[]
   allowed?: GrantMethod[]
+  /** A passkey can only sign in: the Palladin extension is the single option. */
+  passkey?: boolean
   disabled?: boolean
   error?: string | null
   onChange: (methods: GrantMethod[]) => void
@@ -60,6 +63,7 @@ export function GrantMethodsSelect({
   value,
   requested,
   allowed,
+  passkey = false,
   disabled,
   error,
   onChange,
@@ -71,7 +75,8 @@ export function GrantMethodsSelect({
   const listRef = useRef<HTMLUListElement>(null)
   const listStyle = useListPlacement(open, triggerRef, listRef)
 
-  const selectable = GRANT_METHODS_DISPLAY_ORDER.filter((m) => allowed?.includes(m) ?? true)
+  const options = passkey ? PASSKEY_GRANT_METHODS : GRANT_METHODS_DISPLAY_ORDER
+  const selectable = options.filter((m) => allowed?.includes(m) ?? true)
   // On an approval "All" means every channel the agent requested; the approver may still add others one by one.
   const allSet = requested?.length ? selectable.filter((m) => requested.includes(m)) : selectable
   const restricted = allSet.length < GRANT_METHODS_DISPLAY_ORDER.length
@@ -91,7 +96,7 @@ export function GrantMethodsSelect({
   // With a restricted request the summary names the channels, so "All" never hides what is granted.
   const summary = allSelected && !restricted
     ? t('grants.methods.allLabel')
-    : GRANT_METHODS_DISPLAY_ORDER.filter((m) => value.includes(m))
+    : options.filter((m) => value.includes(m))
         .map((m) => t(GRANT_METHOD_LABEL_KEY[m]))
         .join(', ')
 
@@ -162,7 +167,7 @@ export function GrantMethodsSelect({
               rounded-lg border border-[var(--cv-border)] bg-[var(--cv-modal-bg)] py-1
               shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
           >
-            <li role="option" aria-selected={allSelected}>
+            {passkey ? null : <li role="option" aria-selected={allSelected}>
               <button
                 type="button"
                 disabled={selectable.length === 0}
@@ -176,8 +181,8 @@ export function GrantMethodsSelect({
                   <span className="text-meta leading-snug text-[var(--cv-t3)]">{allDesc}</span>
                 </span>
               </button>
-            </li>
-            {GRANT_METHODS_DISPLAY_ORDER.map((method) => {
+            </li>}
+            {options.map((method) => {
               const checked = value.includes(method)
               const canSelect = selectable.includes(method)
               return (

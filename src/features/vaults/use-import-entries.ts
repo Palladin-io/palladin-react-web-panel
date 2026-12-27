@@ -8,7 +8,7 @@ import {
   KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
-import { buildGranularGrantEnvelope, type CanonicalGrantEnvelope } from '../../shared/crypto/grant-envelope'
+import { buildGrantEnvelope, type CanonicalGrantEnvelope } from '../../shared/crypto/grant-envelope'
 import { memberKeyFor, useAuthStore } from '../auth'
 import {
   getOrgGrants,
@@ -579,7 +579,7 @@ export function useImportEntries() {
               .map((fieldId) => grantPayloadPolicyFieldId(nextSecret.entryType, fieldId))
               .filter((fieldId) => grantable.has(fieldId))
             if (approvedFieldIds.length === 0) throw new Error('Active grant has no permitted fields')
-            material.grantEnvelopes.push(await buildGranularGrantEnvelope({
+            material.grantEnvelopes.push(await buildGrantEnvelope({
               secret: nextSecret,
               agentPublicKey: grant.agentPublicKey,
               agentKeySuiteId: grant.agentKeySuiteId ?? KEY_WRAPPER_SUITE.legacy,
