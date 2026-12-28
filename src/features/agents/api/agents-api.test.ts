@@ -63,7 +63,14 @@ describe('agents-api', () => {
     getJson.mockResolvedValue({ items: [pendingAgent] })
 
     await expect(getAgents()).resolves.toEqual([pendingAgent])
-    expect(getFn).toHaveBeenCalledWith('api/agents')
+    expect(getFn).toHaveBeenCalledWith('api/agents', { searchParams: { scope: 'mine' } })
+  })
+
+  it('asks for every Agent only for the administrator scope', async () => {
+    getJson.mockResolvedValue({ items: [] })
+
+    await getAgents('all')
+    expect(getFn).toHaveBeenCalledWith('api/agents', { searchParams: { scope: 'all' } })
   })
 
   it('does not reject a backend lifecycle status while rendering the list', async () => {

@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
+import { PERMISSION_AGENT_OWN, PERMISSION_AUDIT_VIEW } from '../../../shared/lib/permissions'
 import { useAuthStore } from '../../auth'
 import type { AuditLogItem } from '../api/audit-api'
 import { useAuditAgentNames } from '../use-audit-agent-names'
-import { useOrgAuditLogs } from '../use-org-audit-logs'
+import { useAgentAuditLogs } from '../use-org-audit-logs'
 import { useOrgAuditResourceNames } from '../use-org-audit-resource-names'
 import { AgentLogsTab } from './agent-logs-tab'
 
@@ -15,7 +15,7 @@ vi.mock('../use-org-audit-resource-names')
 vi.mock('../use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
 vi.mock('../../auth', () => ({ useAuthStore: vi.fn() }))
 
-const mockLogs = vi.mocked(useOrgAuditLogs)
+const mockLogs = vi.mocked(useAgentAuditLogs)
 const mockAgentNames = vi.mocked(useAuditAgentNames)
 const mockResourceNames = vi.mocked(useOrgAuditResourceNames)
 const mockAuthStore = vi.mocked(useAuthStore)
@@ -109,10 +109,7 @@ describe('AgentLogsTab', () => {
     expect(screen.getByText(sentence)).toBeInTheDocument()
     expect(screen.getAllByText('Production')).not.toHaveLength(0)
     expect(screen.queryByText('GitHub Token')).not.toBeInTheDocument()
-    expect(mockLogs).toHaveBeenLastCalledWith(
-      expect.objectContaining({ agentId: 'agent-1' }),
-      true,
-    )
+    expect(mockLogs).toHaveBeenLastCalledWith('agent-1', expect.any(Object), true)
 
     fireEvent.click(screen.getByLabelText('Filters'))
     expect(screen.getByLabelText('Filter by event type')).toBeInTheDocument()
@@ -135,6 +132,7 @@ describe('AgentLogsTab', () => {
     expect(screen.getAllByText('Stripe API Key')).not.toHaveLength(0)
     expect(screen.queryByText('GitHub Token')).not.toBeInTheDocument()
     expect(mockLogs).toHaveBeenLastCalledWith(
+      'agent-1',
       expect.not.objectContaining({ search: expect.anything() }),
       true,
     )
@@ -152,10 +150,7 @@ describe('AgentLogsTab', () => {
     rerender(<AgentLogsTab key="agent-2" agentId="agent-2" />)
 
     expect(screen.getByPlaceholderText('Search logs…')).toHaveValue('')
-    expect(mockLogs).toHaveBeenLastCalledWith(
-      expect.objectContaining({ agentId: 'agent-2' }),
-      true,
-    )
+    expect(mockLogs).toHaveBeenLastCalledWith('agent-2', expect.any(Object), true)
   })
 
   it('keeps the filter bar visible while the audit page is loading', () => {
@@ -174,10 +169,28 @@ describe('AgentLogsTab', () => {
     render(<AgentLogsTab agentId="agent-1" />)
 
     expect(screen.getByText("You don't have permission to view audit logs.")).toBeInTheDocument()
-    expect(mockLogs).toHaveBeenLastCalledWith(
-      expect.objectContaining({ agentId: 'agent-1' }),
-      false,
-    )
+    expect(mockLogs).toHaveBeenLastCalledWith('agent-1', expect.any(Object), false)
+  })
+
+  it('opens the Agent\'s own log to its owner or guardian without AuditView', () => {
+    setPermissions(PERMISSION_AGENT_OWN)
+    mockLogs.mockReturnValue(logsReturn([row()]))
+
+    render(<AgentLogsTab agentId="agent-1" />)
+
+    expect(screen.queryByText("You don't have permission to view audit logs.")).not.toBeInTheDocument()
+    expect(mockLogs).toHaveBeenLastCalledWith('agent-1', expect.any(Object), true)
+  })
+
+  it('keeps loading pages while no loaded row matches the local filters', async () => {
+    const fetchNextPage = vi.fn()
+    mockLogs.mockReturnValue(logsReturn([row({ entryId: 'entry-2' })], { hasNextPage: true, fetchNextPage }))
+
+    render(<AgentLogsTab agentId="agent-1" />)
+    expect(fetchNextPage).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByPlaceholderText('Search logs…'), { target: { value: 'stripe' } })
+
+    await waitFor(() => expect(fetchNextPage).toHaveBeenCalled())
   })
 
   it('automatically loads the next cursor page when the sentinel enters view', async () => {

@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render as renderWithoutQueries, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrganizationRole } from '../../../shared/api/organization-roles-api'
 import type { OrganizationMember } from '../api/team-members-api'
 import { TeamMemberDetail } from './team-member-detail'
+
+const render = (ui: ReactNode) => renderWithoutQueries(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
+)
 
 const mutateMock = vi.fn()
 const hasApiErrorKeyMock = vi.fn()

@@ -39,6 +39,8 @@ describe('audit-event-config', () => {
     expect(auditEventConfig('vault.created').color).toBe('var(--cv-info)')
     expect(auditEventConfig('apikey.created').color).toBe('var(--cv-info)')
     expect(auditEventConfig('agent.enrolled').color).toBe('var(--cv-info)')
+    for (const type of ['agent.owner-changed', 'agent.guardian-added', 'agent.vault-shown'] as const) expect(auditEventConfig(type).color).toBe('var(--cv-info)')
+    for (const type of ['agent.guardian-removed', 'agent.vault-hidden'] as const) expect(auditEventConfig(type).color).toBe('var(--cv-neutral)')
     expect(auditEventConfig('org.member-invited').color).toBe('var(--cv-info)')
     expect(auditEventConfig('org.invitation-resent').color).toBe('var(--cv-info)')
     expect(auditEventConfig('org.invitation-role-changed').color).toBe('var(--cv-info)')

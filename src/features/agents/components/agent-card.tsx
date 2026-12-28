@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { NAVIGATION_ROW_CLASSES, SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
-import { AGENT_STATUS_DEACTIVATED, type Agent } from '../api/agents-api'
+import { AGENT_STATUS_DEACTIVATED, AGENT_STATUS_PENDING, type Agent } from '../api/agents-api'
+import { useAuthStore } from '../../auth/stores/auth-store'
 import { AgentAvatar } from './agent-avatar'
 import { AgentStatusBadge } from './agent-status-badge'
 import {
@@ -19,6 +20,11 @@ export function AgentCard({ agent, isSelected }: AgentCardProps) {
   const { t } = useTranslation()
   const isDeactivated = agent.status === AGENT_STATUS_DEACTIVATED
 
+  const viewerId = useAuthStore((state) => state.userId)
+  // Someone else's Agent names its owner; an Agent without an owner says so.
+  const owner = agent.ownerId === undefined || agent.ownerId === viewerId || (agent.ownerId === null && agent.status === AGENT_STATUS_PENDING)
+    ? null
+    : agent.ownerName ?? (agent.ownerId === null ? t('guardians.noOwner') : null)
   const subtitle = agent.type
     ? (agentTypeLabelKey(agent.type) ? t(agentTypeLabelKey(agent.type)!) : agent.type)
     : formatPublicKey(agent)
@@ -39,7 +45,7 @@ export function AgentCard({ agent, isSelected }: AgentCardProps) {
           <AgentStatusBadge status={agent.status} />
         </div>
         <p className={`truncate text-[var(--cv-t3)] ${agent.type ? 'text-meta' : 'font-mono text-micro'}`}>
-          {subtitle}
+          {subtitle}{owner ? ` · ${owner}` : null}
         </p>
       </div>
     </Link>

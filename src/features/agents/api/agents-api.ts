@@ -1,3 +1,4 @@
+import { HTTPError } from 'ky'
 import { z } from 'zod'
 import { api } from '../../../shared/api/client'
 import { getPublicAssetsByIds } from '../../../shared/api/public-assets-api'
@@ -81,7 +82,22 @@ export interface Agent {
   lastHostname: string | null
   /** Authoritative key-protection tier declared by the runtime at pairing. */
   keyProtection?: AgentKeyProtection
+  ownerId?: string | null
+  ownerName?: string | null
+  guardians?: AgentGuardian[]
+  /** The caller's relation to the Agent; the backend authorizes every action independently. */
+  viewerRole?: AgentViewerRole | null
 }
+
+export interface AgentGuardian {
+  userId: string
+  displayName: string
+}
+
+export type AgentViewerRole = 'owner' | 'guardian' | 'admin'
+
+/** `mine`: Agents the caller owns or guards; `all`: every Agent, for administrators. */
+export type AgentListScope = 'mine' | 'all'
 
 export type AgentKeyProtection = 'hardened' | 'convenience'
 
@@ -169,7 +185,7 @@ export async function reserveAgentPairingDisplayName(
 
 export async function approveAgentPairing(
   pairingId: string,
-  input: { displayName: string; apiKeyId: string; iconKey?: string },
+  input: { displayName: string; apiKeyId: string; iconKey?: string; hiddenVaultIds: string[] },
 ): Promise<{ agentId: string }> {
   return api
     .post(`${agentPairingPath(pairingId)}/approve`, {
@@ -180,7 +196,7 @@ export async function approveAgentPairing(
 
 export async function approveAgentPairingWithNewKey(
   pairingId: string,
-  input: { displayName: string; newApiKeyName: string; iconKey?: string },
+  input: { displayName: string; newApiKeyName: string; iconKey?: string; hiddenVaultIds: string[] },
 ): Promise<{ agentId: string }> {
   return api.post(`${agentPairingPath(pairingId)}/approve-with-new-key`, {
     json: { pairingId, ...input },
@@ -195,8 +211,8 @@ export async function getAgentTypes(): Promise<string[]> {
   return api.get('api/agents/types').json<string[]>()
 }
 
-export async function getAgents(): Promise<Agent[]> {
-  const agents = (await api.get('api/agents').json<AgentListResponse>()).items
+export async function getAgents(scope: AgentListScope = 'mine'): Promise<Agent[]> {
+  const agents = (await api.get('api/agents', { searchParams: { scope } }).json<AgentListResponse>()).items
   await hydrateAgentAssets(agents)
   return agents
 }
@@ -205,6 +221,16 @@ export async function getAgent(agentId: string): Promise<Agent> {
   const agent = await api.get(`api/agents/${agentId}`).json<Agent>()
   await hydrateAgentAssets([agent])
   return agent
+}
+
+/** `null` when the Agent does not exist or the caller is neither its administrator, owner nor guardian. */
+export async function findAgent(agentId: string): Promise<Agent | null> {
+  try {
+    return await getAgent(agentId)
+  } catch (error) {
+    if (error instanceof HTTPError && error.response.status === 404) return null
+    throw error
+  }
 }
 
 async function hydrateAgentAssets(agents: Agent[]): Promise<void> {
