@@ -2793,6 +2793,7 @@
   "mcp.create.account": "Konto",
   "mcp.create.needsExtension": "Ten serwer wymaga wtyczki Palladin",
   "mcp.create.keyEntryName": "{{name}} – klucz API",
+  "mcp.create.defaultName": "Serwer MCP {{name}}",
   "mcp.create.failure.unauthorized": "Serwer odrzucił ten klucz.",
   "mcp.create.failure.auth-not-required": "Ten serwer nie wymaga logowania.",
   "mcp.create.failure.sign-in-unsupported": "Logowanie tego serwera nie jest obsługiwane.",

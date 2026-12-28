@@ -2720,6 +2720,7 @@
   "mcp.create.account": "Account",
   "mcp.create.needsExtension": "This server requires the Palladin extension",
   "mcp.create.keyEntryName": "{{name}} API key",
+  "mcp.create.defaultName": "{{name}} MCP Server",
   "mcp.create.failure.unauthorized": "The server refused this key.",
   "mcp.create.failure.auth-not-required": "This server needs no sign-in.",
   "mcp.create.failure.sign-in-unsupported": "This server's sign-in is not supported.",
