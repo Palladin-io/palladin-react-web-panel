@@ -75,7 +75,7 @@ export function EntryIconButton({
         aria-label={t('vault.entries.iconLabel')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2
+        className="flex h-control shrink-0 items-center self-start rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2
           focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-primary)]
           disabled:cursor-not-allowed disabled:opacity-40"
       >
