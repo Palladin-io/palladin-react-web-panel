@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import {
   ORGANIZATION_MEMBERS_QUERY_KEY,
   requestOrganizationMemberRemoval,
+  type MemberRemovalRequest,
 } from '../../shared/api/organization-members-api'
 import {
   getVaultMembers,
@@ -35,7 +36,8 @@ export function useRequestMemberRemoval(vaultId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: requestOrganizationMemberRemoval,
+    mutationFn: ({ memberId, agentOwnerReassignments }: MemberRemovalRequest) =>
+      requestOrganizationMemberRemoval(memberId, agentOwnerReassignments),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: vaultMembersQueryKey(vaultId) }),

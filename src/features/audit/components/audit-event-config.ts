@@ -59,6 +59,11 @@ const CONFIG: Record<AuditEventType, AuditEventConfig> = {
   'agent.blocked': tone('danger', 'person_off', 'audit.event.agentBlocked'),
   'agent.reactivated': tone('success', 'how_to_reg', 'audit.event.agentReactivated'),
   'agent.deleted': tone('danger', 'person_remove', 'audit.event.agentDeleted'),
+  'agent.owner-changed': tone('info', 'swap_horiz', 'audit.event.agentOwnerChanged'),
+  'agent.guardian-added': tone('info', 'person_add', 'audit.event.agentGuardianAdded'),
+  'agent.guardian-removed': tone('neutral', 'person_remove', 'audit.event.agentGuardianRemoved'),
+  'agent.vault-shown': tone('info', 'visibility', 'audit.event.agentVaultShown'),
+  'agent.vault-hidden': tone('neutral', 'visibility_off', 'audit.event.agentVaultHidden'),
   'vault.created': tone('info', 'shield', 'audit.event.vaultCreated'),
   'vault.updated': tone('info', 'edit', 'audit.event.vaultUpdated'),
   'vault.deleted': tone('danger', 'delete_forever', 'audit.event.vaultDeleted'),
@@ -221,6 +226,10 @@ export const AUDIT_EVENT_CATEGORIES: AuditEventCategory[] = [
   {
     labelKey: 'audit.legend.category.agentLifecycle',
     types: ['agent.enrolled', 'agent.blocked', 'agent.reactivated', 'agent.deleted'],
+  },
+  {
+    labelKey: 'audit.legend.category.agentGuardians',
+    types: ['agent.owner-changed', 'agent.guardian-added', 'agent.guardian-removed', 'agent.vault-shown', 'agent.vault-hidden'],
   },
   {
     labelKey: 'audit.legend.category.agentSubmissions',

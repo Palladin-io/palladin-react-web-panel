@@ -5,8 +5,9 @@ import { ScrollArea } from '../../../shared/components/scroll-area'
 import { Icon } from '../../../shared/components/icon'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { AddButton } from '../../../shared/components/add-button'
-import { AGENT_STATUS_ACTIVE } from '../api/agents-api'
-import { useAgents } from '../use-agents'
+import { SingleSelectDropdown } from '../../../shared/components/type-filter-dropdown'
+import { AGENT_STATUS_ACTIVE, type AgentListScope } from '../api/agents-api'
+import { useAgentPermissions, useAgents } from '../use-agents'
 import { AgentCard } from './agent-card'
 import { AddAgentDialog } from './add-agent-dialog'
 
@@ -31,7 +32,14 @@ export function AgentListPanel({
   canCreateApiKey,
 }: AgentListPanelProps) {
   const { t } = useTranslation()
-  const agents = useAgents()
+  const { canManage } = useAgentPermissions()
+  const mine = useAgents('mine')
+  const [chosenScope, setScope] = useState<AgentListScope | null>(null)
+  // An administrator opening someone else's Agent sees everyone's list, so the open Agent stays on it.
+  const scope: AgentListScope = chosenScope ?? (canManage && selectedAgentId && mine.data
+    && !mine.data.some((agent) => agent.agentId === selectedAgentId) ? 'all' : 'mine')
+  const all = useAgents('all', scope === 'all')
+  const agents = scope === 'all' ? all : mine
   const [search, setSearch] = useState('')
   const [addOpen, setAddOpen] = useState(false)
 
@@ -44,7 +52,8 @@ export function AgentListPanel({
       const name = agent.name?.toLowerCase() ?? ''
       return (
         name.includes(query) ||
-        agent.publicKeySuffix.toLowerCase().includes(query)
+        agent.publicKeySuffix.toLowerCase().includes(query) ||
+        (agent.ownerName?.toLowerCase().includes(query) ?? false)
       )
     })
   }, [list, search])
@@ -73,7 +82,7 @@ export function AgentListPanel({
         <PanelLoadingSkeleton />
       ) : agents.isError ? (
         <ErrorState message={t('agents.errorLoad')} onRetry={agents.refetch} />
-      ) : list.length === 0 ? (
+      ) : list.length === 0 && !canManage ? (
         <div
           className="flex flex-col items-center gap-2 rounded-2xl border border-dashed
             border-[var(--cv-empty-border)] bg-[var(--cv-empty-bg)] p-8 text-center"
@@ -88,13 +97,25 @@ export function AgentListPanel({
         </div>
       ) : (
         <>
-          <SearchBar
-            name="search"
-            value={search}
-            onChange={setSearch}
-            placeholder={t('agents.searchPlaceholder')}
-            className="mb-3 shrink-0"
-          />
+          <div className="mb-3 flex shrink-0 flex-wrap items-stretch gap-2">
+            <SearchBar
+              name="search"
+              value={search}
+              onChange={setSearch}
+              placeholder={t('agents.searchPlaceholder')}
+              className="min-w-0 flex-1 basis-24"
+            />
+            {canManage ? (
+              <SingleSelectDropdown
+                icon="filter_list"
+                triggerClassName="h-control"
+                ariaLabel={t('guardians.scope.label')}
+                value={scope}
+                options={(['mine', 'all'] as const).map((value) => ({ value, label: t(`guardians.scope.${value}`) }))}
+                onChange={(value) => setScope(value as AgentListScope)}
+              />
+            ) : null}
+          </div>
 
           <ScrollArea>
             {filtered.length === 0 ? (
