@@ -23,7 +23,7 @@ describe('buildGrantEnvelope', () => {
     expect(envelope.fieldIds).toEqual(approvedFieldIds)
   })
 
-  it.each([1, 2, 6])('refuses a passkey Grant with methods %i', async (approvedMethods) => {
+  it.each([1, 2, 6, 16, 32])('refuses a passkey Grant with methods %i', async (approvedMethods) => {
     const secret = passkeySecret(-7)
     await expect(buildGrantEnvelope({ ...scope, secret, approvedMethods, approvedFieldIds: listGrantableFieldIds(secret), deliveryPolicy: GRANT_DELIVERY_POLICY.injectOnly }))
       .rejects.toThrow()
@@ -45,5 +45,17 @@ describe('buildGrantEnvelope', () => {
     } as MemberSecretV1
     const envelope = await buildGrantEnvelope({ ...scope, secret, approvedMethods: 1, approvedFieldIds: ['key.value'] })
     expect(envelope.fieldIds).toEqual(['key.value'])
+  })
+
+  it('seals Hermes and Playwright for a key with a URL', async () => {
+    const secret = {
+      schema: 'palladin.member-secret.v1', memberLabel: 'Login', agentLabel: 'Login', discoverable: true,
+      description: null, icon: null, color: null, entryType: 'key',
+      agentFieldAccess: { memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never',
+        entryType: 'discovery', 'key.value': 'onGrantValue', 'key.url': 'onGrantValue', notes: 'never' },
+      content: { value: 'secret', url: 'https://login.example.com', notes: null, customFields: [] },
+    } as MemberSecretV1
+    const envelope = await buildGrantEnvelope({ ...scope, secret, approvedMethods: 48, approvedFieldIds: listGrantableFieldIds(secret) })
+    expect(envelope.descriptor.binding.approvedMethods).toBe(48)
   })
 })

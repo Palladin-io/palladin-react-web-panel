@@ -20,6 +20,7 @@ export { RevokeGrantDialog } from "./components/revoke-grant-dialog";
 export { GrantAgainDialog } from "./components/grant-again-dialog";
 export type { GrantPolicyBody } from "./grant-policy";
 export type { GrantMethod } from "./grant-methods";
+export { grantMethodLabelKeys } from "./grant-methods";
 export {
   GRANTS_QUERY_KEY,
   PENDING_GRANTS_QUERY_KEY,

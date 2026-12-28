@@ -35,24 +35,22 @@ it('offers add phone, kit download and account removal when the Secret Key is on
   renderSection()
   expect(await screen.findByRole('button', { name: /add a phone/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /download emergency kit/i })).toBeInTheDocument()
-  expect(screen.getByText('Remove account from this browser')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove account from this browser' })).toBeInTheDocument()
 })
 
 it('removes the account from this browser only after confirmation', async () => {
   stored.data = true
   renderSection()
-  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove account from this browser' }))
   expect(removeAccount).not.toHaveBeenCalled()
   const dialog = screen.getByRole('dialog', { name: /remove account from this browser\?/i })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
   expect(removeAccount).toHaveBeenCalledWith('user-1')
 })
 
-it('renders no empty action footer when the Secret Key is not on this browser', async () => {
+it('is hidden when the Secret Key is not on this browser', async () => {
   stored.data = false
   renderSection()
-  const section = (await screen.findByRole('heading', { name: /secret key/i })).closest('section')!
-  expect(screen.getByText(/not on this browser/i)).toBeInTheDocument()
-  expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  expect(section.querySelector('.border-t')).toBeNull()
+  await vi.waitFor(() => expect(getAccount).toHaveBeenCalled())
+  expect(screen.queryByRole('heading', { name: /secret key/i })).not.toBeInTheDocument()
 })

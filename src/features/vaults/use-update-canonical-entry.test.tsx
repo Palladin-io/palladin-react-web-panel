@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     content: { customFields: [] }, agentFieldAccess: { value: 'onGrantValue' },
   })),
   produce: vi.fn(async () => ({ grantId: 'grant', entryId: 'entry' })),
+  produceV5: vi.fn(async () => ({ grantId: 'grant', entryId: 'entry', v5: true })),
   buildScriptPackage: vi.fn(async () => ({ grantId: 'script-grant', packageRevision: '10' })),
   resealMcp: vi.fn(async (): Promise<object[]> => []),
   update: vi.fn(async () => ({ currentRevision: '2' })), wipe: vi.fn(), raiseFloor: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock('../../shared/crypto/entry-draft', () => ({ toMemberSecret: mocks.toSecr
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV3: mocks.produce,
+  buildCanonicalGrantEnvelopeV5: mocks.produceV5,
   GRANT_DELIVERY_POLICY: { standard: 0, execOnly: 1, injectOnly: 2 },
   listGrantableFields: vi.fn(() => [
     { id: 'value', label: 'value', access: 'onGrantValue' },
@@ -136,6 +138,22 @@ describe('useUpdateCanonicalEntry', () => {
     }))
     expect(mocks.update.mock.calls[0][2].deliveryPolicy).toBe('execOnly')
     expect(mocks.update.mock.calls[0][2].grantEnvelopes).toEqual([{ grantId: 'grant', entryId: 'entry' }])
+  })
+
+  it('refreshes a Hermes and Playwright grant as GrantPayload v5 with all fields and its exact mask', async () => {
+    mocks.getGrants.mockResolvedValue({ items: [{
+      id: 'grant', vaultId: 'vault', type: 'granular', entryId: 'entry', agentId: 'agent', agentPublicKey: 'PK', recipientAgentKeyVersion: 4,
+      methods: 'Inject, Hermes, Playwright', expiresAt: null, queryLimit: null, queryCount: 0,
+      entryScopes: [{ entryId: 'entry', fieldIds: ['value'], fieldSelectionMode: 'all', selectedFieldIds: [], grantEnvelopeRevision: '9',
+        entryRevision: '1', grantKeyVersion: 5 }],
+    }], nextCursor: null })
+    const { result } = renderHook(() => useUpdateCanonicalEntry('vault', 'entry'), { wrapper })
+    result.current.mutate(input as never)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mocks.produce).not.toHaveBeenCalled()
+    expect(mocks.produceV5).toHaveBeenCalledWith(expect.objectContaining({
+      approvedFieldIds: ['value', 'custom:new'], approvedMethods: 52,
+    }))
   })
 
   it('requires revoking a legacy active granular grant before editing a credit card', async () => {
