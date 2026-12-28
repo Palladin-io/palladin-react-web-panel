@@ -10,6 +10,10 @@ const statuses: Record<'status' | 'prepare', ReadonlySet<ExtensionShareResult>> 
 }
 
 /** Status is presentation-only. The extension worker authenticates its sender independently. */
+/**
+ * A passkey status probe carries `entryType: 'passkey'`: an extension without passkey support rejects the
+ * unknown member and never answers, so the probe ends as unavailable and the web-account save stays.
+ */
 export function requestExtensionShareSave(type: 'status' | 'prepare', snapshot?: EntryShareSnapshot): Promise<ExtensionShareResult> {
   return new Promise(resolve => {
     const requestId = randomUuid()
@@ -31,7 +35,8 @@ export function requestExtensionShareSave(type: 'status' | 'prepare', snapshot?:
     try {
       window.postMessage(type === 'prepare'
         ? { channel: CHANNEL, type, requestId, snapshot }
-        : { channel: CHANNEL, type, requestId }, window.location.origin)
+        : { channel: CHANNEL, type, requestId, ...(snapshot?.entryType === 'passkey' ? { entryType: 'passkey' } : {}) },
+      window.location.origin)
     } catch { finish('unavailable') }
   })
 }

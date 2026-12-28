@@ -69,8 +69,9 @@ passkey on the site. The receiver page shows only the rows of the Entry detail
 (service, account, signature, created, private key) and copies the key as a
 one-passkey CXF file (`toCxfPasskeyJson`); the other passkey fields travel only to
 the saved copy, which `entryShareCopySecret` builds with `passkeyFromEntryShare`.
-The extension save path is hidden for a passkey until the extension supports it
-(CVT-863).
+For a passkey the extension status probe carries `entryType: "passkey"` (CVT-863):
+an extension without passkey support rejects the unknown member and never
+answers, so the probe ends as unavailable and the web-account save remains.
 
 ### Owner-approved creation layout checkpoint (2026-09-21)
 
