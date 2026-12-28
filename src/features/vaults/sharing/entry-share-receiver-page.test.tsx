@@ -523,12 +523,29 @@ describe('Public sharing receiver', () => {
     expect(screen.getByLabelText('Private key')).toHaveClass('secret-mask')
     expect(screen.queryByText('dXNlci0x')).not.toBeInTheDocument()
     expect(document.querySelectorAll('[data-share-field]')).toHaveLength(7)
-    // A current extension cannot save a passkey yet (CVT-863).
-    expect(screen.queryByRole('button', { name: 'Save in Palladin extension' })).not.toBeInTheDocument()
+    // Only an extension that answers the passkey probe offers to save it.
+    expect(await screen.findByRole('button', { name: 'Save in Palladin extension' })).toBeInTheDocument()
+    expect(extension.request).toHaveBeenCalledWith('status', expect.objectContaining({ entryType: 'passkey' }))
     const key = screen.getByLabelText('Private key').closest('[data-share-field]') as HTMLElement
     fireEvent.click(within(key).getByRole('button', { name: 'Copy' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
     const credential = JSON.parse(writeText.mock.calls[0][0]).accounts[0].items[0].credentials[0]
     expect(credential).toMatchObject({ type: 'passkey', rpId: 'login.example.com', username: 'alice', key: source.content.privateKey })
+  })
+
+  it('keeps the web save for a passkey when the extension does not answer the passkey probe', async () => {
+    const source = passkeySecret(-7)
+    const packet = await prepareEntryShare(fixture.scope, createEntryShareSnapshot({ ...source,
+      content: { ...source.content, customFields: [] } }))
+    window.history.replaceState(null, '', `/share/${shareId}${entryShareFragment(packet)}`)
+    captureEntryShareIngress(window)
+    api.receive.mockResolvedValue({ ...fixture.scope, nonce: packet.nonce, ciphertext: packet.ciphertext })
+    extension.request.mockResolvedValue('unavailable')
+    useAuthStore.setState({ userId: 'recipient', accessToken: 'test-token', privateKey: new Uint8Array(32),
+      isVaultLocked: false, emailVerified: true, permissions: 8 })
+    render(<EntryShareReceiverPage shareId={shareId} />)
+    expect(await screen.findByRole('button', { name: 'Save to my vault' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Save in Palladin extension' })).not.toBeInTheDocument()
+    expect(extension.request).toHaveBeenCalledWith('status', expect.objectContaining({ entryType: 'passkey' }))
   })
 })

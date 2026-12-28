@@ -103,7 +103,7 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
     const probe = () => {
       if (extensionRequestInFlight.current || extensionPrepared) return
       const version = ++extensionProbeVersion.current
-      void requestExtensionShareSave('status').then(status => {
+      void requestExtensionShareSave('status', reception.snapshot ?? undefined).then(status => {
         if (active && version === extensionProbeVersion.current
           && (status === 'ready' || status === 'locked' || status === 'unavailable')) setExtensionStatus(status)
       })
@@ -117,13 +117,13 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
       window.removeEventListener('focus', probe)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [received, extensionPrepared])
+  }, [received, extensionPrepared, reception.snapshot])
   async function recheckExtension() {
     if (!received || saved || extensionRequestInFlight.current || extensionPrepared) return
     extensionRequestInFlight.current = true
     setExtensionPending(true)
     const version = ++extensionProbeVersion.current
-    const status = await requestExtensionShareSave('status')
+    const status = await requestExtensionShareSave('status', reception.snapshot ?? undefined)
     extensionRequestInFlight.current = false
     setExtensionPending(false)
     if (version === extensionProbeVersion.current
@@ -142,8 +142,7 @@ function ScopedReceiver({ shareId, onContinueToAccount, onSavedToEntry }: EntryS
     setExtensionPrepared(true)
     setExtensionUncertain(result !== 'pending')
   }
-  // Extensions save a received passkey only from CVT-863.
-  const extensionReady = received && !saved && extensionStatus === 'ready' && reception.snapshot?.entryType !== 'passkey'
+  const extensionReady = received && !saved && extensionStatus === 'ready'
   const canContinueAccount = !!onContinueToAccount && !canSave
   const hasAction = available && ((reception.phase === 'welcome' && !reception.busy)
     || (reception.phase === 'verification' && supported)
