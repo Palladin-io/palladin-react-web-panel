@@ -59,22 +59,25 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
         />
       ) : <MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}
     </>}>
-      <McpToolText tool={tool} expandable />
+      <McpToolText tool={tool} />
     </ReadRow>
   )
 }
 
 /**
- * Phrasing content, so a checklist can wrap the text in its label; only a row outside a label can expand the description.
+ * With `labelFor` the name labels a checkbox; the description and its expansion stay outside that label.
  * The description is the server's untrusted text: shown as plain text, its Markdown is never rendered.
  */
-export function McpToolText({ tool, expandable = false }: { tool: McpToolView; expandable?: boolean }) {
+export function McpToolText({ tool, labelFor }: { tool: McpToolView; labelFor?: string }) {
   const { t } = useTranslation()
+  const nameClasses = 'block truncate font-mono text-ui font-medium text-[var(--cv-t1)]'
   return <>
-    <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}><Isolated text={tool.name} /></span>
+    {labelFor
+      ? <label htmlFor={labelFor} className={`${nameClasses} cursor-pointer`} title={tool.name}><Isolated text={tool.name} /></label>
+      : <span className={nameClasses} title={tool.name}><Isolated text={tool.name} /></span>}
     {tool.description ? (
       <span className="mt-0.5 block">
-        <ExpandableText text={tool.description} lines={2} expandable={expandable} flowCollapsed className="text-meta text-[var(--cv-t3)]">
+        <ExpandableText text={tool.description} lines={2} flowCollapsed className="text-meta text-[var(--cv-t3)]">
           <Isolated text={tool.description} />
         </ExpandableText>
       </span>

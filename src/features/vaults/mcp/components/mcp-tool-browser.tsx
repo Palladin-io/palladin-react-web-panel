@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MetadataBadge } from '../../../../shared/components/metadata-badge'
 import { ReadCard, ReadRow } from '../../../../shared/components/read-rows'
@@ -31,6 +31,7 @@ export function McpToolBrowser({
   tools, skippedToolCount = 0, contained = false, selection, onClassify, classifyingTool = null,
 }: McpToolBrowserProps) {
   const { t } = useTranslation()
+  const checkboxId = useId()
   const [query, setQuery] = useState('')
   const [access, setAccess] = useState<Set<string>>(new Set())
   const browsing = tools.length > BROWSE_THRESHOLD
@@ -63,14 +64,14 @@ export function McpToolBrowser({
           </label>
         </ReadRow>
       ) : null}
-      {shown.map((tool) => selection ? (
+      {shown.map((tool, index) => selection ? (
         <ReadRow key={tool.name} label={tool.name} hideLabel
           actions={<MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}>
-          <label className="flex min-w-0 items-start gap-2">
-            <input type="checkbox" className="mt-1 accent-[var(--cv-primary)]" checked={selected.has(tool.name)} disabled={selection.disabled}
-              onChange={(event) => toggle([tool.name], event.target.checked)} />
-            <span className="min-w-0"><McpToolText tool={tool} /></span>
-          </label>
+          <div className="flex min-w-0 items-start gap-2">
+            <input id={`${checkboxId}-${index}`} type="checkbox" className="mt-1 accent-[var(--cv-primary)]" checked={selected.has(tool.name)}
+              disabled={selection.disabled} onChange={(event) => toggle([tool.name], event.target.checked)} />
+            <span className="min-w-0"><McpToolText tool={tool} labelFor={`${checkboxId}-${index}`} /></span>
+          </div>
         </ReadRow>
       ) : (
         <McpToolRow key={tool.name} tool={tool} onClassify={onClassify}
