@@ -74,7 +74,7 @@ export function McpToolText({ tool, expandable = false }: { tool: McpToolView; e
     <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}><Isolated text={tool.name} /></span>
     {tool.description ? (
       <span className="mt-0.5 block">
-        <ExpandableText text={tool.description} lines={2} expandable={expandable} className="text-meta text-[var(--cv-t3)]">
+        <ExpandableText text={tool.description} lines={2} expandable={expandable} flowCollapsed className="text-meta text-[var(--cv-t3)]">
           <Isolated text={tool.description} />
         </ExpandableText>
       </span>
