@@ -13,6 +13,7 @@ import { ToggleSwitch } from '../../../shared/components/toggle-switch'
 import { entryShareFields, type MemberSecretV1 } from '@palladin/crypto'
 import { FormSection } from '../../../shared/components/form-section'
 import { Icon } from '../../../shared/components/icon'
+import { DangerZone } from '../../../shared/components/danger-zone'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import { fromMemberSecret } from '../../../shared/crypto/entry-draft'
@@ -50,6 +51,7 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
   const { t } = useTranslation()
   const { data: vault } = useVault(scope.vaultId)
   const presentation = useMemo(() => fromMemberSecret(source), [source])
+  const isPasskey = source.entryType === 'passkey'
   const { unsupported } = useMemo(() => entryShareFields(source), [source])
   const [form, setForm] = useState<SharingForm>(initialSharingForm)
   const [errors, setErrors] = useState<Partial<Record<keyof SharingForm, boolean>>>({})
@@ -75,7 +77,8 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
   }
   return <ModalShell title={t('sharing.create')} ariaLabel={t('sharing.create')} width={560} trapFocus
     onClose={creation.busy ? undefined : onClose}
-    footer={<DialogFooter>
+    footer={<DialogFooter warning={isPasskey
+      ? <DangerZone title={t('sharing.passkeyWarningTitle')} description={t('sharing.passkeyWarning')}>{null}</DangerZone> : null}>
       <Button size="sm" variant="subtle" className="flex-1" onClick={onClose} disabled={creation.busy}>{t('sharing.cancel')}</Button>
       <Button size="sm" variant="accent" className="flex-[2]" type="submit" form="create-entry-share"
         disabled={creation.busy || (!valid && !creation.retryPending)}>
@@ -93,7 +96,7 @@ function SharingDraftDialog({ scope, source, creation, onClose }: {
           <Tooltip content={vault?.name ?? shortenKey(scope.vaultId)} className="min-w-0 truncate">{vault?.name ?? shortenKey(scope.vaultId)}</Tooltip>
         </div>
       </div>
-      <p className="text-meta text-[var(--cv-t2)]">{t('sharing.snapshotNotice')}</p>
+      {isPasskey ? null : <p className="text-meta text-[var(--cv-t2)]">{t('sharing.snapshotNotice')}</p>}
       {unsupported.length > 0 ? <p className="text-meta text-[var(--cv-t3)]">
         {t('sharing.unsupportedFields', { fields: unsupported.map((field) => field.label).join(', ') })}
       </p> : null}
