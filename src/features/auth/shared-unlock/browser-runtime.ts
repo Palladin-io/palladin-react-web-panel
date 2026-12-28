@@ -1,3 +1,4 @@
+import { secretKeyStep } from './secret-key-step'
 import { withSharedUnlockPublicationLocks } from './storage-lock'
 import { SharedUnlockReconnectStaging } from './reconnect-staging'
 import { sharedUnlockPreferences } from './preference-state-runtime'
@@ -85,8 +86,19 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
         ? { organizationId: state.authorization.organizationId, generation: state.sourceGeneration, sequence: state.authorization.sequence } : null
       return { accountId: current.userId, status, source }
     },
-    subscribe,
+    subscribe: changed => {
+      const unsubscribe = subscribe(changed)
+      // The manual attempt fenced the previous handoff. Its missing-key result
+      // otherwise leaves the same locked/signed-out state deduplicated indefinitely.
+      const unsubscribeStep = secretKeyStep.subscribe(step => {
+        const own = useAuthStore.getState()
+        if (step && own.isVaultLocked && (!own.userId || own.userId === step.accountId)) coordinator.cancelPending(step.accountId)
+      })
+      return () => { unsubscribeStep(); unsubscribe() }
+    },
     selectLink: async (accountId, proposed, direction) => {
+      const step = secretKeyStep.getState()
+      if (direction === 'receiver' && step && step.accountId !== accountId) throw new Error('Different sign-in account')
       if (!proposed) throw new Error('Extension must select the profile link')
       const existing = await links.read(scope(accountId))
       return (await admissible(accountId, existing?.linkId ?? proposed, direction === 'receiver')).linkId
@@ -146,6 +158,8 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
     source: (binding, signal, assertCurrent) => beginSharedUnlockSource({ apiUrl: route.apiUrl, binding, signal,
       assertCurrent: () => { assertCurrent(); sharedUnlockPreferenceGate.assertAllowed(scope(binding.accountId)); sharedUnlockPreferences.assertNotDisabled(scope(binding.accountId)) } }, api),
     receiver: async (binding, signal, assertCurrent) => {
+      const step = secretKeyStep.getState()
+      if (step && step.accountId !== binding.accountId) throw new Error('Different sign-in account')
       const marker = await admissible(binding.accountId, binding.linkId, true, binding.linkEpoch); assertCurrent()
       const localLink = staging.capture(marker, binding, links, api)
       return beginSharedUnlockReceiver({ apiUrl: route.apiUrl, binding,
@@ -158,7 +172,12 @@ export function coordinateSharedUnlockBrowser(route: SharedUnlockBrowserRoute) {
               links.withInstallable(scope(binding.accountId), binding.linkId, binding.linkEpoch, sequence, () =>
                 sharedUnlockExpiry.withCheckpoint(scope(binding.accountId), sequence, deadlineMs, hardDeadlineMs, publish, lease), lease), lease)),
         assertFreshAuthorization: (sequence, deadlineMs, hardDeadlineMs) => sharedUnlockExpiry.checkpoint(scope(binding.accountId), sequence, deadlineMs, hardDeadlineMs),
-        assertCurrent: () => { if (signal.aborted || useAuthStore.getState().sessionRevalidating) throw new Error('Shared unlock attempt cancelled'); assertCurrent(); localLink.assertCurrent(); sharedUnlockPreferenceGate.assertAllowed(scope(binding.accountId)); sharedUnlockPreferences.assertNotDisabled(scope(binding.accountId)) } }, api,
+        assertCurrent: () => {
+          if (signal.aborted || secretKeyStep.getState() !== step || useAuthStore.getState().sessionRevalidating) throw new Error('Shared unlock attempt cancelled')
+          assertCurrent(); localLink.assertCurrent()
+          sharedUnlockPreferenceGate.assertAllowed(scope(binding.accountId))
+          sharedUnlockPreferences.assertNotDisabled(scope(binding.accountId))
+        } }, api,
       (authorization, generation, assertOwnCurrent) => adoptSharedUnlockSource(authorization, generation,
         { sharedUnlockEnabled: true, revision: binding.preferenceRevision }, () => {
           assertOwnCurrent(); if (env.apiUrl !== route.apiUrl) throw new Error('Shared unlock own environment changed')
