@@ -1,4 +1,5 @@
 import { shortenKey } from '../../shared/lib/shorten-key'
+import { grantMethodLabelKeys } from '../grants'
 import type { NotificationItem } from './notifications-api'
 
 /**
@@ -28,6 +29,7 @@ export type DetailRowValue =
   | { kind: 'entry'; entry: string; vault: string | null; typeLabelKey?: string }
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
+  | { kind: 'i18nList'; keys: string[] }
   | { kind: 'site'; host: string }
   /** Wraps, because a cut host can hide where it really points. */
   | { kind: 'host'; host: string }
@@ -98,6 +100,14 @@ function textRow(labelKey: string, text: string | undefined): DetailRow {
 /** Convenience: a text row sourced directly from a metadata key (with `—`). */
 function metaRow(item: NotificationItem, labelKey: string, key: string): DetailRow {
   return textRow(labelKey, meta(item, key))
+}
+
+/** Delivery channels by name; a value without a known channel stays as sent. */
+function methodsRow(item: NotificationItem): DetailRow {
+  const keys = grantMethodLabelKeys(meta(item, 'methods'))
+  return keys.length > 0
+    ? { labelKey: 'notifications.card.rowMethods', value: { kind: 'i18nList', keys } }
+    : metaRow(item, 'notifications.card.rowMethods', 'methods')
 }
 
 function mcpHostRow(item: NotificationItem): DetailRow {
@@ -292,7 +302,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
-          metaRow(item, 'notifications.card.rowMethods', 'methods'),
+          methodsRow(item),
           metaRow(item, 'notifications.card.rowReason', 'reason'),
         ],
       }
@@ -362,7 +372,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
-          metaRow(item, 'notifications.card.rowMethods', 'methods'),
+          methodsRow(item),
           metaRow(item, 'notifications.card.rowReason', 'reason'),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],
@@ -393,7 +403,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
-          metaRow(item, 'notifications.card.rowMethods', 'methods'),
+          methodsRow(item),
           metaRow(item, 'notifications.card.rowReason', 'denyReason'),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],

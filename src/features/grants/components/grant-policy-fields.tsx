@@ -28,8 +28,8 @@ const POLICY_KINDS: { value: GrantPolicyKind; labelKey: string }[] = [
 ]
 
 const CHIP_CLASS =
-  'rounded-md border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] ' +
-  'px-2 py-1 text-meta font-medium text-[var(--cv-t2)] ' +
+  'h-[42px] rounded-lg border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] ' +
+  'px-2 text-ui font-medium text-[var(--cv-t2)] ' +
   'transition-colors hover:border-[var(--cv-t1)] hover:text-[var(--cv-t1)] ' +
   'disabled:cursor-not-allowed disabled:opacity-40'
 
@@ -113,7 +113,7 @@ export function GrantPolicyFields({
           </span>
           {/* Quick durations — even 4-col grid (2 rows). Custom is qualitatively
               different (opens a picker), so it sits on its own full-width row. */}
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-2">
             {QUICK_MINUTES.map((m) => (
               <button
                 key={`m${m}`}
@@ -160,7 +160,7 @@ export function GrantPolicyFields({
               setSelectedPresetMinutes(null)
               setPickerOpen((open) => !open)
             }}
-            className={`${CHIP_CLASS} mt-1.5 flex w-full items-center justify-center gap-1 ${
+            className={`${CHIP_CLASS} mt-2 flex w-full items-center justify-center gap-1 ${
               selectedPresetMinutes === null ? SELECTED_CHIP_CLASS : ''
             }`}
           >
@@ -172,8 +172,8 @@ export function GrantPolicyFields({
               absolute timestamp muted on the right so the picked value is clear. */}
           {expiresAt && (
             <div
-              className="mt-2 flex items-center justify-between gap-2 rounded-lg
-                border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] px-3 py-2"
+              className="mt-2 flex h-[42px] items-center justify-between gap-2 rounded-lg
+                border border-[var(--cv-input-border)] bg-[var(--cv-input-bg)] px-3"
             >
               <span className="flex items-center gap-1.5 text-ui font-semibold text-[var(--cv-t1)]">
                 <Icon name="schedule" size={14} className="text-[#10B981]" />

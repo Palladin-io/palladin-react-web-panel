@@ -124,7 +124,7 @@ export function ChangeMasterPasswordSection() {
           </FeedbackSlot>
         </div>
 
-        <WarningZone title={t('security.password.warningTitle')}>
+        <WarningZone>
           {t('security.password.warningBody')}
         </WarningZone>
 

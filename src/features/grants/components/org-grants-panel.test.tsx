@@ -181,8 +181,8 @@ describe('OrgGrantsPanel footer actions', () => {
 
     await waitFor(() => expect(createGrantMutation.mutate).toHaveBeenCalledTimes(1))
     expect(getAgent).toHaveBeenCalledWith('agent-1')
+    expect(createGrantMutation.mutate.mock.calls[0][0]).not.toHaveProperty('fieldSelection')
     expect(createGrantMutation.mutate.mock.calls[0][0]).toEqual(expect.objectContaining({
-      fieldSelection: { mode: 'selected', fieldIds: ['key.value'] },
       agentPublicKey: 'current-public-key',
       recipientAgentKeyVersion: 7,
       agentAccessEpoch: 3,
