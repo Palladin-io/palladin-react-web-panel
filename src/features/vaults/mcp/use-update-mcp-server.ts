@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { publicAssetIconReference, presentationIconReference } from '@palladin/crypto'
-import { ensureWebsiteIconsWithin } from '../../../shared/api/public-assets-api'
+import { presentationIconReference } from '@palladin/crypto'
 import { hasApiErrorKey } from '../../../shared/api/error-response'
 import { editMcpServerSecret, mcpServerConnection, type McpServerConnection, type McpServerEdit } from '../../../shared/crypto/mcp-create'
 import { mcpServerHost } from '../../../shared/crypto/mcp-server'
@@ -16,6 +15,7 @@ import { raiseEntryRevisionFloor, verifiedEntryRevision } from '../sync/entry-re
 import { useMemberSyncStore } from '../sync/member-sync-store'
 import { prepareCanonicalEntryUpdate } from '../use-update-canonical-entry'
 import { updateMcpServer } from './mcp-api'
+import { mcpWebsiteIcon } from './mcp-website-icon'
 import { McpEntryChangedError } from './mcp-grant-material'
 import type { McpEntryHead } from './mcp-material'
 import { mcpServerQueryKey } from './use-mcp-server'
@@ -50,19 +50,19 @@ export interface UpdateMcpServerInput extends Omit<McpServerEdit, 'icon'> {
   icon?: { reference: string | null; color: string | null }
 }
 
-async function websiteIcon(host: string): Promise<string | null> {
-  const asset = (await ensureWebsiteIconsWithin([host], 1_500).catch(() => null))?.get(host)
-  return asset ? publicAssetIconReference({ assetId: asset.id, revision: asset.revision, url: asset.url }) : null
-}
-
 /** The automatic icon follows the address; an icon the member chose stays. */
 async function nextIcon(
   chosen: UpdateMcpServerInput['icon'], saved: string | null, hosts: { current: string; next: string },
 ): Promise<McpServerEdit['icon']> {
-  if (chosen) return chosen.reference ? chosen : { reference: await websiteIcon(hosts.next), color: null }
-  if (hosts.current === hosts.next) return undefined
-  const wasAutomatic = saved === null || saved === await websiteIcon(hosts.current)
-  return wasAutomatic ? { reference: await websiteIcon(hosts.next), color: null } : undefined
+  if (chosen) return chosen.reference ? chosen : { reference: await mcpWebsiteIcon(hosts.next), color: null }
+  if (hosts.current === hosts.next) {
+    // A server saved before its icon was resolved gets the automatic icon now; a found one never replaces a chosen icon.
+    if (saved !== null) return undefined
+    const reference = await mcpWebsiteIcon(hosts.next)
+    return reference ? { reference, color: null } : undefined
+  }
+  const wasAutomatic = saved === null || saved === await mcpWebsiteIcon(hosts.current)
+  return wasAutomatic ? { reference: await mcpWebsiteIcon(hosts.next), color: null } : undefined
 }
 
 export async function updateMcpServerEntry({ head, icon, ...edit }: UpdateMcpServerInput): Promise<void> {

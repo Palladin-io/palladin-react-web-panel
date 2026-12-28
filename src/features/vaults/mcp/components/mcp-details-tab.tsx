@@ -19,6 +19,7 @@ import { Isolated } from '../../../../shared/components/isolated'
 import { withoutBidiControls } from '../../../../shared/lib/isolated-text'
 import { McpAddressRow } from './mcp-review-rows'
 import { McpHandoverNotice } from './mcp-handover-notice'
+import { McpScopesRow } from './mcp-scopes-row'
 
 const SETTINGS = [
   { setting: 'agentsCanReconnect', label: 'mcp.detail.agentsCanReconnect' },
@@ -66,7 +67,7 @@ export function McpDetailsTab({ server, entry, isEditing, onEdit }: McpDetailsTa
         <McpAddressRow label={t('mcp.detail.url')} value={server.address} />
         {server.signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={server.signInHost} /> : null}
         <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${server.authKind}`)}</ReadRow>
-        {server.scopes.length > 0 ? <McpAddressRow label={t('mcp.create.grantedScopes')} value={server.scopes.join(', ')} /> : null}
+        {server.scopes.length > 0 ? <McpScopesRow scopes={server.scopes} /> : null}
         {server.apiKeyEntryId ? (
           <ReadRow label={t('mcp.detail.apiKey')}><LinkedEntry vaultId={vaultId} entryId={server.apiKeyEntryId} /></ReadRow>
         ) : null}

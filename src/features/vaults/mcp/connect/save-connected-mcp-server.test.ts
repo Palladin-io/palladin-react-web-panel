@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mcpKeyHandles, openMcpTokenState, type McpTokenStateV1, type MemberSecretV1 } from '@palladin/crypto'
 import { MCP_SCOPE } from '../../../../test/mcp-fixture'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), seal: vi.fn(), challenges: vi.fn() }))
+const mocks = vi.hoisted(() => ({ create: vi.fn(), seal: vi.fn(), challenges: vi.fn(), icons: vi.fn() }))
 vi.mock('../../../submissions/submission-approval', () => ({
   currentAuthority: () => ({ privateKey: mocks, organizationId: '00000000-0000-4000-8000-000000000001', memberId: 'member' }),
   assertSession: () => undefined,
@@ -12,6 +12,7 @@ vi.mock('../../sync/member-sync-api', () => ({ getEncryptedVault: async () => ({
 vi.mock('../../api/vault-api', () => ({ issueEntryCreationChallenges: mocks.challenges }))
 vi.mock('../../../../shared/crypto/entry-share-copy-encryption', () => ({ sealEntryShareCopy: mocks.seal }))
 vi.mock('../mcp-api', () => ({ createMcpServer: mocks.create }))
+vi.mock('../../../../shared/api/public-assets-api', () => ({ ensureWebsiteIconsWithin: mocks.icons }))
 
 import { McpSaveOutcomeUnknownError, saveConnectedMcpServer } from './save-connected-mcp-server'
 import { HTTPError } from 'ky'
@@ -33,6 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.challenges.mockImplementation(async (_vault: string, count: number) => [{ entryId: ENTRY }, { entryId: KEY_ENTRY }].slice(0, count))
   mocks.seal.mockResolvedValue({ sealed: true })
+  mocks.icons.mockResolvedValue(new Map())
 })
 const secretOf = (entryId: string) => mocks.seal.mock.calls.find(([, , authority]) => authority.entryId === entryId)![0] as MemberSecretV1
 
@@ -52,6 +54,26 @@ describe('saving a server connected in the browser', () => {
     const { stateKey } = mcpKeyHandles(secret.content)
     expect(openMcpTokenState(stateKey, { organizationId, vaultId, entryId: ENTRY, stateRevision: '1', stateKeyVersion: secret.content.stateKey.version,
       issuer: 'https://auth.example.com', serverOrigin: 'https://mcp.example.com' }, body.tokenState)).toMatchObject({ accessToken: 'synthetic-access' })
+  })
+
+  it('keeps the automatic service icon the form showed for the host', async () => {
+    mocks.icons.mockResolvedValue(new Map([[SERVER.host, {
+      id: '10000000-0000-4000-8000-0000000000aa', type: 'websiteIcon', name: SERVER.host, url: 'https://assets.example.com/icon.png', revision: 3,
+    }]]))
+    await saveConnectedMcpServer({ vaultId, name: 'Analytics', server: SERVER, catalog: CATALOG, connection: {
+      kind: 'apiKey', headerName: 'X-Api-Key', prefix: '', value: 'synthetic-key', keyLabel: 'Analytics API key',
+    } })
+    expect(mocks.icons).toHaveBeenCalledWith([SERVER.host], expect.any(Number))
+    expect(secretOf(ENTRY).icon).toMatchObject({ assetId: '10000000-0000-4000-8000-0000000000aa', revision: 3 })
+  })
+
+  it('saves the server without an icon when the host has none', async () => {
+    mocks.icons.mockRejectedValue(new Error('offline'))
+    await saveConnectedMcpServer({ vaultId, name: 'Analytics', server: SERVER, catalog: CATALOG, connection: {
+      kind: 'apiKey', headerName: 'X-Api-Key', prefix: '', value: 'synthetic-key', keyLabel: 'Analytics API key',
+    } })
+    expect(secretOf(ENTRY).icon).toBeNull()
+    expect(mocks.create).toHaveBeenCalled()
   })
 
   it('creates a Key Entry for a typed key and sends no tokens', async () => {

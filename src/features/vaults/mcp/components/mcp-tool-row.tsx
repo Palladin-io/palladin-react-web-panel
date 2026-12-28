@@ -1,3 +1,4 @@
+import { ExpandableText } from '../../../../shared/components/expandable-text'
 import { Isolated } from '../../../../shared/components/isolated'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../../shared/components/icon'
@@ -58,17 +59,26 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
         />
       ) : <MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}
     </>}>
-      <McpToolText tool={tool} />
+      <McpToolText tool={tool} expandable />
     </ReadRow>
   )
 }
 
-/** Spans only, so a checklist can wrap the text in its label. */
-export function McpToolText({ tool }: { tool: McpToolView }) {
+/**
+ * Phrasing content, so a checklist can wrap the text in its label; only a row outside a label can expand the description.
+ * The description is the server's untrusted text: shown as plain text, its Markdown is never rendered.
+ */
+export function McpToolText({ tool, expandable = false }: { tool: McpToolView; expandable?: boolean }) {
   const { t } = useTranslation()
   return <>
     <span className="block truncate font-mono text-ui font-medium text-[var(--cv-t1)]" title={tool.name}><Isolated text={tool.name} /></span>
-    {tool.description ? <span className="mt-0.5 block text-meta text-[var(--cv-t3)]"><Isolated text={tool.description} /></span> : null}
+    {tool.description ? (
+      <span className="mt-0.5 block">
+        <ExpandableText text={tool.description} lines={2} expandable={expandable} className="text-meta text-[var(--cv-t3)]">
+          <Isolated text={tool.description} />
+        </ExpandableText>
+      </span>
+    ) : null}
     {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
   </>
 }
