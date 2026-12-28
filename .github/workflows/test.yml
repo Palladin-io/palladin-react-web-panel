@@ -491,6 +491,7 @@ jobs:
       SOURCE_SHA: ${{ github.sha }}
       NETLIFY_SITE_ID: ${{ vars.NETLIFY_CONNECTOR_SITE_ID }}
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      PALLADIN_MCP_TUNNEL_URL: ${{ vars.STAGING_MCP_TUNNEL_URL }}
 
     steps:
       - name: Require Netlify deployment configuration
@@ -585,4 +586,8 @@ jobs:
             --dump-header "$headers" --output /dev/null \
             "$DEPLOY_URL/?source=$SOURCE_SHA"
           grep -qi "^content-security-policy:.*frame-ancestors https://panel.palladin.io;" "$headers"
-          grep -qi "^content-security-policy:.*connect-src 'self' https:;" "$headers"
+          if [[ -n "$PALLADIN_MCP_TUNNEL_URL" ]]; then
+            grep -qi "^content-security-policy:.*connect-src 'self' wss://tunnel.palladin.io;" "$headers"
+          else
+            grep -qi "^content-security-policy:.*connect-src 'self' https:;" "$headers"
+          fi
