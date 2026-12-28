@@ -1,10 +1,25 @@
-import { buildCanonicalGrantEnvelopeV3, buildCanonicalGrantEnvelopeV4, GRANT_DELIVERY_POLICY } from '@palladin/crypto'
+import {
+  buildCanonicalGrantEnvelopeV3,
+  buildCanonicalGrantEnvelopeV4,
+  buildCanonicalGrantEnvelopeV5,
+  GRANT_DELIVERY_POLICY,
+  GRANT_METHODS,
+  type BuildGrantEnvelopeInput,
+} from '@palladin/crypto'
 
-type GrantEnvelopeInput = Parameters<typeof buildCanonicalGrantEnvelopeV3>[0]
+export type CanonicalGrantEnvelope = Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>
 
-/** GrantPayload v4 carries a passkey for Inject only; every other grantable type uses v3. */
-export function buildGrantEnvelope(input: GrantEnvelopeInput): ReturnType<typeof buildCanonicalGrantEnvelopeV3> {
-  return input.secret.entryType === 'passkey' ? buildCanonicalGrantEnvelopeV4(input) : buildCanonicalGrantEnvelopeV3(input)
+const BROWSER_FILL_CHANNELS = GRANT_METHODS.hermes | GRANT_METHODS.playwright
+
+/**
+ * GRANULAR grant envelope for the approved methods. Older runtimes cannot open newer payloads, so
+ * v4 is produced only for a passkey (Inject only) and v5 only when Hermes or Playwright is approved.
+ */
+export function buildGrantEnvelope(input: BuildGrantEnvelopeInput): Promise<CanonicalGrantEnvelope> {
+  if (input.secret.entryType === 'passkey') return buildCanonicalGrantEnvelopeV4(input)
+  return (input.approvedMethods & BROWSER_FILL_CHANNELS) === 0
+    ? buildCanonicalGrantEnvelopeV3(input)
+    : buildCanonicalGrantEnvelopeV5(input)
 }
 
 /** The Entry's stored delivery policy as a Grant binds it; an MCP server (`callOnly`) has no field Grants. */

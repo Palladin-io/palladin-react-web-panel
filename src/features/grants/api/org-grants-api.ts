@@ -1,10 +1,9 @@
 import type { EncryptedReasonContract, McpObjectEnvelope, SigningKeyPublication } from '@palladin/crypto'
 import type { McpScopeKind } from '../../../shared/crypto/mcp-grant'
-import type { GrantFieldSelectionMode } from '../../../shared/types/grant-field-selection'
+import type { CanonicalGrantEnvelope } from '../../../shared/crypto/grant-envelope'
 
 import { api } from "../../../shared/api/client";
 import { getPublicAssetsByIds } from "../../../shared/api/public-assets-api";
-import type { buildCanonicalGrantEnvelopeV3 } from '@palladin/crypto';
 import type { AgentWrappedVaultKeyContract } from '@palladin/crypto';
 import type { ScriptExecutionEncryptedPackageV1 } from '@palladin/crypto';
 import { encryptedReasonEnvelopeSchema } from "../../vaults/sync/entry-envelope-schema";
@@ -214,8 +213,8 @@ interface CreateGrantPolicyBody {
 }
 
 export interface CreateGranularGrantBody extends CreateGrantPolicyBody {
-  fieldSelectionMode?: GrantFieldSelectionMode;
-  grantEntry: Awaited<ReturnType<typeof buildCanonicalGrantEnvelopeV3>>;
+  fieldSelectionMode: 'all';
+  grantEntry: CanonicalGrantEnvelope;
 }
 
 export interface CreateFullGrantBody extends CreateGrantPolicyBody {

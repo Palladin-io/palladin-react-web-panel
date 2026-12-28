@@ -9,6 +9,7 @@ import { QrCode } from '../../../shared/components/qr-code'
 import { useCountdown } from '../../../shared/hooks/use-countdown'
 import { parseSecretKeyInput, SecretKeyError, storeDeviceSecretKey } from '../../../shared/crypto/secret-key'
 import { wipe } from '@palladin/crypto'
+import { enterSecretKeyStep } from '../shared-unlock/secret-key-step'
 import { useReceiveSecretKey } from '../hooks/use-receive-secret-key'
 
 const TRANSFER_ENDED_MESSAGE = {
@@ -29,6 +30,7 @@ export interface SecretKeyRequiredStepProps {
  * signed-in phone (QR + code comparison) or type the key from the Emergency Kit.
  */
 export function SecretKeyRequiredStep({ accountId, onSecretKeyStored, onBack }: SecretKeyRequiredStepProps) {
+  useEffect(() => enterSecretKeyStep(accountId), [accountId])
   const [mode, setMode] = useState<'phone' | 'kit'>('phone')
   return mode === 'phone'
     ? <ApproveWithPhone accountId={accountId} onReceived={onSecretKeyStored} onUseKit={() => setMode('kit')} onBack={onBack} />

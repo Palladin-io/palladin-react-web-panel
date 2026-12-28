@@ -1,4 +1,3 @@
-import type { GrantFieldSelectionMode } from '../../shared/types/grant-field-selection'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { memberKeyFor, useAuthStore } from '../auth'
 import { getAgent } from '../agents'
@@ -57,8 +56,8 @@ export interface ApproveGrantInput {
   type: GrantType
   policy: GrantPolicyBody
   methods: GrantMethod[]
-  fieldIds: string[]
-  fieldSelectionMode?: GrantFieldSelectionMode
+  /** Grantable fields shown in the review; the grant always carries all of them. */
+  reviewedFieldIds: string[]
   reviewedEntryRevision: string
   requestedMethods: number
 }
@@ -75,8 +74,7 @@ export function useApproveGrant() {
       type,
       policy,
       methods,
-      fieldIds,
-      fieldSelectionMode = 'all',
+      reviewedFieldIds: reviewedFieldIdList,
       reviewedEntryRevision,
       requestedMethods,
     }: ApproveGrantInput) => {
@@ -86,10 +84,9 @@ export function useApproveGrant() {
       if (!entryId || !agentId) {
         throw new MissingGrantMaterialError()
       }
+      // An approver may widen a granular request to any delivery channel; a Script runs only through Exec.
       const approvedMethods = grantMethodsMask(methods)
-      if (approvedMethods === 0 || (approvedMethods & requestedMethods) !== approvedMethods) {
-        throw new MissingGrantMaterialError()
-      }
+      if (approvedMethods === 0) throw new MissingGrantMaterialError()
 
       const [vault, detail, agent] = await Promise.all([
         getEncryptedVault(vaultId),
@@ -103,8 +100,8 @@ export function useApproveGrant() {
       const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKeyFor(privateKey))
       try {
         if (type === GRANT_TYPE_SCRIPT_EXECUTION) {
-          if (methods.length !== 1 || methods[0] !== 'exec'
-            || approvedMethods !== 2 || !agent.recipientKeyVersion || !agent.accessEpoch) {
+          if (methods.length !== 1 || methods[0] !== 'exec' || approvedMethods !== 2
+            || (approvedMethods & requestedMethods) !== approvedMethods || !agent.recipientKeyVersion || !agent.accessEpoch) {
             throw new MissingGrantMaterialError()
           }
           const { signing } = await loadOwnedVaultSigningKey(vaultId, vaultKey, privateKey)
@@ -151,18 +148,15 @@ export function useApproveGrant() {
           throw new MissingGrantMaterialError()
         }
         const approvedFieldIds = listGrantableFieldIds(memberSecret)
-        const passkey = memberSecret.entryType === 'passkey'
         // A passkey Grant is exactly Inject over the whole passkey; the core refuses anything else too.
-        if (passkey && (approvedMethods !== grantMethodsMask(PASSKEY_GRANT_METHODS) || fieldSelectionMode !== 'all')) {
+        if (memberSecret.entryType === 'passkey' && approvedMethods !== grantMethodsMask(PASSKEY_GRANT_METHODS)) {
           throw new MissingGrantMaterialError()
         }
-        const reviewedFieldIds = (passkey ? [...approvedFieldIds] : [...fieldIds]).sort()
-        const reviewedFieldSet = new Set(reviewedFieldIds)
+        const reviewedFieldIds = [...reviewedFieldIdList].sort()
         const currentFieldIds = [...approvedFieldIds].sort()
         if (reviewedFieldIds.length === 0
-          || reviewedFieldSet.size !== reviewedFieldIds.length
-          || reviewedFieldIds.some((fieldId) => !currentFieldIds.includes(fieldId))
-          || (fieldSelectionMode === 'all' && reviewedFieldIds.length !== currentFieldIds.length)) {
+          || reviewedFieldIds.length !== currentFieldIds.length
+          || reviewedFieldIds.some((fieldId, index) => fieldId !== currentFieldIds[index])) {
           throw new MissingGrantMaterialError()
         }
         const envelope = await buildGrantEnvelope({
@@ -178,7 +172,7 @@ export function useApproveGrant() {
         })
         const body: ApproveGrantBody = {
           grantEntry: envelope,
-          fieldSelectionMode,
+          fieldSelectionMode: 'all',
           ...policy,
           methods: serializeGrantMethods(grantMethodsFromMask(approvedMethods)),
         }
