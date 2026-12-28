@@ -2767,7 +2767,7 @@
   "guardians.member.agentsTab": "Agents",
   "guardians.member.aloneLabel": "Vaults only this person can access",
   "guardians.member.agentsHint": "Agents owned by this person.\nA deactivated Agent loses all its accesses. A handed-over Agent keeps working with its new owner. Agents that are already deactivated will be deleted.",
-  "guardians.member.vaultsHint": "This person's access to Vaults will be revoked, and the remaining members will be reminded to rotate keys.\nEvery user has their own Personal Vault. Vaults only this person can access will be deleted with them.",
+  "guardians.member.vaultsHint": "This person's access to Vaults will be revoked, and the remaining members will be reminded to rotate keys.\nVaults only this person can access will be deleted with them.",
   "guardians.member.agents": "Agents",
   "guardians.revokedLabel": "Accesses to revoke",
   "guardians.member.each": "Each Agent",

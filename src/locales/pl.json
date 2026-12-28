@@ -2838,7 +2838,7 @@
   "guardians.member.agentsTab": "Agenci",
   "guardians.member.aloneLabel": "Sejfy tylko tej osoby",
   "guardians.member.agentsHint": "Agenci, których właścicielem jest ta osoba.\nDezaktywowany agent traci wszystkie dostępy. Przekazany agent działa dalej z nowym właścicielem. Agenci już dezaktywowani zostaną usunięci.",
-  "guardians.member.vaultsHint": "Dostępy tej osoby do sejfów zostaną cofnięte, a pozostali członkowie dostaną przypomnienie o rotacji kluczy.\nKażdy użytkownik ma swój sejf Personal. Sejfy, do których dostęp ma tylko ta osoba, zostaną usunięte razem z nią.",
+  "guardians.member.vaultsHint": "Dostępy tej osoby do sejfów zostaną cofnięte, a pozostali członkowie dostaną przypomnienie o rotacji kluczy.\nSejfy, do których dostęp ma tylko ta osoba, zostaną usunięte razem z nią.",
   "guardians.member.agents": "Agenci",
   "guardians.revokedLabel": "Cofane dostępy",
   "guardians.member.each": "Każdy agent osobno",
