@@ -1,29 +1,30 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 export interface WarningZoneProps {
-  /** Short uppercase heading, e.g. "Warning zone". */
-  title: string
+  /** Specific heading after "Warning Zone |"; omit when the zone label alone says enough. */
+  title?: string
   children: ReactNode
 }
 
-/**
- * The app's default "warning zone" callout — an amber section with an uppercase
- * title and a body line. Use it for any in-form caution (risky option selected,
- * irreversible choice, security trade-off). Standardised so every warning reads
- * the same; the reference is the `exec`/`get` method warning and the Lifetime
- * grant warning.
- */
+/** DangerZone's geometry with an amber accent: a risky option, an irreversible choice or a security trade-off. */
 export function WarningZone({ title, children }: WarningZoneProps) {
+  const { t } = useTranslation()
   return (
     <section
       role="alert"
-      className="rounded-xl border border-[rgba(212,130,10,0.3)] bg-[rgba(212,130,10,0.06)] p-3
-        dark:border-[rgba(240,192,64,0.3)] dark:bg-[rgba(240,192,64,0.08)]"
+      className="rounded-xl border border-[#D4820A] bg-[var(--cv-card-bg)] p-4 dark:border-[#F0C040]"
     >
-      <h3 className="text-meta font-semibold uppercase tracking-[0.06em] text-[#D4820A] dark:text-[#F0C040]">
-        {title}
+      <h3 className="flex flex-wrap items-center gap-2 text-ui font-semibold">
+        <span className="text-[#D4820A] dark:text-[#F0C040]">{t('common.warningZone')}</span>
+        {title ? (
+          <>
+            <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
+            <span className="text-[var(--cv-t1)]">{title}</span>
+          </>
+        ) : null}
       </h3>
-      <p className="mt-1 text-meta leading-snug text-[var(--cv-t2)]">{children}</p>
+      <p className="mt-3 text-meta text-[var(--cv-t3)]">{children}</p>
     </section>
   )
 }

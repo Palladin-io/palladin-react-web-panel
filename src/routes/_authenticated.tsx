@@ -32,6 +32,7 @@ import { AppWordmark } from '../shared/components/app-wordmark'
 import { Icon } from '../shared/components/icon'
 import {
   PERMISSION_AGENT_MANAGE,
+  PERMISSION_AGENT_OWN,
   PERMISSION_AUDIT_VIEW,
 } from '../shared/lib/permissions'
 import {
@@ -250,7 +251,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: 'smart_toy',
     to: '/agents',
     matchPrefix: '/agents',
-    requirePermission: PERMISSION_AGENT_MANAGE,
+    requirePermission: PERMISSION_AGENT_MANAGE | PERMISSION_AGENT_OWN,
   },
   {
     key: 'audit',

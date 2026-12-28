@@ -26,8 +26,14 @@ vi.mock('../../agents', () => ({
       { agentId: 'a1', name: 'Deploy Bot', status: 'active' },
       { agentId: 'a2', name: 'Covered Bot', status: 'active' },
       { agentId: 'a3', name: 'Pending Bot', status: 'pending' },
+      { agentId: 'a4', name: 'Unguarded Bot', status: 'active' },
     ],
   }),
+  // a4 does not see this Vault, so nobody may grant it access here.
+  useVaultAgentVisibility: () => ({
+    data: ['a1', 'a2', 'a3'].map((agentId) => ({ agentId, visible: true, shownByMe: true, shownBy: [] })),
+  }),
+  useGuardianship: () => ({ data: { myVaults: ['v1', 'v2'].map((vaultId) => ({ vaultId, visible: true, shownByMe: true, shownBy: [] })) } }),
 }))
 
 // Active grant covering agent a2 in this vault.
@@ -116,6 +122,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(screen.getByText('Deploy Bot')).toBeInTheDocument()
     expect(screen.queryByText('Covered Bot')).not.toBeInTheDocument() // active grant
     expect(screen.queryByText('Pending Bot')).not.toBeInTheDocument() // not active
+    expect(screen.queryByText('Unguarded Bot')).not.toBeInTheDocument() // does not see the Vault
   })
 
   it('happy path: resolves the authoritative FULL recipient before wrapping the Vault key', async () => {
@@ -184,7 +191,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Agent' }))
     await user.click(screen.getByText('Deploy Bot'))
-    expect(screen.getByRole('combobox', { name: /how the agent may use it/i })).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: /^delivery$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^grant access$/i }))
 
     await waitFor(() => expect(mutateMock).toHaveBeenCalled())
@@ -333,7 +340,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.click(screen.getByText('Deploy Bot'))
     expect(await screen.findByText('Returns deployment status')).toBeInTheDocument()
     expect(screen.getByText(/agent may receive stdout as result/i)).toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: /how the agent may use it/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /^delivery$/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^grant access$/i })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /^grant access$/i }))
 

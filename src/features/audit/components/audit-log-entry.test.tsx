@@ -38,6 +38,35 @@ function item(overrides: Partial<AuditLogItem>): AuditLogItem {
 beforeEach(() => navigate.mockClear())
 
 describe('AuditLogEntry', () => {
+  describe('Agent guardianship events', () => {
+    const show = (eventType: string, metadata: Record<string, string>, extra: Partial<AuditLogItem> = {}) => render(
+      <AuditLogEntry item={item({ eventType, metadata, actorType: 'user', userId: 'user-1', entryId: undefined, ...extra })}
+        agentName="Deploy Bot" actorName="Alice" memberName="Piotr" vaultName="Finance" />)
+
+    it.each([
+      ['agent.owner-changed', { change: 'handed-over', previousOwnerId: 'user-1', newOwnerId: 'user-2' }, /^Alice handed Deploy Bot over to Piotr$/],
+      ['agent.owner-changed', { change: 'reassigned', newOwnerId: 'user-2' }, /^Alice made Piotr the owner of Deploy Bot$/],
+      ['agent.owner-changed', { change: 'member-removed', newOwnerId: 'user-2' }, /^Piotr took over Deploy Bot after its owner was removed$/],
+      ['agent.owner-changed', { change: 'member-removed', previousOwnerId: 'user-2' }, /^Deploy Bot has no owner after Piotr was removed$/],
+      ['agent.guardian-added', { guardianId: 'user-2' }, /^Alice added Piotr as a guardian of Deploy Bot$/],
+      ['agent.guardian-removed', { guardianId: 'user-2', reason: 'removed' }, /^Alice removed guardian Piotr from Deploy Bot$/],
+      ['agent.guardian-removed', { guardianId: 'user-2', reason: 'resigned' }, /^Piotr stepped down as guardian of Deploy Bot$/],
+      ['agent.guardian-removed', { guardianId: 'user-2', reason: 'member-removed' }, /^Piotr is no longer a guardian of Deploy Bot after leaving the organization$/],
+      ['agent.vault-shown', { visible: 'true' }, /^Alice showed vault Finance to Deploy Bot$/],
+      ['agent.vault-hidden', { visible: 'false' }, /^Alice hid vault Finance from Deploy Bot$/],
+      ['agent.vault-hidden', { visible: 'true' }, /^Alice stopped showing vault Finance to Deploy Bot$/],
+    ])('%s %o', (eventType, metadata, text) => {
+      show(eventType, metadata, eventType.startsWith('agent.vault') ? { vaultId: 'vault-1' } : {})
+      expect(screen.getByText(sentence(text))).toBeInTheDocument()
+    })
+
+    it('names a Vault the member cannot read with the generic label', () => {
+      render(<AuditLogEntry item={item({ eventType: 'agent.vault-hidden', metadata: { visible: 'false' }, actorType: 'user', userId: 'user-1', entryId: undefined, vaultId: 'vault-9' })}
+        agentName="Deploy Bot" actorName="Alice" />)
+      expect(screen.getByText(sentence(/^Alice hid vault \(unnamed\) from Deploy Bot$/))).toBeInTheDocument()
+    })
+  })
+
   describe('MCP server events', () => {
     const REF = 'q3Zr8mT0wYvKp1LxNc5dHs7uJf2eAb9iGo4nXt6kRzQ'
     const names: Record<string, string> = { [REF]: 'query-run', a1: 'flag-create', a2: 'flag-list', c1: 'query-run', r1: 'legacy-export' }
@@ -107,7 +136,7 @@ describe('AuditLogEntry', () => {
       />,
     )
     expect(screen.getByText(sentence(/^github-copilot used Stripe API Key$/))).toBeInTheDocument()
-    expect(chipLabels()).toEqual(['github-copilot', 'Stripe API Key', 'Whole vault', 'Get'])
+    expect(chipLabels()).toEqual(['github-copilot', 'Stripe API Key', 'Whole vault', 'Direct'])
   })
 
   it('falls back to the opaque agent id when no name resolves', () => {
@@ -272,7 +301,7 @@ describe('AuditLogEntry chip order', () => {
       />,
     )
     expect(chipLabels()).toEqual([
-      'copilot', 'Stripe API Key', 'deploy@example.com', 'Production', 'Whole vault', 'Exec', 'Reason',
+      'copilot', 'Stripe API Key', 'deploy@example.com', 'Production', 'Whole vault', 'Script', 'Reason',
     ])
   })
 
@@ -379,7 +408,7 @@ describe('AuditLogEntry details', () => {
       'Who', 'Event', 'Entry', 'Vault', 'Method', 'Scope', 'When',
     ])
     expect(zone.getByText('Credential accessed')).toBeInTheDocument()
-    expect(zone.getByText('Inject')).toBeInTheDocument()
+    expect(zone.getByText('Palladin extension')).toBeInTheDocument()
     expect(zone.getByText('This entry')).toBeInTheDocument()
     expect(zone.queryByText('IP address')).not.toBeInTheDocument()
     expect(zone.queryByText('Host')).not.toBeInTheDocument()
@@ -457,7 +486,7 @@ describe('AuditLogEntry chip links', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Production' }))
     expect(navigate).toHaveBeenLastCalledWith({ to: '/vaults/$vaultId', params: { vaultId: 'vault-1' } })
-    expect(screen.queryByRole('button', { name: 'Inject' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Palladin extension' })).not.toBeInTheDocument()
   })
 
   it('never links an agent, entry or vault that no longer resolves', () => {

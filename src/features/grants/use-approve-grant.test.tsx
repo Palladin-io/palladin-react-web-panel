@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   openVaultKey: vi.fn(async () => (await import('../../test/test-keys')).freshVaultKey()),
   openMemberSecret: vi.fn(async () => ({ schemaVersion: 1, entryType: 'credential' })),
   buildEnvelope: vi.fn(),
+  buildEnvelopeV5: vi.fn(),
   buildScriptPackage: vi.fn(),
   loadSigning: vi.fn(async () => ({ signing: { publication: { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyVersion: 2 }, privateKey: await (await import('../../test/test-keys')).signingKeyHandle() } })),
   listFields: vi.fn(() => ['credential.password', 'credential.username']),
@@ -31,6 +32,7 @@ vi.mock('../../shared/crypto/entry-protocol', () => ({ openMemberSecret: mocks.o
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   buildCanonicalGrantEnvelopeV3: mocks.buildEnvelope,
+  buildCanonicalGrantEnvelopeV5: mocks.buildEnvelopeV5,
   wipe: mocks.wipe,
   listGrantableFieldIds: mocks.listFields,
 }))
@@ -69,7 +71,7 @@ const granularInput = {
   type: 'granular' as const,
   policy: { queryLimit: 3 } as const,
   methods: ['get', 'inject'] as const,
-  fieldIds: ['credential.username', 'credential.password'],
+  reviewedFieldIds: ['credential.username', 'credential.password'],
   reviewedEntryRevision: '7',
   requestedMethods: 5,
 }
@@ -106,6 +108,7 @@ describe('useApproveGrant', () => {
       accessEpoch: 2,
     })
     mocks.buildEnvelope.mockResolvedValue({ descriptor: { purpose: 'grantPayload' } })
+    mocks.buildEnvelopeV5.mockResolvedValue({ descriptor: { purpose: 'grantPayload', version: 5 } })
     mocks.buildScriptPackage.mockResolvedValue({
       contractVersion: 1,
       scriptRevision: '7',
@@ -151,13 +154,16 @@ describe('useApproveGrant', () => {
     expect(mocks.wipe).toHaveBeenCalledTimes(1)
   })
 
-  it('encrypts only the owner-selected fields and records selected intent', async () => {
+  it('approves a widened request with Hermes as GrantPayload v5 for every field', async () => {
     const { result } = renderHook(() => useApproveGrant(), { wrapper: wrapper(queryClient()) })
-    await result.current.mutateAsync({ ...granularInput, methods: [...granularInput.methods],
-      fieldSelectionMode: 'selected', fieldIds: ['credential.password'] })
-    expect(mocks.buildEnvelope).toHaveBeenCalledWith(expect.objectContaining({ approvedFieldIds: ['credential.password'] }))
-    expect(mocks.approve).toHaveBeenCalledWith(granularInput.vaultId, granularInput.grantId,
-      expect.objectContaining({ fieldSelectionMode: 'selected' }))
+    await result.current.mutateAsync({ ...granularInput, methods: ['get', 'hermes'], requestedMethods: 1 })
+    expect(mocks.buildEnvelope).not.toHaveBeenCalled()
+    expect(mocks.buildEnvelopeV5).toHaveBeenCalledWith(expect.objectContaining({
+      approvedMethods: 17, approvedFieldIds: ['credential.password', 'credential.username'],
+    }))
+    expect(mocks.approve).toHaveBeenCalledWith(granularInput.vaultId, granularInput.grantId, expect.objectContaining({
+      fieldSelectionMode: 'all', methods: 'Get, Hermes',
+    }))
   })
 
   it('rejects approval of a legacy pending credit-card grant before sealing', async () => {
@@ -186,7 +192,7 @@ describe('useApproveGrant', () => {
     await expect(result.current.mutateAsync({
       ...granularInput,
       methods: [...granularInput.methods],
-      fieldIds,
+      reviewedFieldIds: fieldIds,
     })).rejects.toBeInstanceOf(MissingGrantMaterialError)
 
     expect(mocks.buildEnvelope).not.toHaveBeenCalled()
@@ -194,17 +200,18 @@ describe('useApproveGrant', () => {
     expect(mocks.wipe).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects methods outside the authenticated request before opening key material', async () => {
+  it('keeps a ScriptExecution approval within its requested Exec channel', async () => {
     const client = queryClient()
     const { result } = renderHook(() => useApproveGrant(), { wrapper: wrapper(client) })
 
     await expect(result.current.mutateAsync({
       ...granularInput,
-      methods: ['get', 'inject'],
-      requestedMethods: 1,
+      type: 'scriptExecution',
+      methods: ['exec', 'inject'],
+      requestedMethods: 2,
     })).rejects.toBeInstanceOf(MissingGrantMaterialError)
 
-    expect(mocks.openVaultKey).not.toHaveBeenCalled()
+    expect(mocks.buildScriptPackage).not.toHaveBeenCalled()
     expect(mocks.buildEnvelope).not.toHaveBeenCalled()
     expect(mocks.approve).not.toHaveBeenCalled()
   })
@@ -232,7 +239,7 @@ describe('useApproveGrant', () => {
       type: 'scriptExecution',
       policy: { queryLimit: 3 },
       methods: ['exec'],
-      fieldIds: [],
+      reviewedFieldIds: [],
       reviewedEntryRevision: '7',
       requestedMethods: 2,
     })

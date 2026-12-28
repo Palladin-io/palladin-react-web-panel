@@ -82,3 +82,12 @@ Consent startup and settings both use ModalShell at 440 design pixels
 (550 CSS pixels at the default density). Consent is never embedded on a page;
 the settings menu opens the dialog over the current section without navigation.
 Direct privacy links use Security as the background and remain there after closing.
+
+### Searchable lists in dialogs
+
+Every list of people, Agents or Vaults scales to N items: the `SearchBar` is always
+visible, filtering uses `FilterList` (selection survives the search, rows collapse
+with the `FormSection` transition) and the primary action of a multi-select names
+the count, e.g. "Add (2)". A picker dialog passes `fill` to `ModalShell`: the search
+and other chrome stay pinned under the header, the dialog grows with the rows and
+only the list scrolls once the dialog reaches its maximum height.

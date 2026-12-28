@@ -25,6 +25,7 @@ import { VaultMembersTab } from './components/vault-members-tab'
 import { GrantAccessDialog } from '../grants'
 import type { Vault } from './types'
 import { useVault } from './use-vault'
+import { useVaultAgentVisibility } from '../agents'
 
 // The import wizard pulls in the CSV/JSON/XML/ZIP parsers (papaparse + fflate,
 // ~70KB gzip). Lazy-load it so those bytes stay out of the /vaults route bundle
@@ -204,6 +205,7 @@ function DetailBody({
             <>
               <RotationVaultAction vaultId={vault.id} />
               <TabActions
+                vaultId={vault.id}
                 activeTab={activeTab}
                 onAddEntry={onAddEntry}
                 onImport={onImport}
@@ -222,6 +224,7 @@ function DetailBody({
             <>
               <RotationVaultAction vaultId={vault.id} />
               <TabActions
+                vaultId={vault.id}
                 activeTab={activeTab}
                 onAddEntry={onAddEntry}
                 onImport={onImport}
@@ -247,6 +250,7 @@ function DetailBody({
 }
 
 interface TabActionsProps {
+  vaultId: string
   activeTab: VaultDetailTab
   onAddEntry: () => void
   onImport: () => void
@@ -254,7 +258,7 @@ interface TabActionsProps {
   onAddAgent: () => void
 }
 
-function TabActions({ activeTab, onAddEntry, onImport, onExport, onAddAgent }: TabActionsProps) {
+function TabActions({ vaultId, activeTab, onAddEntry, onImport, onExport, onAddAgent }: TabActionsProps) {
   const { t } = useTranslation()
 
   switch (activeTab) {
@@ -271,9 +275,7 @@ function TabActions({ activeTab, onAddEntry, onImport, onExport, onAddAgent }: T
         </>
       )
     case 'agents':
-      return (
-        <AddButton onClick={onAddAgent} label={t('vault.detail.addAgent')} />
-      )
+      return <AddAgentAccessButton vaultId={vaultId} onClick={onAddAgent} />
     default:
       return null
   }
@@ -302,4 +304,12 @@ function TabPanel({
     default:
       return null
   }
+}
+
+/** Access is granted up front only to an Agent the caller owns or guards and that sees this Vault. */
+function AddAgentAccessButton({ vaultId, onClick }: { vaultId: string; onClick: () => void }) {
+  const { t } = useTranslation()
+  const visibility = useVaultAgentVisibility(vaultId)
+  if (!visibility.data?.some((item) => item.visible)) return null
+  return <AddButton onClick={onClick} label={t('vault.detail.addAgent')} />
 }

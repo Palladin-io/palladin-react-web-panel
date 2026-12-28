@@ -21,8 +21,9 @@ export default defineConfig(({ mode }) => {
       __MCP_CONNECTOR_PANEL_ORIGIN__: JSON.stringify(configuration.panelOrigin),
       __MCP_CLIENT_METADATA_URL__: JSON.stringify(configuration.clientMetadataUrl),
       __MCP_CLIENT_NAME__: JSON.stringify(configuration.clientName),
+      __MCP_TUNNEL_URL__: JSON.stringify(configuration.tunnelUrl ?? ''),
     },
-    optimizeDeps: { exclude: ['@palladin/crypto'] },
+    optimizeDeps: { exclude: ['@palladin/crypto', '@palladin/crypto/mcp-tunnel'] },
     build: { outDir: '../dist-connector', emptyOutDir: true },
   }
 })
