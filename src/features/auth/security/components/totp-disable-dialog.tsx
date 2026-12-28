@@ -79,7 +79,7 @@ export function TotpDisableDialog({ open, onClose }: TotpDisableDialogProps) {
         </DialogFooter>
       }
     >
-      <WarningZone title={t('security.totp.disableWarningTitle')}>
+      <WarningZone>
         {t('security.totp.disableWarningBody')}
       </WarningZone>
       <div className="mt-3">

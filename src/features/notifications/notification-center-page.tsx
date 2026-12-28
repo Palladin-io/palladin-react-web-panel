@@ -1,6 +1,5 @@
 import { MetadataBadge } from '../../shared/components/metadata-badge'
 import { TAB_BUTTON_CLASSES } from "../../shared/lib/styles";
-import type { GrantFieldSelectionMode } from '../../shared/types/grant-field-selection'
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -451,8 +450,6 @@ export function NotificationCenterPage({
   function handleApproveGrant(
     policy: GrantPolicyBody,
     methods: GrantMethod[],
-    fieldIds: string[],
-    fieldSelectionMode: GrantFieldSelectionMode,
   ) {
     if (!approveTarget?.encryptedReason || !approvalReview.data || !isApprovableGrantType(approveTarget.type)) return;
     approve.mutate(
@@ -464,8 +461,7 @@ export function NotificationCenterPage({
         entryId: approveTarget.entryId,
         policy,
         methods,
-        fieldIds,
-        fieldSelectionMode,
+        reviewedFieldIds: approvalReview.data.fields.map((field) => field.id),
         reviewedEntryRevision: approvalReview.data.entryRevision,
         requestedMethods:
           approveTarget.encryptedReason.descriptor.binding.requestedMethods,

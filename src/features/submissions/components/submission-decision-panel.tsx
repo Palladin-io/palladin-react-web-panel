@@ -339,7 +339,7 @@ function SubmissionReviewForm({ item, opened, onClose }: {
 
         <ReadCard>
           {mode === 'new' ? (
-            <div className="card-brand-header rounded-t-xl px-4 py-3">
+            <div className="card-brand-band rounded-t-xl px-4 py-3">
               <div className="flex items-end gap-2">
                 <div className="flex h-control shrink-0 items-center">
                   <EntryIcon icon={entryIcon.icon ?? undefined} type={entryIcon.type} size={36} />
