@@ -29,6 +29,7 @@ const agentsState: {
 
 vi.mock('../use-agents', () => ({
   useAgents: () => agentsState,
+  useAgentPermissions: () => ({ canManage: false, canUseAgents: true }),
 }))
 
 const activeAgent: Agent = {
@@ -119,7 +120,7 @@ describe('AgentListPanel', () => {
     expect(screen.getByText('pk7Yq2Lm•••aB3x')).toBeInTheDocument()
   })
 
-  it('does not offer browser pairing without API-key read permission', () => {
+  it('does not offer pairing without an Agents permission', () => {
     agentsState.data = []
     render(
       <AgentListPanel canStartPairing={false} canCreateApiKey={false} />,
