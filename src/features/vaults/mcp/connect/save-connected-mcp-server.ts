@@ -9,6 +9,7 @@ import { issueEntryCreationChallenges } from '../../api/vault-api'
 import { getEncryptedVault } from '../../sync/member-sync-api'
 import type { McpInputServer } from '../mcp-config-input'
 import { createMcpServer } from '../mcp-api'
+import { mcpWebsiteIcon } from '../mcp-website-icon'
 
 export type McpConnection =
   | { kind: 'oauth'; signedIn: Omit<McpSignedIn, 'tools'>; tokenState: McpTokenStateV1 }
@@ -26,14 +27,16 @@ export interface SaveConnectedMcpServerInput {
 export async function saveConnectedMcpServer({ vaultId, name, server, catalog, connection }: SaveConnectedMcpServerInput): Promise<string> {
   const { privateKey, organizationId, memberId } = currentAuthority()
   const apiKey = connection.kind === 'apiKey' ? connection : null
-  const [vault, [{ entryId }, keyChallenge]] = await Promise.all([getEncryptedVault(vaultId), issueEntryCreationChallenges(vaultId, apiKey ? 2 : 1)])
+  const [vault, [{ entryId }, keyChallenge], iconReference] = await Promise.all([
+    getEncryptedVault(vaultId), issueEntryCreationChallenges(vaultId, apiKey ? 2 : 1), mcpWebsiteIcon(server.host),
+  ])
   const keyEntry = apiKey && keyChallenge ? { entryId: keyChallenge.entryId, secret: newMcpKeySecret(apiKey.keyLabel, apiKey.value) } : undefined
   const auth: McpSubmissionPayload['content']['auth'] = connection.kind === 'oauth'
     ? { kind: 'oauth', issuer: connection.signedIn.issuer, resource: connection.signedIn.resource, scopes: connection.signedIn.scopes,
       preRegisteredClient: null, subject: connection.signedIn.subject, accountLabel: connection.signedIn.accountLabel }
     : { kind: 'header', headerName: connection.headerName, prefix: connection.prefix }
   const extraHeaders = server.extraHeaders.filter(({ name: header }) => auth.kind !== 'header' || header.toLowerCase() !== auth.headerName.toLowerCase())
-  const secret = newMcpServerSecret({ label: name, content: { server: { url: server.url, host: server.host }, auth, extraHeaders } }, { keyEntryId: keyEntry?.entryId })
+  const secret = newMcpServerSecret({ label: name, content: { server: { url: server.url, host: server.host }, auth, extraHeaders } }, { iconReference: iconReference ?? undefined, keyEntryId: keyEntry?.entryId })
   // The Vault response must be the selected Vault in the JWT organization, and its wrapper must address this member.
   const seal = (target: typeof secret, id: string) => sealEntryShareCopy(
     target, vault, { organizationId, memberId, vaultId, entryId: id }, memberKeyFor(privateKey), new AbortController().signal)

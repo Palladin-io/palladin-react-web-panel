@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../../shared/components/button'
 import {
@@ -9,6 +9,7 @@ import {
   ReadValueRow as ValueRow,
 } from '../../../shared/components/read-rows'
 import { CopyButton } from '../../../shared/components/copy-button'
+import { ExpandableText } from '../../../shared/components/expandable-text'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
 
 import { useMemberSyncStore } from '../sync/member-sync-store'
@@ -216,24 +217,12 @@ function TotpRow({ label, params }: { label: string; params: TotpParams }) {
   )
 }
 
-const NOTES_PREVIEW_LINES = 6
-
 function NotesCard({ notes }: { notes: string }) {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = useState(false)
-  const long = notes.split('\n').length > NOTES_PREVIEW_LINES || notes.length > 600
   return (
     <ReadCard>
       <Row label={t('vault.entries.notesLabel')} actions={<CopyButton value={notes} />}>
-        <p className={`whitespace-pre-wrap break-words leading-relaxed text-[var(--cv-t2)] ${long && !expanded ? 'line-clamp-6' : ''}`}>
-          {notes}
-        </p>
-        {long ? (
-          <button type="button" onClick={() => setExpanded((value) => !value)}
-            className="mt-1 text-meta font-medium text-[var(--cv-t1)] underline-offset-2 hover:underline">
-            {t(expanded ? 'vault.entry.detail.notesShowLess' : 'vault.entry.detail.notesShowAll')}
-          </button>
-        ) : null}
+        <ExpandableText text={notes} lines={6} className="leading-relaxed text-[var(--cv-t2)]" />
       </Row>
     </ReadCard>
   )

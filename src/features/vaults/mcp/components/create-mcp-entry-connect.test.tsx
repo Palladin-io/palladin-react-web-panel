@@ -67,6 +67,13 @@ async function openForm(url = MCP_URL) {
   return { user, onClose }
 }
 
+async function signInConnected(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+  await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+  new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+  await screen.findByText('synthetic@example.invalid')
+}
+
 describe('connecting an MCP server in the browser', () => {
   it('signs in in a window on this origin and saves the server with the tokens the connector hands over', async () => {
     const { user, onClose } = await openForm()
@@ -82,9 +89,35 @@ describe('connecting an MCP server in the browser', () => {
     await user.click(screen.getByRole('button', { name: 'Save Entry' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
-      vaultId: 'vault-1', name: 'Example', connection: expect.objectContaining({ kind: 'oauth', tokenState: TOKENS }),
+      vaultId: 'vault-1', name: 'Example MCP Server', connection: expect.objectContaining({ kind: 'oauth', tokenState: TOKENS }),
       catalog: expect.objectContaining({ tools: [expect.objectContaining({ name: 'query-run' })] }),
     }))
+  })
+
+  it('shows the label first and the server with the tools and the account in one card', async () => {
+    const { user } = await openForm()
+    await signInConnected(user)
+    const label = screen.getByRole('textbox', { name: 'Label' })
+    expect(label).toHaveValue('Example MCP Server')
+    expect(screen.queryByTestId('mcp-server-slot')).not.toBeInTheDocument()
+    const card = screen.getByText('synthetic@example.invalid').closest('.divide-y')
+    expect(card).toHaveTextContent(/^Servermcp\.example\.comTools1Account/)
+    expect(label.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps a label the member typed when they connect again', async () => {
+    const { user, onClose } = await openForm()
+    await signInConnected(user)
+    const label = screen.getByRole('textbox', { name: 'Label' })
+    await user.clear(label)
+    await user.type(label, 'Product analytics')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    await signInConnected(user)
+    expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Product analytics')
+    await user.click(screen.getByRole('button', { name: 'Save Entry' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Product analytics' }))
   })
 
   it('ignores an answer for another address or another sign-in on the channel', async () => {
@@ -186,7 +219,7 @@ describe('connecting an MCP server in the browser', () => {
     expect(calls.filter(({ op }) => op === 'listTools').at(-1)?.request).toEqual({ url: MCP_URL, headers: { Authorization: 'Bearer synthetic-key' } })
     await user.click(await screen.findByRole('button', { name: 'Save Entry' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(mocks.save.mock.calls[0][0].connection).toEqual({ kind: 'apiKey', headerName: 'Authorization', prefix: 'Bearer ', value: 'synthetic-key', keyLabel: 'Example API key' })
+    expect(mocks.save.mock.calls[0][0].connection).toEqual({ kind: 'apiKey', headerName: 'Authorization', prefix: 'Bearer ', value: 'synthetic-key', keyLabel: 'Example MCP Server API key' })
   })
 
   it('leaves a server the connector cannot reach to the extension', async () => {

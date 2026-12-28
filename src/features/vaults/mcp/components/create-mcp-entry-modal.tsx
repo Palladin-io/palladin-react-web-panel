@@ -43,17 +43,18 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
   const server = parsed.servers[serverIndex] ?? parsed.servers[0]
   const connect = useMcpConnect(connector ? server : undefined, connector ?? undefined)
   const { step } = connect
-  const [name, setName] = useState('')
+  // Null until the member types a label; only the default follows the server.
+  const [name, setName] = useState<string | null>(null)
   const [keyValue, setKeyValue] = useState('')
   const [keyHeader, setKeyHeader] = useState('')
-  const suggestedName = server ? server.name ?? defaultMcpServerName(server.host) : ''
+  const suggestedName = server ? server.name ?? t('mcp.create.defaultName', { name: defaultMcpServerName(server.host) }) : ''
   const handoverShown = isConnecting || step.kind === 'extension'
   const busy = isPending || BUSY.includes(step.kind)
+  const connected = step.kind === 'connected' || step.kind === 'saving'
 
   function handleContinue() {
     if (!server) { setError(mcpInputError(input, parsed)); return }
     if (!connector) { setIsConnecting(true); return }
-    setName(suggestedName)
     // The pasted scheme stays with the key, so `Basic` is not taken for a bearer token.
     setKeyValue(server.auth?.secret ? server.auth.prefix + server.auth.secret : '')
     setKeyHeader(server.auth?.headerName ?? server.keyHeaderCandidates[0] ?? 'Authorization')
@@ -64,7 +65,7 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
   }
   const back = () => { setIsConnecting(false); connect.reset() }
   async function handleSave() {
-    const label = name.trim() || suggestedName
+    const label = name?.trim() || suggestedName
     if (await connect.save({ vaultId: vault.id, name: label, keyLabel: t('mcp.create.keyEntryName', { name: label }) })) {
       toast.success(t('vault.entries.createSuccess'))
       onClose()
@@ -112,8 +113,8 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
               {parsed.servers.map((item, index) => <option key={item.name} value={String(index)}>{item.name}</option>)}
             </FormSelect>
           ) : null}
-          <ServerSlot host={server?.host ?? null} />
-          {server ? <McpConnectFields step={step} server={server} name={name} onName={setName} keyValue={keyValue} onKeyValue={setKeyValue}
+          {connected ? null : <ServerSlot host={server?.host ?? null} />}
+          {server ? <McpConnectFields step={step} server={server} name={name ?? suggestedName} onName={setName} keyValue={keyValue} onKeyValue={setKeyValue}
             keyHeader={keyHeader} onKeyHeader={setKeyHeader} /> : null}
           <FeedbackSlot visible={connect.failure !== null} color="red">{connect.failure ? t(`mcp.create.failure.${connect.failure}`) : null}</FeedbackSlot>
         </>}
@@ -154,6 +155,7 @@ function McpConnectFields({ step, server, name, onName, keyValue, onKeyValue, ke
       <FormInput id="mcp-entry-name" label={t('vault.entries.labelLabel')} value={name} maxLength={256}
         disabled={step.kind === 'saving'} onChange={(event) => onName(event.target.value)} />
       <ReadCard>
+        <ServerRow host={server.host} />
         <ReadRow label={t('mcp.detail.toolsTab')}>{step.toolCount}</ReadRow>
         {step.account ? <ReadRow label={t('mcp.create.account')}><span className="block truncate">{step.account}</span></ReadRow> : null}
       </ReadCard>
