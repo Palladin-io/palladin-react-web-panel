@@ -106,6 +106,36 @@ describe('AuditLogEntry', () => {
       expect(container.textContent).not.toContain(REF)
       expect(screen.getByText(sentence(/^Tool called · q3Zr8mT0….+$/))).toBeInTheDocument()
     })
+
+    describe('call details', () => {
+      const call = (mcpCallDetails: Parameters<typeof AuditLogEntry>[0]['mcpCallDetails']) => render(
+        <AuditLogEntry item={item({ eventType: 'mcp.tool-called', metadata: { toolRef: REF } })} mcpCallDetails={mcpCallDetails} />)
+
+      it('names the sealed tool and shows its arguments as plain text', () => {
+        call({ status: 'opened', details: { tool: 'exec', arguments: { command: '<img src=x onerror=alert(1)>' }, truncated: false } })
+        expect(screen.getByText(sentence(/^Tool called · exec$/))).toBeInTheDocument()
+        fireEvent.click(detailsToggle())
+        const pre = details().querySelector('pre')!
+        expect(pre.textContent).toBe('{\n  "command": "<img src=x onerror=alert(1)>"\n}')
+        expect(pre.querySelector('img')).toBeNull()
+        expect(within(details()).queryByText('Truncated')).toBeNull()
+      })
+
+      it('marks a truncated argument prefix', () => {
+        call({ status: 'opened', details: { tool: 'exec', arguments: '{"query":"xx', truncated: true } })
+        fireEvent.click(detailsToggle())
+        expect(details().querySelector('pre')!.textContent).toBe('{"query":"xx…')
+        expect(within(details()).getByText('Truncated')).toBeInTheDocument()
+      })
+
+      it('keeps the shortened reference and says the details are unavailable', () => {
+        const { container } = call({ status: 'unavailable' })
+        expect(screen.getByText(sentence(/^Tool called · q3Zr8mT0….+$/))).toBeInTheDocument()
+        fireEvent.click(detailsToggle())
+        expect(within(details()).getByText('Details unavailable')).toBeInTheDocument()
+        expect(container.querySelector('pre')).toBeNull()
+      })
+    })
   })
 
   it('names the targeted account of a failed sign-in without making it the actor', () => {

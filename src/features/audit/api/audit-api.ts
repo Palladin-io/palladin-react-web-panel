@@ -1,4 +1,5 @@
 import { api } from '../../../shared/api/client'
+import type { McpCallDetailsEnvelope } from '../../../shared/crypto/mcp-call-details'
 
 /**
  * Audit event identifiers (dot-notation) — mirror the backend
@@ -90,11 +91,14 @@ export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[number]
 
 /**
  * One audit row from `GET /api/vaults/{id}/audit-logs` (`AuditLogListItem`).
- * No secrets, ciphertext or presentation names are accepted here, with one
+ * No secrets, other ciphertext or presentation names are accepted here, with one
  * exception: the write-time `agentName`. Agent names are server-visible anyway, so
  * a deleted agent (absent from the directory) keeps that name. Every other label
  * is resolved from authorized client state; the projection drops the remaining
  * legacy denormalized fields so they never become a presentation fallback.
+ *
+ * `encryptedDetails` is the Agent-sealed MCP call envelope, opaque to the server
+ * and passed verbatim to the crypto core; only Vault members receive it.
  *
  * `eventType` is a string so a future backend event type
  * never collapses the whole page; the row component falls back to a neutral
@@ -113,6 +117,7 @@ export interface AuditLogItem {
   entryId?: string | null
   /** Write-time agent name; shown only when the agent directory no longer has the agent. */
   agentName?: string | null
+  encryptedDetails?: McpCallDetailsEnvelope | null
 }
 
 export interface GetVaultAuditLogsParams {
@@ -180,9 +185,10 @@ function dateParamToInstant(value: string, endOfDay: boolean): string {
 function projectAuditLogPage(page: AuditLogPage): AuditLogPage {
   return {
     nextCursor: page.nextCursor ?? null,
-    items: page.items.map(({ id, eventType, actorType, userId, agentId, agentName, vaultId, entryId, metadata, createdAt }) => ({
+    items: page.items.map(({ id, eventType, actorType, userId, agentId, agentName, vaultId, entryId, metadata, createdAt, encryptedDetails }) => ({
       id, eventType, actorType, userId, agentId, vaultId, entryId,
       ...(typeof agentName === 'string' && agentName ? { agentName } : {}),
+      ...(encryptedDetails ? { encryptedDetails } : {}),
       metadata: metadata ?? {}, createdAt,
     })),
   }

@@ -9,6 +9,7 @@ vi.mock('../vaults/mcp/use-mcp-tool-names', () => ({ useMcpToolNames: () => (too
 vi.mock('./use-audit-agent-names')
 vi.mock('./use-org-audit-resource-names')
 vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
+vi.mock('./use-audit-mcp-call-details', () => ({ useAuditMcpCallDetails: () => () => undefined }))
 
 const mockPrincipalNames = vi.mocked(useAuditAgentNames)
 const mockResourceNames = vi.mocked(useOrgAuditResourceNames)

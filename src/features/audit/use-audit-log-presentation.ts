@@ -5,6 +5,7 @@ import { useAuditAgentNames, type AuditAgentNames } from './use-audit-agent-name
 import { useMcpToolNames } from '../vaults/mcp/use-mcp-tool-names'
 import { mcpToolRefs } from './components/mcp-audit-presentation'
 import { useAuditGrantReasons } from './use-audit-grant-reasons'
+import { useAuditMcpCallDetails, type AuditMcpCallDetails } from './use-audit-mcp-call-details'
 import {
   useOrgAuditResourceNames,
   type OrgAuditResourceNames,
@@ -14,6 +15,7 @@ export interface AuditLogPresentation
   extends AuditAgentNames, OrgAuditResourceNames {
   resolveReason: (item: AuditLogItem) => string | undefined
   resolveToolName: (toolRef: string) => string
+  resolveMcpCallDetails: (item: AuditLogItem) => AuditMcpCallDetails | undefined
 }
 
 export interface AuditLogPresentationOptions {
@@ -36,6 +38,7 @@ export function useAuditLogPresentation(
   const resolveReason = useAuditGrantReasons(items)
   const toolRows = useMemo(() => items.filter(({ metadata }) => mcpToolRefs(metadata).length > 0), [items])
   const resolveToolName = useMcpToolNames(toolRows)
+  const resolveMcpCallDetails = useAuditMcpCallDetails(items)
 
   const entryNameById = useMemo(
     () => ({ ...resources.entryNameById, ...options.entryNameById }),
@@ -64,5 +67,6 @@ export function useAuditLogPresentation(
     resolveVaultName,
     resolveReason,
     resolveToolName,
+    resolveMcpCallDetails,
   }
 }

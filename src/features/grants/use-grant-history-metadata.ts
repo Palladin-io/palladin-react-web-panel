@@ -108,7 +108,8 @@ export function useGrantHistoryMetadata(
   }, [coordinates, grants, members.nameById, reasons]);
 }
 
-async function collectWantedGrants(
+/** The grants of one Vault with the given IDs, paging only until all are found. */
+export async function collectWantedGrants(
   vaultId: string,
   wantedIds: ReadonlySet<string>,
 ) {

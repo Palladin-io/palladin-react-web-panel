@@ -12,6 +12,7 @@ vi.mock('../vaults/mcp/use-mcp-tool-names', () => ({ useMcpToolNames: () => (too
 vi.mock('./use-org-audit-logs')
 vi.mock('./use-audit-agent-names')
 vi.mock('./use-audit-grant-reasons', () => ({ useAuditGrantReasons: () => () => undefined }))
+vi.mock('./use-audit-mcp-call-details', () => ({ useAuditMcpCallDetails: () => () => undefined }))
 vi.mock('../auth', () => ({
   useAuthStore: vi.fn(),
 }))

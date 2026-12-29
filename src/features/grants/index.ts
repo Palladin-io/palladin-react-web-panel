@@ -49,6 +49,7 @@ export { agentsCoveringMcpServer } from './grant-eligibility'
 export { McpGrantAccessDialog } from './components/mcp-grant-access-dialog'
 export { useOrgGrants } from "./use-org-grants";
 export {
+  collectWantedGrants,
   grantHistoryCoordinateKey,
   useGrantHistoryMetadata,
   type GrantHistoryCoordinate,

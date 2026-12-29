@@ -19,6 +19,7 @@ import { VaultPresentationIcon } from '../../vaults/components/vault-presentatio
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
 import { ChipOverflowRow } from './chip-overflow-row'
 import type { AuditEntryIcon, AuditEntryLogin, AuditVaultIcon } from '../use-org-audit-resource-names'
+import type { AuditMcpCallDetails } from '../use-audit-mcp-call-details'
 
 export interface AuditLogEntryProps {
   item: AuditLogItem
@@ -56,6 +57,8 @@ export interface AuditLogEntryProps {
   reason?: string
   /** Name of an MCP tool for its keyed reference; a shortened reference when this member cannot read it. */
   resolveToolName?: (toolRef: string) => string
+  /** Tool name and arguments the Agent sealed for this MCP call, opened on this device. */
+  mcpCallDetails?: AuditMcpCallDetails
   /** Identity icons from already loaded client state, shown inside the chips. */
   icons?: AuditRowIcons
 }
@@ -91,7 +94,8 @@ export function AuditLogEntry({
   withDivider = false,
   allowDenormalizedNames = false,
   reason,
-  resolveToolName = shortenKey,
+  resolveToolName: resolveCatalogToolName = shortenKey,
+  mcpCallDetails,
   icons = {},
 }: AuditLogEntryProps) {
   const { t } = useTranslation()
@@ -100,6 +104,10 @@ export function AuditLogEntry({
   const detailsId = useId()
   const toggleDetails = () => setDetailsOpen((open) => !open)
   const cfg = auditEventConfig(item.eventType)
+  // The opened details are verified against this row's toolRef, so their name is authoritative for it.
+  const resolveToolName = (toolRef: string) => mcpCallDetails?.status === 'opened' && toolRef === item.metadata.toolRef
+    ? mcpCallDetails.details.tool
+    : resolveCatalogToolName(toolRef)
   // Agent names are not secret, so a deleted agent keeps its write-time name from the row.
   const agent = agentName ?? item.agentName ?? (item.agentId ? shortenKey(item.agentId) : t('audit.unknownAgent'))
   const entry = entryName ?? (item.entryId ? shortenKey(item.entryId) : t('audit.unknownEntry'))
@@ -234,8 +242,9 @@ export function AuditLogEntry({
             <AuditDetailsZone
               reason={reason}
               reasonLabel={t(item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request')}
+              mcpCallDetails={mcpCallDetails}
               fields={detailFields(item, t, slots, {
-            resolveToolName,
+                resolveToolName,
                 eventLabel: t(cfg.labelKey),
                 links,
                 targetUserName,
@@ -307,27 +316,54 @@ function DetailValue({ field }: { field: DetailField }) {
   )
 }
 
-/** Neutral sibling of DangerZone's geometry: the reason first, then the row's properties below a full-width separator. */
-function AuditDetailsZone({ reason, reasonLabel, fields }: { reason?: string; reasonLabel: string; fields: DetailField[] }) {
+interface AuditDetailsZoneProps {
+  reason?: string
+  reasonLabel: string
+  mcpCallDetails?: AuditMcpCallDetails
+  fields: DetailField[]
+}
+
+/** Neutral sibling of DangerZone's geometry: the reason or call arguments first, then the row's properties below a full-width separator. */
+function AuditDetailsZone({ reason, reasonLabel, mcpCallDetails, fields }: AuditDetailsZoneProps) {
   const { t } = useTranslation()
+  const subtitle = reason ? reasonLabel : mcpCallDetails ? t('audit.mcpCall.arguments') : undefined
   return (
     <section className="mt-2.5 overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
       <div className="border-b border-[var(--cv-border)] p-4">
         <p className="flex flex-wrap items-center gap-2 text-ui font-semibold">
           <span className="text-[var(--cv-t1)]">{t('audit.details')}</span>
-          {reason ? (
+          {subtitle ? (
             <>
               <span aria-hidden="true" className="text-[var(--cv-t3)]">|</span>
-              <span className="text-[var(--cv-t2)]">{reasonLabel}</span>
+              <span className="text-[var(--cv-t2)]">{subtitle}</span>
             </>
+          ) : null}
+          {mcpCallDetails?.status === 'opened' && mcpCallDetails.details.truncated ? (
+            <MetadataBadge>{t('audit.mcpCall.truncated')}</MetadataBadge>
           ) : null}
         </p>
         {reason ? (
           <p className="mt-3 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
+        ) : mcpCallDetails ? (
+          <McpCallArguments details={mcpCallDetails} />
         ) : null}
       </div>
       <DetailGrid fields={fields} />
     </section>
+  )
+}
+
+/** Arguments are Agent-supplied text: rendered only as a text node, never as markup. */
+function McpCallArguments({ details }: { details: AuditMcpCallDetails }) {
+  const { t } = useTranslation()
+  if (details.status === 'unavailable') {
+    return <p className="mt-3 text-meta text-[var(--cv-t3)]">{t('audit.mcpCall.unavailable')}</p>
+  }
+  const { arguments: args, truncated } = details.details
+  return (
+    <pre className="subtle-scrollbar mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-meta leading-relaxed text-[var(--cv-t1)]">
+      {truncated ? `${args}…` : JSON.stringify(args, null, 2)}
+    </pre>
   )
 }
 
