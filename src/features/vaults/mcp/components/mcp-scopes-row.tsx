@@ -31,10 +31,10 @@ export function McpScopesRow({ scopes }: { scopes: readonly string[] }) {
         </ScrollArea>
       </div>
     ) : null}>
-      {expanded ? null : <span className="block break-all"><Isolated text={scopes.slice(0, PREVIEW).join(', ')} /></span>}
+      {expanded ? null : <span className="break-all"><Isolated text={scopes.slice(0, PREVIEW).join(', ')} /></span>}
       {hidden > 0 ? (
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
-          className="mt-1 text-meta font-medium text-[var(--cv-t1)] underline-offset-2 hover:underline">
+          className={`${expanded ? 'mt-1' : 'ml-2'} whitespace-nowrap text-meta font-medium text-[var(--cv-t1)] underline-offset-2 hover:underline`}>
           {expanded ? t('common.showLess') : t('mcp.detail.moreScopes', { count: hidden })}
         </button>
       ) : null}
