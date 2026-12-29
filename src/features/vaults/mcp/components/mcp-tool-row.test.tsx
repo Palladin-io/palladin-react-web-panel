@@ -53,6 +53,20 @@ describe('an MCP tool row', () => {
     expect(screen.getByText('the docs').closest('a')).toBeNull()
   })
 
+  it.each([['hexadecimal', '&#x202E;'], ['decimal', '&#8238;'], ['named', '&rlm;']])('drops direction controls written as %s references', (_kind, reference) => {
+    const { container } = render(<McpToolRow tool={tool(`Safe ${reference}txt.exe \`${reference}code\``)} classifying={false} disabled={false} />)
+    expect(container.textContent).not.toMatch(/[\u200F\u202E]/)
+    // A code span keeps a reference literally; only decoded references could become controls.
+    expect(container.querySelector('[dir="auto"]')).toHaveTextContent(`Safe txt.exe ${reference}code`)
+  })
+
+  it('offers no expansion when the rendered description fits although its source is long', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(36)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(36)
+    render(<McpToolRow tool={tool(`See [the docs](https://docs.example.invalid/${'a'.repeat(300)}).`)} classifying={false} disabled={false} />)
+    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeInTheDocument()
+  })
+
   it('isolates the description and drops direction controls', () => {
     const { container } = render(<McpToolRow tool={tool('Safe \u202Etxt.exe')} classifying={false} disabled={false} />)
     expect(container.querySelector('[dir="auto"]')).toHaveTextContent('Safe txt.exe')

@@ -80,7 +80,8 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
 - A tool description (Tools tab, tool selection of grants and Agent submissions, through `McpToolText`) is the server's untrusted
   text rendered by `McpToolMarkdown` (`react-markdown`, pinned): only paragraphs, emphasis, code, lists, blockquotes, line breaks
   and headings shown as small bold text. Raw HTML is skipped, images are dropped (nothing is fetched) and a link keeps only its
-  label, with no `href`. It never uses `rehype-raw` or `dangerouslySetInnerHTML`. The catalog change review keeps the raw text,
+  label, with no `href`. Direction controls are removed from the decoded text, so `&#x202E;` cannot reorder it. It never uses
+  `rehype-raw` or `dangerouslySetInnerHTML`. The catalog change review keeps the raw text,
   so a member compares exactly what changed.
 
 - A waiting tool change is shown by `McpCatalogChangeReview` in the Tools tab and in the Inbox dialog, with one decision

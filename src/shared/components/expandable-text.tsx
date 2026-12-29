@@ -20,14 +20,14 @@ export function ExpandableText({ text, lines, className = '', dividedToggle = fa
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [overflowing, setOverflowing] = useState(false)
-  // Without layout (tests, before the first paint) the length decides; with layout the clamped box does.
-  const estimatedLong = text.split('\n').length > lines || text.length > lines * CHARACTERS_PER_LINE
+  // Null until the clamped box has a layout; until then the source length decides.
+  const [overflowing, setOverflowing] = useState<boolean | null>(null)
+  const long = overflowing ?? (text.split('\n').length > lines || text.length > lines * CHARACTERS_PER_LINE)
 
   useLayoutEffect(() => {
     const element = ref.current
     if (!element || expanded) return undefined
-    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight + 1)
+    const measure = () => setOverflowing(element.clientHeight > 0 ? element.scrollHeight > element.clientHeight + 1 : null)
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(measure)
@@ -47,6 +47,6 @@ export function ExpandableText({ text, lines, className = '', dividedToggle = fa
       {children ?? text}
     </div>
     {expanded && dividedToggle ? <div className="mt-2 border-t border-[var(--cv-divider)] pt-1">{toggle}</div>
-      : expanded || overflowing || estimatedLong ? toggle : null}
+      : expanded || long ? toggle : null}
   </>
 }

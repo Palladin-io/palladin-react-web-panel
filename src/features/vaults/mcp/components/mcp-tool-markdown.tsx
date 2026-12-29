@@ -21,11 +21,24 @@ const COMPONENTS: Components = {
   pre: ({ children }) => <pre className="whitespace-pre-wrap break-words [&>code]:block [&>code]:p-2">{children}</pre>,
 }
 
+interface HastNode { type: string; value?: string; children?: HastNode[] }
+
+/** Markdown decodes character references such as `&#x202E;`, so direction controls are removed from the decoded text too. */
+function rehypeWithoutBidiControls() {
+  const strip = (node: HastNode) => {
+    if (node.type === 'text' && node.value !== undefined) node.value = withoutBidiControls(node.value)
+    node.children?.forEach(strip)
+  }
+  return strip
+}
+
+const REHYPE_PLUGINS = [rehypeWithoutBidiControls]
+
 export function McpToolMarkdown({ text }: { text: string }) {
   return (
     // `dir="auto"` isolates the server's text from the surrounding layout, as `<bdi>` does for inline text.
     <div dir="auto" className="[&>*+*]:mt-1">
-      <Markdown allowedElements={ALLOWED} unwrapDisallowed skipHtml components={COMPONENTS}>{withoutBidiControls(text)}</Markdown>
+      <Markdown allowedElements={ALLOWED} unwrapDisallowed skipHtml components={COMPONENTS} rehypePlugins={REHYPE_PLUGINS}>{text}</Markdown>
     </div>
   )
 }
