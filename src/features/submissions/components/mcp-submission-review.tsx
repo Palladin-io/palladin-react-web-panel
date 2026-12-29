@@ -117,10 +117,7 @@ export function McpSubmissionReview({ item, payload, suggestedVaultId, onClose }
           <McpAddressRow label={t('mcp.detail.url')} value={maskedMcpAddress(server.url)} />
           <ReadRow label={t('mcp.detail.auth')}>{t(`mcp.auth.${auth.kind}`)}</ReadRow>
           {signInHost ? <McpAddressRow label={t('mcp.review.signInHost')} value={signInHost} /> : null}
-          {auth.kind === 'oauth' ? (
-            <McpAddressRow label={t('mcp.review.account')}
-              value={auth.accountLabel ?? t('mcp.review.unknownAccount')} />
-          ) : null}
+          {auth.kind === 'oauth' && auth.accountLabel ? <McpAddressRow label={t('mcp.review.account')} value={auth.accountLabel} /> : null}
           {auth.kind === 'header' ? <McpAddressRow label={t('mcp.create.keyHeader')} value={auth.headerName} /> : null}
           {extraHeaders.length > 0 ? <McpAddressRow label={t('mcp.create.extraHeaders')} value={extraHeaders.map(({ name }) => name).join(', ')} /> : null}
           {apiKey ? <ReadSecretRow label={t('mcp.detail.apiKey')} value={apiKey.value} monospace /> : null}

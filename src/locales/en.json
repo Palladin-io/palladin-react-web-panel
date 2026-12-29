@@ -2640,7 +2640,6 @@
   "mcp.detail.searchScopes": "Search scopes",
   "mcp.detail.noScopeMatches": "No matching scopes",
   "mcp.review.account": "Account (Agent-declared)",
-  "mcp.review.unknownAccount": "Unknown account",
   "mcp.scope.readWriteUnmarked": "Read & write",
   "mcp.detail.headerPrefix": "Header prefix",
   "mcp.catalog.otherHints_one": "+{{count}} other",

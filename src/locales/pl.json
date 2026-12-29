@@ -2709,7 +2709,6 @@
   "mcp.detail.searchScopes": "Szukaj zakresów",
   "mcp.detail.noScopeMatches": "Brak pasujących zakresów",
   "mcp.review.account": "Konto (deklarowane przez agenta)",
-  "mcp.review.unknownAccount": "Nieznane konto",
   "mcp.scope.readWriteUnmarked": "Odczyt i zapis",
   "mcp.detail.headerPrefix": "Przedrostek nagłówka",
   "mcp.catalog.otherHints_one": "+{{count}} inna",
