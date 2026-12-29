@@ -545,16 +545,21 @@ describe('a submitted MCP server', () => {
     expect(screen.getByText('Includes 2 unmarked tools')).toBeInTheDocument()
   })
 
-  it.each([
-    ['its label', { accountLabel: 'ops@example.com', subject: 'user-1' }, 'ops@example.com'],
-    ['its subject', { accountLabel: null, subject: 'user-1234567890-abcdef' }, 'user-123…abcdef'],
-    ['nothing', { accountLabel: null, subject: null }, 'Unknown account'],
-  ])('names the account the Agent declared by %s', async (_name, account, shown) => {
+  it('names the account the Agent declared by its readable label', async () => {
     const payload = mcpSubmission('oauth')
-    Object.assign(payload.content.auth, account)
+    Object.assign(payload.content.auth, { accountLabel: 'ops@example.com', subject: 'user-1' })
     renderPayload(payload)
     await ready()
-    expect(screen.getByText('Account (Agent-declared)').closest('.px-4')).toHaveTextContent(shown)
+    expect(screen.getByText('Account (Agent-declared)').closest('.px-4')).toHaveTextContent('ops@example.com')
+  })
+
+  it.each([['only a subject', 'user-1234567890-abcdef'], ['nothing', null]])('shows no account row for %s, never the subject', async (_name, subject) => {
+    const payload = mcpSubmission('oauth')
+    Object.assign(payload.content.auth, { accountLabel: null, subject })
+    renderPayload(payload)
+    await ready()
+    expect(screen.queryByText('Account (Agent-declared)')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('user-123')
   })
 
   it('shows text of the Agent isolated and without direction controls', async () => {

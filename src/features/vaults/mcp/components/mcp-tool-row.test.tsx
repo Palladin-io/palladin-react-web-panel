@@ -13,7 +13,7 @@ const tool = (description: string): McpToolView => ({
 afterEach(() => vi.restoreAllMocks())
 
 describe('an MCP tool row', () => {
-  it('renders the description as Markdown, clamped to two lines, with Show less under a divider', async () => {
+  it('renders the description as Markdown, clamped to two lines, with the toggle under the access chip', async () => {
     const user = userEvent.setup()
     render(<McpToolRow tool={tool(DESCRIPTION)} classifying={false} disabled={false} />)
     expect(screen.getByText('any').tagName).toBe('STRONG')
@@ -26,7 +26,7 @@ describe('an MCP tool row', () => {
     expect(box).not.toHaveClass('line-clamp-2')
     const showLess = screen.getByRole('button', { name: 'Show less' })
     expect(showLess).toHaveAttribute('aria-expanded', 'true')
-    expect(showLess.parentElement).toHaveClass('border-t')
+    expect(showLess.parentElement).toHaveTextContent(/^UnknownShow less$/)
   })
 
   it('renders lists and code from the description', () => {
@@ -83,6 +83,19 @@ describe('an MCP tool row', () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(36)
     render(<McpToolRow tool={tool('Run a query against the project and return every row of the result')} classifying={false} disabled={false} />)
     expect(screen.getByRole('button', { name: 'Show all' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [[], '12'],
+    [['sync'], '3 / 12'],
+  ])('counts the tools inside the search field (query %j)', async (query, count) => {
+    const user = userEvent.setup()
+    const tools = Array.from({ length: 12 }, (_, index) => ({ ...tool(`Tool ${index}`), name: index < 3 ? `sync-${index}` : `tool-${index}` }))
+    render(<McpToolBrowser tools={tools} />)
+    if (query.length) await user.type(screen.getByPlaceholderText('Search tools'), query[0])
+    const search = screen.getByPlaceholderText('Search tools').parentElement!
+    expect(search).toHaveTextContent(count)
+    expect(screen.queryByText(/ of 12/, { selector: 'p' })).not.toBeInTheDocument()
   })
 
   it('keeps the full description readable while choosing tools, without toggling the tool', async () => {

@@ -1,4 +1,5 @@
-import { ExpandableText } from '../../../../shared/components/expandable-text'
+import type { ReactNode } from 'react'
+import { useClampedText, type ClampedText } from '../../../../shared/hooks/use-clamped-text'
 import { Isolated } from '../../../../shared/components/isolated'
 import { McpToolMarkdown } from './mcp-tool-markdown'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,7 @@ export interface McpToolRowProps {
 
 export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolRowProps) {
   const { t } = useTranslation()
+  const description = useClampedText(tool.description, 2)
   const items: MenuEntry[] = CLASSIFICATIONS.map((kind) => ({
     icon: CLASSIFICATION_ICONS[kind],
     label: t(`mcp.access.${kind}`),
@@ -41,7 +43,7 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
     })
   }
   return (
-    <ReadRow label={tool.name} hideLabel actions={<>
+    <ReadRow label={tool.name} hideLabel actions={<McpToolActions toggle={description.toggle}>
       {tool.recentChange ? (
         <MetadataBadge color={MCP_CHANGE_COLOR[tool.recentChange]}>{t(`mcp.tools.recent.${tool.recentChange}`)}</MetadataBadge>
       ) : null}
@@ -59,17 +61,29 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
           triggerClassName={`${METADATA_BADGE_CLASSES} ${INTERACTIVE_BADGE_CLASSES}`}
         />
       ) : <MetadataBadge color={MCP_ACCESS_COLOR[tool.access]}>{t(`mcp.access.${tool.access}`)}</MetadataBadge>}
-    </>}>
-      <McpToolText tool={tool} />
+    </McpToolActions>}>
+      <McpToolText tool={tool} description={description} />
     </ReadRow>
   )
 }
 
+/** The badges of a tool row, with the description's "Show all" under them in the same column. */
+export function McpToolActions({ toggle, children }: { toggle: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-end">
+      <div className="flex items-center gap-1">{children}</div>
+      {toggle}
+    </div>
+  )
+}
+
 /**
- * With `labelFor` the name labels a checkbox; the description and its expansion stay outside that label.
- * The description is the server's untrusted text, rendered as restricted Markdown (`McpToolMarkdown`).
+ * With `labelFor` the name labels a checkbox; the description stays outside that label, and its toggle sits in the
+ * actions column (`McpToolActions`). The description is the server's untrusted text, rendered as restricted Markdown.
  */
-export function McpToolText({ tool, labelFor }: { tool: McpToolView; labelFor?: string }) {
+export function McpToolText({ tool, description: { attach, className: clampClassName }, labelFor }: {
+  tool: McpToolView; description: ClampedText; labelFor?: string
+}) {
   const { t } = useTranslation()
   const nameClasses = 'block truncate font-mono text-ui font-medium text-[var(--cv-t1)]'
   return <>
@@ -77,10 +91,8 @@ export function McpToolText({ tool, labelFor }: { tool: McpToolView; labelFor?: 
       ? <label htmlFor={labelFor} className={`${nameClasses} cursor-pointer`} title={tool.name}><Isolated text={tool.name} /></label>
       : <span className={nameClasses} title={tool.name}><Isolated text={tool.name} /></span>}
     {tool.description ? (
-      <div className="mt-0.5">
-        <ExpandableText text={tool.description} lines={2} dividedToggle className="text-meta text-[var(--cv-t3)]">
-          <McpToolMarkdown text={tool.description} />
-        </ExpandableText>
+      <div ref={attach} className={`mt-0.5 break-words text-meta text-[var(--cv-t3)] ${clampClassName}`}>
+        <McpToolMarkdown text={tool.description} />
       </div>
     ) : null}
     {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}

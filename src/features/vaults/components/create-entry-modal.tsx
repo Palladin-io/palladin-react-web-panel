@@ -71,7 +71,8 @@ export interface CreateEntryModalProps {
   open: boolean
   vault: Vault
   onClose: () => void
-  onCreated?: () => void
+  /** Opened from the Entries list: the new Entry opens there rather than in its Vault. */
+  fromEntries?: boolean
 }
 
 /**
@@ -79,14 +80,20 @@ export interface CreateEntryModalProps {
  * form starts with clean defaults — same pattern as the create-vault
  * dialog.
  */
-export function CreateEntryModal({ open, vault, onClose, onCreated }: CreateEntryModalProps) {
+export function CreateEntryModal({ open, vault, onClose, fromEntries = false }: CreateEntryModalProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [isMcp, setIsMcp] = useState(false)
   const [initialType, setInitialType] = useState<EntryType>(ENTRY_TYPE_CREDENTIAL)
   if (!open) return null
+  // Every Entry type opens its Details right after saving.
+  const onCreated = (entryId: string) => {
+    onClose()
+    void navigate({ to: '/vaults/$vaultId/entries/$entryId', params: { vaultId: vault.id, entryId }, search: fromEntries ? { from: 'entries' } : {} })
+  }
   // An MCP server has its own form: other secrets, a connection and a tool catalog.
   if (isMcp) {
-    return <CreateMcpEntryModal vault={vault} onClose={onClose} typeSelect={(
+    return <CreateMcpEntryModal vault={vault} onClose={onClose} onCreated={onCreated} typeSelect={(
       <FormSelect id="entry-type" label={t('vault.entries.typeLabel')} value={String(ENTRY_TYPE_MCP)}
         onChange={(event) => { setInitialType(Number(event.target.value) as EntryType); setIsMcp(false) }}>
         <EntryTypeOptions />
@@ -112,12 +119,11 @@ interface CreateEntryModalBodyProps {
   initialType: EntryType
   onSelectMcp: () => void
   onClose: () => void
-  onCreated?: () => void
+  onCreated: (entryId: string) => void
 }
 
 function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCreated }: CreateEntryModalBodyProps) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const create = useCreateEntry()
 
   const [type, setType] = useState<EntryType>(initialType)
@@ -318,15 +324,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
         onSuccess: ({ id: entryId }) => {
           analytics.capture('vault', 'create-entry-wizard-completed', { type })
           toast.success(t('vault.entries.createSuccess'))
-          if (onCreated) {
-            onCreated()
-            return
-          }
-          onClose()
-          void navigate({
-            to: '/vaults/$vaultId/entries/$entryId',
-            params: { vaultId: vault.id, entryId },
-          })
+          onCreated(entryId)
         },
         onError: () => {
           analytics.capture('vault', 'create-entry-wizard-failed', { type })

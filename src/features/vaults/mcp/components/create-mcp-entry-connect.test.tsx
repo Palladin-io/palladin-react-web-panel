@@ -58,13 +58,14 @@ afterEach(() => vi.restoreAllMocks())
 async function openForm(url = MCP_URL) {
   const user = userEvent.setup()
   const onClose = vi.fn()
+  const onCreated = vi.fn()
   render(<QueryClientProvider client={new QueryClient()}>
-    <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={onClose} connector={async () => transport} />
+    <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={onClose} onCreated={onCreated} connector={async () => transport} />
   </QueryClientProvider>)
   await user.click(screen.getByRole('textbox', { name: 'URL or JSON configuration' }))
   await user.paste(url)
   await user.click(screen.getByRole('button', { name: 'Connect' }))
-  return { user, onClose }
+  return { user, onClose, onCreated }
 }
 
 async function signInConnected(user: ReturnType<typeof userEvent.setup>) {
@@ -76,7 +77,7 @@ async function signInConnected(user: ReturnType<typeof userEvent.setup>) {
 
 describe('connecting an MCP server in the browser', () => {
   it('signs in in a window on this origin and saves the server with the tokens the connector hands over', async () => {
-    const { user, onClose } = await openForm()
+    const { user, onCreated } = await openForm()
     expect(await screen.findByText('auth.example.com')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(window.open).toHaveBeenCalledWith('/oauth/mcp/web-callback', 'palladin-mcp-sign-in', expect.stringContaining('popup'))
@@ -87,7 +88,7 @@ describe('connecting an MCP server in the browser', () => {
     expect(calls.find(({ op }) => op === 'completeSignIn')?.request).toEqual({ flowId: 'flow-1', callbackUrl })
     expect(calls.some(({ op }) => op === 'takeTokenState')).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Save Entry' }))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('entry'))
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
       vaultId: 'vault-1', name: 'Example MCP Server', connection: expect.objectContaining({ kind: 'oauth', tokenState: TOKENS }),
       catalog: expect.objectContaining({ tools: [expect.objectContaining({ name: 'query-run' })] }),
@@ -105,8 +106,35 @@ describe('connecting an MCP server in the browser', () => {
     expect(label.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('shows the server and the other sign-in host in one card before signing in', async () => {
+    await openForm()
+    const signIn = await screen.findByText('auth.example.com')
+    expect(signIn.closest('.divide-y')).toHaveTextContent(/^Servermcp\.example\.comSign-inauth\.example\.com$/)
+    expect(screen.queryByTestId('mcp-server-slot')).not.toBeInTheDocument()
+  })
+
+  it('leaves out the sign-in host when it is the server itself', async () => {
+    answers.detect = { kind: 'oauth', issuerHost: 'mcp.example.com' }
+    await openForm()
+    const server = await screen.findByText('mcp.example.com')
+    await screen.findByRole('button', { name: 'Sign in' })
+    expect(server.closest('.divide-y')).toHaveTextContent(/^Servermcp\.example\.com$/)
+    expect(screen.queryByText('Sign-in')).not.toBeInTheDocument()
+  })
+
+  it('shows no account when the provider names none, never its subject', async () => {
+    answers.completeSignIn = { ...answers.completeSignIn as object, accountLabel: null, subject: '5f1d2c3b-0000-4000-8000-00000000abcd' }
+    const { user } = await openForm()
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(popup.location.href).toContain('https://auth.example.com'))
+    new BroadcastChannel(MCP_WEB_CALLBACK_CHANNEL).postMessage({ callbackUrl: `${window.location.origin}/oauth/mcp/web-callback?code=c&state=s` })
+    expect(await screen.findByRole('button', { name: 'Save Entry' })).toBeInTheDocument()
+    expect(screen.queryByText('Account')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('5f1d2c3b')
+  })
+
   it('keeps a label the member typed when they connect again', async () => {
-    const { user, onClose } = await openForm()
+    const { user, onCreated } = await openForm()
     await signInConnected(user)
     const label = screen.getByRole('textbox', { name: 'Label' })
     await user.clear(label)
@@ -116,7 +144,7 @@ describe('connecting an MCP server in the browser', () => {
     await signInConnected(user)
     expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Product analytics')
     await user.click(screen.getByRole('button', { name: 'Save Entry' }))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('entry'))
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Product analytics' }))
   })
 
@@ -209,7 +237,7 @@ describe('connecting an MCP server in the browser', () => {
 
   it('tests a typed key before it saves the server with a new Key Entry', async () => {
     answers.detect = { kind: 'apiKey' }
-    const { user, onClose } = await openForm()
+    const { user, onCreated } = await openForm()
     await user.type(await screen.findByLabelText('API key'), 'synthetic-key')
     answers.listTools = new McpConnectError('unauthorized')
     await user.click(screen.getByRole('button', { name: 'Connect' }))
@@ -218,7 +246,7 @@ describe('connecting an MCP server in the browser', () => {
     await user.click(screen.getByRole('button', { name: 'Connect' }))
     expect(calls.filter(({ op }) => op === 'listTools').at(-1)?.request).toEqual({ url: MCP_URL, headers: { Authorization: 'Bearer synthetic-key' } })
     await user.click(await screen.findByRole('button', { name: 'Save Entry' }))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('entry'))
     expect(mocks.save.mock.calls[0][0].connection).toEqual({ kind: 'apiKey', headerName: 'Authorization', prefix: 'Bearer ', value: 'synthetic-key', keyLabel: 'Example MCP Server API key' })
   })
 
@@ -248,7 +276,7 @@ describe('connecting an MCP server in the browser', () => {
     useAuthStore.setState({ accessToken: 'synthetic', isVaultLocked: false, sessionRevalidating: false })
     const user = userEvent.setup()
     render(<QueryClientProvider client={new QueryClient()}><AuthenticatedSessionBoundary>
-      <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={vi.fn()} connector={async () => transport} />
+      <CreateMcpEntryModal vault={{ id: 'vault-1', name: 'Team' }} typeSelect={null} onClose={vi.fn()} onCreated={vi.fn()} connector={async () => transport} />
     </AuthenticatedSessionBoundary></QueryClientProvider>)
     await user.click(screen.getByRole('textbox', { name: 'URL or JSON configuration' }))
     await user.paste(MCP_URL)
