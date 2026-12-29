@@ -24,7 +24,7 @@ const COMPONENTS: Components = {
 export function McpToolMarkdown({ text }: { text: string }) {
   return (
     // `dir="auto"` isolates the server's text from the surrounding layout, as `<bdi>` does for inline text.
-    <div dir="auto" className="flex flex-col gap-1">
+    <div dir="auto" className="[&>*+*]:mt-1">
       <Markdown allowedElements={ALLOWED} unwrapDisallowed skipHtml components={COMPONENTS}>{withoutBidiControls(text)}</Markdown>
     </div>
   )
