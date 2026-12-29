@@ -70,7 +70,7 @@ export function McpToolBrowser({
           <div className="flex min-w-0 items-start gap-2">
             <input id={`${checkboxId}-${index}`} type="checkbox" className="mt-1 accent-[var(--cv-primary)]" checked={selected.has(tool.name)}
               disabled={selection.disabled} onChange={(event) => toggle([tool.name], event.target.checked)} />
-            <span className="min-w-0"><McpToolText tool={tool} labelFor={`${checkboxId}-${index}`} /></span>
+            <div className="min-w-0"><McpToolText tool={tool} labelFor={`${checkboxId}-${index}`} /></div>
           </div>
         </ReadRow>
       ) : (
