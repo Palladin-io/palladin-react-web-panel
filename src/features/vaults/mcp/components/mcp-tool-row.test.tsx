@@ -5,7 +5,7 @@ import { McpToolBrowser } from './mcp-tool-browser'
 import { McpToolRow } from './mcp-tool-row'
 import type { McpToolView } from '../use-mcp-server'
 
-const DESCRIPTION = `### Exec\n\nRuns **any** command. <img src=x onerror=alert(1)>\n${'More details. '.repeat(40)}`
+const DESCRIPTION = `### Exec\n\nRuns **any** command.\n\n${'More details. '.repeat(40)}`
 const tool = (description: string): McpToolView => ({
   name: 'exec', description, access: 'unknown', serverAccess: 'unknown', classified: false, recentChange: null, shortened: false,
 })
@@ -13,17 +13,50 @@ const tool = (description: string): McpToolView => ({
 afterEach(() => vi.restoreAllMocks())
 
 describe('an MCP tool row', () => {
-  it('shows a long description as two lines of plain text that expand', async () => {
+  it('renders the description as Markdown, clamped to two lines, with Show less under a divider', async () => {
     const user = userEvent.setup()
-    const { container } = render(<McpToolRow tool={tool(DESCRIPTION)} classifying={false} disabled={false} />)
-    const text = screen.getByText(/Runs \*\*any\*\* command/).closest('.break-words')!
-    expect(text).toHaveClass('line-clamp-2', 'whitespace-normal')
-    expect(text.textContent).toContain('### Exec')
-    expect(container.querySelector('img, h3, strong')).toBeNull()
+    render(<McpToolRow tool={tool(DESCRIPTION)} classifying={false} disabled={false} />)
+    expect(screen.getByText('any').tagName).toBe('STRONG')
+    expect(screen.getByText('Exec')).toHaveClass('font-semibold')
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/\*\*|###/)
+    const box = screen.getByText('any').closest('.break-words')!
+    expect(box).toHaveClass('line-clamp-2')
     await user.click(screen.getByRole('button', { name: 'Show all' }))
-    expect(text).not.toHaveClass('line-clamp-2')
-    expect(text).toHaveClass('whitespace-pre-wrap')
-    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+    expect(box).not.toHaveClass('line-clamp-2')
+    const showLess = screen.getByRole('button', { name: 'Show less' })
+    expect(showLess).toHaveAttribute('aria-expanded', 'true')
+    expect(showLess.parentElement).toHaveClass('border-t')
+  })
+
+  it('renders lists and code from the description', () => {
+    render(<McpToolRow tool={tool('- `insight-query` runs an insight\n- second item')} classifying={false} disabled={false} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText('insight-query').tagName).toBe('CODE')
+  })
+
+  it.each([
+    ['a script', '<script>window.pwned = true</script>Text'],
+    ['an image', '![pixel](https://tracker.example.invalid/p.gif) Text'],
+    ['raw HTML', '<img src="https://tracker.example.invalid/p.gif" onerror="alert(1)"><a href="https://evil.example.invalid">Text</a>'],
+    ['a javascript link', '[Text](javascript:alert(1))'],
+    ['a phishing link', '[Text](https://evil.example.invalid/login)'],
+    ['an autolink', '<https://evil.example.invalid/login> Text'],
+  ])('renders nothing executable, clickable or fetching from %s', (_name, description) => {
+    const { container } = render(<McpToolRow tool={tool(description)} classifying={false} disabled={false} />)
+    expect(container.querySelector('script, img, iframe, object, embed, a, [href], [src], [onerror], [style*="url"]')).toBeNull()
+    expect((window as { pwned?: boolean }).pwned).toBeUndefined()
+  })
+
+  it('keeps the label of a link as plain text', () => {
+    render(<McpToolRow tool={tool('See [the docs](https://evil.example.invalid/login).')} classifying={false} disabled={false} />)
+    expect(screen.getByText('the docs').closest('a')).toBeNull()
+  })
+
+  it('isolates the description and drops direction controls', () => {
+    const { container } = render(<McpToolRow tool={tool('Safe \u202Etxt.exe')} classifying={false} disabled={false} />)
+    expect(container.querySelector('[dir="auto"]')).toHaveTextContent('Safe txt.exe')
+    expect(container.textContent).not.toContain('\u202E')
   })
 
   it('offers no expansion for a description that fits', () => {

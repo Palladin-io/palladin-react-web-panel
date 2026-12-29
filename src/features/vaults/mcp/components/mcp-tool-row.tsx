@@ -1,5 +1,6 @@
 import { ExpandableText } from '../../../../shared/components/expandable-text'
 import { Isolated } from '../../../../shared/components/isolated'
+import { McpToolMarkdown } from './mcp-tool-markdown'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../../shared/components/icon'
 import { MetadataBadge } from '../../../../shared/components/metadata-badge'
@@ -66,7 +67,7 @@ export function McpToolRow({ tool, onClassify, classifying, disabled }: McpToolR
 
 /**
  * With `labelFor` the name labels a checkbox; the description and its expansion stay outside that label.
- * The description is the server's untrusted text: shown as plain text, its Markdown is never rendered.
+ * The description is the server's untrusted text, rendered as restricted Markdown (`McpToolMarkdown`).
  */
 export function McpToolText({ tool, labelFor }: { tool: McpToolView; labelFor?: string }) {
   const { t } = useTranslation()
@@ -76,11 +77,11 @@ export function McpToolText({ tool, labelFor }: { tool: McpToolView; labelFor?: 
       ? <label htmlFor={labelFor} className={`${nameClasses} cursor-pointer`} title={tool.name}><Isolated text={tool.name} /></label>
       : <span className={nameClasses} title={tool.name}><Isolated text={tool.name} /></span>}
     {tool.description ? (
-      <span className="mt-0.5 block">
-        <ExpandableText text={tool.description} lines={2} flowCollapsed className="text-meta text-[var(--cv-t3)]">
-          <Isolated text={tool.description} />
+      <div className="mt-0.5">
+        <ExpandableText text={tool.description} lines={2} dividedToggle className="text-meta text-[var(--cv-t3)]">
+          <McpToolMarkdown text={tool.description} />
         </ExpandableText>
-      </span>
+      </div>
     ) : null}
     {tool.shortened ? <span className="mt-0.5 block text-meta font-medium text-[var(--cv-t2)]">{t('mcp.tools.shortened')}</span> : null}
   </>
