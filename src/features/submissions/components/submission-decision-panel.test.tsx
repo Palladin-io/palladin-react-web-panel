@@ -547,7 +547,7 @@ describe('a submitted MCP server', () => {
 
   it.each([
     ['its label', { accountLabel: 'ops@example.com', subject: 'user-1' }, 'ops@example.com'],
-    ['its subject', { accountLabel: null, subject: 'user-1234567890-abcdef' }, 'user-123…abcdef'],
+    ['no readable label, never its subject', { accountLabel: null, subject: 'user-1234567890-abcdef' }, 'Unknown account'],
     ['nothing', { accountLabel: null, subject: null }, 'Unknown account'],
   ])('names the account the Agent declared by %s', async (_name, account, shown) => {
     const payload = mcpSubmission('oauth')

@@ -125,7 +125,7 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
       const catalog = readMcpToolPages(tools)
       if (!current()) throw new McpConnectError('cancelled')
       held.current = { ...held.current, window: null, signedIn, catalog, serverUrl: server.url }
-      setStep({ kind: 'connected', toolCount: catalog.tools.length, account: signedIn.accountLabel ?? signedIn.subject })
+      setStep({ kind: 'connected', toolCount: catalog.tools.length, account: signedIn.accountLabel })
     })().catch((error: unknown) => {
       if (flowId) {
         endSignIn(held.current.transport, flowId)
@@ -164,9 +164,10 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
     }
   }
 
-  async function save(input: { vaultId: string; name: string; keyLabel: string }): Promise<boolean> {
+  /** The new Entry's id, or null when nothing was saved. */
+  async function save(input: { vaultId: string; name: string; keyLabel: string }): Promise<string | null> {
     const { transport: connector, flowId, signedIn, key, catalog, serverUrl } = held.current
-    if (!server || step.kind !== 'connected' || !catalog || !connector || serverUrl !== server.url) return false
+    if (!server || step.kind !== 'connected' || !catalog || !connector || serverUrl !== server.url) return null
     setFailure(null)
     setStep({ ...step, kind: 'saving' })
     const release = () => {
@@ -177,22 +178,22 @@ export function useMcpConnect(server: McpInputServer | undefined, transportFacto
       const connection = signedIn && flowId
         ? { kind: 'oauth' as const, signedIn, tokenState: await connector.call('takeTokenState', { flowId }) }
         : { kind: 'apiKey' as const, ...key!, keyLabel: input.keyLabel }
-      await saveConnectedMcpServer({ vaultId: input.vaultId, name: input.name, server, catalog, connection })
+      const entryId = await saveConnectedMcpServer({ vaultId: input.vaultId, name: input.name, server, catalog, connection })
       release()
       for (const queryKey of [entriesQueryKey(input.vaultId), vaultQueryKey(input.vaultId), VAULTS_QUERY_KEY, ['mcp']]) void queryClient.invalidateQueries({ queryKey })
       useMemberSyncStore.getState().retry()
       discard()
-      return true
+      return entryId
     } catch (error) {
       setFailure('save-failed')
-      if (!signedIn) { setStep(step); return false }
+      if (!signedIn) { setStep(step); return null }
       // A refused save ends the sign-in at the provider; one that may have been stored keeps its tokens. Either way only
       // a new sign-in can save the server again.
       if (error instanceof McpSaveOutcomeUnknownError) release()
       else { held.current.flowId = null; endSignIn(connector, flowId) }
       held.current = { ...held.current, signedIn: null, catalog: null }
       setStep(issuerHost.current ? { kind: 'signIn', issuerHost: issuerHost.current } : { kind: 'idle' })
-      return false
+      return null
     }
   }
 

@@ -23,7 +23,7 @@ export function GlobalCreateEntry({ onClose }: { onClose: () => void }) {
   const choices = vaults.items.filter((vault) => vault.name !== null && vault.syncStatus === 'ready')
   const loading = vaults.status === 'idle' || vaults.status === 'syncing' || vaults.status === 'resetting'
   const partialError = vaults.status === 'error' || vaults.allItems.some((vault) => vault.syncStatus === 'error')
-  if (selected.data && vaults.allItems.some((vault) => vault.id === vaultId && vault.syncStatus === 'ready')) return <CreateEntryModal open vault={selected.data} onClose={onClose} onCreated={onClose} />
+  if (selected.data && vaults.allItems.some((vault) => vault.id === vaultId && vault.syncStatus === 'ready')) return <CreateEntryModal open vault={selected.data} onClose={onClose} fromEntries />
   if (creatingVault) return <CreateVaultDialog open onClose={() => setCreatingVault(false)} onCreated={() => setCreatingVault(false)} />
   return <ModalShell title={t('entries.chooseVault')} ariaLabel={t('entries.chooseVault')} onClose={onClose} trapFocus
     footer={<DialogFooter><Button size="sm" variant="subtle" className="flex-1" onClick={onClose}>{t('vault.cancel')}</Button></DialogFooter>}>

@@ -22,6 +22,7 @@ export interface CreateMcpEntryModalProps {
   /** The shared type selector; choosing another Entry type returns to the regular form. */
   typeSelect: ReactNode
   onClose: () => void
+  onCreated: (entryId: string) => void
   /** The connector of this deployment; without one, only the extension connects a server. */
   connector?: (() => Promise<McpTransport>) | null
 }
@@ -32,7 +33,7 @@ const BUSY: readonly McpConnectStep['kind'][] = ['detecting', 'waiting', 'testin
  * Reads the address on this device. With a connector the panel connects the server itself; a server the connector
  * cannot reach, and every server without one, continues in the extension.
  */
-export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mcpConnectorConfigured() ? openMcpConnector : null }: CreateMcpEntryModalProps) {
+export function CreateMcpEntryModal({ vault, typeSelect, onClose, onCreated, connector = mcpConnectorConfigured() ? openMcpConnector : null }: CreateMcpEntryModalProps) {
   const { t } = useTranslation()
   const [input, setInput] = useState('')
   const [serverIndex, setServerIndex] = useState(0)
@@ -51,6 +52,7 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
   const handoverShown = isConnecting || step.kind === 'extension'
   const busy = isPending || BUSY.includes(step.kind)
   const connected = step.kind === 'connected' || step.kind === 'saving'
+  const signingIn = step.kind === 'signIn' || step.kind === 'waiting'
 
   function handleContinue() {
     if (!server) { setError(mcpInputError(input, parsed)); return }
@@ -66,9 +68,10 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
   const back = () => { setIsConnecting(false); connect.reset() }
   async function handleSave() {
     const label = name?.trim() || suggestedName
-    if (await connect.save({ vaultId: vault.id, name: label, keyLabel: t('mcp.create.keyEntryName', { name: label }) })) {
+    const entryId = await connect.save({ vaultId: vault.id, name: label, keyLabel: t('mcp.create.keyEntryName', { name: label }) })
+    if (entryId) {
       toast.success(t('vault.entries.createSuccess'))
-      onClose()
+      onCreated(entryId)
     }
   }
   const primary = handoverShown ? { label: t('mcp.create.continueInExtension'), onClick: handleHandover }
@@ -113,7 +116,7 @@ export function CreateMcpEntryModal({ vault, typeSelect, onClose, connector = mc
               {parsed.servers.map((item, index) => <option key={item.name} value={String(index)}>{item.name}</option>)}
             </FormSelect>
           ) : null}
-          {connected ? null : <ServerSlot host={server?.host ?? null} />}
+          {connected || signingIn ? null : <ServerSlot host={server?.host ?? null} />}
           {server ? <McpConnectFields step={step} server={server} name={name ?? suggestedName} onName={setName} keyValue={keyValue} onKeyValue={setKeyValue}
             keyHeader={keyHeader} onKeyHeader={setKeyHeader} /> : null}
           <FeedbackSlot visible={connect.failure !== null} color="red">{connect.failure ? t(`mcp.create.failure.${connect.failure}`) : null}</FeedbackSlot>
@@ -137,7 +140,14 @@ interface McpConnectFieldsProps {
 function McpConnectFields({ step, server, name, onName, keyValue, onKeyValue, keyHeader, onKeyHeader }: McpConnectFieldsProps) {
   const { t } = useTranslation()
   if (step.kind === 'signIn' || step.kind === 'waiting') {
-    return <ReadCard><ReadRow label={t('mcp.create.signInProvider')}><span className="block truncate">{step.issuerHost}</span></ReadRow></ReadCard>
+    // The sign-in host is shown only when it is not the server's: that is where the member enters their credentials.
+    const otherHost = step.issuerHost.toLowerCase() !== server.host.toLowerCase()
+    return (
+      <ReadCard>
+        <ServerRow host={server.host} />
+        {otherHost ? <ReadRow label={t('mcp.create.signInProvider')}><span className="block truncate">{step.issuerHost}</span></ReadRow> : null}
+      </ReadCard>
+    )
   }
   if (step.kind === 'apiKey' || step.kind === 'testing') {
     return <>

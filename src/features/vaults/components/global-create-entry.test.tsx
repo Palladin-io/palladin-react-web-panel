@@ -18,8 +18,8 @@ vi.mock('../sync/member-vault-list', () => ({
 }));
 vi.mock('../use-vault', () => ({ useVault: (id: string) => ({ data: state.vaults.find((vault) => vault.id === id) }) }));
 vi.mock('./create-entry-modal', () => ({
-  CreateEntryModal: ({ vault, onCreated }: { vault: { id: string }; onCreated: () => void }) =>
-    <button onClick={onCreated}>Create in {vault.id}</button>,
+  CreateEntryModal: ({ vault, onClose, fromEntries }: { vault: { id: string }; onClose: () => void; fromEntries?: boolean }) =>
+    <button onClick={onClose}>Create in {vault.id}{fromEntries ? ' from Entries' : ''}</button>,
 }));
 vi.mock('./create-vault-dialog', () => ({
   CreateVaultDialog: ({ onCreated }: { onCreated: () => void }) => <button onClick={onCreated}>Create first vault</button>,
@@ -40,7 +40,7 @@ describe('global Entry creation Vault selection', () => {
     fireEvent.change(screen.getByPlaceholderText('Search vaults…'), { target: { value: 'work' } });
     expect(screen.queryByRole('button', { name: 'Personal' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create in work' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create in work from Entries' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -58,7 +58,7 @@ describe('global Entry creation Vault selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Work' }));
     state.vaults[1].syncStatus = 'resetting';
     rerender(<GlobalCreateEntry onClose={vi.fn()} />);
-    expect(screen.queryByText('Create in work')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Create in work/)).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Choose a vault' })).toBeInTheDocument();
   });
 
@@ -68,7 +68,7 @@ describe('global Entry creation Vault selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Work' }));
     state.vaults[1].name = 'Renamed';
     rerender(<GlobalCreateEntry onClose={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Create in work' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create in work from Entries' })).toBeInTheDocument();
   });
 
   it('offers first-Vault creation only after an authoritative empty list', () => {
