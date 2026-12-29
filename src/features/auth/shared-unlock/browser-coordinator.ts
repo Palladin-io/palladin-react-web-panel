@@ -288,8 +288,11 @@ export function startSharedUnlockBrowserCoordinator(route: SharedUnlockCoordinat
   });
   route.signal.addEventListener("abort", close, { once: true });
   void refresh();
-  return { close, cancelPending: (accountId: string) => {
+  return { close, cancelPending: (accountId: string, enabledRevision?: number) => {
     if (stopped || (own?.accountId ?? selected?.accountId ?? peer?.accountId) !== accountId) return;
+    // The first authenticated preference refresh after installation may confirm the same binding.
+    if (enabledRevision !== undefined && active?.direction === "receiver"
+      && active.binding?.accountId === accountId && active.binding.preferenceRevision === enabledRevision) return;
     version++; ownRevision++; cancel(); selected = null; attempted = null; own = null;
     void refresh();
   } };

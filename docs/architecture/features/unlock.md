@@ -110,5 +110,11 @@ on the existing shared-unlock channel: the manual attempt may have interrupted
 the previous exchange without changing the advertised session status. The
 pending account only restricts receiver selection; it is not proof of identity.
 The normal verified handoff issues an independent browser session and installs
-in-memory handles, without transferring or saving a device Secret Key. An
-unlocked extension without a live sharing authorization cannot supply it.
+in-memory handles. Only after installation, HTTPS peers supporting
+`palladin.shared-unlock.device.v1` may continue on that same attempt. An empty
+device slot requests the password-proven extension Secret Key via a one-time
+receipt. Both peers recheck link and preference; the panel inserts encrypted
+device material only if the slot is still empty. Explicit removal reserves the
+slot against automatic insertion until deliberate enrollment. Missing support,
+failure or denial leaves the independent browser session intact. No SAS flow
+or existing MK envelope changes.
