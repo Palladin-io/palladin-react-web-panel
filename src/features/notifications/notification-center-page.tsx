@@ -1,4 +1,7 @@
 import { MetadataBadge } from '../../shared/components/metadata-badge'
+import { useOrganizationMemberDirectory } from "../../shared/hooks/use-organization-member-directory";
+import { organizationIdFromAccessToken } from "../../shared/lib/organization-scope";
+import { useAuthStore } from "../auth";
 import { TAB_BUTTON_CLASSES } from "../../shared/lib/styles";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,6 +56,7 @@ import {
   useDenySubmission,
   useMcpSubmissionSummaries,
   useRestoreSubmission,
+  useSubmissionLabels,
   useSubmissionSites,
   useSubmissions,
 } from "../submissions";
@@ -138,9 +142,18 @@ export function NotificationCenterPage({
     () => new Map((pendingSubmissions.data ?? []).map((item) => [item.submissionId, item])),
     [pendingSubmissions.data],
   );
-  const submissionSites = useSubmissionSites(
-    canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
+  // The trash holds 30 days of submissions; only those with a loaded card are fetched and opened.
+  const loadedSubmissionIds = new Set(
+    (notifications.data?.pages ?? []).flatMap((page) => page.items.flatMap((item) => item.metadata?.submissionId ?? [])),
   );
+  const readableSubmissions = canReviewSubmissions
+    ? [
+        ...(pendingSubmissions.data ?? []),
+        ...(trashedSubmissions.data ?? []).filter((item) => loadedSubmissionIds.has(item.submissionId)),
+      ]
+    : [];
+  const submissionSites = useSubmissionSites(readableSubmissions);
+  const submissionLabels = useSubmissionLabels(readableSubmissions);
   const mcpSubmissions = useMcpSubmissionSummaries(
     canReviewSubmissions ? pendingSubmissions.data ?? [] : [],
   );
@@ -149,10 +162,14 @@ export function NotificationCenterPage({
       [...(trashedSubmissions.data ?? []), ...(pendingSubmissions.data ?? [])]
         .map((item) => [
           item.submissionId,
-          { ...item, site: submissionSites.get(item.submissionId) },
+          {
+            ...item,
+            site: submissionSites.get(item.submissionId),
+            label: submissionLabels.get(item.submissionId),
+          },
         ]),
     ),
-    [pendingSubmissions.data, trashedSubmissions.data, submissionSites],
+    [pendingSubmissions.data, trashedSubmissions.data, submissionSites, submissionLabels],
   );
   const trashedSubmissionIds = useMemo(
     () => new Set((trashedSubmissions.data ?? []).map((item) => item.submissionId)),
@@ -260,6 +277,15 @@ export function NotificationCenterPage({
     markRead.mutate(id);
   }
 
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const deciderIds = useMemo(
+    () => [...new Set((notifications.data?.pages ?? []).flatMap((page) =>
+      page.items.flatMap((item) => item.metadata?.decidedBy ?? [])))],
+    [notifications.data],
+  );
+  const { nameById: memberNames } = useOrganizationMemberDirectory(
+    organizationIdFromAccessToken(accessToken), deciderIds, deciderIds.length > 0,
+  );
   const items = useMemo(
     () =>
       (notifications.data?.pages.flatMap((page) => page.items) ?? []).map(
@@ -268,9 +294,10 @@ export function NotificationCenterPage({
             vaults: memberVaults,
             agents: agentsById,
             submissions: submissionsById,
+            memberNames,
           }),
       ),
-    [notifications.data, memberVaults, agentsById, submissionsById],
+    [notifications.data, memberVaults, agentsById, submissionsById, memberNames],
   );
   const mcpChangeHeads = useMemo(() => {
     const pending = items.filter((item) => item.type === "mcp_catalog_pending" && item.actionState === "pending");
@@ -691,7 +718,7 @@ export function NotificationCenterPage({
                       onSeen={markRead.mutate}
                       footer={
                         canReviewSubmissions
-                        && item.type === "submission_resolved"
+                        && (item.type === "submission_denied" || item.type === "submission_resolved")
                         && item.metadata?.submissionId
                         && trashedSubmissionIds.has(item.metadata.submissionId) ? (
                           <Button
@@ -1060,6 +1087,7 @@ function viewLabelKey(item: NotificationItem): string {
     case "agent_pending":
     case "agent_approved":
       return "notifications.center.viewAgent";
+    case "submission_approved":
     case "credential_stale":
     case "mcp_reconnect_required":
     case "mcp_reconnected":
@@ -1120,6 +1148,8 @@ const FILTERABLE_TYPES = [
   "agent_pending",
   "grant_pending",
   "credential_stale",
+  "submission_approved",
+  "submission_denied",
   "grant_approved",
   "grant_denied",
   "grant_revoked",

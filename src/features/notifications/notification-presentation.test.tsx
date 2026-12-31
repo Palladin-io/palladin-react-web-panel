@@ -46,16 +46,17 @@ describe('notificationCardPresentation', () => {
     expect(card.subtitleAgent).toBe('Deploy Bot')
     expect(card.rows.map((r) => r.labelKey)).toEqual([
       'notifications.card.rowEntry',
+      'notifications.card.rowUsername',
       'notifications.card.rowMethods',
       'notifications.card.rowReason',
     ])
     expect(card.rows[0].value).toEqual({
       kind: 'entry', entry: 'GitHub Token', vault: 'Production',
     })
-    expect(card.rows[1].value).toEqual({ kind: 'i18nList', keys: [
+    expect(card.rows[2].value).toEqual({ kind: 'i18nList', keys: [
       'grants.methods.injectLabel', 'grants.methods.hermesLabel', 'grants.methods.getLabel',
     ] })
-    expect(card.rows[2].value).toEqual({ kind: 'text', text: 'deploy pipeline' })
+    expect(card.rows[3].value).toEqual({ kind: 'text', text: 'deploy pipeline' })
   })
 
   it('uses a red alert glyph + type title for credential_stale', () => {
@@ -106,71 +107,56 @@ describe('notificationCardPresentation', () => {
     expect(card.rows).toHaveLength(0)
   })
 
-  it('agent_pending: fixed rows public key · type · agent id · host·ip (in order)', () => {
-    const card = notificationCardPresentation(
-      makeItem({
-        type: 'agent_pending',
-        category: 'actionRequired',
-        metadata: {
-          agentName: 'CI Runner',
-          agentId: 'a-123',
-          agentType: 'ci',
-          host: 'build-server-eu-west-1.internal',
-          ip: '10.0.0.5',
-          agentPublicKey: 'ABCDEFGHxxxxxxxxxxYYYYYY',
-        },
-      }),
-    )
-    expect(card.rows.map((r) => r.labelKey)).toEqual([
-      'notifications.card.rowPublicKey',
-      'notifications.card.rowAgentId',
-      'notifications.card.rowType',
-      'notifications.card.rowHostIp',
-    ])
-    // Full key shortened client-side per the Key & ID Display Standard (first 8 … last 6).
-    expect(card.rows[0].value).toEqual({ kind: 'text', text: 'ABCDEFGH…YYYYYY' })
-    expect(card.rows[1].value).toEqual({ kind: 'text', text: 'a-123' })
-    expect(card.rows[2].value).toEqual({ kind: 'text', text: 'ci' })
-    const hostIp = card.rows[3].value
-    expect(hostIp.kind).toBe('text')
-    if (hostIp.kind === 'text') {
-      expect(hostIp.text).toContain('…')
-      expect(hostIp.text).toContain('10.0.0.5')
-      expect(hostIp.text).toContain(' · ')
-    }
+  it.each([
+    ['grant_pending', ['card.rowEntry', 'card.rowUsername', 'card.rowMethods', 'card.rowReason']],
+    ['grant_approved', ['card.rowEntry', 'card.rowMethods', 'card.rowReason', 'card.rowBy']],
+    ['grant_denied', ['card.rowEntry', 'card.rowMethods', 'card.rowReason', 'card.rowBy']],
+    ['grant_revoked', ['card.rowEntry', 'card.rowUsername', 'card.rowReason', 'card.rowBy']],
+    ['agent_pending', ['card.rowAgent', 'card.rowType', 'card.rowHost', 'card.rowIp']],
+    ['agent_approved', ['card.rowAgent', 'card.rowType', 'card.rowHostIp', 'card.rowBy']],
+    ['agent_deactivated', ['card.rowAgent', 'card.rowType', 'card.rowHostIp', 'card.rowBy']],
+    ['credential_stale', ['card.rowEntry', 'card.rowUsername', 'card.rowReason', 'card.rowHostIp']],
+    ['submission_pending', ['card.rowEntry', 'card.rowSubmissionKind', 'card.rowType', 'card.rowWebsite']],
+    ['submission_resolved', ['card.rowEntry', 'card.rowSubmissionKind', 'card.rowType', 'card.rowWebsite']],
+    ['submission_approved', ['card.rowEntry', 'card.rowSubmissionKind', 'card.rowWebsite', 'card.rowBy']],
+    ['submission_denied', ['card.rowEntry', 'card.rowSubmissionKind', 'card.rowWebsite', 'card.rowBy']],
+    ['entry_share_received', ['card.rowEntry', 'card.rowUsername', 'card.rowVault', 'card.rowReceivedAt']],
+    ['mcp_access_pending', ['card.rowMcpServer', 'card.rowMcpHost', 'card.rowMcpScope', 'card.rowReason']],
+    ['mcp_submission_pending', ['card.rowMcpServer', 'card.rowMcpHost', 'card.rowMcpTools', 'card.rowVault']],
+    ['mcp_catalog_pending', ['card.rowMcpServer', 'card.rowMcpHost', 'card.rowMcpChanges', 'card.rowVault']],
+    ['mcp_reconnect_required', ['card.rowMcpServer', 'card.rowMcpHost', 'card.rowMcpStatus', 'card.rowVault']],
+    ['mcp_reconnected', ['card.rowMcpServer', 'card.rowMcpHost', 'card.rowMcpStatus', 'card.rowVault']],
+  ])('%s has exactly four fixed rows and never falls back to an ID', (type, labels) => {
+    const id = '11112233-4455-4677-8899-aabbccddeeff'
+    const card = notificationCardPresentation(makeItem({ type, metadata: {
+      agentId: id, vaultId: id, entryId: id, shareId: id, submissionId: id, decidedBy: id, grantId: id,
+    } }))
+    expect(card.rows.map((row) => row.labelKey.replace('notifications.', ''))).toEqual(labels)
+    expect(JSON.stringify(card.rows)).not.toMatch(/11112233|ddeeff/)
+    expect(card.subtitleAgent).toBeNull()
   })
 
-  it('agent_pending always keeps the fixed rows, missing values → em-dash', () => {
-    const card = notificationCardPresentation(
-      makeItem({
-        type: 'agent_pending',
-        category: 'actionRequired',
-        metadata: { agentId: 'a-1' },
-      }),
-    )
-    // no public key/type/host/ip → still the fixed rows, placeholders for missing
-    expect(card.rows.map((r) => r.labelKey)).toEqual([
-      'notifications.card.rowPublicKey',
-      'notifications.card.rowAgentId',
-      'notifications.card.rowType',
-      'notifications.card.rowHostIp',
-    ])
-    expect(card.rows[0].value).toEqual({ kind: 'text', text: '—' })
-    expect(card.rows[1].value).toEqual({ kind: 'text', text: 'a-1' })
-    expect(card.rows[2].value).toEqual({ kind: 'text', text: '—' })
-    expect(card.rows[3].value).toEqual({ kind: 'text', text: '—' })
+  it('keeps the whole host behind the shortened "host · ip" value', () => {
+    const card = notificationCardPresentation(makeItem({ type: 'agent_approved', metadata: {
+      agentType: 'codex', host: 'build-server-eu-west-1.internal', ip: '10.0.0.5',
+    } }))
+    expect(card.rows[1].value).toEqual({ kind: 'i18n', key: 'agents.typeCodex' })
+    expect(card.rows[2].value).toEqual({
+      kind: 'text', text: 'build-server…internal · 10.0.0.5', full: 'build-server-eu-west-1.internal · 10.0.0.5',
+    })
   })
 
-  it('grant_pending always keeps 3 rows even when methods/reason are absent', () => {
-    const card = notificationCardPresentation(
-      makeItem({ type: 'grant_pending', metadata: { entryLabel: 'GitHub Token' } }),
-    )
-    expect(card.rows.map((r) => r.labelKey)).toEqual([
-      'notifications.card.rowEntry',
-      'notifications.card.rowMethods',
-      'notifications.card.rowReason',
-    ])
-    expect(card.rows[1].value).toEqual({ kind: 'text', text: '—' })
+  it.each([
+    ['login_rejected', 'notifications.failure.loginRejected'],
+    ['auth_failed', 'notifications.failure.authFailed'],
+    ['manual', 'notifications.failure.manual'],
+  ])('explains the failure %s in words', (errorHint, key) => {
+    const card = notificationCardPresentation(makeItem({ type: 'credential_stale', metadata: { errorHint } }))
+    expect(card.rows[2].value).toEqual({ kind: 'i18n', key })
+  })
+
+  it('shows no raw code for an unknown failure', () => {
+    const card = notificationCardPresentation(makeItem({ type: 'credential_stale', metadata: { errorHint: 'E_42' } }))
     expect(card.rows[2].value).toEqual({ kind: 'text', text: '—' })
   })
 
@@ -203,25 +189,6 @@ describe('notificationCardPresentation', () => {
     expect(noReason.rows[2].value).toEqual({ kind: 'text', text: '—' })
   })
 
-  it('agent_approved: Agent Id first, no public key, By (approver) last', () => {
-    const card = notificationCardPresentation(
-      makeItem({
-        type: 'agent_approved',
-        category: 'update',
-        metadata: { agentName: 'CI Runner', agentId: 'a-9', agentType: 'ci', actorName: 'Patryk R.' },
-      }),
-    )
-    expect(card.rows.map((r) => r.labelKey)).toEqual([
-      'notifications.card.rowAgentId',
-      'notifications.card.rowType',
-      'notifications.card.rowHostIp',
-      'notifications.card.rowBy',
-    ])
-    expect(card.rows.some((r) => r.labelKey === 'notifications.card.rowPublicKey')).toBe(false)
-    expect(card.rows[0].value).toEqual({ kind: 'text', text: 'a-9' })
-    expect(card.rows[3].value).toEqual({ kind: 'text', text: 'Patryk R.' })
-  })
-
   it('renders agent_approved as an informational card with an agent header', () => {
     const card = notificationCardPresentation(
       makeItem({
@@ -239,7 +206,8 @@ describe('notificationCardPresentation', () => {
     )
     // Still the fixed rows (all em-dash) — never collapses.
     expect(card.rows).toHaveLength(4)
-    expect(card.rows.every((r) => r.value.kind === 'text' && r.value.text === '—')).toBe(true)
+    expect(card.rows[0].value).toEqual({ kind: 'agent', name: null, linkId: null })
+    expect(card.rows.slice(1).every((r) => r.value.kind === 'text' && r.value.text === '—')).toBe(true)
     // No agent name → null subtitleAgent + the "Unknown agent" fallback key the
     // card resolves into the subtitle (title stays the localized type name).
     expect(card.titleKey).toBe('notifications.type.agentPending')
@@ -255,7 +223,7 @@ describe('notificationCardPresentation', () => {
     expect(card.titleKey).toBe('rotation.recommended')
     expect(card.subtitleKey).toBe('rotation.card.readyMany')
     expect(card.subtitleAgent).toBe('2')
-    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.vaults', 'rotation.card.tip'])
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.vaults', 'rotation.card.readyCount', 'rotation.card.tip'])
   })
 
   it('names who a finished own part is waiting for', () => {
@@ -263,15 +231,20 @@ describe('notificationCardPresentation', () => {
       type: 'key_rotation_required', metadata: { removed: 'Build bot', vaults: '', ready: '0', waitingFor: 'Piotr Nowak' },
     }))
     expect(card.subtitleKey).toBe('rotation.card.waiting')
-    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.waitingFor'])
+    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.reason', 'rotation.card.vaults', 'rotation.card.readyCount', 'rotation.card.waitingFor'])
   })
 
   it('presents a completed key rotation without the batching tip', () => {
     const card = notificationCardPresentation(makeItem({
-      type: 'key_rotation_completed', category: 'update', metadata: { vaults: 'Team' },
+      type: 'key_rotation_completed', category: 'update', metadata: { vaults: 'Team', startedAt: '2026-06-14T10:00:00Z' },
     }))
     expect(card.titleKey).toBe('rotation.card.doneTitle')
     expect(card.subtitleKey).toBe('rotation.allDone')
-    expect(card.rows.map((row) => row.labelKey)).toEqual(['rotation.card.vaults'])
+    expect(card.rows).toEqual([
+      { labelKey: 'rotation.reason', value: { kind: 'text', text: '—' } },
+      { labelKey: 'rotation.card.vaults', value: { kind: 'text', text: 'Team' } },
+      { labelKey: 'rotation.card.started', value: { kind: 'date', iso: '2026-06-14T10:00:00Z' } },
+      { labelKey: 'rotation.card.finished', value: { kind: 'date', iso: '2026-06-15T10:00:00Z' } },
+    ])
   })
 })

@@ -9,7 +9,7 @@ import { Icon } from '../../../shared/components/icon'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
-import { SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
+import { NAME_LINK_CLASSES, SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
 import { useAuthStore } from '../../auth'
 import { canUseAgents, PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { getAgent } from '../../agents'
@@ -472,9 +472,9 @@ function OrgGrantRow({
         />
         <p
           className="min-w-0 flex-1 truncate text-heading-sm font-semibold text-[var(--cv-t1)]"
-          title={`${t('grants.pending.grantIdLabel')}: ${grant.id}`}
+          title={agentName}
         >
-          {agentName}
+          {agentId ? <Link to="/agents/$agentId" params={{ agentId }} className={NAME_LINK_CLASSES}>{agentName}</Link> : agentName}
         </p>
         {mcpScopeText ? (
           <Tooltip always content={mcpScope?.scope.kind === 'selected' ? mcpScope.scope.tools.join(', ') : ''} className="flex shrink-0">
@@ -495,8 +495,7 @@ function OrgGrantRow({
             <Link
               to="/vaults/$vaultId"
               params={{ vaultId: grant.vaultId }}
-              className="font-medium text-[var(--cv-t1)] underline-offset-2
-                transition-colors hover:text-[var(--cv-primary)] hover:underline"
+              className={`font-medium ${NAME_LINK_CLASSES}`}
             >
               {vaultName}
             </Link>
@@ -510,8 +509,7 @@ function OrgGrantRow({
               <Link
                 to="/vaults/$vaultId/entries/$entryId"
                 params={{ vaultId: grant.vaultId, entryId: grant.entryId }}
-                className="font-medium text-[var(--cv-t1)] underline-offset-2
-                  transition-colors hover:text-[var(--cv-primary)] hover:underline"
+                className={`font-medium ${NAME_LINK_CLASSES}`}
               >
                 {entryLabel}
               </Link>

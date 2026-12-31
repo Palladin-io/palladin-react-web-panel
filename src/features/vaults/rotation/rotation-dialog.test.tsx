@@ -464,7 +464,7 @@ describe('useRotationNotifications', () => {
     const { result } = cards()
 
     await waitFor(() => expect(result.current).toMatchObject([{
-      type: 'key_rotation_completed', occurredAt: '2026-12-15T11:00:00Z', metadata: { removed: 'Build bot, Anna Kowalska', vaults: 'Team' },
+      type: 'key_rotation_completed', occurredAt: '2026-12-15T11:00:00Z', metadata: { removed: 'Build bot, Anna Kowalska', vaults: 'Team', startedAt: committed.triggeredAt },
     }]))
   })
 
@@ -475,6 +475,16 @@ describe('useRotationNotifications', () => {
     await waitFor(() => expect(mocks.recent).toHaveBeenCalled())
     await act(async () => { await Promise.resolve() })
     expect(result.current).toEqual([])
+  })
+
+  it('never names a Vault or a Member by its ID', async () => {
+    mocks.pending.mockReturnValue([rotation('rotation-hidden', '11112233-4455-4677-8899-aabbccddeeff')])
+    mocks.others.mockReturnValue([{
+      principalType: 'Agent', principalId: 'agent-1', principalName: 'Build bot', pendingVaultCount: 1,
+      rotatorMemberIds: ['22222233-4455-4677-8899-aabbccddeeff'], vaultsWithoutRotatorCount: 0,
+    }])
+    const { result } = cards()
+    await waitFor(() => expect(result.current[0]?.metadata).toMatchObject({ vaults: '', waitingFor: 'Unknown user' }))
   })
 
   it('keeps waiting for other Members after the own rotation left the recent list', async () => {

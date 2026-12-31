@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { shortenKey } from "../../shared/lib/shorten-key";
 import { useAuthStore } from "../auth";
 import { organizationIdFromAccessToken } from "../../shared/lib/organization-scope";
 import { useOrganizationMemberDirectory } from "../../shared/hooks/use-organization-member-directory";
@@ -92,16 +91,11 @@ export function useGrantHistoryMetadata(
       );
       if (!grant) continue;
       const actorId = actorIdFor(grant, coordinate.type);
+      const actorName = actorId ? members.nameById[actorId] : undefined;
       const reason = reasons.get(grantReasonCoordinateKey(grant));
       resolved.set(grantHistoryCoordinateKey(coordinate), {
         ...(reason ? { reason } : {}),
-        ...(actorId
-          ? {
-              actorName:
-                members.nameById[actorId] ??
-                shortenKey(actorId),
-            }
-          : {}),
+        ...(actorName ? { actorName } : {}),
       });
     }
     return resolved;

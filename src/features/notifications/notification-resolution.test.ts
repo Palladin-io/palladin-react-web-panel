@@ -85,7 +85,26 @@ describe('notification local resolution', () => {
     }).metadata.actorName).toBe('Patryk R.')
   })
 
-  it('restores the pending Agent key hint and connection details for the Inbox', () => {
+  it('links the Entry and shows its login only while this device knows it', () => {
+    const vault = { vaultId, metadata: { name: 'Production' }, entries: new Map([[entryId, {
+      entryId, corrupt: false, payload: { memberLabel: 'GitHub', entryType: 'credential', username: 'deploy' },
+    }]]) } as unknown as DecryptedMemberVault
+    const rows = (vaults: Map<string, DecryptedMemberVault>) =>
+      notificationCardPresentation(resolveNotificationItem(item, { vaults, agents: new Map() })).rows.map((row) => row.value)
+    expect(rows(new Map([[vaultId, vault]])).slice(0, 2)).toEqual([
+      { kind: 'entry', entry: 'GitHub', vault: 'Production', link: { vaultId, entryId } }, { kind: 'text', text: 'deploy' },
+    ])
+    expect(rows(new Map()).slice(0, 2)).toEqual([{ kind: 'entry', entry: '—', vault: null }, { kind: 'text', text: '—' }])
+  })
+
+  it('names who deactivated an Agent', () => {
+    const agent = { agentId, name: 'Deploy Bot', deactivatedByName: 'Anna K.' } as Agent
+    expect(resolveNotificationItem({ ...item, type: 'agent_deactivated', metadata: { agentId } }, {
+      vaults: new Map(), agents: new Map([[agentId, agent]]),
+    }).metadata.actorName).toBe('Anna K.')
+  })
+
+  it('restores the connection details of a pending Agent and links it, without its public key', () => {
     const pending = {
       ...item,
       type: 'agent_pending',
@@ -105,18 +124,19 @@ describe('notification local resolution', () => {
     })
 
     expect(resolved.metadata).toEqual(expect.objectContaining({
-      agentPublicKeyHint: 'ABCDEFGH…12345678',
+      agentLinkId: agentId,
       host: 'Patryks-Mac-Studio.local',
       ip: '127.0.0.1',
       agentType: 'Unknown',
     }))
     const rows = notificationCardPresentation(resolved).rows
-    expect(rows[0].value).toEqual({ kind: 'text', text: 'ABCDEFGH…12345678' })
-    expect(rows[2].value).toEqual({ kind: 'text', text: 'Unknown' })
-    expect(rows[3].value).toEqual({
-      kind: 'text',
-      text: 'Patryks-Mac-…io.local · 127.0.0.1',
-    })
+    expect(rows.map((row) => row.value)).toEqual([
+      { kind: 'agent', name: null, linkId: agentId },
+      { kind: 'text', text: 'Unknown' },
+      { kind: 'text', text: 'Patryks-Mac-Studio.local' },
+      { kind: 'text', text: '127.0.0.1' },
+    ])
+    expect(JSON.stringify(rows)).not.toContain('ABCDEFGH')
   })
 })
 

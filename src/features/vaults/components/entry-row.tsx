@@ -27,7 +27,7 @@ import {
   openCurrentMemberEntrySecret,
 } from '../sync/current-member-entry-reader'
 import { EntryIcon } from './entry-icon'
-import { entrySubtitle } from './entry-presentation'
+import { entrySubtitle, externalWebUrl, openExternalUrl } from './entry-presentation'
 import { CustomFieldsView } from './custom-fields-view'
 import { OtpauthTotp } from './totp-display'
 import { EntryShareAction } from '../sharing/entry-share-action'
@@ -197,7 +197,7 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
             <RowAction
               icon="open_in_new"
               label={t('vault.entry.openInBrowser')}
-              onClick={() => openUrl(entry.urlDomain)}
+              onClick={() => openExternalUrl(`https://${entry.urlDomain}`)}
             />
           ) : null}
         </div>}
@@ -272,7 +272,7 @@ function RevealPanel({
               actions={
                 <>
                   <CopyAction value={plaintext.url} label={t('vault.entry.copyUrl')} />
-                  <OpenAction url={plaintext.url} />
+                  {externalWebUrl(plaintext.url) ? <OpenAction url={plaintext.url} /> : null}
                 </>
               }
             />
@@ -484,7 +484,7 @@ function OpenAction({ url }: { url: string }) {
   return (
     <button
       type="button"
-      onClick={() => openUrl(url)}
+      onClick={() => openExternalUrl(url)}
       title={t('vault.entry.openInBrowser')}
       aria-label={t('vault.entry.openInBrowser')}
       className="inline-flex h-6 w-6 items-center justify-center rounded
@@ -589,10 +589,4 @@ function copyText(
       )
     })
     .catch(() => toast.error(t('vault.entries.copyFailed')))
-}
-
-function openUrl(rawUrl: string | undefined) {
-  if (!rawUrl) return
-  const target = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
-  window.open(target, '_blank', 'noopener,noreferrer')
 }

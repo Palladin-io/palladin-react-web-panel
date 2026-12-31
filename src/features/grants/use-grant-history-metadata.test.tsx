@@ -42,6 +42,12 @@ describe('grant history metadata', () => {
     expect(mocks.directory).toHaveBeenCalledWith('org-1', [actorId], true)
   })
 
+  it('leaves out an actor the directory cannot name instead of returning an ID', async () => {
+    mocks.directory.mockReturnValue({ nameById: {} })
+    const { result } = renderHook(() => useGrantHistoryMetadata([coordinate]), { wrapper })
+    await waitFor(() => expect(result.current.get(grantHistoryCoordinateKey(coordinate))).toEqual({ reason: 'Synthetic login test' }))
+  })
+
   it('finds the historical grant beyond the first page', async () => {
     mocks.getGrants.mockResolvedValueOnce({ items: [], nextCursor: 'older' })
     const { result } = renderHook(() => useGrantHistoryMetadata([coordinate]), { wrapper })
