@@ -8,6 +8,8 @@ export const ENTRY_TYPE_CREDIT_CARD = 3 as const
 export const ENTRY_TYPE_PASSKEY = 4 as const
 /** A remote MCP server: its own create, detail and grant flows, never the generic ones. */
 export const ENTRY_TYPE_MCP = 5 as const
+/** An IBAN and its bank details; no Agent may discover or receive it. */
+export const ENTRY_TYPE_BANK_ACCOUNT = 7 as const
 /** Written by a newer client. Never a wire value: such an Entry is listed, but not opened. */
 export const ENTRY_TYPE_UNSUPPORTED = -1 as const
 
@@ -17,6 +19,7 @@ export type EntryType =
   | typeof ENTRY_TYPE_SCRIPT
   | typeof ENTRY_TYPE_CREDIT_CARD
   | typeof ENTRY_TYPE_PASSKEY
+  | typeof ENTRY_TYPE_BANK_ACCOUNT
 
 /** An Entry type as read; writers accept only `EntryType`. */
 export type ReadEntryType = EntryType | typeof ENTRY_TYPE_MCP | typeof ENTRY_TYPE_UNSUPPORTED
@@ -35,15 +38,21 @@ export function normalizeEntryType(raw: unknown): ReadEntryType {
     return ENTRY_TYPE_CREDIT_CARD
   }
   if (value === 'passkey' || value === ENTRY_TYPE_PASSKEY) return ENTRY_TYPE_PASSKEY
+  if (value === 'bankaccount' || value === ENTRY_TYPE_BANK_ACCOUNT) return ENTRY_TYPE_BANK_ACCOUNT
   if (value === 'mcp' || value === ENTRY_TYPE_MCP) return ENTRY_TYPE_MCP
   // A missing type belongs to a projection that could not be read and renders as before.
   if (value === 'credential' || value === ENTRY_TYPE_CREDENTIAL || value == null) return ENTRY_TYPE_CREDENTIAL
   return ENTRY_TYPE_UNSUPPORTED
 }
 
-/** An Agent may only use a card or passkey through Inject, never read it. */
+/** Types that no Grant, approval or Script reference may carry. */
+export function isUngrantableEntryType(type: ReadEntryType): boolean {
+  return type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_BANK_ACCOUNT
+}
+
+/** An Agent never reads a card, passkey or bank account; Inject is the narrowest policy an Entry can store. */
 export function isInjectOnlyEntryType(type: ReadEntryType): boolean {
-  return type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
+  return type === ENTRY_TYPE_PASSKEY || isUngrantableEntryType(type)
 }
 
 /** The delivery policy every new Entry of this type is written with. */
@@ -52,7 +61,7 @@ export function deliveryPolicyFor(type: ReadEntryType): GrantDeliveryPolicyName 
   return isInjectOnlyEntryType(type) ? GRANT_DELIVERY_POLICY_NAME.injectOnly : GRANT_DELIVERY_POLICY_NAME.standard
 }
 
-/** An update keeps the stored policy, but never leaves a card or passkey readable. */
+/** An update keeps the stored policy, but never leaves an Inject-only type readable. */
 export function updatedDeliveryPolicy(type: ReadEntryType, stored: GrantDeliveryPolicyName): GrantDeliveryPolicyName {
   return isInjectOnlyEntryType(type) ? GRANT_DELIVERY_POLICY_NAME.injectOnly : stored
 }

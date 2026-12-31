@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, isGenericEntryType, normalizeEntryType } from './types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, isGenericEntryType, normalizeEntryType } from './types'
 
 describe('normalizeEntryType', () => {
   // The backend serialises EntryType as a camelCase string via
@@ -8,6 +8,8 @@ describe('normalizeEntryType', () => {
     expect(normalizeEntryType('key')).toBe(ENTRY_TYPE_KEY)
     expect(normalizeEntryType('credential')).toBe(ENTRY_TYPE_CREDENTIAL)
     expect(normalizeEntryType('creditCard')).toBe(ENTRY_TYPE_CREDIT_CARD)
+    expect(normalizeEntryType('bankAccount')).toBe(ENTRY_TYPE_BANK_ACCOUNT)
+    expect(normalizeEntryType(6)).toBe(ENTRY_TYPE_UNSUPPORTED)
   })
 
   it('is case-insensitive for the string form', () => {

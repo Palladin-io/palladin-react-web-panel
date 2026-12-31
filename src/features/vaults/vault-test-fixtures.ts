@@ -65,3 +65,18 @@ export function passkeySecret(algorithm: -7 | -49): MemberSecretV1 {
     },
   }
 }
+
+/** A bank account MemberSecret with every optional field and a custom field; the IBAN is the published example. */
+export function bankAccountSecret(): MemberSecretV1 {
+  return {
+    schema: 'palladin.member-secret.v1', memberLabel: 'Main account', agentLabel: null, discoverable: false,
+    description: 'Household', icon: { kind: 'glyph', value: 'account_balance' }, color: '#60A5FA', entryType: 'bankAccount',
+    content: { iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bankName: 'Example Bank', bic: 'WBKPPLPP',
+      notes: 'first', customFields: [{ id: 'custom:55555555-5555-4555-8555-555555555555', label: 'Branch', type: 'text', value: 'Main' }] },
+    agentFieldAccess: {
+      memberLabel: 'never', agentLabel: 'never', description: 'never', icon: 'never', color: 'never', entryType: 'never',
+      'bankAccount.iban': 'never', 'bankAccount.accountHolder': 'never', 'bankAccount.bankName': 'never', 'bankAccount.bic': 'never',
+      notes: 'never', 'custom:55555555-5555-4555-8555-555555555555': 'never',
+    },
+  }
+}

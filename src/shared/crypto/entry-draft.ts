@@ -4,7 +4,7 @@ import {
   signInV2AllowedAccess, parseOtpauthUri, formatOtpauthUri, encodeMemberSecret, parsePublicAssetIconReference,
   publicAssetIconReference, type AgentFieldAccess, type MemberSecretV1,
 } from '@palladin/crypto'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type EntryType } from '../types/entry-type'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type EntryType } from '../types/entry-type'
 import { urlCredentialHost } from '../lib/credential-host'
 
 export interface AgentVisibilityPolicy {
@@ -31,6 +31,7 @@ const RUNTIME_OR_NEVER = ['never', 'onGrantRuntime'] as const
 export function allowedAgentFieldAccess(
   type: EntryType, fieldId: string, customType?: CustomField['type'], customValue?: unknown,
 ): readonly AgentFieldAccess[] {
+  if (type === ENTRY_TYPE_BANK_ACCOUNT) return ['never']
   if (fieldId === ENTRY_FIELD.agentLabel || fieldId === ENTRY_FIELD.description) return DISCOVERY_OR_NEVER
   if (type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY) return ['never']
   if (fieldId === ENTRY_FIELD.notes) return type === 2 ? RUNTIME_OR_NEVER : VALUE_OR_NEVER
@@ -91,6 +92,11 @@ export function defaultAgentVisibilityPolicy(type: EntryType, fields: CustomFiel
     }
     return withNonStandardFieldDefaults(type, policy, fields)
   }
+  if (type === ENTRY_TYPE_BANK_ACCOUNT) return { discoverable: false, fields: Object.fromEntries([
+    ENTRY_FIELD.agentLabel, ENTRY_FIELD.description, ENTRY_FIELD.notes,
+    ENTRY_FIELD.iban, ENTRY_FIELD.accountHolder, ENTRY_FIELD.bankName, ENTRY_FIELD.bic,
+    ...fields.map((field) => field.id.startsWith('custom:') ? field.id : `custom:${field.id}`),
+  ].map((id) => [id, 'never' as const])) }
   const neverGranted = type === ENTRY_TYPE_CREDIT_CARD || type === ENTRY_TYPE_PASSKEY
   const policy: AgentVisibilityPolicy = { discoverable: true, fields: {
     agentLabel: 'discovery', description: type === 2 ? 'discovery' : 'never',
@@ -116,6 +122,7 @@ export const ENTRY_FIELD = {
   interpreter: 'interpreter', script: 'script', refs: 'refs',
   cardholderName: 'cardholderName', cardNumber: 'cardNumber', expiryMonth: 'expiryMonth',
   expiryYear: 'expiryYear', billingAddress: 'billingAddress',
+  iban: 'iban', accountHolder: 'accountHolder', bankName: 'bankName', bic: 'bic',
 } as const
 
 const FIELD_ID: Record<string, string> = {
@@ -126,6 +133,8 @@ const FIELD_ID: Record<string, string> = {
   cardholderName: 'creditCard.cardholderName', cardNumber: 'creditCard.cardNumber',
   expiryMonth: 'creditCard.expiryMonth', expiryYear: 'creditCard.expiryYear',
   billingAddress: 'creditCard.billingAddress',
+  iban: 'bankAccount.iban', accountHolder: 'bankAccount.accountHolder',
+  bankName: 'bankAccount.bankName', bic: 'bankAccount.bic',
 }
 
 export function canonicalCustomFields(fields: CustomField[] | undefined) {
@@ -292,6 +301,12 @@ export function fromMemberSecret(secret: MemberSecretV1): MemberSecretView {
     ...common, entryType: ENTRY_TYPE_PASSKEY,
     content: { type: ENTRY_TYPE_PASSKEY, passkey: secret.content, notes: secret.content.notes ?? undefined, fields },
   }
+  if (secret.entryType === 'bankAccount') return {
+    ...common, entryType: ENTRY_TYPE_BANK_ACCOUNT,
+    content: { type: ENTRY_TYPE_BANK_ACCOUNT, iban: secret.content.iban,
+      accountHolder: secret.content.accountHolder ?? undefined, bankName: secret.content.bankName ?? undefined,
+      bic: secret.content.bic ?? undefined, notes: secret.content.notes ?? undefined, fields },
+  }
   return {
     ...common, entryType: 2,
     content: {
@@ -311,6 +326,9 @@ export function toMemberSecret(input: {
   color?: string; type: EntryType; payload: EntryPlaintext; policy: AgentVisibilityPolicy; vaultId?: string
 }): MemberSecretV1 {
   const fields = canonicalCustomFields(input.payload.fields)
+  // Whatever an editor, import or older revision asks for, a bank account stays hidden from Agents.
+  const policy = input.type === ENTRY_TYPE_BANK_ACCOUNT
+    ? defaultAgentVisibilityPolicy(input.type, input.payload.fields) : input.policy
   const publicAsset = parsePublicAssetIconReference(input.iconReference)
   const icon = publicAsset
     ? publicAsset
@@ -322,12 +340,12 @@ export function toMemberSecret(input: {
   const common = {
     schema: 'palladin.member-secret.v1' as const,
     memberLabel: input.label.normalize('NFC'),
-    agentLabel: input.policy.discoverable ? input.agentLabel.normalize('NFC') : null,
-    discoverable: input.policy.discoverable,
+    agentLabel: policy.discoverable ? input.agentLabel.normalize('NFC') : null,
+    discoverable: policy.discoverable,
     description: input.description?.normalize('NFC') ?? null,
     icon,
     color: input.color?.toUpperCase() ?? null,
-    agentFieldAccess: fieldPolicy(input.type, input.policy, input.payload),
+    agentFieldAccess: fieldPolicy(input.type, policy, input.payload),
   }
   if (input.payload.type === ENTRY_TYPE_KEY) return {
     ...common, entryType: 'key', content: {
@@ -359,6 +377,15 @@ export function toMemberSecret(input: {
   if (input.payload.type === ENTRY_TYPE_PASSKEY) return {
     ...common, entryType: 'passkey', content: {
       ...input.payload.passkey, notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
+    },
+  }
+  if (input.payload.type === ENTRY_TYPE_BANK_ACCOUNT) return {
+    ...common, entryType: 'bankAccount', content: {
+      iban: input.payload.iban,
+      accountHolder: input.payload.accountHolder?.normalize('NFC') ?? null,
+      bankName: input.payload.bankName?.normalize('NFC') ?? null,
+      bic: input.payload.bic ?? null,
+      notes: input.payload.notes?.normalize('NFC') ?? null, customFields: fields,
     },
   }
   return {
