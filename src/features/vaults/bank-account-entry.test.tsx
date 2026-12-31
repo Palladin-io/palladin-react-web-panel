@@ -5,7 +5,7 @@ import {
   type CanonicalEntryEnvelopes,
 } from '@palladin/crypto'
 import { allowedAgentFieldAccess, fromMemberSecret, toMemberSecret, type EntryDraft } from '../../shared/crypto/entry-draft'
-import { entryShareCopySecret, missingEntryShareCopyFields } from '../../shared/crypto/entry-share-copy'
+import { entryShareCopySecret } from '../../shared/crypto/entry-share-copy'
 import { openMemberIndex, openMemberSecret, sealCanonicalEntry } from '../../shared/crypto/entry-protocol'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 
@@ -163,12 +163,13 @@ describe('a shared bank account', () => {
       iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bankName: 'Example Bank', bic: 'WBKPPLPP' } })
   })
 
-  it('asks for a missing IBAN and stores it compact', () => {
-    const snapshot = { schema: 'palladin.entry-share.v1' as const, title: 'Account', entryType: 'bankAccount' as const,
-      fields: [{ id: 'bankAccount.bankName', label: '', type: 'text' as const, value: 'Example Bank' }] }
-    expect(missingEntryShareCopyFields(snapshot)).toEqual(['bankAccount.iban'])
-    expect(() => entryShareCopySecret(snapshot, { title: 'Copy', additions: { 'bankAccount.iban': 'PL61' } })).toThrow()
-    expect(entryShareCopySecret(snapshot, { title: 'Copy', additions: { 'bankAccount.iban': 'pl61 1090 1014 0000 0712 1981 2874' } }))
-      .toMatchObject({ content: { iban: 'PL61109010140000071219812874' } })
+  it('is refused without a valid IBAN', () => {
+    const snapshot = createEntryShareSnapshot(secret)
+    const without = { ...snapshot, fields: snapshot.fields.filter((field) => field.id !== 'bankAccount.iban') }
+    const wrong = { ...snapshot, fields: snapshot.fields.map((field) => field.id === 'bankAccount.iban'
+      ? { ...field, value: 'PL61109010140000071219812875' } : field) }
+    for (const copy of [without, wrong]) {
+      expect(() => entryShareCopySecret(copy, { title: 'Copy', additions: {} })).toThrow()
+    }
   })
 })

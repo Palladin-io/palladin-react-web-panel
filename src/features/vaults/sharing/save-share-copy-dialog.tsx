@@ -206,7 +206,7 @@ export function SaveShareCopyDialog({ snapshot, onClose, onSaved }: SaveShareCop
               onChange={(value) => add(id, value)} shown={shown} onToggleShown={() => setShown(!shown)} disabled={frozen} error={invalid.has(id)} onBlur={blur} /> :
               <FormInput id={`copy-${id}`} label={label} value={additions[id] ?? ''} disabled={frozen} error={invalid.has(id)}
                 onChange={(event) => add(id, event.target.value)} onBlur={blur} />}
-            <FeedbackSlot visible={invalid.has(id)} color="red">{t(id === 'bankAccount.iban' ? 'vault.entries.bank.invalidIban' : 'sharing.copy.invalidField')}</FeedbackSlot>
+            <FeedbackSlot visible={invalid.has(id)} color="red">{t('sharing.copy.invalidField')}</FeedbackSlot>
           </div>
         })}
       </>}

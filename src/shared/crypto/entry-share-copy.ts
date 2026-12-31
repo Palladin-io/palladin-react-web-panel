@@ -5,13 +5,12 @@ import {
   passkeyFromEntryShare,
 } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
-import { compactBankCode, isValidIban } from '../lib/iban'
 import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 
 const requiredFields = {
   key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
-  bankAccount: ['bankAccount.iban'],
+  bankAccount: [], // the snapshot parser already requires a valid IBAN
 } as const
 
 export const entryShareCopyFormSchema = z.strictObject({
@@ -26,7 +25,6 @@ export const entryShareCopyAdditionSchemas: Readonly<Record<string, z.ZodType<st
   'creditCard.cardNumber': z.string().regex(/^\d{12,19}$/),
   'creditCard.expiryMonth': z.string().regex(/^(0[1-9]|1[0-2])$/),
   'creditCard.expiryYear': z.string().regex(/^\d{4}$/),
-  'bankAccount.iban': z.string().refine(isValidIban).transform(compactBankCode),
 }
 
 export function missingEntryShareCopyFields(snapshot: EntryShareSnapshot): string[] {
