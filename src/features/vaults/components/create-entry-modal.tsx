@@ -488,7 +488,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
               onBlur={() => setDescriptionError(type === ENTRY_TYPE_SCRIPT && !description.trim())}
               placeholder={type === ENTRY_TYPE_SCRIPT
                 ? t('vault.entries.script.descriptionPlaceholder')
-                : t('vault.entries.descriptionPlaceholder')}
+                : type === ENTRY_TYPE_BANK_ACCOUNT ? undefined : t('vault.entries.descriptionPlaceholder')}
               autoComplete="off"
               disabled={isPending}
               maxLength={type === ENTRY_TYPE_SCRIPT ? 4096 : 500}

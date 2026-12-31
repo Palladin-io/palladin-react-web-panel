@@ -150,8 +150,9 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
   const navigate = useNavigate()
   const vault = useVault(vaultId)
   const memberEntry = useMemberSyncStore((store) => store.vaults.get(vaultId)?.entries.get(entryId))
-  const [activeTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
+  const [selectedTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
   const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
+  const activeTab = selectedTab === 'agents' && entryType === ENTRY_TYPE_BANK_ACCOUNT ? 'details' : selectedTab
   const canonicalNeeded = activeTab === 'agents' || activeTab === 'history'
   const canonical = useCanonicalEntryDetail(vaultId, entryId, canonicalNeeded)
   const [addAgentOpen, setAddAgentOpen] = useState(false)
@@ -405,6 +406,7 @@ function DetailBody({
           onChange={handleTabChange}
           wide={hideHeader}
           actions={tabAction}
+          showAgents={entry.type !== ENTRY_TYPE_BANK_ACCOUNT}
         />
       </div>
       {activeTab === 'details' ? (
@@ -457,14 +459,15 @@ interface EntryDetailTabsProps {
   onChange: (next: EntryDetailTab) => void
   wide?: boolean
   actions?: ReactNode
+  showAgents: boolean
 }
 
-function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsProps) {
+function EntryDetailTabs({ active, onChange, wide, actions, showAgents }: EntryDetailTabsProps) {
   const { t } = useTranslation()
   const tabs: { id: EntryDetailTab; label: string }[] = [
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
     { id: 'sharing', label: t('sharing.tab') },
-    { id: 'agents', label: t('vault.entry.detail.agentsTab') },
+    ...(showAgents ? [{ id: 'agents' as const, label: t('vault.entry.detail.agentsTab') }] : []),
     { id: 'history', label: t('vault.entry.detail.historyTab') },
     { id: 'logs', label: t('vault.entry.detail.logsTab') },
   ]
@@ -1125,7 +1128,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 onBlur={() => setDescriptionError(entry.type === ENTRY_TYPE_SCRIPT && !description.trim())}
                 placeholder={entry.type === ENTRY_TYPE_SCRIPT
                   ? t('vault.entries.script.descriptionPlaceholder')
-                  : t('vault.entries.descriptionPlaceholder')}
+                  : entry.type === ENTRY_TYPE_BANK_ACCOUNT ? undefined : t('vault.entries.descriptionPlaceholder')}
                 disabled={isSaving || !originalSecret}
                 maxLength={entry.type === ENTRY_TYPE_SCRIPT ? 4096 : 500}
                 error={descriptionError}

@@ -906,6 +906,19 @@ describe('EntryDetailPage — DetailsTab', () => {
     ])
   })
 
+  it('opens a bank account without an Agents tab, also from an Agents link', async () => {
+    unlockedAuthStore()
+    state.decryptResult = { type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874' }
+    state.memberIndex = { memberLabel: 'Main account', entryType: 'bankAccount', icon: null }
+    useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+    useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: canonicalEntry('entry-3') })
+
+    render(<EntryDetailPage vaultId="vault-1" entryId="entry-3" initialTab="agents" />, { wrapper })
+
+    expect(await screen.findByText('PL61 1090 1014 0000 0712 1981 2874')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /agents/i })).toBeNull()
+  })
+
   it('edits a bank account: refuses a wrong IBAN at its field, then saves it compact with cleared fields absent', async () => {
     const user = userEvent.setup()
     unlockedAuthStore()
