@@ -18,6 +18,7 @@ import {
 import { firstError, required, validUrl } from '../../../shared/lib/validation'
 import {
   BLOB_VERSION_V2,
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -37,6 +38,8 @@ import {
   validateCustomFields,
   withCustomFields,
 } from '../entry-blob'
+import { bankAccountContent, bankAccountErrors, EMPTY_BANK_ACCOUNT, type BankAccountForm } from '../bank-account'
+import { BankAccountFields } from './bank-account-fields'
 import { CustomFieldsEditor } from './custom-fields-editor'
 import { SignInMethodField } from './sign-in-method-field'
 import { hasRecognizedSignInMethod, isSignInMethodField } from '../sign-in-method'
@@ -110,6 +113,7 @@ function EntryTypeOptions() {
     <option value={String(ENTRY_TYPE_KEY)}>{t('vault.entries.typeKeyOption')}</option>
     <option value={String(ENTRY_TYPE_SCRIPT)}>{t('vault.entries.typeScriptOption')}</option>
     <option value={String(ENTRY_TYPE_CREDIT_CARD)}>{t('vault.entries.typeCreditCardOption')}</option>
+    <option value={String(ENTRY_TYPE_BANK_ACCOUNT)}>{t('vault.entries.typeBankAccountOption')}</option>
     <option value={String(ENTRY_TYPE_MCP)}>{t('vault.entries.typeMcpOption')}</option>
   </>
 }
@@ -156,6 +160,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
   const [expiryYear, setExpiryYear] = useState('')
   const [expiryYearError, setExpiryYearError] = useState(false)
   const [billingAddress, setBillingAddress] = useState('')
+  const [bankAccount, setBankAccount] = useState<BankAccountForm>(EMPTY_BANK_ACCOUNT)
   const [cardNumberVisible, setCardNumberVisible] = useState(false)
   const [url, setUrl] = useState('')
   const [urlError, setUrlError] = useState(false)
@@ -183,6 +188,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
   const agentLabel = label
   const buildPolicy = (fields: CustomField[]): AgentVisibilityPolicy => {
     const defaults = defaultAgentVisibilityPolicy(type, fields)
+    if (type === ENTRY_TYPE_BANK_ACCOUNT) return defaults
     const effectiveDiscoverable = type === ENTRY_TYPE_SCRIPT || discoverable
     const customFieldsById = new Map(fields.map((field) => [`custom:${field.id}`, field]))
     return {
@@ -249,9 +255,13 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
       && /^\d{12,19}$/.test(cardNumber.replace(/[ -]/g, ''))
       && (!cvv.trim() || /^\d{3,4}$/.test(cvv.trim()))
       && /^(0[1-9]|1[0-2])$/.test(expiryMonth) && /^\d{4}$/.test(expiryYear)
+    if (type === ENTRY_TYPE_BANK_ACCOUNT) {
+      const errors = bankAccountErrors(bankAccount)
+      return !errors.iban && !errors.bic
+    }
     return credentialSecretsOptional || (username.trim().length > 0 && password.trim().length > 0)
   }, [isPending, label, type, keyValue, username, password, script, description, scriptParameters,
-    refs, vault.id, cardholderName, cardNumber, cvv, expiryMonth, expiryYear, credentialSecretsOptional])
+    refs, vault.id, cardholderName, cardNumber, cvv, expiryMonth, expiryYear, bankAccount, credentialSecretsOptional])
 
   const fieldsInvalid = validateCustomFields(allFields).hasError
 
@@ -289,7 +299,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
       executionDescription: description,
       scriptParameters,
       returnResultToAgent,
-      cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress,
+      cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress, bankAccount,
     })
 
     const hostname = !iconTouched && type !== ENTRY_TYPE_SCRIPT ? normalizePublicHostname(url) : null
@@ -388,7 +398,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
                 setPasswordError(false)
                 setScriptError(false)
                 setDescriptionError(false)
-                if (nextType === ENTRY_TYPE_CREDIT_CARD) {
+                if (nextType === ENTRY_TYPE_CREDIT_CARD || nextType === ENTRY_TYPE_BANK_ACCOUNT) {
                   setUrl('')
                   setUrlError(false)
                   setAutomaticIcon(null)
@@ -430,7 +440,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
                   id="entry-label"
                   label={t('vault.entries.labelLabel')}
                   labelClassName="sr-only"
-                  trailingActions={[{
+                  trailingActions={type === ENTRY_TYPE_BANK_ACCOUNT ? undefined : [{
                     icon: 'smart_toy',
                     label: t(discoverable
                       ? 'vault.entries.visibility.hideFromDiscovery'
@@ -465,7 +475,7 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
               labelSuffix={type === ENTRY_TYPE_SCRIPT
                 ? <>· {t('vault.entries.script.visibleInDiscovery')}</>
                 : undefined}
-              trailingActions={type === ENTRY_TYPE_SCRIPT ? undefined : [discoveryAction(
+              trailingActions={type === ENTRY_TYPE_SCRIPT || type === ENTRY_TYPE_BANK_ACCOUNT ? undefined : [discoveryAction(
                 policy.fields[ENTRY_FIELD.description] === 'discovery',
                 isPending || !discoverable,
                 (active) => setPolicyOverrides((current) => ({
@@ -556,6 +566,8 @@ function CreateEntryModalBody({ vault, initialType, onSelectMcp, onClose, onCrea
               <FormInput id="entry-billing-address" label={t('vault.entries.card.billingAddress')} value={billingAddress}
                 onChange={(e) => setBillingAddress(e.target.value)} autoComplete="street-address" disabled={isPending} />
             </>
+          ) : type === ENTRY_TYPE_BANK_ACCOUNT ? (
+            <BankAccountFields idPrefix="entry-bank" value={bankAccount} onChange={setBankAccount} disabled={isPending} />
           ) : type === ENTRY_TYPE_CREDENTIAL ? (
             <>
               <div>
@@ -775,6 +787,7 @@ interface BuildPayloadInput {
   expiryMonth: string
   expiryYear: string
   billingAddress: string
+  bankAccount: BankAccountForm
 }
 
 function buildPlaintext(input: BuildPayloadInput): EntryPlaintext {
@@ -818,6 +831,9 @@ function buildPlaintext(input: BuildPayloadInput): EntryPlaintext {
     billingAddress: input.billingAddress.trim() || undefined,
     notes: trimmedNotes,
   }, input.fields)
+  if (input.type === ENTRY_TYPE_BANK_ACCOUNT) {
+    return withCustomFields({ v: BLOB_VERSION_V2, ...bankAccountContent(input.bankAccount), notes: trimmedNotes }, input.fields)
+  }
   const trimmedUrl = input.url.trim() || undefined
   return withCustomFields(
     {

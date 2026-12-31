@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -404,6 +405,48 @@ describe('CreateEntryModal', () => {
     expect(input.payload).not.toHaveProperty('pin')
     expect(input.policy.fields).not.toHaveProperty('securityCode')
     expect(input.policy.fields).not.toHaveProperty('pin')
+  })
+
+  it('saves a pasted IBAN compact, trims optional fields and offers no Agent visibility', async () => {
+    const user = userEvent.setup()
+    render(<CreateEntryModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+
+    await user.type(screen.getByLabelText(/^url$/i), 'https://bank.example')
+    await user.selectOptions(screen.getByLabelText(/entry type/i), String(ENTRY_TYPE_BANK_ACCOUNT))
+    expect(document.querySelector('[data-icon="smart_toy"]')).toBeNull()
+    await user.type(screen.getByLabelText(/^label$/i), ' Main account ')
+    await user.click(screen.getByLabelText('IBAN'))
+    await user.paste('pl61109010140000071219812874')
+    expect(screen.getByLabelText('IBAN')).toHaveValue('PL61 1090 1014 0000 0712 1981 2874')
+    await user.type(screen.getByLabelText('Account holder'), ' Ada Lovelace ')
+    await user.type(screen.getByLabelText('BIC / SWIFT'), 'wbkpplpp')
+    await user.click(screen.getByRole('button', { name: /save entry/i }))
+
+    const input = mutateMock.mock.calls[0][0]
+    expect(input).toMatchObject({ label: 'Main account', type: ENTRY_TYPE_BANK_ACCOUNT, iconReference: 'account_balance',
+      policy: { discoverable: false }, payload: { iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bic: 'WBKPPLPP' } })
+    const secret = toMemberSecret(input)
+    expect(parseMemberSecret(encodeMemberSecret(secret))).toMatchObject({ agentLabel: null, content: { bankName: null, notes: null } })
+    expect(projectAgentDiscovery(secret)).toBeNull()
+  })
+
+  it('blocks saving a wrong IBAN or BIC with an error at that field', async () => {
+    const user = userEvent.setup()
+    render(<CreateEntryModal open vault={VAULT} onClose={vi.fn()} />, { wrapper })
+    await user.selectOptions(screen.getByLabelText(/entry type/i), String(ENTRY_TYPE_BANK_ACCOUNT))
+    await user.type(screen.getByLabelText(/^label$/i), 'Main account')
+    await user.type(screen.getByLabelText('IBAN'), 'PL61 1090 1014 0000 0712 1981 2875')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('BIC / SWIFT'), 'WBKP')
+    await user.tab()
+
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      'Enter a valid IBAN.', 'Enter a BIC of 8 or 11 characters.',
+    ])
+    expect(screen.getByRole('button', { name: /save entry/i })).toBeDisabled()
+    await user.clear(screen.getByLabelText('BIC / SWIFT'))
+    await user.type(screen.getByLabelText('IBAN'), '{Backspace}4')
+    expect(screen.getByRole('button', { name: /save entry/i })).toBeEnabled()
   })
 
   it('clears credential URL icon state when switching to CREDIT_CARD', async () => {
