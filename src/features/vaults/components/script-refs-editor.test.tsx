@@ -22,6 +22,9 @@ vi.mock('../sync/member-sync-store', () => ({
       }], ['entry-2', {
         entryId: 'entry-2', state: 'active', currentRevision: '1', corrupt: false,
         payload: { memberLabel: 'GitHub passkey', entryType: 'passkey', customIndex: [] },
+      }], ['entry-3', {
+        entryId: 'entry-3', state: 'active', currentRevision: '1', corrupt: false,
+        payload: { memberLabel: 'Main account', entryType: 'bankAccount', customIndex: [] },
       }]]),
     }]]),
   }),
@@ -71,9 +74,10 @@ describe('ScriptRefsEditor', () => {
     expect(document.querySelectorAll('[data-icon="expand_more"]')).toHaveLength(2)
   })
 
-  it('does not offer a passkey as a source', () => {
+  it('does not offer a passkey or a bank account as a source', () => {
     render(<ExistingReferenceHarness />)
     expect(screen.queryByText('GitHub passkey')).not.toBeInTheDocument()
+    expect(screen.queryByText('Main account')).not.toBeInTheDocument()
   })
 
   it('groups selectable custom fields in the field picker', () => {
