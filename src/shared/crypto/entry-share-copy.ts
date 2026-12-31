@@ -10,6 +10,7 @@ import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 const requiredFields = {
   key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
+  bankAccount: [],
 } as const
 
 export const entryShareCopyFormSchema = z.strictObject({
@@ -34,6 +35,7 @@ export function missingEntryShareCopyFields(snapshot: EntryShareSnapshot): strin
 export function entryShareCopySecret(snapshot: EntryShareSnapshot, form: EntryShareCopyForm): MemberSecretV1 {
   try {
     const source = parseEntryShareSnapshot(snapshot)
+    if (source.entryType === 'bankAccount') throw new Error()
     const choices = entryShareCopyFormSchema.parse(form)
     const missing = new Set(missingEntryShareCopyFields(source))
     if (Object.keys(choices.additions).some((id) => !missing.has(id))) throw new Error()

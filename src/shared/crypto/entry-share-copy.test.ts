@@ -51,6 +51,12 @@ describe('Received snapshot to independent Entry', () => {
     expect(secret.agentFieldAccess).toMatchObject({ agentLabel: 'discovery', 'creditCard.cardNumber': 'never' })
   })
 
+  it('refuses to save a received bank account, which this panel cannot represent yet', () => {
+    const bank: EntryShareSnapshot = { ...snapshot, entryType: 'bankAccount', fields: [
+      { id: 'bankAccount.iban', label: '', type: 'text', value: 'PL61109010140000071219812874' }] }
+    expect(() => entryShareCopySecret(bank, form)).toThrow()
+  })
+
   it('copies inert Script source without references or execution policy', () => {
     const script: EntryShareSnapshot = { ...snapshot, entryType: 'script', fields: [
       { id: 'script.source', label: '', type: 'multiline', value: 'echo example' }] }

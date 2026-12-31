@@ -125,6 +125,7 @@
   "sharing.type.script": "Skrypt",
   "sharing.type.creditCard": "Karta płatnicza",
   "sharing.type.passkey": "Passkey",
+  "sharing.type.bankAccount": "Konto bankowe",
   "sharing.receiver.retryOtp": "Ponów to samo żądanie kodu",
   "sharing.receiver.otpCode": "Kod weryfikacyjny z e-maila",
   "sharing.receiver.invalidOtp": "Wpisz sześciocyfrowy kod z wiadomości e-mail.",
