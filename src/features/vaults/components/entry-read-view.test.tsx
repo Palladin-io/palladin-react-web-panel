@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -69,6 +70,28 @@ describe('EntryReadView', () => {
     expect(screen.queryByText('123')).not.toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: /^reveal$/i })[0]!)
     expect(screen.getByText('4111 1111 1111 1111')).toBeInTheDocument()
+  })
+
+  it('shows a bank account IBAN in groups, copies it compact and hides empty fields', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    renderView(secret({ type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', bankName: 'Example Bank' }))
+
+    expect(screen.getByText('PL61 1090 1014 0000 0712 1981 2874')).toBeInTheDocument()
+    expect(screen.getByText('Example Bank')).toBeInTheDocument()
+    expect(screen.queryByText('Account holder')).not.toBeInTheDocument()
+    expect(screen.queryByText('BIC / SWIFT')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy IBAN' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('PL61109010140000071219812874'))
+  })
+
+  it('marks the changed bank account field in a historical version', () => {
+    const account = { type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', bankName: 'Example Bank' } as const
+    render(<HistoricalEntryForm revision="2" secret={secret(account)} previousSecret={secret({ ...account, bankName: 'Old Bank' })} />)
+    expect(screen.getByDisplayValue('Bank account')).toBeInTheDocument()
+    expect(screen.getByLabelText('IBAN')).toHaveValue('PL61 1090 1014 0000 0712 1981 2874')
+    expect(screen.getByLabelText('Bank name')).toHaveAccessibleDescription()
+    expect(screen.getByLabelText('IBAN')).not.toHaveAccessibleDescription()
   })
 
   it('shows a Key value masked with copy and the website action', () => {

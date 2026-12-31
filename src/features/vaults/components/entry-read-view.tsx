@@ -16,6 +16,7 @@ import { useMemberSyncStore } from '../sync/member-sync-store'
 import { readCustomFields } from '../entry-blob'
 import { readSignInMethods } from '../sign-in-method'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -32,6 +33,7 @@ import { ENTRY_TYPE_LABEL_KEYS, extractDomain, openExternalUrl } from './entry-p
 import { PasskeyDetails } from './passkey-details'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
+import { formatIban } from '../../../shared/lib/iban'
 import { useTotp } from '../../../shared/hooks/use-totp'
 import { parseOtpauthUri } from '@palladin/crypto'
 
@@ -161,6 +163,15 @@ export function EntryReadView({
             {content.billingAddress ? (
               <ValueRow label={t('vault.entry.detail.billingAddress')} value={content.billingAddress} multiline />
             ) : null}
+          </>
+        ) : null}
+        {content.type === ENTRY_TYPE_BANK_ACCOUNT ? (
+          <>
+            <ValueRow label={t('vault.entries.bank.iban')} value={formatIban(content.iban)} copyValue={content.iban}
+              copyLabel={t('vault.entry.copyIban')} multiline />
+            {content.accountHolder ? <ValueRow label={t('vault.entries.bank.accountHolder')} value={content.accountHolder} /> : null}
+            {content.bankName ? <ValueRow label={t('vault.entries.bank.bankName')} value={content.bankName} /> : null}
+            {content.bic ? <ValueRow label={t('vault.entries.bank.bic')} value={content.bic} /> : null}
           </>
         ) : null}
         {content.type === ENTRY_TYPE_SCRIPT ? (

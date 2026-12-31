@@ -1,5 +1,6 @@
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -26,6 +27,10 @@ export type HistoricalEntryField =
   | 'expiryMonth'
   | 'expiryYear'
   | 'billingAddress'
+  | 'iban'
+  | 'accountHolder'
+  | 'bankName'
+  | 'bic'
   | 'customFields'
   | 'notes'
 
@@ -82,6 +87,12 @@ export function compareEntryVersionToPrevious(
     changed('expiryMonth', version.content.expiryMonth, previous.content.expiryMonth)
     changed('expiryYear', version.content.expiryYear, previous.content.expiryYear)
     changed('billingAddress', version.content.billingAddress ?? '', previous.content.billingAddress ?? '')
+  } else if (version.content.type === ENTRY_TYPE_BANK_ACCOUNT
+    && previous.content.type === ENTRY_TYPE_BANK_ACCOUNT) {
+    changed('iban', version.content.iban, previous.content.iban)
+    changed('accountHolder', version.content.accountHolder ?? '', previous.content.accountHolder ?? '')
+    changed('bankName', version.content.bankName ?? '', previous.content.bankName ?? '')
+    changed('bic', version.content.bic ?? '', previous.content.bic ?? '')
   }
 
   const versionCustomFields = version.content.fields ?? []
@@ -114,6 +125,8 @@ function markVisibleContentFields(fields: Set<HistoricalEntryField>, secret: Mem
   } else if (secret.content.type === ENTRY_TYPE_CREDIT_CARD) {
     fields.add('cardholderName'); fields.add('cardNumber'); fields.add('cvv'); fields.add('expiryMonth')
     fields.add('expiryYear'); fields.add('billingAddress')
+  } else if (secret.content.type === ENTRY_TYPE_BANK_ACCOUNT) {
+    fields.add('iban'); fields.add('accountHolder'); fields.add('bankName'); fields.add('bic')
   }
 }
 
