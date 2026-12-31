@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
   type EntryType,
 } from '../types'
 
@@ -11,6 +11,7 @@ const TYPE_FILTERS: { type: EntryType; labelKey: string }[] = [
   { type: ENTRY_TYPE_KEY, labelKey: 'entries.typeFilter.key' },
   { type: ENTRY_TYPE_SCRIPT, labelKey: 'entries.typeFilter.script' },
   { type: ENTRY_TYPE_CREDIT_CARD, labelKey: 'entries.typeFilter.creditCard' },
+  { type: ENTRY_TYPE_BANK_ACCOUNT, labelKey: 'entries.typeFilter.bankAccount' },
 ]
 
 export interface EntryTypeFilterProps {

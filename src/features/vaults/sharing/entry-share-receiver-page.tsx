@@ -23,6 +23,7 @@ import { SaveShareCopyDialog } from './save-share-copy-dialog'
 import type { SavedShareCopy } from './use-save-share-copy'
 import { readEntryShareIngressVersion, subscribePendingEntryShare } from '../../../shared/lib/entry-share-ingress'
 import { mobilePlatform, mobileStoreLink } from '../../../shared/lib/mobile-store-link'
+import { formatIban } from '../../../shared/lib/iban'
 import { env } from '../../../shared/lib/env'
 import { requestExtensionShareSave, type ExtensionShareStatus } from './extension-share-save'
 
@@ -283,7 +284,9 @@ const PASSKEY_SIGNATURES: Record<string, string> = {
 
 function ReceivedFields({ snapshot }: { snapshot: EntryShareSnapshot }) {
   const { t, i18n } = useTranslation()
-  if (snapshot.entryType !== 'passkey') return snapshot.fields.map((field) => <ReceivedField key={field.id} field={field} />)
+  if (snapshot.entryType !== 'passkey') return snapshot.fields.map((field) => field.id === 'bankAccount.iban'
+    ? <ReceivedField key={field.id} field={{ ...field, value: formatIban(field.value) }} copyValue={field.value} />
+    : <ReceivedField key={field.id} field={field} />)
   // A passkey shows what its Entry detail shows; the other fields travel only to the saved copy.
   const order = (id: string) => { const index = PASSKEY_SHOWN.indexOf(id); return index < 0 ? PASSKEY_SHOWN.length : index }
   const notes = snapshot.fields.find((field) => field.id === 'notes')?.value

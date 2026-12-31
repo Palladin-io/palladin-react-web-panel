@@ -26,6 +26,7 @@ import {
   type ImportEntryItem,
 } from './api/vault-api'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -239,7 +240,11 @@ function toPlaintext(entry: ParsedEntry): EntryPlaintext {
       notes: entry.notes, fields: entry.fields,
     }
   }
-  // Remaining parsed entries are credentials; key, card and passkey payloads return above.
+  if (entry.type === ENTRY_TYPE_BANK_ACCOUNT) return {
+    type: ENTRY_TYPE_BANK_ACCOUNT, iban: entry.iban ?? '', accountHolder: entry.accountHolder,
+    bankName: entry.bankName, bic: entry.bic, notes: entry.notes, fields: entry.fields,
+  }
+  // Remaining parsed entries are credentials; every other payload returns above.
   return {
     type: ENTRY_TYPE_CREDENTIAL,
     username: entry.username ?? '',
@@ -619,6 +624,8 @@ export function useImportEntries() {
               })
               // Overwriting would destroy a stored passkey key or turn another type into a passkey.
               if ((previous.entryType === 'passkey') || entry.type === ENTRY_TYPE_PASSKEY) throw new ImportRefusal('typeMismatch')
+              // A bank account stays hidden from Agents and keeps no Grants; another type would change both.
+              if ((previous.entryType === 'bankAccount') !== (entry.type === ENTRY_TYPE_BANK_ACCOUNT)) throw new ImportRefusal('typeMismatch')
               // The Entry keeps its delivery policy, so a Script never replaces a non-Script or vice versa.
               if ((previous.entryType === 'script') !== isScript(entry)) throw new ImportRefusal('typeMismatch')
               const hostname = normalizePublicHostname(extractDomain(entry.url) ?? '')

@@ -155,12 +155,12 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(getAgent).toHaveBeenCalledWith('a1')
   })
 
-  it('keeps the selected methods for a vault containing a credit card', async () => {
+  it.each(['creditCard', 'bankAccount'])('keeps the selected methods for a vault containing a %s', async (entryType) => {
     useMemberSyncStore.setState({
       vaults: new Map([['v1', {
         vaultId: 'v1', status: 'ready', failureKind: null, metadata: null, structure: {},
         appliedThroughSequence: '0', entries: new Map([['card', {
-          state: 'active', corrupt: false, payload: { entryType: 'creditCard' },
+          state: 'active', corrupt: false, payload: { entryType },
         }]]),
       } as never]]),
     })
@@ -234,7 +234,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it.each(['creditCard', 'mcp', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
+  it.each(['creditCard', 'bankAccount', 'mcp', 'unsupported'])('does not offer agents for a direct %s grant', async (entryType) => {
     useMemberSyncStore.setState({
       vaults: new Map([['v1', {
         vaultId: 'v1', status: 'ready', failureKind: null, metadata: null, structure: {},
@@ -256,9 +256,10 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
-  it('excludes credit cards and unsupported types from cross-vault targets, offers passkeys, and grants an MCP server its tools', async () => {
+  it('excludes credit cards, bank accounts and unsupported types from cross-vault targets, offers passkeys, and grants an MCP server its tools', async () => {
     localSearch.entries = [
       { id: 'card', vaultId: 'v2', vaultName: 'Vault', label: 'Company card', type: 3 },
+      { id: 'bank', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy account', type: 7 },
       { id: 'future', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy future', type: -1 },
       { id: 'passkey', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy passkey', type: 4 },
       { id: 'mcp', vaultId: 'v2', vaultName: 'Vault', label: 'Deploy server', type: 5 },
@@ -271,6 +272,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Company card')).not.toBeInTheDocument()
+    expect(screen.queryByText('Deploy account')).not.toBeInTheDocument()
     expect(screen.queryByText('Deploy future')).not.toBeInTheDocument()
     expect(screen.getByText('Deploy passkey')).toBeInTheDocument()
     act(() => useMemberSyncStore.setState({ vaults: new Map([['v2', { entries: new Map([['mcp', { state: 'active', corrupt: false, payload: { entryType: 'mcp' } }]]), structure: {}, status: 'ready' }]]) as never }))

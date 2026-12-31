@@ -7,6 +7,7 @@
  */
 
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -15,6 +16,7 @@ import {
   ENTRY_TYPE_MCP,
   ENTRY_TYPE_UNSUPPORTED,
   isGenericEntryType,
+  isUngrantableEntryType,
   normalizeEntryType,
   type EntryType,
   type ReadEntryType,
@@ -22,6 +24,7 @@ import {
 import type { PasskeyContentV1, ScriptExecutionMetadataV1 } from '@palladin/crypto'
 
 export {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -30,6 +33,7 @@ export {
   ENTRY_TYPE_MCP,
   ENTRY_TYPE_UNSUPPORTED,
   isGenericEntryType,
+  isUngrantableEntryType,
   normalizeEntryType,
   type EntryType,
   type ReadEntryType,
@@ -300,6 +304,15 @@ export type EntryPlaintext =
       type: typeof ENTRY_TYPE_PASSKEY
       /** The content exactly as opened: a save writes back even what the UI never shows. */
       passkey: PasskeyContentV1
+      notes?: string
+    })
+  | (EntryPlaintextV2Common & {
+      type: typeof ENTRY_TYPE_BANK_ACCOUNT
+      /** Upper case, without spaces. */
+      iban: string
+      accountHolder?: string
+      bankName?: string
+      bic?: string
       notes?: string
     })
 

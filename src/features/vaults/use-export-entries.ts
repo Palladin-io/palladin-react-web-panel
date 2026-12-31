@@ -10,7 +10,7 @@ import { getCanonicalEntry, getEntryHistory, type CanonicalEntryDetail } from '.
 import { toPalladinCsv, toPalladinJson, type ExportEntry, type ExportVault } from './export'
 import { toCxfJson } from './export/cxf'
 import { passkeyFields } from './import/passkey'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT } from './types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_SCRIPT } from './types'
 import { getEncryptedVault } from './sync/member-sync-api'
 import { useMemberSyncStore, type DecryptedMemberVault, type MemberEntryState, type MemberIndexRecord } from './sync/member-sync-store'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
@@ -156,6 +156,13 @@ function toExportEntry(
     expiryYear: secret.content.expiryYear,
     billingAddress: secret.content.billingAddress,
   }
+  if (secret.content.type === ENTRY_TYPE_BANK_ACCOUNT) return {
+    ...common,
+    iban: secret.content.iban,
+    accountHolder: secret.content.accountHolder,
+    bankName: secret.content.bankName,
+    bic: secret.content.bic,
+  }
   if (memberSecret.entryType === 'passkey') return { ...common, passkey: passkeyFields(memberSecret.content) }
   if (secret.content.type !== ENTRY_TYPE_CREDENTIAL) throw new ExportProjectionUnavailableError()
   return {
@@ -215,6 +222,10 @@ function clearPlaintext(vaults: ExportVault[]) {
       entry.expiryMonth = ''
       entry.expiryYear = ''
       entry.billingAddress = ''
+      entry.iban = ''
+      entry.accountHolder = ''
+      entry.bankName = ''
+      entry.bic = ''
       entry.agentLabel = ''
       entry.description = ''
       entry.customFields?.splice(0)

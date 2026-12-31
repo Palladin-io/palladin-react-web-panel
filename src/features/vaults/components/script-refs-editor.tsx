@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '../../../shared/components/icon'
 import {
   ENTRY_TYPE_CREDENTIAL,
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_PASSKEY,
@@ -72,7 +73,8 @@ export function ScriptRefsEditor({
           && entry.id !== currentEntryId
           && entry.type !== ENTRY_TYPE_SCRIPT
           && isGenericEntryType(entry.type)
-          && entry.type !== ENTRY_TYPE_PASSKEY,
+          && entry.type !== ENTRY_TYPE_PASSKEY
+          && entry.type !== ENTRY_TYPE_BANK_ACCOUNT,
       ),
     [memberVault, currentEntryId],
   )

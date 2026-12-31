@@ -24,7 +24,7 @@ import {
   type GrantMethod,
 } from './grant-methods'
 import { GRANTS_QUERY_KEY } from './query-keys'
-import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { isUngrantableEntryType, normalizeEntryType } from '../../shared/types/entry-type'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export class VaultLockedError extends Error {
@@ -144,7 +144,7 @@ export function useApproveGrant() {
         const memberSecret = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
           organizationId: detail.organizationId, vaultId, entryId, revision: detail.currentRevision,
         })
-        if (normalizeEntryType(memberSecret.entryType) === ENTRY_TYPE_CREDIT_CARD) {
+        if (isUngrantableEntryType(normalizeEntryType(memberSecret.entryType))) {
           throw new MissingGrantMaterialError()
         }
         const approvedFieldIds = listGrantableFieldIds(memberSecret)

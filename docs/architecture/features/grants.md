@@ -38,7 +38,7 @@ Grants are managed in one canonical `OrgGrantsPanel`, embedded in the Inbox Gran
   without further prompts while access is valid; the subtitle names the service and account (`PasskeyAccount`).
   `use-approve-grant` and `use-create-grant` refuse any other method mask, and
   `shared/crypto/grant-envelope.ts` seals GrantPayload v4 with the Entry's stored `injectOnly` delivery policy
-  (v3 for every other type). Deny, revoke and re-grant work as for other Entries; Credit Cards stay ungrantable.
+  (v3 for every other type). Deny, revoke and re-grant work as for other Entries; Credit Cards and bank accounts stay ungrantable (`isUngrantableEntryType`).
 
 ## Cross-feature deps
 

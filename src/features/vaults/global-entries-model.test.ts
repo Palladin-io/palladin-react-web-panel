@@ -53,6 +53,14 @@ describe('global Entries projection', () => {
     expect(project(data).map((item) => item.type)).toEqual([-1, 1, 4])
   })
 
+  it('finds a bank account by type, label and masked IBAN', () => {
+    const account = entry('account', 'Main account', 7)
+    account.payload!.username = 'PL61 •••• 2874'
+    const data = [vault('A', [account, entry('login', 'Main login', 1)])]
+    expect(project(data, 'main', new Set([7])).map((item) => item.id)).toEqual(['account'])
+    expect(project(data, '2874').map((item) => item.id)).toEqual(['account'])
+  })
+
   it('excludes resetting Vaults and isolates corrupt entries without leaking their presentation', () => {
     const corrupt = { ...entry('12345678-1234-1234-1234-123456789012', 'Do not display'), corrupt: true }
     const items = project([{ ...vault('Reset', [entry('hidden', 'Hidden')]), status: 'resetting' }, vault('Ready', [corrupt, entry('ok', 'Visible')])])

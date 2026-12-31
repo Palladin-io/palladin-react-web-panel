@@ -43,7 +43,7 @@ import { DEFAULT_GRANT_METHODS, GRANT_METHOD_EXEC, PASSKEY_GRANT_METHODS, type G
 import { EntityCombobox, type ComboboxOption } from './entity-combobox'
 import { GrantPolicyFields } from './grant-policy-fields'
 import { GrantMethodsSelect } from './grant-methods-select'
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
+import { ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, isUngrantableEntryType, normalizeEntryType } from '../../../shared/types/entry-type'
 import type { McpScope } from '../../../shared/crypto/mcp-grant'
 import { useAuthStore } from '../../auth'
 import { canManageMcpAccess } from '../../vaults/mcp/mcp-grant-material'
@@ -619,7 +619,7 @@ function CrossVaultEntryPicker({
       .filter(
         (e) =>
           visible.has(e.vaultId) &&
-          e.type !== ENTRY_TYPE_CREDIT_CARD &&
+          !isUngrantableEntryType(e.type) &&
           ((e.type === ENTRY_TYPE_MCP && canGrantMcp) || isGenericEntryType(e.type)) &&
           !coverage.coveredEntryIds.has(e.id) &&
           !(e.type === ENTRY_TYPE_SCRIPT
@@ -635,7 +635,7 @@ function CrossVaultEntryPicker({
   const entryCoordinates = useMemo(() => {
     const map = new Map<string, { vaultId: string; type: number }>()
     for (const e of entries) {
-      if (e.type !== ENTRY_TYPE_CREDIT_CARD) map.set(e.id, { vaultId: e.vaultId, type: e.type })
+      if (!isUngrantableEntryType(e.type)) map.set(e.id, { vaultId: e.vaultId, type: e.type })
     }
     return map
   }, [entries])

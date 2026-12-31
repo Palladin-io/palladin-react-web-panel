@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from './types'
 import { useMemberSyncStore } from './sync/member-sync-store'
 import { useExportEntries } from './use-export-entries'
 import { passkeySecret } from './vault-test-fixtures'
@@ -261,6 +261,10 @@ describe('useExportEntries', () => {
           expiryMonth: '12', expiryYear: '2030', billingAddress: '1 Main Street', notes: 'card notes', fields: [],
         },
       },
+      bank: {
+        ...common, memberLabel: 'Account', entryType: ENTRY_TYPE_BANK_ACCOUNT,
+        content: { type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', accountHolder: 'Ada', bic: 'WBKPPLPP', fields: [] },
+      },
     }
 
     beforeEach(() => {
@@ -268,6 +272,7 @@ describe('useExportEntries', () => {
         entries: Map<string, { entryId: string; state: string }>
       }
       vault.entries.set('card', { ...vault.entries.get('active')!, entryId: 'card', state: 'active' })
+      vault.entries.set('bank', { ...vault.entries.get('active')!, entryId: 'bank', state: 'active' })
       mocks.decryptCurrent.mockImplementation((detail: { id: string }) => Promise.resolve(views[detail.id]))
     })
 
@@ -314,6 +319,7 @@ describe('useExportEntries', () => {
         cardholderName: 'Ada', cardNumber: '4242424242424242', cvv: '123', expiryMonth: '12',
         expiryYear: '2030', billingAddress: '1 Main Street', notes: 'card notes',
       })
+      expect(entries.Account).toMatchObject({ iban: 'PL61109010140000071219812874', accountHolder: 'Ada', bic: 'WBKPPLPP' })
     })
 
     it('writes descriptions, custom fields, and Script settings to CSV', async () => {
@@ -327,6 +333,7 @@ describe('useExportEntries', () => {
       ])
       expect(byName.Key.url).toBe('https://api.example.com')
       expect(byName.Script.interpreter).toBe('bash')
+      expect(byName.Account).toMatchObject({ iban: 'PL61109010140000071219812874', accountHolder: 'Ada', bankName: '', bic: 'WBKPPLPP' })
       expect(JSON.parse(byName.Script.scriptRefs)).toEqual([{ env: 'TOKEN', vaultId: 'vault', entryId: 'archived', field: 'value' }])
     })
   })

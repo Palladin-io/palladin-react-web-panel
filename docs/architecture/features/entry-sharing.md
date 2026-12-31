@@ -72,6 +72,7 @@ the saved copy, which `entryShareCopySecret` builds with `passkeyFromEntryShare`
 For a passkey the extension status probe carries `entryType: "passkey"` (CVT-863):
 an extension without passkey support rejects the unknown member and never
 answers, so the probe ends as unavailable and the web-account save remains.
+A bank account is probed the same way (`entryType: "bankAccount"`).
 
 ### Owner-approved creation layout checkpoint (2026-09-21)
 
@@ -103,7 +104,7 @@ The encrypted JSON schema is `palladin.entry-share.v1`:
 }
 ```
 
-Types are `key`, `credential`, `script`, `creditCard`, `passkey`. Field types are `text`,
+Types are `key`, `credential`, `script`, `creditCard`, `passkey`, `bankAccount`. Field types are `text`,
 `multiline`, `concealed`, `totp`; values are strings, with TOTP represented as an
 `otpauth://totp/` URI containing the selected seed, never a transient generated code.
 Native IDs retain their canonical names, custom IDs retain `custom:` identifiers.

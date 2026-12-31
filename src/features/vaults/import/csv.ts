@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, isGenericEntryType, normalizeEntryType } from '../types'
 import { collectRaw, type RawEntry } from './normalize'
 import type {
   ColumnMapping,
@@ -221,6 +221,10 @@ function palladinCsvRaw(row: CsvRow, map: FieldColumns): RawEntry {
   const type = row.type?.trim()
   if (type && row.historical !== undefined) {
     const entryType = normalizeEntryType(/^\d+$/.test(type) ? Number(type) : type)
+    if (entryType === ENTRY_TYPE_BANK_ACCOUNT) return {
+      type: ENTRY_TYPE_BANK_ACCOUNT, label: row.name, notes: row.note,
+      iban: row.iban, accountHolder: row.accountholder, bankName: row.bankname, bic: row.bic,
+    }
     // CSV holds neither an MCP server nor a passkey.
     if (!isGenericEntryType(entryType) || entryType === ENTRY_TYPE_PASSKEY) return { unsupported: 'unsupportedType' }
   }

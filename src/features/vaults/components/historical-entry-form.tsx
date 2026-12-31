@@ -5,8 +5,10 @@ import { FormTextarea } from '../../../shared/components/form-textarea'
 import { Icon } from '../../../shared/components/icon'
 import { SecretInput } from '../../../shared/components/secret-input'
 import type { MemberSecretView } from '../../../shared/crypto/entry-draft'
+import { formatIban } from '../../../shared/lib/iban'
 import { shortenKey } from '../../../shared/lib/shorten-key'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -307,6 +309,23 @@ export function HistoricalEntryForm({ revision, secret, previousSecret }: Histor
               readOnly
               {...changedInputProps('billingAddress')}
             />
+          </div>
+        </div>
+      ) : null}
+
+      {content.type === ENTRY_TYPE_BANK_ACCOUNT ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <FormInput id={inputId('iban')} label={t('vault.entries.bank.iban')}
+              value={formatIban(content.iban)} readOnly {...changedInputProps('iban')} />
+          </div>
+          <FormInput id={inputId('account-holder')} label={t('vault.entries.bank.accountHolder')}
+            value={content.accountHolder ?? ''} readOnly {...changedInputProps('accountHolder')} />
+          <FormInput id={inputId('bank-name')} label={t('vault.entries.bank.bankName')}
+            value={content.bankName ?? ''} readOnly {...changedInputProps('bankName')} />
+          <div className="sm:col-span-2">
+            <FormInput id={inputId('bic')} label={t('vault.entries.bank.bic')}
+              value={content.bic ?? ''} readOnly {...changedInputProps('bic')} />
           </div>
         </div>
       ) : null}
