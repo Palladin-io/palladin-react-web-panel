@@ -1,7 +1,8 @@
 import { randomUuid } from '../../../shared/crypto/random-uuid'
 import { parseOtpauthUri, parseScriptExecutionMetadata } from '@palladin/crypto'
+import { compactBankCode, isValidBic, isValidIban } from '../../../shared/lib/iban'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
+  ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, SCRIPT_INTERPRETERS, isTotpField,
   type CustomField, type ScriptRef,
 } from '../types'
 import { extractDomain } from '../components/entry-presentation'
@@ -33,6 +34,10 @@ export interface RawEntry {
   expiryMonth?: string
   expiryYear?: string
   billingAddress?: string
+  iban?: string
+  accountHolder?: string
+  bankName?: string
+  bic?: string
   agentLabel?: string
   hiddenFromAgents?: boolean
   description?: string
@@ -180,6 +185,17 @@ export function normalizeEntry(raw: RawEntry): ImportableEntry | null {
       || !expiryYear || !/^\d{4}$/.test(expiryYear)) return null
     return { label, type, cardholderName, cardNumber, cvv, expiryMonth, expiryYear,
       billingAddress: clean(raw.billingAddress), notes, ...metadata }
+  }
+
+  if (type === ENTRY_TYPE_BANK_ACCOUNT) {
+    const iban = clean(raw.iban)
+    const bic = clean(raw.bic)
+    const accountHolder = clean(raw.accountHolder)
+    const bankName = clean(raw.bankName)
+    if (!iban || !isValidIban(iban) || (bic && !isValidBic(bic))
+      || (accountHolder?.length ?? 0) > 256 || (bankName?.length ?? 0) > 256) return null
+    return { label, type, iban: compactBankCode(iban), accountHolder, bankName,
+      bic: bic && compactBankCode(bic), notes, ...metadata }
   }
 
   if (type === ENTRY_TYPE_SCRIPT) {

@@ -6,7 +6,7 @@ import { useAuthStore } from '../../auth'
 import i18n from '../../../shared/lib/i18n'
 import { captureEntryShareIngress, clearPendingEntryShare } from '../../../shared/lib/entry-share-ingress'
 import { createEntryShareSnapshot, entryShareFragment, prepareEntryShare } from '@palladin/crypto'
-import { passkeySecret } from '../vault-test-fixtures'
+import { bankAccountSecret, passkeySecret } from '../vault-test-fixtures'
 import fixture from '../../../shared/crypto/fixtures/entry-share-v1.json'
 import { EntryShareReceiverPage } from './entry-share-receiver-page'
 import { duringManualLoginCleanup } from '../../../shared/lib/manual-login-cleanup'
@@ -531,6 +531,24 @@ describe('Public sharing receiver', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
     const credential = JSON.parse(writeText.mock.calls[0][0]).accounts[0].items[0].credentials[0]
     expect(credential).toMatchObject({ type: 'passkey', rpId: 'login.example.com', username: 'alice', key: source.content.privateKey })
+  })
+
+  it('shows a received IBAN in groups and copies it without spaces', async () => {
+    const source = bankAccountSecret()
+    const packet = await prepareEntryShare(fixture.scope, createEntryShareSnapshot({ ...source,
+      content: { ...source.content, customFields: [] } } as typeof source))
+    window.history.replaceState(null, '', `/share/${shareId}${entryShareFragment(packet)}`)
+    captureEntryShareIngress(window)
+    api.receive.mockResolvedValue({ ...fixture.scope, nonce: packet.nonce, ciphertext: packet.ciphertext })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await open()
+    const iban = await screen.findByLabelText('IBAN')
+    expect(iban).toHaveValue('PL61 1090 1014 0000 0712 1981 2874')
+    expect(screen.getByText('Bank account')).toBeInTheDocument()
+    expect(screen.getByLabelText('Bank name')).toHaveValue('Example Bank')
+    fireEvent.click(within(iban.closest('[data-share-field]') as HTMLElement).getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('PL61109010140000071219812874'))
   })
 
   it('keeps the web save for a passkey when the extension does not answer the passkey probe', async () => {

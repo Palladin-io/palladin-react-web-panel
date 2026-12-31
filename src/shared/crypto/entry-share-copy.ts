@@ -5,11 +5,13 @@ import {
   passkeyFromEntryShare,
 } from '@palladin/crypto'
 import { defaultAgentVisibilityPolicy, toMemberSecret } from './entry-draft'
+import { compactBankCode, isValidIban } from '../lib/iban'
 import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 
 const requiredFields = {
   key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
+  bankAccount: ['bankAccount.iban'],
 } as const
 
 export const entryShareCopyFormSchema = z.strictObject({
@@ -24,6 +26,7 @@ export const entryShareCopyAdditionSchemas: Readonly<Record<string, z.ZodType<st
   'creditCard.cardNumber': z.string().regex(/^\d{12,19}$/),
   'creditCard.expiryMonth': z.string().regex(/^(0[1-9]|1[0-2])$/),
   'creditCard.expiryYear': z.string().regex(/^\d{4}$/),
+  'bankAccount.iban': z.string().refine(isValidIban).transform(compactBankCode),
 }
 
 export function missingEntryShareCopyFields(snapshot: EntryShareSnapshot): string[] {
@@ -62,6 +65,9 @@ export function entryShareCopySecret(snapshot: EntryShareSnapshot, form: EntrySh
     // toMemberSecret writes notes and custom fields from `common`.
     else if (source.entryType === 'passkey') payload = { ...common, type: 4,
       passkey: { ...passkeyFromEntryShare(source), notes: null, customFields: [] } }
+    else if (source.entryType === 'bankAccount') payload = { ...common, type: 7,
+      iban: get('bankAccount.iban') ?? '', accountHolder: get('bankAccount.accountHolder'),
+      bankName: get('bankAccount.bankName'), bic: get('bankAccount.bic') }
     else payload = { ...common, type: 2, script: get('script.source') ?? '', refs: [],
       interpreter: z.enum(['bash', 'sh', 'node', 'python']).parse(get('script.interpreter')) }
     const secret = toMemberSecret({ label: choices.title, agentLabel: choices.title, description: get('description'),

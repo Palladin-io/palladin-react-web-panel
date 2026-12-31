@@ -236,6 +236,8 @@ const palladin: JsonProfile = {
           cardholderName: str(entry.cardholderName), cardNumber: str(entry.cardNumber), cvv: str(entry.cvv),
           expiryMonth: str(entry.expiryMonth), expiryYear: str(entry.expiryYear),
           billingAddress: str(entry.billingAddress),
+          iban: str(entry.iban), accountHolder: str(entry.accountHolder),
+          bankName: str(entry.bankName), bic: str(entry.bic),
           agentLabel: str(entry.agentLabel),
           hiddenFromAgents: isHiddenFromAgents(entry),
           description: str(entry.description),

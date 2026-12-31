@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultAgentVisibilityPolicy, fromMemberSecret, toMemberSecret } from '../../../shared/crypto/entry-draft'
 import { encodeMemberSecret, parseMemberSecret, projectAgentDiscovery } from '@palladin/crypto'
 import { toPalladinCsv, toPalladinJson, type ExportVault } from '../export'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_SCRIPT } from '../types'
 import { toImportDraft } from '../use-import-entries'
 import { parseText } from './index'
 
@@ -34,6 +34,11 @@ const exported: ExportVault[] = [{
       ...common, name: 'Card', type: ENTRY_TYPE_CREDIT_CARD, cardholderName: 'Ada Lovelace', cardNumber: '4242424242424242',
       cvv: '123', expiryMonth: '12', expiryYear: '2030', billingAddress: '1 Main Street', notes: 'card notes',
       customFields: [{ id: 'c1', label: 'Bank PIN hint', type: 'concealed', value: 'hint' }],
+    },
+    {
+      ...common, name: 'Account', type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace',
+      bic: 'WBKPPLPP', notes: 'account notes', discoverable: true, agentFieldAccess: { iban: 'onGrantValue' },
+      customFields: [{ id: 'b1', label: 'Branch', type: 'text', value: 'Main' }],
     },
   ],
 }]
@@ -89,6 +94,24 @@ describe('palladin-json export → import round-trip', () => {
       content: { cardholderName: 'Ada Lovelace', cardNumber: '4242424242424242', cvv: '123', billingAddress: '1 Main Street' },
     })
     expect(customFields(view)).toEqual([{ label: 'Bank PIN hint', type: 'concealed', value: 'hint' }])
+  })
+
+  it('restores a bank account hidden from Agents', () => {
+    const { view } = storedView('Account')
+    expect(view).toMatchObject({
+      agentLabel: '', description: 'Entry description', agentVisibilityPolicy: { discoverable: false },
+      content: { iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bic: 'WBKPPLPP', notes: 'account notes' },
+    })
+    expect(view.content).toHaveProperty('bankName', undefined)
+    expect(customFields(view)).toEqual([{ label: 'Branch', type: 'text', value: 'Main' }])
+  })
+
+  it('restores a bank account from CSV and skips one with a wrong IBAN', () => {
+    const account = exported[0].entries.find((entry) => entry.name === 'Account')!
+    const parsed = parseText(toPalladinCsv([account, { ...account, name: 'Broken', iban: 'PL61109010140000071219812875' }]))
+    expect(parsed.entries).toEqual([expect.objectContaining({
+      type: ENTRY_TYPE_BANK_ACCOUNT, label: 'Account', iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bic: 'WBKPPLPP' })])
+    expect(parsed.skipped.count).toBe(1)
   })
 
   it('drops data that cannot be stored safely and accepts otpauth TOTP fields', () => {
