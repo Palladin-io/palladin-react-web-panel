@@ -128,13 +128,17 @@ const submissionsState = vi.hoisted(() => ({
   mcp: [] as unknown[],
   deny: vi.fn(),
   restore: vi.fn(),
+  opened: vi.fn(),
 }));
 vi.mock("../submissions", () => ({
   useCanReviewSubmissions: () => submissionsState.canReview,
   useSubmissions: (state: string) => ({
     data: state === "trashed" ? submissionsState.trashed : submissionsState.pending,
   }),
-  useSubmissionLabels: () => new Map(),
+  useSubmissionLabels: (opened: { submissionId: string }[]) => {
+    submissionsState.opened(opened.map((item) => item.submissionId));
+    return new Map();
+  },
   useSubmissionSites: () => new Map(),
   useMcpSubmissionSummaries: () => submissionsState.mcp,
   useDenySubmission: () => ({ mutate: submissionsState.deny, isPending: false }),
@@ -339,6 +343,18 @@ describe("NotificationCenterPage", () => {
       renderPage();
       fireEvent.click(screen.getByRole("button", { name: "Restore" }));
       expect(submissionsState.restore).toHaveBeenCalledWith(submissionId, expect.anything());
+    });
+
+    it("opens only the trashed submissions that have a loaded card", () => {
+      items[0] = { ...original, id: "s2", type: "submission_denied", category: "update", actionState: null,
+        metadata: { submissionId } };
+      submissionsState.pending = [];
+      submissionsState.trashed = [
+        { ...submission, state: "trashed" },
+        { ...submission, submissionId: "44442233-4455-4677-8899-aabbccddeeff", state: "trashed" },
+      ];
+      renderPage();
+      expect(submissionsState.opened).toHaveBeenLastCalledWith([submissionId]);
     });
 
     it("names who decided through the member directory and opens the approved Entry", () => {

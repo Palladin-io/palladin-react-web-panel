@@ -142,8 +142,15 @@ export function NotificationCenterPage({
     () => new Map((pendingSubmissions.data ?? []).map((item) => [item.submissionId, item])),
     [pendingSubmissions.data],
   );
+  // The trash holds 30 days of submissions; only those with a loaded card are fetched and opened.
+  const loadedSubmissionIds = new Set(
+    (notifications.data?.pages ?? []).flatMap((page) => page.items.flatMap((item) => item.metadata?.submissionId ?? [])),
+  );
   const readableSubmissions = canReviewSubmissions
-    ? [...(pendingSubmissions.data ?? []), ...(trashedSubmissions.data ?? [])]
+    ? [
+        ...(pendingSubmissions.data ?? []),
+        ...(trashedSubmissions.data ?? []).filter((item) => loadedSubmissionIds.has(item.submissionId)),
+      ]
     : [];
   const submissionSites = useSubmissionSites(readableSubmissions);
   const submissionLabels = useSubmissionLabels(readableSubmissions);
