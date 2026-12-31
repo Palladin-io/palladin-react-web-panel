@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { EntryDetailPage } from './entry-detail-page'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type Vault } from './types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type Vault } from './types'
 import type { CustomField } from './types'
 import { toMemberSecret } from '../../shared/crypto/entry-draft'
 import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2, type PasskeyContentV1 } from '@palladin/crypto'
@@ -65,7 +65,7 @@ const {
     decryptShouldThrow: false,
     policyFields: {} as Record<string, AgentFieldAccess>,
     decryptedIconReference: undefined as string | undefined,
-    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'passkey' | 'unsupported', icon: null },
+    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'passkey' | 'bankAccount' | 'unsupported', icon: null },
     memberEntryAvailable: true,
     repairIconCandidateCount: 0,
     wideScreen: false,
@@ -93,6 +93,7 @@ type EntryPlaintextLite =
       expiryYear: string
     }
   | { type: 4; passkey: PasskeyContentV1; notes?: string }
+  | { type: 7; iban: string; accountHolder?: string; bankName?: string; bic?: string; notes?: string }
 
 const mcpDependency = vi.hoisted(() => ({ isChecking: false, warning: null as string | null }))
 vi.mock('./mcp/use-mcp-dependents', () => ({ useMcpDependencyWarning: () => mcpDependency }))
@@ -903,6 +904,34 @@ describe('EntryDetailPage — DetailsTab', () => {
       'Enter a 12–19 digit card number.',
       'Use a month from 01 to 12.',
     ])
+  })
+
+  it('edits a bank account: refuses a wrong IBAN at its field, then saves it compact with cleared fields absent', async () => {
+    const user = userEvent.setup()
+    unlockedAuthStore()
+    state.decryptResult = { type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', bankName: 'Example Bank', bic: 'WBKPPLPP' }
+    state.memberIndex = { memberLabel: 'Main account', entryType: 'bankAccount', icon: null }
+    useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+    useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: canonicalEntry('entry-3') })
+
+    await renderEditing(<EntryDetailPage vaultId="vault-1" entryId="entry-3" />, { wrapper })
+
+    const iban = await screen.findByLabelText('IBAN')
+    expect(iban).toHaveValue('PL61 1090 1014 0000 0712 1981 2874')
+    expect(document.querySelector('[data-icon="smart_toy"]')).toBeNull()
+    await user.type(iban, '{Backspace}5')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid IBAN.')
+    expect(updateMutateMock).not.toHaveBeenCalled()
+
+    await user.type(iban, '{Backspace}4')
+    await user.clear(screen.getByLabelText('Bank name'))
+    await user.type(screen.getByLabelText('Account holder'), ' Ada Lovelace ')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() => expect(updateMutateMock).toHaveBeenCalledOnce())
+    const { content } = updateMutateMock.mock.calls[0][0].draft
+    expect(content).toMatchObject({ type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874', accountHolder: 'Ada Lovelace', bic: 'WBKPPLPP' })
+    expect(content.bankName).toBeUndefined()
   })
 
   it('shows the decrypt error banner when unsealing/decrypting fails', async () => {
