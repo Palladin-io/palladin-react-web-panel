@@ -6,7 +6,7 @@ import { useAuthStore } from '../../auth'
 import { EntryRow } from './entry-row'
 import { sharingTestAccessToken } from '../sharing/sharing-test-fixtures'
 import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, type EntryListItem } from '../types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_UNSUPPORTED, type EntryListItem } from '../types'
 
 const {
   openCurrentEntryMock,
@@ -83,6 +83,14 @@ describe('EntryRow — copy vs reveal', () => {
     </QueryClientProvider>)
     expect(screen.getByText('Passkey · alice · example.com')).toBeInTheDocument()
     expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Share entry', 'Open in browser'])
+  })
+
+  it('shows the masked IBAN and copies the full one without spaces', async () => {
+    openCurrentEntryMock.mockResolvedValue({ type: ENTRY_TYPE_BANK_ACCOUNT, iban: 'PL61109010140000071219812874' })
+    render(<EntryRow vaultId="vault-1" entry={{ ...KEY_ENTRY, type: ENTRY_TYPE_BANK_ACCOUNT, username: 'PL61 •••• 2874' }} />)
+    expect(screen.getByText('PL61 •••• 2874')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy IBAN' }))
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith('PL61109010140000071219812874'))
   })
 
   it('copies the secret WITHOUT opening the reveal panel', async () => {

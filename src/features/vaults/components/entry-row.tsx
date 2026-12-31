@@ -7,9 +7,11 @@ import { Icon } from '../../../shared/components/icon'
 import { Button } from '../../../shared/components/button'
 import { useAuthStore } from '../../auth'
 import { analytics } from '../../../shared/lib/analytics'
+import { formatIban } from '../../../shared/lib/iban'
 import { copySecretToClipboard, copyToClipboard } from '../../../shared/lib/clipboard'
 import { SELECTED_NAVIGATION_CARD_CLASSES, HOVERABLE_CARD_CLASSES } from '../../../shared/lib/styles'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_PASSKEY,
@@ -179,6 +181,8 @@ export function EntryRow({ vaultId, entry, isSelected }: EntryRowProps) {
                   ? t('vault.entry.copyScript')
                   : entry.type === 3
                     ? t('vault.entry.copyCardNumber')
+                  : entry.type === ENTRY_TYPE_BANK_ACCOUNT
+                    ? t('vault.entry.copyIban')
                   : t('vault.entry.copyPassword')
             }
             onClick={() => {
@@ -365,6 +369,14 @@ function RevealPanel({
               <RevealRow icon="calendar_month" value={`${plaintext.expiryMonth}/${plaintext.expiryYear}`} actions={null} />
             </>
           ) : null}
+          {plaintext.type === ENTRY_TYPE_BANK_ACCOUNT ? (
+            <>
+              <RevealRow icon="account_balance" value={formatIban(plaintext.iban)} monospace
+                actions={<CopyAction value={plaintext.iban} label={t('vault.entry.copyIban')} />} />
+              {plaintext.accountHolder ? <RevealRow icon="person" value={plaintext.accountHolder}
+                actions={<CopyAction value={plaintext.accountHolder} label={t('vault.entries.bank.accountHolder')} />} /> : null}
+            </>
+          ) : null}
 
           <CustomFieldsView fields={readCustomFields(plaintext)} signInMethod={plaintext.type === ENTRY_TYPE_CREDENTIAL} />
         </div>
@@ -531,6 +543,10 @@ function copySecret(
   t: ReturnType<typeof useTranslation>['t'],
 ) {
   if (!plaintext || plaintext.type === ENTRY_TYPE_PASSKEY) return
+  if (plaintext.type === ENTRY_TYPE_BANK_ACCOUNT) {
+    copyText(plaintext.iban, t('vault.entry.copyIban'), t)
+    return
+  }
   const value =
     plaintext.type === ENTRY_TYPE_KEY
       ? plaintext.value

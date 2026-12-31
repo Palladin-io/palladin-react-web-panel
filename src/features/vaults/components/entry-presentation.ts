@@ -1,7 +1,7 @@
 import { credentialHost } from '@palladin/crypto'
 import { getDomain } from 'tldts'
 import {
-  ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryType, type ReadEntryType,
 } from '../types'
@@ -12,6 +12,7 @@ export const ENTRY_TYPE_LABEL_KEYS: Record<ReadEntryType, string> = {
   [ENTRY_TYPE_SCRIPT]: 'entries.type.script',
   [ENTRY_TYPE_CREDIT_CARD]: 'entries.type.creditCard',
   [ENTRY_TYPE_PASSKEY]: 'entries.type.passkey',
+  [ENTRY_TYPE_BANK_ACCOUNT]: 'entries.type.bankAccount',
   [ENTRY_TYPE_MCP]: 'mcp.type',
   [ENTRY_TYPE_UNSUPPORTED]: 'entries.type.unsupported',
 }
@@ -30,7 +31,7 @@ export const ENTRY_ICON_OPTIONS = [
   // Dev / Tech
   'code', 'terminal', 'extension', 'devices', 'smartphone',
   // Finance
-  'credit_card', 'wallet', 'payments', 'currency_bitcoin',
+  'credit_card', 'account_balance', 'wallet', 'payments', 'currency_bitcoin',
   // Work / Business
   'work', 'business', 'settings',
   // General
@@ -72,6 +73,7 @@ export const ENTRY_ICON_COLORS: Record<string, string> = {
   devices: '#60A5FA',
   smartphone: '#8A95A6',
   credit_card: '#FFAB87',
+  account_balance: '#FFAB87',
   wallet: '#10B981',
   payments: '#10B981',
   currency_bitcoin: '#FFAB87',
@@ -127,6 +129,10 @@ const PASSKEY_PRESENTATION: EntryPresentation = {
   ...CREDENTIAL_PRESENTATION,
   defaultIcon: 'passkey',
 }
+const BANK_ACCOUNT_PRESENTATION: EntryPresentation = {
+  ...CREDENTIAL_PRESENTATION,
+  defaultIcon: 'account_balance',
+}
 // Neutral, as in the extension and on mobile.
 const MCP_PRESENTATION: EntryPresentation = {
   defaultIcon: 'dns',
@@ -144,6 +150,7 @@ export function presentationForType(type: ReadEntryType): EntryPresentation {
   if (type === ENTRY_TYPE_SCRIPT) return SCRIPT_PRESENTATION
   if (type === ENTRY_TYPE_CREDIT_CARD) return CREDIT_CARD_PRESENTATION
   if (type === ENTRY_TYPE_PASSKEY) return PASSKEY_PRESENTATION
+  if (type === ENTRY_TYPE_BANK_ACCOUNT) return BANK_ACCOUNT_PRESENTATION
   if (type === ENTRY_TYPE_MCP) return MCP_PRESENTATION
   if (type === ENTRY_TYPE_UNSUPPORTED) return UNSUPPORTED_PRESENTATION
   return CREDENTIAL_PRESENTATION
@@ -152,12 +159,14 @@ export function presentationForType(type: ReadEntryType): EntryPresentation {
 /**
  * Second line of a list row. One service can hold several passkeys, so a passkey always
  * starts with its type and account; `place` is the Vault or domain and is truncated first.
+ * A bank account is recognised by its masked IBAN, which the index carries as the username.
  */
 export function entrySubtitle(
   entry: { type: ReadEntryType; username?: string | null; urlDomain?: string | null },
   place: string | null | undefined,
   t: (key: string) => string,
 ): string {
+  if (entry.type === ENTRY_TYPE_BANK_ACCOUNT && entry.username) return [entry.username, place].filter(Boolean).join(' · ')
   // An MCP server is told apart by its host, as in the extension and on mobile.
   const type = entry.type === ENTRY_TYPE_MCP && entry.urlDomain ? entry.urlDomain : t(ENTRY_TYPE_LABEL_KEYS[entry.type])
   const parts = entry.type === ENTRY_TYPE_PASSKEY ? [type, entry.username, place] : [place, type]
