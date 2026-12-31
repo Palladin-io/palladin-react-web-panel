@@ -86,6 +86,7 @@ function useRecentRemovalRotations(enabled: boolean) {
 }
 
 function useOtherVaultRotations(enabled: boolean) {
+  const { t } = useTranslation()
   const accessToken = useAuthStore((state) => state.accessToken)
   const organizationId = organizationIdFromAccessToken(accessToken)
   const query = useQuery({
@@ -116,11 +117,11 @@ function useOtherVaultRotations(enabled: boolean) {
     return {
       waitingCount,
       orphanedCount,
-      rotators: rotatorIds.map((id) => directory.nameById[id] ?? shortenKey(id)),
+      rotators: [...new Set(rotatorIds.map((id) => directory.nameById[id] ?? t('audit.unknownUser')))],
       permissionMissing: rotatorIds.length > 0
         && rotatorIds.every((id) => permissions.has(id) && (permissions.get(id)! & PERMISSION_VAULT_MANAGE) === 0),
     }
-  }, [directory.nameById, items, members, rotatorIds])
+  }, [directory.nameById, items, members, rotatorIds, t])
   const principalIds = useMemo(() => new Set(unfinished.map((item) => item.principalId)), [unfinished])
   const removedNames = useMemo(() => unfinished.map((item) => item.principalName?.trim() || directory.nameById[item.principalId])
     .filter((name) => name !== undefined), [directory.nameById, unfinished])
@@ -316,6 +317,7 @@ export function useRotationNotifications(): RotationNotification[] {
   const memberVaults = useMemberSyncStore((state) => state.vaults)
   return useMemo(() => {
     if (!canRotate) return []
+    const vaultNames = (ids: string[]) => [...new Set(ids.flatMap((id) => memberVaults.get(id)?.metadata?.name ?? []))].join(', ')
     if (rotations.length > 0 || others) {
       const occurredAt = [...rotations, ...recent].map((rotation) => rotation.triggeredAt).sort()[0] ?? ''
       const ownLeft = rows.some((row) => row.step !== 'done')
@@ -325,7 +327,7 @@ export function useRotationNotifications(): RotationNotification[] {
         ...(ownLeft ? { category: 'actionRequired', actionState: 'pending' } : { category: 'update', actionState: 'waiting' }),
         metadata: {
           ...(removedNames.length ? { removed: removedNames.join(', ') } : {}),
-          vaults: rows.filter((row) => row.step !== 'done').map((row) => row.name).join(', '),
+          vaults: vaultNames(rows.filter((row) => row.step !== 'done').map((row) => row.id)),
           ready: String(ready.length),
           ...(others?.rotators.length ? { waitingFor: others.rotators.join(', ') } : {}),
           ...(others?.waitingCount === 0 && !ownLeft ? { orphaned: 'true' } : {}),
@@ -335,10 +337,13 @@ export function useRotationNotifications(): RotationNotification[] {
     }
     if (recent.length === 0 || !known) return []
     const occurredAt = recent.map((rotation) => rotation.committedAt ?? rotation.triggeredAt).sort().at(-1)!
-    const vaults = [...new Set(recent.map((rotation) => memberVaults.get(rotation.vaultId)?.metadata?.name).filter((name) => name !== undefined))]
     return [{
       id: 'key-rotation-completed', type: 'key_rotation_completed', category: 'update', titleKey: 'key_rotation',
-      metadata: { ...(recentNames.length ? { removed: recentNames.join(', ') } : {}), vaults: vaults.join(', ') },
+      metadata: {
+        ...(recentNames.length ? { removed: recentNames.join(', ') } : {}),
+        vaults: vaultNames(recent.map((rotation) => rotation.vaultId)),
+        startedAt: recent.map((rotation) => rotation.triggeredAt).sort()[0],
+      },
       occurredAt, readAt: ALWAYS_READ, actionState: 'resolved',
     }]
   }, [canRotate, known, memberVaults, others, ready.length, recent, recentNames, removedNames, rotations, rows])

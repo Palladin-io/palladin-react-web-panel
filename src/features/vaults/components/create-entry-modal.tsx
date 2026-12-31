@@ -50,7 +50,7 @@ import { ScriptExecHint } from './script-exec-hint'
 import { ScriptRefsEditor } from './script-refs-editor'
 import { SectionHeader } from './section-header'
 import { useCreateEntry } from '../use-create-entry'
-import { extractDomain, openExternalUrl } from './entry-presentation'
+import { externalWebUrl, openExternalUrl } from './entry-presentation'
 import { defaultColorFor, defaultIconFor } from './entry-presentation'
 import { FormSelect } from '../../../shared/components/form-select'
 import { ModalShell } from '../../../shared/components/modal-shell'
@@ -751,7 +751,7 @@ function WebsiteField({
           icon: 'open_in_new',
           label: t('vault.entry.openInBrowser'),
           onClick: () => openExternalUrl(url),
-          show: !!extractDomain(url),
+          show: externalWebUrl(url) !== null,
         }}
       />
       <FeedbackSlot visible={urlError} color="red">

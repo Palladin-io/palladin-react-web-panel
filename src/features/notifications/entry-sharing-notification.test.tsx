@@ -25,13 +25,13 @@ it('shows four useful receipt facts without an artificial confirmation row', () 
   expect(notificationCardPresentation(resolved).header.kind).toBe('glyph')
   render(<NotificationCard item={resolved} />)
   expect(screen.getByRole('article', { name: 'Shared copy received' })).toBeInTheDocument()
-  expect(screen.getByText('The recipient’s app displayed the copy. This does not prove someone read it.')).toBeInTheDocument()
+  expect(screen.getByText('Displayed in the recipient’s app')).toBeInTheDocument()
   expect(screen.getByText('Vault')).toBeInTheDocument()
-  expect(screen.getByText('Received at')).toBeInTheDocument()
+  expect(screen.getByText('Received')).toBeInTheDocument()
   expect(screen.queryByText('Confirmation')).not.toBeInTheDocument()
   expect(screen.queryByText('must-not-render')).not.toBeInTheDocument()
   expect(screen.queryByText(/Unknown agent|An agent/)).not.toBeInTheDocument()
-  expect(screen.getByText('33332233…ddeeff')).toBeInTheDocument()
+  expect(screen.queryByText(/33332233|22222233|11112233/)).not.toBeInTheDocument()
 })
 
 it('opens the source Sharing tab, never a secret-bearing recipient link', () => {
@@ -48,11 +48,11 @@ it('does not create a second toast channel for an Inbox-only receipt', () => {
   for (const send of Object.values(toast)) expect(send).not.toHaveBeenCalled()
 })
 
-it('localizes the receipt and its limitations in Polish', async () => {
+it('localizes the receipt in Polish', async () => {
   await i18n.changeLanguage('pl')
   render(<NotificationCard item={item} />)
   expect(screen.getByRole('article', { name: 'Odebrano udostępnioną kopię' })).toBeInTheDocument()
-  expect(screen.getByText('Aplikacja odbiorcy wyświetliła kopię. Nie oznacza to, że ktoś ją przeczytał.')).toBeInTheDocument()
+  expect(screen.getByText('Wyświetlono w aplikacji odbiorcy')).toBeInTheDocument()
   expect(screen.getByText('Sejf')).toBeInTheDocument()
   expect(screen.queryByText('Potwierdzenie')).not.toBeInTheDocument()
 })

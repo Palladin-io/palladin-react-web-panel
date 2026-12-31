@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Isolated } from '../../shared/components/isolated'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { NAME_LINK_CLASSES } from '../../shared/lib/styles'
 import { useWebsiteIcon } from '../../shared/hooks/use-website-icon'
 import { EntryIcon } from '../vaults/components/entry-icon'
 import { McpHostIcon, McpServerIcon } from '../vaults/mcp/components/mcp-review-rows'
@@ -66,7 +68,8 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
   const title = t(card.titleKey)
   const agent = card.subtitleAgent || t(card.subtitleAgentFallbackKey)
   const subtitle = t(card.subtitleKey, { agent })
-  const headerTextFlow = item.type === 'entry_share_received' ? 'break-words' : 'truncate'
+  const agentLinkId = card.subtitleAgent ? item.metadata?.agentLinkId : undefined
+  const [beforeAgent, afterAgent] = t(card.subtitleKey, { agent: AGENT_SLOT }).split(AGENT_SLOT)
 
   // Mark-read-on-view: when an unread card stays visible for SEEN_DELAY_MS, fire
   // `onSeen(id)` exactly once. Read cards (or no handler) skip the observer; a
@@ -116,11 +119,15 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
       <div className="flex items-start gap-2.5 px-[0.875rem] py-2.5">
         <CardAvatar header={card.header} />
         <div className="min-w-0 flex-1">
-          <p className={`${headerTextFlow} text-heading-sm font-semibold text-[var(--cv-t1)]`}>
+          <p className="truncate text-heading-sm font-semibold text-[var(--cv-t1)]">
             {title}
           </p>
-          <p className={`${headerTextFlow} mt-1 text-meta text-[var(--cv-t3)]`}>
-            {subtitle}
+          <p className="mt-1 text-meta text-[var(--cv-t3)]">
+            <Tooltip content={subtitle} className="block truncate">
+              {agentLinkId
+                ? <>{beforeAgent}<AgentLink agentId={agentLinkId} name={agent} />{afterAgent}</>
+                : subtitle}
+            </Tooltip>
           </p>
         </div>
         {item.occurredAt ? (
@@ -159,6 +166,13 @@ export function NotificationCard({ item, footer, onSeen }: NotificationCardProps
   )
 }
 
+/** Marks where the Agent name goes in a translated subtitle, so that only the name becomes a link. */
+const AGENT_SLOT = '\u0000'
+
+function AgentLink({ agentId, name }: { agentId: string; name: string }) {
+  return <Link to="/agents/$agentId" params={{ agentId }} className={`font-medium ${NAME_LINK_CLASSES}`}>{name}</Link>
+}
+
 // Same inline size as Audit Log chips.
 const MCP_ROW_ICON_SIZE = 22
 
@@ -175,31 +189,41 @@ function RowValue({ value }: { value: DetailRowValue }) {
     const date = new Date(value.iso)
     return <span>{Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString(i18n.language)}</span>
   }
+  if (value.kind === 'agent') {
+    const name = value.name ?? t('grants.unknownAgent')
+    return (
+      <Tooltip content={name} className="block truncate">
+        {value.linkId ? <AgentLink agentId={value.linkId} name={name} /> : name}
+      </Tooltip>
+    )
+  }
   if (value.kind === 'site') return <SiteValue host={value.host} />
   if (value.kind === 'host') return <span className="block break-all">{value.host}</span>
   if (value.kind === 'mcpServer') {
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         {value.entry ? <McpServerIcon {...value.entry} size={MCP_ROW_ICON_SIZE} bare /> : <McpHostIcon host={value.host} size={MCP_ROW_ICON_SIZE} bare />}
-        <span className="min-w-0 truncate">
-          <span className="font-semibold text-[var(--cv-t1)]"><Isolated text={value.name} /></span>
-          {value.vault ? <span> · {value.vault}</span> : null}
-        </span>
+        <Tooltip content={<Isolated text={value.name} />} className="min-w-0 truncate font-semibold text-[var(--cv-t1)]">
+          <Isolated text={value.name} />
+        </Tooltip>
       </span>
     )
   }
   if (value.kind === 'entry') {
+    const type = value.typeLabelKey ? t(value.typeLabelKey) : null
     return (
-      <span className="block truncate">
-        <span className="font-semibold text-[var(--cv-t1)]">{value.entry}</span>
-        {value.typeLabelKey ? <span> · {t(value.typeLabelKey)}</span> : null}
+      <Tooltip content={[value.entry, type, value.vault].filter(Boolean).join(' · ')} className="block truncate">
+        {value.link
+          ? <Link to="/vaults/$vaultId/entries/$entryId" params={value.link} className={`font-medium ${NAME_LINK_CLASSES}`}>{value.entry}</Link>
+          : <span className="font-medium text-[var(--cv-t1)]">{value.entry}</span>}
+        {type ? <span> · {type}</span> : null}
         {value.vault ? <span> · {value.vault}</span> : null}
-      </span>
+      </Tooltip>
     )
   }
 
   return (
-    <Tooltip content={value.text} className="block truncate">
+    <Tooltip content={value.full ?? value.text} always={value.full !== undefined} className="block truncate">
       {value.text}
     </Tooltip>
   )

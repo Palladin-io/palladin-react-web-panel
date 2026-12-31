@@ -1,4 +1,5 @@
 import { shortenKey } from '../../shared/lib/shorten-key'
+import { agentTypeLabelKey } from '../agents/components/agent-presentation'
 import { grantMethodLabelKeys } from '../grants'
 import type { NotificationItem } from './notifications-api'
 
@@ -21,19 +22,21 @@ import type { NotificationItem } from './notifications-api'
 
 /**
  * A detail row value:
- * - `text`   → a plain string value (tooltip + truncate); `'—'` when absent
- * - `entry`  → bold entry label with an optional "· vault" suffix
+ * - `text`   → a plain string value (tooltip + truncate); `'—'` when absent;
+ *              `full` is the whole value behind a shortened `text`
+ * - `entry`  → entry label with an optional "· vault" suffix
  */
 export type DetailRowValue =
-  | { kind: 'text'; text: string }
-  | { kind: 'entry'; entry: string; vault: string | null; typeLabelKey?: string }
+  | { kind: 'text'; text: string; full?: string }
+  | { kind: 'entry'; entry: string; vault: string | null; typeLabelKey?: string; link?: { vaultId: string; entryId: string } }
+  | { kind: 'agent'; name: string | null; linkId: string | null }
   | { kind: 'date'; iso: string }
   | { kind: 'i18n'; key: string }
   | { kind: 'i18nList'; keys: string[] }
   | { kind: 'site'; host: string }
   /** Wraps, because a cut host can hide where it really points. */
   | { kind: 'host'; host: string }
-  | { kind: 'mcpServer'; name: string; vault: string | null; host: string; entry: { vaultId: string; entryId: string } | null }
+  | { kind: 'mcpServer'; name: string; host: string; entry: { vaultId: string; entryId: string } | null }
 
 /** One labelled detail row inside a card. */
 export interface DetailRow {
@@ -90,8 +93,8 @@ function meta(item: NotificationItem, key: string): string | undefined {
 
 /**
  * Labelled text row that ALWAYS renders — missing values show the em-dash
- * placeholder (mirrors org-grants `reason ?? '—'`) so every card keeps a stable
- * three-row body instead of collapsing.
+ * placeholder (mirrors org-grants `reason ?? '—'`) so every card keeps its four
+ * rows instead of collapsing.
  */
 function textRow(labelKey: string, text: string | undefined): DetailRow {
   return { labelKey, value: { kind: 'text', text: text ?? FALLBACK } }
@@ -115,20 +118,50 @@ function mcpHostRow(item: NotificationItem): DetailRow {
   return host ? { labelKey: 'notifications.card.rowMcpHost', value: { kind: 'host', host } } : textRow('notifications.card.rowMcpHost', undefined)
 }
 
-function idRow(item: NotificationItem, labelKey: string, key: string): DetailRow {
-  const value = meta(item, key)
-  return textRow(labelKey, value ? shortenKey(value) : undefined)
+function agentRow(item: NotificationItem): DetailRow {
+  return { labelKey: 'notifications.card.rowAgent', value: {
+    kind: 'agent', name: meta(item, 'agentName') ?? null, linkId: meta(item, 'agentLinkId') ?? null,
+  } }
 }
 
-/** Entry row: bold entry label + optional vault suffix. */
-function entryRow(item: NotificationItem): DetailRow {
-  const entry = meta(item, 'entryLabel')
-    ?? (meta(item, 'entryId') ? shortenKey(meta(item, 'entryId')!) : FALLBACK)
-  const vault = meta(item, 'vaultName')
-    ?? (meta(item, 'vaultId') ? shortenKey(meta(item, 'vaultId')!) : null)
+function agentTypeRow(item: NotificationItem): DetailRow {
+  const type = meta(item, 'agentType')
+  const key = type ? agentTypeLabelKey(type) : null
+  return key ? i18nRow('notifications.card.rowType', key) : textRow('notifications.card.rowType', type)
+}
+
+function failureRow(item: NotificationItem): DetailRow {
+  return i18nRow('notifications.card.rowReason', failureLabelKey(meta(item, 'errorHint')))
+}
+
+function failureLabelKey(errorHint: string | undefined): string | undefined {
+  switch (errorHint) {
+    case 'login_rejected': return 'notifications.failure.loginRejected'
+    case 'auth_failed': return 'notifications.failure.authFailed'
+    case 'manual': return 'notifications.failure.manual'
+    default: return undefined
+  }
+}
+
+function dateRow(labelKey: string, iso: string | undefined): DetailRow {
+  return iso ? { labelKey, value: { kind: 'date', iso } } : textRow(labelKey, undefined)
+}
+
+function websiteRow(item: NotificationItem): DetailRow {
+  const host = meta(item, 'submissionSite')
+  return host ? { labelKey: 'notifications.card.rowWebsite', value: { kind: 'site', host } } : textRow('notifications.card.rowWebsite', undefined)
+}
+
+/** Entry label, linked when this device knows the Entry, with the Vault unless the card names it in its own row. */
+function entryRow(item: NotificationItem, withVault = true): DetailRow {
+  const vaultId = meta(item, 'vaultId')
+  const entryId = meta(item, 'entryLinkId')
   const ungrantableType = meta(item, 'entryUngrantableType')
-  return { labelKey: 'notifications.card.rowEntry', value: { kind: 'entry', entry, vault,
-    ...(ungrantableType ? { typeLabelKey: `entries.type.${ungrantableType}` } : {}) } }
+  return { labelKey: 'notifications.card.rowEntry', value: {
+    kind: 'entry', entry: meta(item, 'entryLabel') ?? FALLBACK, vault: withVault ? meta(item, 'vaultName') ?? null : null,
+    ...(ungrantableType ? { typeLabelKey: `entries.type.${ungrantableType}` } : {}),
+    ...(vaultId && entryId ? { link: { vaultId, entryId } } : {}),
+  } }
 }
 
 function mcpServerRow(item: NotificationItem): DetailRow {
@@ -136,23 +169,19 @@ function mcpServerRow(item: NotificationItem): DetailRow {
   const vaultId = meta(item, 'vaultId')
   const entryId = meta(item, 'entryId')
   return name ? { labelKey: 'notifications.card.rowMcpServer', value: {
-    kind: 'mcpServer', name, host: meta(item, 'mcpHost') ?? '', vault: meta(item, 'vaultName') ?? null,
-    entry: vaultId && entryId ? { vaultId, entryId } : null,
-  } } : textRow('notifications.card.rowMcpServer', entryId ? shortenKey(entryId) : undefined)
+    kind: 'mcpServer', name, host: meta(item, 'mcpHost') ?? '', entry: vaultId && entryId ? { vaultId, entryId } : null,
+  } } : textRow('notifications.card.rowMcpServer', undefined)
 }
 
-/**
- * Combined "host · ip" value for the agent card — keeps the agent rows at three
- * max. The host is shortened (prefix+suffix) so a long FQDN doesn't push the IP
- * off the row. Returns just one side when only one is present, or `undefined`
- * when neither is (the row then shows the em-dash placeholder).
- */
-function agentHostIp(item: NotificationItem): string | undefined {
+/** "host · ip"; a long host is shortened so that it does not push the IP off the row. */
+function hostIpRow(item: NotificationItem): DetailRow {
   const host = meta(item, 'host')
   const ip = meta(item, 'ip')
-  const shortHost = host ? shortenKey(host, 12, 8) : undefined
-  if (shortHost && ip) return `${shortHost} · ${ip}`
-  return shortHost ?? ip ?? undefined
+  const join = (shownHost: string | undefined) => [shownHost, ip].filter(Boolean).join(' · ')
+  const text = join(host && shortenKey(host, 12, 8))
+  const full = join(host)
+  if (!text) return textRow('notifications.card.rowHostIp', undefined)
+  return { labelKey: 'notifications.card.rowHostIp', value: { kind: 'text', text, ...(full === text ? {} : { full }) } }
 }
 
 function i18nRow(labelKey: string, key: string | undefined): DetailRow {
@@ -166,26 +195,6 @@ function submissionKindLabelKey(kind: string | undefined): string | undefined {
 function submissionTypeLabelKey(entryType: string | undefined): string | undefined {
   return entryType === '1' ? 'submissions.typeCredential' : entryType === '0' ? 'submissions.typeKey'
     : entryType === '5' ? 'mcp.type' : undefined
-}
-
-/**
- * Agent identity block: Public key · Type · Agent Id · Host · Ip. Missing
- * values show the em-dash placeholder so the grid stays uniform.
- */
-function agentPublicKeyShort(item: NotificationItem): string | undefined {
-  const hint = meta(item, 'agentPublicKeyHint')
-  if (hint) return hint
-  const pk = meta(item, 'agentPublicKey')
-  return pk ? shortenKey(pk, 8, 6) : undefined
-}
-
-function agentRows(item: NotificationItem): DetailRow[] {
-  return [
-    textRow('notifications.card.rowPublicKey', agentPublicKeyShort(item)),
-    idRow(item, 'notifications.card.rowAgentId', 'agentId'),
-    metaRow(item, 'notifications.card.rowType', 'agentType'),
-    textRow('notifications.card.rowHostIp', agentHostIp(item)),
-  ]
 }
 
 /**
@@ -221,6 +230,10 @@ export function notificationTypeNameKey(type: string): string {
       return 'notifications.type.submissionPending'
     case 'submission_resolved':
       return 'notifications.type.submissionResolved'
+    case 'submission_approved':
+      return 'notifications.type.submissionApproved'
+    case 'submission_denied':
+      return 'notifications.type.submissionDenied'
     case MCP_ACCESS_PENDING:
       return 'notifications.type.mcpAccessPending'
     case MCP_SUBMISSION_PENDING:
@@ -239,8 +252,7 @@ export function notificationTypeNameKey(type: string): string {
 export function notificationCardPresentation(
   item: NotificationItem,
 ): CardPresentation {
-  const agentName = meta(item, 'agentName')
-    ?? (meta(item, 'agentId') ? shortenKey(meta(item, 'agentId')!) : null)
+  const agentName = meta(item, 'agentName') ?? null
   const agentId = meta(item, 'agentId') ?? null
   const agentIconKey = meta(item, 'agentIconKey') ?? null
   const agentIconColor = meta(item, 'agentIconColor') ?? null
@@ -253,7 +265,7 @@ export function notificationCardPresentation(
   const SOFT = 'notifications.agentSoftFallback'
   const UNKNOWN = 'grants.unknownAgent'
 
-  // Every card shows a FIXED 3-row set per type (missing values → em-dash) so
+  // Every card shows FOUR fixed rows per type (missing values → em-dash) so
   // the grid stays uniform and never collapses.
   switch (item.type) {
     case 'key_rotation_required':
@@ -265,14 +277,20 @@ export function notificationCardPresentation(
       return {
         header: { kind: 'glyph', glyph: 'lock_reset', tone: active ? 'amber' : 'teal' },
         titleKey,
-        subtitleKey: !active ? 'rotation.allDone' : waiting ? 'rotation.card.waiting' : orphaned ? 'rotation.others.orphaned' : ready === '0' ? 'rotation.card.running'
+        subtitleKey: !active ? 'rotation.allDone' : waiting ? 'rotation.card.waiting' : orphaned ? 'rotation.card.orphaned' : ready === '0' ? 'rotation.card.running'
           : ready === '1' ? 'rotation.card.ready_one' : 'rotation.card.readyMany',
         subtitleAgent: ready ?? null,
         subtitleAgentFallbackKey: SOFT,
         rows: [
-          ...(meta(item, 'removed') ? [metaRow(item, 'rotation.reason', 'removed')] : []),
-          ...(orphaned ? [] : [waiting ? metaRow(item, 'rotation.card.waitingFor', 'waitingFor') : metaRow(item, 'rotation.card.vaults', 'vaults')]),
-          ...(active && ready !== '0' ? [i18nRow('rotation.card.tip', 'rotation.card.tipText')] : []),
+          metaRow(item, 'rotation.reason', 'removed'),
+          metaRow(item, 'rotation.card.vaults', 'vaults'),
+          ...(active ? [
+            metaRow(item, 'rotation.card.readyCount', 'ready'),
+            ready === '0' ? metaRow(item, 'rotation.card.waitingFor', 'waitingFor') : i18nRow('rotation.card.tip', 'rotation.card.tipText'),
+          ] : [
+            dateRow('rotation.card.started', meta(item, 'startedAt')),
+            dateRow('rotation.card.finished', item.occurredAt),
+          ]),
         ],
       }
     }
@@ -284,12 +302,10 @@ export function notificationCardPresentation(
         subtitleAgent: null,
         subtitleAgentFallbackKey: 'audit.externalRecipient',
         rows: [
-          textRow('notifications.card.rowEntry', meta(item, 'entryLabel')
-            ?? (meta(item, 'entryId') ? shortenKey(meta(item, 'entryId')!) : undefined)),
-          textRow('notifications.card.rowVault', meta(item, 'vaultName')
-            ?? (meta(item, 'vaultId') ? shortenKey(meta(item, 'vaultId')!) : undefined)),
-          idRow(item, 'notifications.card.rowShare', 'shareId'),
-          { labelKey: 'notifications.card.rowReceivedAt', value: { kind: 'date', iso: item.occurredAt } },
+          entryRow(item, false),
+          metaRow(item, 'notifications.card.rowUsername', 'entryUsername'),
+          metaRow(item, 'notifications.card.rowVault', 'vaultName'),
+          dateRow('notifications.card.rowReceivedAt', item.occurredAt),
         ],
       }
 
@@ -302,6 +318,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
+          metaRow(item, 'notifications.card.rowUsername', 'entryUsername'),
           methodsRow(item),
           metaRow(item, 'notifications.card.rowReason', 'reason'),
         ],
@@ -314,7 +331,12 @@ export function notificationCardPresentation(
         subtitleKey: 'notifications.sub.agentPending',
         subtitleAgent: agentName,
         subtitleAgentFallbackKey: UNKNOWN,
-        rows: agentRows(item),
+        rows: [
+          agentRow(item),
+          agentTypeRow(item),
+          metaRow(item, 'notifications.card.rowHost', 'host'),
+          metaRow(item, 'notifications.card.rowIp', 'ip'),
+        ],
       }
 
     case 'agent_approved':
@@ -324,11 +346,10 @@ export function notificationCardPresentation(
         subtitleKey: 'notifications.sub.agentApproved',
         subtitleAgent: agentName,
         subtitleAgentFallbackKey: UNKNOWN,
-        // Approved record: Agent Id first, no public key, approver ("By") last.
         rows: [
-          idRow(item, 'notifications.card.rowAgentId', 'agentId'),
-          metaRow(item, 'notifications.card.rowType', 'agentType'),
-          textRow('notifications.card.rowHostIp', agentHostIp(item)),
+          agentRow(item),
+          agentTypeRow(item),
+          hostIpRow(item),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],
       }
@@ -341,9 +362,9 @@ export function notificationCardPresentation(
         subtitleAgent: agentName,
         subtitleAgentFallbackKey: UNKNOWN,
         rows: [
-          idRow(item, 'notifications.card.rowAgentId', 'agentId'),
-          metaRow(item, 'notifications.card.rowType', 'agentType'),
-          textRow('notifications.card.rowHostIp', agentHostIp(item)),
+          agentRow(item),
+          agentTypeRow(item),
+          hostIpRow(item),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],
       }
@@ -357,9 +378,9 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
-          metaRow(item, 'notifications.card.rowReason', 'errorHint'),
-          metaRow(item, 'notifications.card.rowNote', 'note'),
-          textRow('notifications.card.rowHostIp', agentHostIp(item)),
+          metaRow(item, 'notifications.card.rowUsername', 'entryUsername'),
+          failureRow(item),
+          hostIpRow(item),
         ],
       }
 
@@ -389,6 +410,7 @@ export function notificationCardPresentation(
         subtitleAgentFallbackKey: SOFT,
         rows: [
           entryRow(item),
+          metaRow(item, 'notifications.card.rowUsername', 'entryUsername'),
           metaRow(item, 'notifications.card.rowReason', 'reason'),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],
@@ -404,7 +426,7 @@ export function notificationCardPresentation(
         rows: [
           entryRow(item),
           methodsRow(item),
-          metaRow(item, 'notifications.card.rowReason', 'denyReason'),
+          textRow('notifications.card.rowReason', meta(item, 'denyReason') ?? meta(item, 'reason')),
           metaRow(item, 'notifications.card.rowBy', 'actorName'),
         ],
       }
@@ -420,6 +442,7 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpScope', 'mcpScope'),
+          metaRow(item, 'notifications.card.rowReason', 'reason'),
         ],
       }
 
@@ -437,6 +460,7 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           mcpHostRow(item),
           i18nRow('notifications.card.rowMcpStatus', isRequired ? 'mcp.status.reconnectRequired' : 'mcp.status.connected'),
+          metaRow(item, 'notifications.card.rowVault', 'vaultName'),
         ],
       }
     }
@@ -452,6 +476,7 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpChanges', 'mcpChanges'),
+          metaRow(item, 'notifications.card.rowVault', 'vaultName'),
         ],
       }
 
@@ -466,25 +491,32 @@ export function notificationCardPresentation(
           mcpServerRow(item),
           mcpHostRow(item),
           metaRow(item, 'notifications.card.rowMcpTools', 'mcpTools'),
+          metaRow(item, 'notifications.card.rowVault', 'vaultName'),
         ],
       }
 
     case 'submission_pending':
     case 'submission_resolved':
+    case 'submission_approved':
+    case 'submission_denied': {
+      const kindRow = i18nRow('notifications.card.rowSubmissionKind', submissionKindLabelKey(meta(item, 'submissionKind')))
+      const isDecided = item.type === 'submission_approved' || item.type === 'submission_denied'
       return {
         header: { kind: 'agent', agentName, agentId, agentIconKey, agentIconColor },
         titleKey,
-        subtitleKey: item.type === 'submission_pending' ? 'notifications.sub.submissionPending' : 'notifications.sub.submissionResolved',
+        subtitleKey: item.type === 'submission_resolved' ? 'notifications.sub.submissionResolved' : 'notifications.sub.submissionPending',
         subtitleAgent: agentName,
         subtitleAgentFallbackKey: SOFT,
-        rows: [
-          i18nRow('notifications.card.rowSubmissionKind', submissionKindLabelKey(meta(item, 'submissionKind'))),
-          i18nRow('notifications.card.rowType', submissionTypeLabelKey(meta(item, 'submissionEntryType'))),
-          meta(item, 'submissionSite')
-            ? { labelKey: 'notifications.card.rowWebsite', value: { kind: 'site', host: meta(item, 'submissionSite')! } }
-            : textRow('notifications.card.rowWebsite', undefined),
-        ],
+        rows: isDecided
+          ? [entryRow(item), kindRow, websiteRow(item), metaRow(item, 'notifications.card.rowBy', 'actorName')]
+          : [
+              entryRow(item),
+              kindRow,
+              i18nRow('notifications.card.rowType', submissionTypeLabelKey(meta(item, 'submissionEntryType'))),
+              websiteRow(item),
+            ],
       }
+    }
 
     default:
       // Unknown future type — generic title, agent name (or soft fallback).

@@ -14,8 +14,10 @@ export type {
 } from '@palladin/crypto'
 import { urlCredentialHost } from '../lib/credential-host'
 
-// Frozen by palladin-protocol contracts/agent-submission; payload v2 adds typed custom fields.
+// Frozen by palladin-protocol contracts/agent-submission; payload v2 adds typed custom fields, v4 is v2 with any address in `url`.
+const SUBMISSION_PAYLOAD_V1_SCHEMA = 'palladin.agent-submission-payload.v1'
 const SUBMISSION_PAYLOAD_V2_SCHEMA = 'palladin.agent-submission-payload.v2'
+const SUBMISSION_PAYLOAD_V4_SCHEMA = 'palladin.agent-submission-payload.v4'
 
 export const SUBMISSION_KIND = { new: 1, update: 2 } as const
 export const SUBMISSION_ENTRY_TYPE = { key: 0, credential: 1, mcp: 5 } as const
@@ -212,20 +214,31 @@ function applyV2Fields(secret: MemberSecretV1, payload: AgentSubmissionPayload):
     agentFieldAccess: access, content: { ...secret.content, customFields: fields } } as MemberSecretV1
 }
 
+/** Payloads whose description, custom fields and sparse content add to an Entry. */
+export function isAdditiveSubmission({ schema }: Pick<AgentSubmissionPayload, 'schema'>): boolean {
+  return schema === SUBMISSION_PAYLOAD_V2_SCHEMA || schema === SUBMISSION_PAYLOAD_V4_SCHEMA
+}
+
+function assertKnownSchema(payload: AgentSubmissionPayload): void {
+  if (payload.schema !== SUBMISSION_PAYLOAD_V1_SCHEMA && !isAdditiveSubmission(payload)) fail('unsupported-version')
+}
+
 export function newEntrySecretFromSubmission(payload: AgentSubmissionPayload, label: string): MemberSecretV1 {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return newEntrySecretFromV1Submission(payload, label)
+  assertKnownSchema(payload)
+  if (!isAdditiveSubmission(payload)) return newEntrySecretFromV1Submission(payload, label)
   if (!submissionCanCreateEntry(payload)) fail('missing-field')
   return applyV2Fields(newEntrySecretFromV1Submission(payload, label), payload)
 }
 
 export function mergeSubmissionUpdate(current: MemberSecretV1, payload: AgentSubmissionPayload, label?: string): MemberSecretV1 {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return mergeV1SubmissionUpdate(current, payload, label)
+  assertKnownSchema(payload)
+  if (!isAdditiveSubmission(payload)) return mergeV1SubmissionUpdate(current, payload, label)
   return applyV2Fields(mergeV1SubmissionUpdate(current, payload, label), payload)
 }
 
 /** Sparse updates can only be saved as new when all required values and labels exist. */
 export function submissionCanCreateEntry(payload: AgentSubmissionPayload): boolean {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return true
+  if (!isAdditiveSubmission(payload)) return true
   return Boolean(payload.identity.entryType === 1 ? payload.content.username && payload.content.password : payload.content.value)
     && (payload.content.customFields ?? []).every(field => Boolean(field.label))
 }

@@ -72,7 +72,9 @@ export function useNotificationInvalidation() {
         }
 
         case 'submission_pending':
-        case 'submission_resolved': {
+        case 'submission_resolved':
+        case 'submission_approved':
+        case 'submission_denied': {
           queryClient.invalidateQueries({ queryKey: SUBMISSIONS_QUERY_KEY })
           break
         }
