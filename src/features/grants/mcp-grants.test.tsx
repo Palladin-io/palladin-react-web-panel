@@ -329,7 +329,9 @@ describe('MCP access in the grants panel', () => {
     mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow()], nextCursor: null }, isPending: false, isError: false })
     show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('2 selected')).toBeInTheDocument()
-    expect(screen.getByText('Until revoked')).toBeInTheDocument()
+    expect(screen.queryByText('Until revoked')).not.toBeInTheDocument()
+    await user.hover(screen.getByText('Active'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Until revoked')
     await user.hover(screen.getByText('2 selected'))
     expect(await screen.findByText('flag-create, query-run')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Change scope' }))
@@ -411,6 +413,7 @@ describe('MCP access in the grants panel', () => {
   })
 
   it('lists whole-Vault access that allows tool calls next to the access to the server itself', async () => {
+    const user = userEvent.setup()
     const full = (id: string, methods: string) => grantRow({ id, type: 'full', entryId: null, methods, mcpScopeKind: null, memberScope: null, agentName: methods })
     mocks.useOrgGrants.mockImplementation((params: { vaultId?: string }) => ({ isPending: false, isError: false,
       data: { items: params.vaultId ? [full('f1', 'Exec, Call'), full('f2', 'Exec, Inject')] : [grantRow({ queryLimit: 5, queryCount: 2 })] } }))
@@ -418,7 +421,10 @@ describe('MCP access in the grants panel', () => {
     expect(await screen.findByText('All tools')).toBeInTheDocument()
     expect(screen.getByText('Exec, Call')).toBeInTheDocument()
     expect(screen.queryByText('Exec, Inject')).not.toBeInTheDocument()
-    expect(screen.getByText('3/5 uses left')).toBeInTheDocument()
+    expect(screen.queryByText('3/5 uses left')).not.toBeInTheDocument()
+    const serverCard = screen.getByText('Deploy Agent').closest<HTMLElement>('.rounded-xl')!
+    await user.hover(within(serverCard).getByText('Active'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('3/5 uses left')
   })
 
   it('grants ended access again in its own dialog', async () => {
