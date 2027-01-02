@@ -64,7 +64,8 @@ runtime sealed to the Vault Agent message key (mcp-call-details v1); Vault membe
 the grant the row names (the grant must belong to the row's Agent) and checks organization and Vault Agent message key
 suite from the authenticated Vault response, and Entry, grant, Agent, `eventId` and `toolRef` from the row itself, never
 from the envelope. The verified tool name replaces the keyed reference for that row; the details zone shows the
-arguments as plain text in a `<pre>` with a "Truncated" badge for a prefix. A row whose envelope does not open, or that
+arguments as plain text in a `<pre>` with a "Truncated" badge for a prefix, and omits the block for an empty argument
+object. Failed and blocked call sentences name the closed-list `code` through `audit.mcpReason.*`. A row whose envelope does not open, or that
 lacks one of those coordinates, says "Details unavailable" and keeps the catalog name. Plaintext stays in the
 session's in-memory query cache only, removed on lock.
 

@@ -326,7 +326,8 @@ interface AuditDetailsZoneProps {
 /** Neutral sibling of DangerZone's geometry: the reason or call arguments first, then the row's properties below a full-width separator. */
 function AuditDetailsZone({ reason, reasonLabel, mcpCallDetails, fields }: AuditDetailsZoneProps) {
   const { t } = useTranslation()
-  const subtitle = reason ? reasonLabel : mcpCallDetails ? t('audit.mcpCall.arguments') : undefined
+  const callArguments = hasMcpCallArguments(mcpCallDetails) ? mcpCallDetails : undefined
+  const subtitle = reason ? reasonLabel : callArguments ? t('audit.mcpCall.arguments') : undefined
   return (
     <section className="mt-2.5 overflow-hidden rounded-xl border border-[var(--cv-border)] bg-[var(--cv-card-bg)]">
       <div className="border-b border-[var(--cv-border)] p-4">
@@ -344,13 +345,20 @@ function AuditDetailsZone({ reason, reasonLabel, mcpCallDetails, fields }: Audit
         </p>
         {reason ? (
           <p className="mt-3 whitespace-pre-wrap break-words text-meta leading-relaxed text-[var(--cv-t1)]">{reason}</p>
-        ) : mcpCallDetails ? (
-          <McpCallArguments details={mcpCallDetails} />
+        ) : callArguments ? (
+          <McpCallArguments details={callArguments} />
         ) : null}
       </div>
       <DetailGrid fields={fields} />
     </section>
   )
+}
+
+/** A call without arguments has nothing to show beyond the tool it names. */
+function hasMcpCallArguments(details: AuditMcpCallDetails | undefined): details is AuditMcpCallDetails {
+  if (!details) return false
+  if (details.status === 'unavailable' || details.details.truncated) return true
+  return Object.keys(details.details.arguments).length > 0
 }
 
 /** Arguments are Agent-supplied text: rendered only as a text node, never as markup. */
