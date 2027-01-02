@@ -88,6 +88,7 @@ beforeEach(() => {
       userOptions: [],
       vaultOptions: [],
       resolveReason: () => undefined,
+      resolveMcpCallDetails: () => undefined,
     }
   })
   mockEntryNames.mockReturnValue({
