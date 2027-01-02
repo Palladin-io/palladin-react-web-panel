@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '../../../shared/components/button'
+import { DetailTabBar } from '../../../shared/components/detail-tab-bar'
 import { DialogFooter } from '../../../shared/components/dialog-footer'
 import { FeedbackSlot } from '../../../shared/components/form-field'
 import { ModalShell } from '../../../shared/components/modal-shell'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import { AGENT_STATUS_ACTIVE, getAgent, useAgents, useGuardianship, useVaultAgentVisibility } from '../../agents'
-import { useVaults } from '../../vaults/use-vaults'
 import { ScriptAgentKeyUpgradeRequiredError } from '../../vaults/signing-key-migration/vault-signing-key-migration'
 import { ungrantableEntryType, useMemberSyncStore } from '../../../shared/stores/member-sync-store'
 import {
@@ -245,7 +245,7 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-meta leading-relaxed text-[var(--cv-t2)]">
+        {fullVaultId || isPasskey ? <p className="text-meta leading-relaxed text-[var(--cv-t2)]">
           {fullVault?.metadata?.name ? (
             <Trans
               i18nKey="grants.create.fullVaultSubtitle"
@@ -264,8 +264,8 @@ export function GrantAccessDialog({ mode, onClose }: GrantAccessDialogProps) {
               {syncedVaults.get(entryVaultId)?.entries.get(entryId)?.payload?.memberLabel}
             </strong>{' '}
             <PasskeyAccount vaultId={entryVaultId} entryId={entryId} />.
-          </> : t('grants.create.subtitle')}
-        </p>
+          </> : null}
+        </p> : null}
 
         {/* Swappable subject segment. Feedback collapses when there is no error. */}
         <div>
@@ -486,15 +486,16 @@ function TargetPicker({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="inline-flex rounded-lg border border-[var(--cv-input-border)] p-0.5">
-        <ToggleButton active={target === 'vault'} onClick={() => switchTarget('vault')}>
-          {t('grants.create.targetVault')}
-        </ToggleButton>
-        <ToggleButton active={target === 'entry'} onClick={() => switchTarget('entry')}>
-          {t('grants.create.targetEntry')}
-        </ToggleButton>
-      </div>
+    <div>
+      <DetailTabBar
+        tabs={[
+          { id: 'vault', label: t('grants.create.targetVault') },
+          { id: 'entry', label: t('grants.create.targetEntry') },
+        ]}
+        active={target}
+        onChange={switchTarget}
+        ariaLabel={t('grants.create.title')}
+      />
 
       {target === 'vault' ? (
         <VaultPicker
@@ -515,30 +516,6 @@ function TargetPicker({
   )
 }
 
-function ToggleButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex-1 rounded-md px-3 py-1.5 text-ui font-semibold transition-colors ${
-        active
-          ? 'bg-[rgb(var(--cv-primary-rgb)/0.12)] text-[var(--cv-primary)]'
-          : 'text-[var(--cv-t3)] hover:text-[var(--cv-t1)]'
-      }`}
-    >
-      {children}
-    </button>
-  )
-}
-
 /** Vault autocomplete excluding vaults the agent already has any active grant in. */
 function VaultPicker({
   agentGrants,
@@ -555,17 +532,18 @@ function VaultPicker({
   const [query, setQuery] = useState('')
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
 
-  const vaults = useVaults()
+  // Vault names exist only in the decrypted member state; the API never returns them.
+  const vaults = useMemberSyncStore((state) => state.vaults)
   const covered = useMemo(() => vaultsCoveredByAgent(agentGrants), [agentGrants])
   const visible = useVisibleVaultIds(agentId)
 
   const options = useMemo<ComboboxOption[]>(() => {
     const q = query.trim().toLowerCase()
-    return (vaults.data?.vaults ?? [])
+    return Array.from(vaults.values())
+      .flatMap((v) => v.metadata ? [{ id: v.vaultId, label: v.metadata.name }] : [])
       .filter((v) => !covered.has(v.id) && visible.has(v.id))
-      .filter((v) => !q || v.name.toLowerCase().includes(q))
-      .map((v) => ({ id: v.id, label: v.name }))
-  }, [vaults.data, covered, query, visible])
+      .filter((v) => !q || v.label.toLowerCase().includes(q))
+  }, [vaults, covered, query, visible])
 
   return (
     <EntityCombobox
@@ -628,7 +606,7 @@ function CrossVaultEntryPicker({
               ? coverage.fullMcpCoveredVaultIds.has(e.vaultId)
               : coverage.fullCoveredVaultIds.has(e.vaultId)),
       )
-      .map((e) => ({ id: e.id, label: e.label, sublabel: e.vaultName }))
+      .map((e) => ({ id: e.id, label: e.label, sublabel: [e.username, e.vaultName].filter(Boolean).join(' · ') }))
   }, [canGrantMcp, entries, coverage, visible])
 
   // Track vaultId for the selected entry so we can build the subject.

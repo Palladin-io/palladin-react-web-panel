@@ -51,7 +51,6 @@ const scriptCrypto = vi.hoisted(() => ({
   wipe: vi.fn(),
 }))
 vi.mock('../../vaults/api/vault-api', () => ({ getVaults: vi.fn(), getCanonicalEntry: scriptCrypto.getEntry }))
-vi.mock('../../vaults/use-vaults', () => ({ useVaults: () => ({ data: { vaults: [] } }) }))
 vi.mock('../../vaults/sync/member-sync-api', () => ({ getEncryptedVault: scriptCrypto.getVault }))
 vi.mock('../../../shared/crypto/vault-protocol', () => ({ openMemberVaultKey: scriptCrypto.openVaultKey }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({ openMemberSecret: scriptCrypto.openSecret }))
@@ -60,7 +59,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   wipe: scriptCrypto.wipe,
 }))
 const localSearch = vi.hoisted(() => ({ entries: [] as Array<{
-  id: string; vaultId: string; vaultName: string; label: string; type: number
+  id: string; vaultId: string; vaultName: string; label: string; type: number; username?: string
 }> }))
 vi.mock('../use-local-entry-search', () => ({ useLocalEntrySearch: () => localSearch.entries }))
 
@@ -268,7 +267,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     const user = userEvent.setup()
     render(<GrantAccessDialog mode={{ kind: 'target-for-agent', agentId: 'a1' }} onClose={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: /^entry access$/i }))
+    await user.click(screen.getByRole('tab', { name: /^entry access$/i }))
     await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Company card')).not.toBeInTheDocument()
@@ -284,6 +283,38 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
+  it('lists Vaults by their decrypted names and filters them while typing', async () => {
+    const vault = (vaultId: string, name: string) => [vaultId, {
+      vaultId, status: 'ready', entries: new Map(), failureKind: null, metadata: { name }, structure: { entryCount: 0 },
+    }] as const
+    useMemberSyncStore.setState({ vaults: new Map([vault('v1', 'Production Vault'), vault('v2', 'Staging Vault'), vault('v3', 'Hidden Vault')]) as never })
+    const user = userEvent.setup()
+    render(<GrantAccessDialog mode={{ kind: 'target-for-agent', agentId: 'a1' }} onClose={vi.fn()} />)
+
+    expect(screen.queryByText(/give an agent access/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Vault' }))
+    expect(screen.getByText('Staging Vault')).toBeInTheDocument()
+    expect(screen.queryByText('Production Vault')).not.toBeInTheDocument() // already granted
+    expect(screen.queryByText('Hidden Vault')).not.toBeInTheDocument() // not visible to the Agent
+    await user.type(screen.getByRole('combobox', { name: 'Vault' }), 'stag')
+    expect(screen.getByText('Staging Vault')).toBeInTheDocument()
+    await user.type(screen.getByRole('combobox', { name: 'Vault' }), 'x')
+    expect(screen.queryByText('Staging Vault')).not.toBeInTheDocument()
+  })
+
+  it('shows the account name next to the Vault for each Entry', async () => {
+    localSearch.entries = [
+      { id: 'one', vaultId: 'v2', vaultName: 'Vault', label: 'GitHub', type: 1, username: 'ops@example.com' },
+      { id: 'two', vaultId: 'v2', vaultName: 'Vault', label: 'GitHub', type: 1 },
+    ]
+    const user = userEvent.setup()
+    render(<GrantAccessDialog mode={{ kind: 'target-for-agent', agentId: 'a1' }} onClose={vi.fn()} />)
+    await user.click(screen.getByRole('tab', { name: /^entry access$/i }))
+    await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'gi')
+    expect(screen.getByText('ops@example.com · Vault')).toBeInTheDocument()
+    expect(screen.getByText('Vault')).toBeInTheDocument()
+  })
+
   it('does not offer an MCP server to a member who cannot open it', async () => {
     useAuthStore.setState({ permissions: 32 })
     localSearch.entries = [
@@ -292,7 +323,7 @@ describe('GrantAccessDialog (agent-for-vault)', () => {
     ]
     const user = userEvent.setup()
     render(<GrantAccessDialog mode={{ kind: 'target-for-agent', agentId: 'a1' }} onClose={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^entry access$/i }))
+    await user.click(screen.getByRole('tab', { name: /^entry access$/i }))
     await user.type(screen.getByRole('combobox', { name: 'Entry' }), 'de')
     expect(screen.getByText('Deploy login')).toBeInTheDocument()
     expect(screen.queryByText('Deploy server')).not.toBeInTheDocument()
