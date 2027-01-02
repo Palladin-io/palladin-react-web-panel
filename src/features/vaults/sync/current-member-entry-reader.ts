@@ -1,7 +1,7 @@
 import { openMemberSecret } from '../../../shared/crypto/entry-protocol'
 import { type MemberSecretV1, type SecretKeyHandle } from '@palladin/crypto'
 import { memberKeyFor } from '../../auth'
-import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
+import { openCachedMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import {
   memberSyncItemSchema,
 } from './member-sync-api'
@@ -84,7 +84,7 @@ export async function openCurrentMemberEntrySecret(
 
   let vaultKey: SecretKeyHandle
   try {
-    vaultKey = await openMemberVaultKey(cached.authority.memberVaultKey, memberKeyFor(input.memberPrivateKey))
+    vaultKey = await openCachedMemberVaultKey(cached.authority.memberVaultKey, memberKeyFor(input.memberPrivateKey))
   } catch (error) {
     await invalidateMemberSyncGeneration(cache, input.userId, input.vaultId, cached)
     throw error

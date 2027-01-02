@@ -20,6 +20,7 @@ import {
 import { MemberSyncCacheQuotaError, type MemberSyncCache } from './member-sync-cache'
 import { memberVaultStructure, useMemberSyncStore, type MemberIndexRecord } from './member-sync-store'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
+import { VaultKeyEpochRollbackError } from '../../../shared/crypto/vault-key-epoch-floor'
 
 const CACHE_PAGE_ITEMS = 100
 const PROJECTION_CHUNK_ITEMS = 25
@@ -231,7 +232,8 @@ export class MemberSyncEngine {
       vaultKey = opened.vaultKey
       metadata = opened.metadata
     } catch (error) {
-      throw new MemberVaultSyncFailure('metadata', error)
+      // A list read just before a rotation is only late: keep showing the Entries and let the next pass recover.
+      throw new MemberVaultSyncFailure(error instanceof VaultKeyEpochRollbackError ? 'sync' : 'metadata', error)
     }
     try {
       assertNotAborted(signal)

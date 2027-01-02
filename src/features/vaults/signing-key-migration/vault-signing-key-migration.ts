@@ -33,6 +33,21 @@ export class ScriptAgentKeyUpgradeRequiredError extends Error {
   }
 }
 
+/** A stored Script package is not signed for its grant and the Agent's current key, so nothing may be sealed from it. */
+export class UnverifiedScriptGrantError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Script package does not match its grant', options)
+    this.name = 'UnverifiedScriptGrantError'
+  }
+}
+
+/** The message for a Vault whose signing key cannot be upgraded yet, or null for any other error. */
+export function signingUpgradeErrorKey(error: unknown): string | null {
+  if (error instanceof ScriptAgentKeyUpgradeRequiredError) return 'grants.vaultSigningUpgrade.agentUpdateRequired'
+  if (error instanceof UnverifiedScriptGrantError) return 'grants.vaultSigningUpgrade.scriptGrantUnverified'
+  return null
+}
+
 function currentSigningPublication(vault: EncryptedVaultDetail) {
   const publication = vaultSigningPublication(vault.vaultManifestSigningPublicKey)
   if (publication.keyVersion !== vault.currentKeyEpoch.manifestSigningKeyVersion) {
@@ -109,7 +124,11 @@ async function assertSignedScriptGrant(
   grant: VaultSigningKeyMigrationSource['scriptExecutionGrants'][number],
 ): Promise<void> {
   const stored = grant.scriptExecutionPackage
-  await verifyProducerSignature(current.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, stored)
+  try {
+    await verifyProducerSignature(current.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, stored)
+  } catch (error) {
+    throw new UnverifiedScriptGrantError({ cause: error })
+  }
   if (stored.organizationId !== vault.organizationId
     || stored.vaultId !== vault.id
     || stored.grantId !== grant.grantId
@@ -118,7 +137,7 @@ async function assertSignedScriptGrant(
     || stored.recipientAgentKeyFingerprint !== recipientFingerprint({
       keySuiteId: grant.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, publicKey: fromBase64(grant.publicKey),
     })) {
-    throw new VaultSigningMaterialError('Script package does not match its grant')
+    throw new UnverifiedScriptGrantError()
   }
 }
 

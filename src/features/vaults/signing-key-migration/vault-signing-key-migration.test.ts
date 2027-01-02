@@ -29,10 +29,12 @@ vi.mock('./migration-api', async (original) => ({
   migrateVaultSigningKey: mocks.migrate,
 }))
 
+import i18n from '../../../shared/lib/i18n'
 import { useAuthStore } from '../../auth'
 import { testKey } from '../../../test/test-keys'
 import {
-  buildVaultSigningKeyMigration, loadOwnedVaultSigningKey, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError,
+  buildVaultSigningKeyMigration, loadOwnedVaultSigningKey, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError, signingUpgradeErrorKey,
+  UnverifiedScriptGrantError,
 } from './vault-signing-key-migration'
 
 const { organizationId, vaultId } = fixture.scope
@@ -334,10 +336,17 @@ describe('buildVaultSigningKeyMigration', () => {
       mocks.getVault.mockResolvedValue(vault)
       mocks.getSource.mockResolvedValue({ ...source, scriptExecutionGrants: [scriptGrant] })
       mocks.buildScriptPackage.mockResolvedValue({ ...scriptGrant.scriptExecutionPackage, packageRevision: '9' })
-      await expect(prepareVaultForSigning(vaultId, vaultKey), name).rejects.toThrow()
+      await expect(prepareVaultForSigning(vaultId, vaultKey), name).rejects.toBeInstanceOf(UnverifiedScriptGrantError)
       expect(mocks.buildScriptPackage, name).not.toHaveBeenCalled()
       expect(mocks.migrate, name).not.toHaveBeenCalled()
     }
+  })
+
+  it('tells the member how to recover, in both languages', () => {
+    const key = signingUpgradeErrorKey(new UnverifiedScriptGrantError())!
+    expect(i18n.t(key, { lng: 'en' })).toContain('Revoke that grant')
+    expect(i18n.t(key, { lng: 'pl' })).toContain('Cofnij ten dostęp')
+    expect(signingUpgradeErrorKey(new Error('other'))).toBeNull()
   })
 
   it('refuses the migration before any request when a Script grant Agent still has a read-only key', async () => {

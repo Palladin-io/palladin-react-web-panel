@@ -116,11 +116,12 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   an older index, stops every grant, repair, Key update, edit and MCP or Key
   restore (`McpEntryChangedError`). Such a server stays readable; Details warns and offers no change. New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
 - **Vault-key epoch floor:** `openMemberVaultKey` and `openVaultProjection` (`shared/crypto/vault-protocol.ts`) refuse a current
-  Member wrapper whose `vaultKeyVersion` or `memberKeyGeneration` is below the highest one this account opened on this device,
-  so a replayed response cannot make the panel seal under a retired Vault key. The floor is stored per account and Vault next to the
-  ciphertext cache (`vault-key-epoch-floors`), raised only after a wrapper opens, kept at lock and sign-out and deleted only with
-  the account's data on this browser. The sync engine then fails that Vault instead of rebuilding it. New code opens the current
-  Member wrapper only through these two functions, never through the package directly.
+  Member wrapper whose `vaultKeyVersion` or `memberKeyGeneration` is below the highest one this account opened on this device
+  (`shared/crypto/vault-key-epoch-floor.ts`), so a replayed response cannot make the panel seal under a retired Vault key. The floor
+  lives per account and Vault in its own IndexedDB database, is raised only after a wrapper opens, and is kept at lock and sign-out;
+  only removing the account from this browser deletes it. A new device or cleared browser data starts without one. The sync engine
+  reports such a Vault as not synchronized, keeps its loaded Entries and tries again on the next pass. Reading stored Entries uses
+  `openCachedMemberVaultKey`, which has no floor because the cache is one epoch behind right after a rotation; never seal with it.
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 

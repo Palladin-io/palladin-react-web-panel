@@ -3,25 +3,19 @@ import {
   type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract, type OpenVaultProjectionHandleResult,
   type SecretKeyHandle, type VaultEnvelopeContract,
 } from '@palladin/crypto'
-import { memberSyncCache } from '../../features/vaults/sync/member-sync-cache'
 import { releaseKey } from './key-lifetime'
+import { assertVaultKeyEpoch } from './vault-key-epoch-floor'
 
 export {
   sealMemberVaultMetadata, type EncryptedVaultProjection,
 } from '@palladin/crypto'
 
-/**
- * The server names the key epoch in the same response as the wrapper, so only what this device opened before can expose
- * a replayed wrapper whose retired Vault key a removed member or Agent may still hold. Called after the wrapper opened,
- * which authenticates its descriptor.
- */
-async function assertVaultKeyEpoch(envelope: MemberVaultKeyEnvelopeContract, vaultKey: SecretKeyHandle): Promise<void> {
+/** Frees the opened key unless its wrapper, whose descriptor opening it authenticated, is at the newest epoch seen. */
+async function requireCurrentEpoch(envelope: MemberVaultKeyEnvelopeContract, vaultKey: SecretKeyHandle): Promise<void> {
   const { scope: { memberId, vaultId }, wrappedKeyVersion, memberKeyGeneration } = envelope.wrappedVaultKey.descriptor
   try {
     if (!memberId || !vaultId || !memberKeyGeneration) throw new Error('Member Vault key descriptor is incomplete')
-    if (memberSyncCache && !await memberSyncCache.raiseVaultKeyEpochFloor(memberId, vaultId, {
-      vaultKeyVersion: wrappedKeyVersion, memberKeyGeneration,
-    })) throw new Error('Vault key epoch rollback')
+    await assertVaultKeyEpoch(memberId, vaultId, { vaultKeyVersion: wrappedKeyVersion, memberKeyGeneration })
   } catch (error) {
     releaseKey(vaultKey)
     throw error
@@ -34,8 +28,19 @@ export async function openMemberVaultKey(
   memberKey: MemberKeyAuthority,
 ): Promise<SecretKeyHandle> {
   const vaultKey = await openMemberVaultKeyHandle(envelope, memberKey)
-  await assertVaultKeyEpoch(envelope, vaultKey)
+  await requireCurrentEpoch(envelope, vaultKey)
   return vaultKey
+}
+
+/**
+ * For reading Entries this device already stored: right after a rotation the cache is one epoch behind until the next
+ * sync, and reading it must keep working. Never seal anything with this key.
+ */
+export async function openCachedMemberVaultKey(
+  envelope: MemberVaultKeyEnvelopeContract,
+  memberKey: MemberKeyAuthority,
+): Promise<SecretKeyHandle> {
+  return openMemberVaultKeyHandle(envelope, memberKey)
 }
 
 export async function openVaultProjection(
@@ -44,7 +49,7 @@ export async function openVaultProjection(
   memberId: string,
 ): Promise<OpenVaultProjectionHandleResult> {
   const opened = await openVaultProjectionHandle(vault, memberKey, memberId)
-  await assertVaultKeyEpoch(vault.memberVaultKey, opened.vaultKey)
+  await requireCurrentEpoch(vault.memberVaultKey, opened.vaultKey)
   return opened
 }
 

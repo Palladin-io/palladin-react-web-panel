@@ -86,11 +86,6 @@ export interface MemberSyncCache {
   removeEndedMcpGrants(userId: string, grantIds: Iterable<string>): Promise<void>
 }
 
-export interface VaultKeyEpoch {
-  vaultKeyVersion: number
-  memberKeyGeneration: number
-}
-
 export interface EndedMcpGrant {
   vaultId: string
   entryId: string
@@ -105,12 +100,11 @@ export class MemberSyncCacheQuotaError extends Error {
 }
 
 const DATABASE_NAME = 'palladin-vault-ciphertext-cache'
-const DATABASE_VERSION = 7
+const DATABASE_VERSION = 6
 const VAULT_STORE = 'member-vaults'
 const ITEM_STORE = 'member-items'
 const FLOOR_STORE = 'entry-revision-floors'
 const ENDED_MCP_GRANT_STORE = 'ended-mcp-grants'
-const VAULT_KEY_EPOCH_STORE = 'vault-key-epoch-floors'
 const USER_INDEX = 'userId'
 const SCOPE_NAMESPACE_INDEX = 'scopeNamespace'
 const MAXIMUM_PROFILE_CACHE_BYTES = 512 * 1024 * 1024
@@ -177,9 +171,6 @@ function openDatabase(databaseName: string): Promise<IDBDatabase> {
       }
       if (event.oldVersion < 6) {
         database.createObjectStore(ENDED_MCP_GRANT_STORE, { keyPath: ['userId', 'grantId'] }).createIndex(USER_INDEX, 'userId')
-      }
-      if (event.oldVersion < 7) {
-        database.createObjectStore(VAULT_KEY_EPOCH_STORE, { keyPath: ['userId', 'vaultId'] }).createIndex(USER_INDEX, 'userId')
       }
     }
     operation.onsuccess = () => resolve(operation.result)
@@ -668,35 +659,6 @@ export class IndexedDbMemberSyncCache implements MemberSyncCache {
     await done
   }
 
-  /**
-   * Raises the highest Vault-key epoch this account opened on this device, or returns false for one below it. One
-   * transaction compares and raises, so a concurrent operation or tab cannot pass between the two.
-   */
-  async raiseVaultKeyEpochFloor(userId: string, vaultId: string, epoch: VaultKeyEpoch): Promise<boolean> {
-    const database = await this.getDatabase()
-    const transaction = database.transaction(VAULT_KEY_EPOCH_STORE, 'readwrite')
-    const done = transactionDone(transaction)
-    const store = transaction.objectStore(VAULT_KEY_EPOCH_STORE)
-    const floor = await request(store.get([userId, vaultId])) as VaultKeyEpoch | undefined
-    const accepted = !floor
-      || (epoch.vaultKeyVersion >= floor.vaultKeyVersion && epoch.memberKeyGeneration >= floor.memberKeyGeneration)
-    if (accepted) {
-      const { vaultKeyVersion, memberKeyGeneration } = epoch
-      await request(store.put({ userId, vaultId, vaultKeyVersion, memberKeyGeneration }))
-    }
-    await done
-    return accepted
-  }
-
-  async removeVaultKeyEpochFloors(userId: string): Promise<void> {
-    const database = await this.getDatabase()
-    const transaction = database.transaction(VAULT_KEY_EPOCH_STORE, 'readwrite')
-    const done = transactionDone(transaction)
-    const store = transaction.objectStore(VAULT_KEY_EPOCH_STORE)
-    for (const key of await request(store.index(USER_INDEX).getAllKeys(userId))) await request(store.delete(key))
-    await done
-  }
-
   async addEndedMcpGrant(userId: string, grant: EndedMcpGrant): Promise<void> {
     const database = await this.getDatabase()
     const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readwrite')
@@ -742,9 +704,8 @@ export const memberSyncCache = typeof indexedDB === 'undefined'
 
 if (memberSyncCache) {
   registerClientProfileCleanup((userId) => memberSyncCache.removeUser(userId))
-  // The floors hold only IDs and numbers; after sign-out they still protect the next session against old data.
+  // The floor holds only IDs and numbers; after sign-out it still protects the next session against old data.
   registerAccountRemovalCleanup((userId) => memberSyncCache.removeRevisionFloors(userId))
-  registerAccountRemovalCleanup((userId) => memberSyncCache.removeVaultKeyEpochFloors(userId))
   // Pending revocations survive sign-out too: the next unlock finishes changing the server keys.
   registerAccountRemovalCleanup(async (userId) => {
     await memberSyncCache.removeEndedMcpGrants(userId, (await memberSyncCache.readEndedMcpGrants(userId)).map(({ grantId }) => grantId))

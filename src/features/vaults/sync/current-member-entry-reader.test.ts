@@ -4,7 +4,7 @@ import type { CachedCurrentMemberEntry, MemberSyncCache } from './member-sync-ca
 import validSnapshotFixture from './__fixtures__/cvt-557-valid-snapshot.json'
 
 const cryptoMocks = vi.hoisted(() => ({
-  openMemberVaultKey: vi.fn(async () => new Uint8Array(32).fill(7)),
+  openCachedMemberVaultKey: vi.fn(async () => new Uint8Array(32).fill(7)),
   openMemberSecret: vi.fn(async () => ({ schema: 'palladin.member-secret.v1' })),
   wipe: vi.fn(),
 }))
@@ -14,7 +14,7 @@ vi.mock('../../../shared/crypto/key-lifetime', async (importOriginal) => {
   return { releaseKey: (key: Parameters<typeof releaseKey>[0]) => { cryptoMocks.wipe(key); releaseKey(key) } }
 })
 vi.mock('../../../shared/crypto/vault-protocol', () => ({
-  openMemberVaultKey: cryptoMocks.openMemberVaultKey,
+  openCachedMemberVaultKey: cryptoMocks.openCachedMemberVaultKey,
 }))
 vi.mock('../../../shared/crypto/entry-protocol', () => ({
   openMemberSecret: cryptoMocks.openMemberSecret,
@@ -108,7 +108,7 @@ describe('current Member Entry reader', () => {
     })
 
     expect(cache.readActiveItem).toHaveBeenCalledTimes(1)
-    expect(cryptoMocks.openMemberVaultKey).toHaveBeenCalledTimes(1)
+    expect(cryptoMocks.openCachedMemberVaultKey).toHaveBeenCalledTimes(1)
     expect(cryptoMocks.openMemberSecret).toHaveBeenCalledTimes(1)
     expect(cryptoMocks.wipe).toHaveBeenCalledTimes(1)
     expect(cache.removeActiveGeneration).not.toHaveBeenCalled()
@@ -134,7 +134,7 @@ describe('current Member Entry reader', () => {
       expect.any(Number),
       expect.any(Number),
     )
-    expect(cryptoMocks.openMemberVaultKey).not.toHaveBeenCalled()
+    expect(cryptoMocks.openCachedMemberVaultKey).not.toHaveBeenCalled()
     expect(cache.removeActiveGeneration).toHaveBeenCalledWith(userId, vaultId, entry)
     expect(useMemberSyncStore.getState().status).toBe('idle')
   })
@@ -147,7 +147,7 @@ describe('current Member Entry reader', () => {
     }, cache)).rejects.toThrow('lease is not valid')
 
     expect(cache.removeActiveGeneration).toHaveBeenCalledWith(userId, vaultId, expect.anything())
-    expect(cryptoMocks.openMemberVaultKey).not.toHaveBeenCalled()
+    expect(cryptoMocks.openCachedMemberVaultKey).not.toHaveBeenCalled()
     expect(useMemberSyncStore.getState().status).toBe('error')
   })
 
@@ -200,7 +200,7 @@ describe('current Member Entry reader', () => {
     expect((error as Error).message).toContain('structural head')
     expect(isCurrentMemberEntryStructuralHeadMismatchError(error)).toBe(true)
     expect(cache.removeActiveGeneration).not.toHaveBeenCalled()
-    expect(cryptoMocks.openMemberVaultKey).not.toHaveBeenCalled()
+    expect(cryptoMocks.openCachedMemberVaultKey).not.toHaveBeenCalled()
     expect(useMemberSyncStore.getState().status).toBe('idle')
   })
 
@@ -234,7 +234,7 @@ describe('current Member Entry reader', () => {
   it('purges a Vault generation when its Member Vault key cannot be opened', async () => {
     const entry = cachedEntry()
     const cache = cacheWith(entry)
-    cryptoMocks.openMemberVaultKey.mockRejectedValueOnce(new Error('invalid Member Vault key'))
+    cryptoMocks.openCachedMemberVaultKey.mockRejectedValueOnce(new Error('invalid Member Vault key'))
 
     await expect(openCurrentMemberEntrySecret(input(), cache)).rejects.toThrow('invalid Member Vault key')
 

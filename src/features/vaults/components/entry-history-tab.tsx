@@ -1,3 +1,4 @@
+import { signingUpgradeErrorKey } from '../signing-key-migration/vault-signing-key-migration'
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -174,8 +175,8 @@ function ScopedEntryHistoryTab({ detail }: EntryHistoryTabProps) {
       })
       setSelected(null)
       toast.success(t('vault.entry.history.restoreSuccess'))
-    } catch {
-      toast.error(t('vault.entry.history.restoreError'))
+    } catch (error) {
+      toast.error(t(signingUpgradeErrorKey(error) ?? 'vault.entry.history.restoreError'))
     }
   }
 
