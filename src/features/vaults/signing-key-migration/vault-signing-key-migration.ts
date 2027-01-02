@@ -3,6 +3,7 @@ import {
   verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract, resignAgentDiscoveryMaterial,
   generateHybridVaultSigningKey, isHybridVaultSigningKey, openVaultSigningKey, sealVaultDerivedKey, signVaultSigningKeyContinuity,
   vaultSigningPublication, vaultSigningPublicKeyContract, wipeVaultSigningKey, type VaultSigningKey,
+  fromBase64, recipientFingerprint, RECIPIENT_KEY_KIND, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, verifyProducerSignature,
 } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { unlockSessionSignal } from '../../auth'
@@ -98,6 +99,29 @@ async function resignFullGrant(
   return signAgentWrappedVaultKey(grant.agentWrappedVaultKey.wrappedVaultKey, next)
 }
 
+/**
+ * The Vault's current signing key is the authority for who may receive a Script: rebuilding seals decrypted Entries to
+ * `grant.publicKey`, so a grant or recipient key that only the server names must never reach it.
+ */
+async function assertSignedScriptGrant(
+  vault: EncryptedVaultDetail,
+  current: VaultSigningKey,
+  grant: VaultSigningKeyMigrationSource['scriptExecutionGrants'][number],
+): Promise<void> {
+  const stored = grant.scriptExecutionPackage
+  await verifyProducerSignature(current.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, stored)
+  if (stored.organizationId !== vault.organizationId
+    || stored.vaultId !== vault.id
+    || stored.grantId !== grant.grantId
+    || stored.agentId !== grant.agentId
+    || stored.recipientAgentKeyVersion !== grant.recipientKeyVersion
+    || stored.recipientAgentKeyFingerprint !== recipientFingerprint({
+      keySuiteId: grant.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, publicKey: fromBase64(grant.publicKey),
+    })) {
+    throw new VaultSigningMaterialError('Script package does not match its grant')
+  }
+}
+
 function sameScopes(
   left: readonly { entryId: string; entryRevision: string }[],
   right: readonly { entryId: string; entryRevision: string }[],
@@ -170,6 +194,7 @@ export async function buildVaultSigningKeyMigration(
 
     const scriptExecutionPackages: VaultSigningKeyMigrationRequest['scriptExecutionPackages'] = []
     for (const grant of source.scriptExecutionGrants) {
+      await assertSignedScriptGrant(vault, current, grant)
       const previous = grant.scriptExecutionPackage
       const scriptExecutionPackage = await buildCompleteScriptExecutionPackage({
         organizationId: vault.organizationId,

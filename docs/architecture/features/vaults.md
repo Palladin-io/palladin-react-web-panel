@@ -115,6 +115,12 @@ List rows read only `MemberIndex`: name, host (`urlDomain`) and icon, with the `
   by a delta, snapshot or cache reset, and kept at sign-out; deleted only by "Remove account from this browser" (`registerAccountRemovalCleanup`). An answer with another revision, or
   an older index, stops every grant, repair, Key update, edit and MCP or Key
   restore (`McpEntryChangedError`). Such a server stays readable; Details warns and offers no change. New access also needs the revision the member reviewed (`useReviewedMcpRevision`).
+- **Vault-key epoch floor:** `openMemberVaultKey` and `openVaultProjection` (`shared/crypto/vault-protocol.ts`) refuse a current
+  Member wrapper whose `vaultKeyVersion` or `memberKeyGeneration` is below the highest one this account opened on this device,
+  so a replayed response cannot make the panel seal under a retired Vault key. The floor is stored per account and Vault next to the
+  ciphertext cache (`vault-key-epoch-floors`), raised only after a wrapper opens, kept at lock and sign-out and deleted only with
+  the account's data on this browser. The sync engine then fails that Vault instead of rebuilding it. New code opens the current
+  Member wrapper only through these two functions, never through the package directly.
 - Deleting a Key or a Credential names the servers that rely on it (`useMcpDependencyWarning`). The backend knows the Key;
   only the encrypted server names its sign-in Credential, so that check opens the servers of the Vault on the device.
 

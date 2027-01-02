@@ -423,7 +423,16 @@ export async function listEncryptedVaults(signal?: AbortSignal): Promise<Encrypt
 export async function getEncryptedVault(vaultId: string, signal?: AbortSignal): Promise<EncryptedVaultDetail> {
   const response = await api.get(`api/vaults/${vaultId}`, { signal, throwHttpErrors: false })
   if (!response.ok) throw new Error(`Vault sync request failed with status ${response.status}`)
-  return parseEncryptedVaultDetail(await readBoundedJson(response))
+  const vault = parseEncryptedVaultDetail(await readBoundedJson(response))
+  // The route, the JWT organization and the signed-in member are the authorities. Without them the server could answer
+  // with another Vault of this member, and secrets or a FULL grant would use that Vault's key.
+  const organizationId = authenticatedOrganizationId()
+  const { scope } = vault.memberVaultKey.wrappedVaultKey.descriptor
+  if (vault.id !== vaultId || vault.organizationId !== organizationId || scope.organizationId !== organizationId
+    || scope.memberId !== useAuthStore.getState().userId) {
+    throw new Error('Vault response does not match the requested Vault, organization and member')
+  }
+  return vault
 }
 
 export async function getMemberSnapshotPage(

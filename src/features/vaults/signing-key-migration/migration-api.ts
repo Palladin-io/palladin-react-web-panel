@@ -73,6 +73,29 @@ const discoveryAgentSchema = z.object({
   manifest,
 }))
 
+// The complete signed package, without additive or null transport fields that its producer signature does not cover.
+const scriptExecutionPackageSchema = z.object({
+  contractVersion: z.number().int(),
+  organizationId: uuid,
+  vaultId: uuid,
+  grantId: uuid,
+  agentId: uuid,
+  agentAccessEpoch: u32,
+  scriptEntryId: uuid,
+  scriptRevision: z.string(),
+  packageRevision: z.string(),
+  recipientAgentKeyVersion: u32,
+  recipientAgentKeyFingerprint: z.string(),
+  wrapperSuiteId: z.string().nullable().optional(),
+  vaultSigningKeyVersion: u32,
+  vaultSigningKeyFingerprint: z.string(),
+  signatureSuiteId: z.string().nullable().optional(),
+  manifestDigest: z.string(),
+  scopes: z.array(z.object({ entryId: uuid, entryRevision: z.string(), isScript: z.boolean() })),
+  encodedPackageCiphertext: z.string().min(1),
+  producerSignature: z.string().min(1),
+}).transform((value) => definedEntries(value) as unknown as ScriptExecutionEncryptedPackageV1)
+
 const migrationSourceSchema = z.object({
   manifestSigningKeyVersion: u32,
   signatureSuiteId: z.string(),
@@ -84,13 +107,7 @@ const migrationSourceSchema = z.object({
     publicKey: z.string().min(1),
     keySuiteId: z.string().min(1),
     recipientKeyVersion: u32,
-    scriptExecutionPackage: z.object({
-      scriptEntryId: uuid,
-      scriptRevision: z.string(),
-      packageRevision: z.string(),
-      agentAccessEpoch: u32,
-      scopes: z.array(z.object({ entryId: uuid, entryRevision: z.string(), isScript: z.boolean() })),
-    }).passthrough(),
+    scriptExecutionPackage: scriptExecutionPackageSchema,
   })).max(256),
 })
 

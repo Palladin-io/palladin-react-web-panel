@@ -3,17 +3,39 @@ import {
   type MemberKeyAuthority, type MemberVaultKeyEnvelopeContract, type OpenVaultProjectionHandleResult,
   type SecretKeyHandle, type VaultEnvelopeContract,
 } from '@palladin/crypto'
+import { memberSyncCache } from '../../features/vaults/sync/member-sync-cache'
+import { releaseKey } from './key-lifetime'
 
 export {
   sealMemberVaultMetadata, type EncryptedVaultProjection,
 } from '@palladin/crypto'
+
+/**
+ * The server names the key epoch in the same response as the wrapper, so only what this device opened before can expose
+ * a replayed wrapper whose retired Vault key a removed member or Agent may still hold. Called after the wrapper opened,
+ * which authenticates its descriptor.
+ */
+async function assertVaultKeyEpoch(envelope: MemberVaultKeyEnvelopeContract, vaultKey: SecretKeyHandle): Promise<void> {
+  const { scope: { memberId, vaultId }, wrappedKeyVersion, memberKeyGeneration } = envelope.wrappedVaultKey.descriptor
+  try {
+    if (!memberId || !vaultId || !memberKeyGeneration) throw new Error('Member Vault key descriptor is incomplete')
+    if (memberSyncCache && !await memberSyncCache.raiseVaultKeyEpochFloor(memberId, vaultId, {
+      vaultKeyVersion: wrappedKeyVersion, memberKeyGeneration,
+    })) throw new Error('Vault key epoch rollback')
+  } catch (error) {
+    releaseKey(vaultKey)
+    throw error
+  }
+}
 
 /** The Vault key as a core handle owned by the caller; `memberKey` carries the account's key version. */
 export async function openMemberVaultKey(
   envelope: MemberVaultKeyEnvelopeContract,
   memberKey: MemberKeyAuthority,
 ): Promise<SecretKeyHandle> {
-  return openMemberVaultKeyHandle(envelope, memberKey)
+  const vaultKey = await openMemberVaultKeyHandle(envelope, memberKey)
+  await assertVaultKeyEpoch(envelope, vaultKey)
+  return vaultKey
 }
 
 export async function openVaultProjection(
@@ -21,7 +43,9 @@ export async function openVaultProjection(
   memberKey: MemberKeyAuthority,
   memberId: string,
 ): Promise<OpenVaultProjectionHandleResult> {
-  return openVaultProjectionHandle(vault, memberKey, memberId)
+  const opened = await openVaultProjectionHandle(vault, memberKey, memberId)
+  await assertVaultKeyEpoch(vault.memberVaultKey, opened.vaultKey)
+  return opened
 }
 
 /** The Vault Discovery key as a core handle; organization, Vault and VDK version come from the outer Vault. */
