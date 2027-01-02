@@ -1327,7 +1327,6 @@
   "grants.org.usesLeft": "{{left}}/{{limit}} uses left",
   "grants.org.rowActor": "By",
   "grants.org.rowCreated": "Created",
-  "grants.org.rowAccess": "Access",
   "grants.org.rowReason": "Reason",
   "grants.org.rowRevokeReason": "Reason",
   "grants.org.rowDenyReason": "Reason",

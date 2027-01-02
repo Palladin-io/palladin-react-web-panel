@@ -1351,7 +1351,6 @@
   "grants.org.usesLeft": "pozostało {{left}}/{{limit}} użyć",
   "grants.org.rowActor": "Przez",
   "grants.org.rowCreated": "Utworzono",
-  "grants.org.rowAccess": "Dostęp",
   "grants.org.rowReason": "Powód",
   "grants.org.rowRevokeReason": "Powód",
   "grants.org.rowDenyReason": "Powód",

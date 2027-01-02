@@ -1,5 +1,5 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -451,6 +451,10 @@ function OrgGrantRow({
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
   const activeCoveringGrantId = grant.activeCoveringGrantIds[0]
+  const accessTooltip = mcpScopeText && grant.status === GRANT_STATUS_ACTIVE
+    ? [accessLimitText(grant, t), grant.expiresAt ? formatGrantDate(grant.expiresAt) : null].filter(Boolean).join(' · ')
+    : ''
+  const accessTooltipId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -481,7 +485,11 @@ function OrgGrantRow({
             <MetadataBadge>{isReadWrite && entryId ? <ReadWriteLabel vaultId={grant.vaultId} entryId={entryId} /> : mcpScopeText}</MetadataBadge>
           </Tooltip>
         ) : null}
-        <MetadataBadge color={presentation.color}>{t(presentation.labelKey)}</MetadataBadge>
+        <Tooltip always content={accessTooltip} className="flex shrink-0">
+          <MetadataBadge color={presentation.color} tabIndex={accessTooltip ? 0 : undefined}
+            aria-describedby={accessTooltip ? accessTooltipId : undefined}>{t(presentation.labelKey)}</MetadataBadge>
+        </Tooltip>
+        {accessTooltip ? <span id={accessTooltipId} hidden>{accessTooltip}</span> : null}
       </div>
 
       {/* Detail rows — ALWAYS exactly 4 (Entry / By / Created / contextual
@@ -527,11 +535,6 @@ function OrgGrantRow({
         <Row label={t('grants.org.rowCreated')} tooltip={formatGrantDate(grant.createdAt)} alwaysShowTooltip>
           <time dateTime={grant.createdAt} tabIndex={0}>{formatRelativeTime(grant.createdAt, t)}</time>
         </Row>
-        {mcpScopeText && grant.status === GRANT_STATUS_ACTIVE ? (
-          <Row label={t('grants.org.rowAccess')} tooltip={grant.expiresAt ? formatGrantDate(grant.expiresAt) : undefined} alwaysShowTooltip>
-            {accessLimitText(grant, t)}
-          </Row>
-        ) : null}
         <Row label={reason.label} tooltip={reason.text}>
           {reason.text}
         </Row>
