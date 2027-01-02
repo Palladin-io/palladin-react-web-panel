@@ -144,7 +144,8 @@ export function isTotpField(
   if (field.type !== 'totp' || typeof field.value !== 'object'
     || field.value === null || Array.isArray(field.value)) return false
   const value = field.value as unknown as Record<string, unknown>
-  const optionalText = (candidate: unknown) => candidate === undefined || typeof candidate === 'string'
+  // Canonical Entries and Agent submissions write absent metadata as null.
+  const optionalText = (candidate: unknown) => candidate === undefined || candidate === null || typeof candidate === 'string'
   const allowedKeys = new Set(['secret', 'algorithm', 'digits', 'period', 'issuer', 'account'])
   return Object.keys(value).every((key) => allowedKeys.has(key))
     && typeof value.secret === 'string'

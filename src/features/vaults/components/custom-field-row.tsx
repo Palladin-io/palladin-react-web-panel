@@ -31,7 +31,8 @@ export function TotpRow({ label, params }: { label: string; params: TotpParams }
 export function CustomFieldRow({ field }: { field: CustomField }) {
   if (isRenderableTotp(field)) return <TotpRow label={field.label} params={field.value} />
   const value = typeof field.value === 'string' ? field.value : JSON.stringify(field.value) ?? ''
-  if (field.type === 'text') return <ReadValueRow label={field.label} value={value} />
-  if (field.type === 'multiline') return <ReadValueRow label={field.label} value={value} multiline />
+  if (field.type === 'text' || field.type === 'multiline') {
+    return <ReadValueRow label={field.label} value={value} multiline={field.type === 'multiline' || /[\r\n]/.test(value)} />
+  }
   return <ReadSecretRow label={field.label} value={value} monospace />
 }
