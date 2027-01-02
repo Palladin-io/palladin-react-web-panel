@@ -439,11 +439,14 @@ it.each([
     expect(screen.getByText(value)).toBeVisible()
   }
   expect(screen.queryByRole('link')).not.toBeInTheDocument()
-  for (const value of ['public fixture', 'fixture-token', 'JBSWY3DPEHPK3PXP', 'SHA256', '8', '60', 'Fixture issuer', 'Fixture account']) {
-    expect(screen.getByDisplayValue(value)).toBeInTheDocument()
-  }
-  expect(document.getElementById(`custom:${VAULT}-value`)).toHaveValue('line one\nline two')
-  expect(screen.getByText(`custom:${ENTRY}`)).toBeVisible()
+  for (const label of ['Public detail', 'Recovery lines', 'Private token', 'Existing field']) expect(screen.getByText(label)).toBeVisible()
+  expect(screen.getByText('public fixture')).toBeVisible()
+  expect(screen.getByText((_, element) => element?.textContent === 'line one\nline two' && element.tagName === 'SPAN')).toHaveClass('whitespace-pre-wrap')
+  expect(screen.getByLabelText('Current one-time code')).toBeVisible()
+  expect(screen.queryByText('fixture-token')).not.toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Reveal' })[1])
+  expect(screen.getByText('fixture-token')).toBeVisible()
+  expect(screen.queryByText(/custom:/)).not.toBeInTheDocument()
   expect(mocks.approveMutate).not.toHaveBeenCalled()
   await clickApproveWhenReady()
   expect(mocks.approveMutate).toHaveBeenCalledWith(expect.objectContaining({ payload: proposed.payload }), expect.any(Object))

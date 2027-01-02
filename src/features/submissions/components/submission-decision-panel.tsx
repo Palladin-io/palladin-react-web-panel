@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { SubmissionCustomFields } from './submission-custom-fields'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -29,6 +28,7 @@ import { PERMISSION_VAULT_MANAGE } from '../../../shared/lib/permissions'
 import { AGENT_STATUS_ACTIVE, AgentAvatar, getAgent } from '../../agents'
 import { useAuthStore } from '../../auth'
 import { formatGrantDate } from '../../grants'
+import { CustomFieldRow } from '../../vaults/components/custom-field-row'
 import { EntryIcon } from '../../vaults/components/entry-icon'
 import { VaultIconCircle } from '../../vaults/components/vault-icon-circle'
 import { DEFAULT_VAULT_COLOR, DEFAULT_VAULT_ICON } from '../../vaults/components/vault-presentation'
@@ -302,7 +302,7 @@ function SubmissionReviewForm({ item, opened, onClose }: {
         </DialogFooter>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="ph-no-capture flex flex-col gap-4">
         <div className={`${READ_CARD_CLASSES} flex items-start gap-2.5 px-[0.875rem] py-2.5`}>
           <AgentAvatar
             agent={{ name: item.agentName, agentId: item.agentId, iconKey: agent.data?.iconKey ?? null, iconColor: agent.data?.iconColor ?? null }}
@@ -418,11 +418,12 @@ function SubmissionReviewForm({ item, opened, onClose }: {
           {content.notes !== undefined && (
             <ReadValueRow label={t('submissions.review.notes')} value={content.notes} multiline />
           )}
+          {content.customFields?.map((field) => (
+            <CustomFieldRow key={field.id} field={{ ...field, label: field.label ?? t('submissions.review.existingField') }} />
+          ))}
           <ReadRow label={t('submissions.review.entryType')}>{t(summary.typeKey)}</ReadRow>
           <ReadRow label={t('submissions.review.submitted')}>{formatGrantDate(item.createdAt)}</ReadRow>
         </ReadCard>
-
-        {content.customFields && content.customFields.length > 0 && <SubmissionCustomFields fields={content.customFields} />}
 
         {!covered && agent.isError && (
           <ErrorState

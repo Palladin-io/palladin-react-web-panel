@@ -22,19 +22,17 @@ import {
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
-  isTotpField,
-  type CustomField,
+  isRenderableTotp,
   type EntryType,
   type ReadEntryType,
-  type TotpParams,
 } from '../types'
+import { CustomFieldRow, TotpRow } from './custom-field-row'
 import { EntryIcon } from './entry-icon'
 import { ENTRY_TYPE_LABEL_KEYS, externalWebUrl, openExternalUrl } from './entry-presentation'
 import { PasskeyDetails } from './passkey-details'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
 import { formatIban } from '../../../shared/lib/iban'
-import { useTotp } from '../../../shared/hooks/use-totp'
 import { parseOtpauthUri } from '@palladin/crypto'
 
 export interface EntryReadViewProps {
@@ -205,29 +203,6 @@ export function EntryReadView({
   )
 }
 
-function TotpRow({ label, params }: { label: string; params: TotpParams }) {
-  const { t } = useTranslation()
-  const code = useTotp(params)
-  const half = code ? Math.ceil(code.code.length / 2) : 0
-  return (
-    <Row label={label} actions={<>
-      <span
-        role="timer"
-        aria-live="off"
-        aria-label={code ? t('vault.entries.totp.remaining', { seconds: code.expiresIn }) : undefined}
-        className={`w-[4ch] text-center text-meta tabular-nums ${code && code.expiresIn < 10 ? 'text-[var(--cv-primary)]' : 'text-[var(--cv-t3)]'}`}
-      >
-        {code ? t('vault.entries.totp.seconds', { seconds: code.expiresIn }) : null}
-      </span>
-      <CopyButton value={code?.code ?? ''} label={t('vault.entries.totp.copyCode')} />
-    </>}>
-      <span className="block font-mono tracking-wide tabular-nums" aria-label={t('vault.entries.totp.currentCode')}>
-        {code ? `${code.code.slice(0, half)} ${code.code.slice(half)}` : '••• •••'}
-      </span>
-    </Row>
-  )
-}
-
 function NotesCard({ notes }: { notes: string }) {
   const { t } = useTranslation()
   return (
@@ -237,14 +212,6 @@ function NotesCard({ notes }: { notes: string }) {
       </Row>
     </ReadCard>
   )
-}
-
-function CustomFieldRow({ field }: { field: CustomField }) {
-  if (isRenderableTotp(field)) return <TotpRow label={field.label} params={field.value} />
-  const value = typeof field.value === 'string' ? field.value : JSON.stringify(field.value) ?? ''
-  if (field.type === 'text') return <ValueRow label={field.label} value={value} />
-  if (field.type === 'multiline') return <ValueRow label={field.label} value={value} multiline />
-  return <SecretRow label={field.label} value={value} monospace />
 }
 
 function ScriptContract({ vaultId, refs, parameters, returnsResult }: {
@@ -294,11 +261,6 @@ function ScriptContract({ vaultId, refs, parameters, returnsResult }: {
       </ReadCard>
     </>
   )
-}
-
-// Unknown or empty TOTP payloads fall back to a concealed value instead of a fake code.
-function isRenderableTotp(field: CustomField): field is CustomField & { value: TotpParams } {
-  return isTotpField(field) && field.value.secret.length > 0
 }
 
 function capitalize(value: string): string {

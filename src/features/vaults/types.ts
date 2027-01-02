@@ -144,7 +144,8 @@ export function isTotpField(
   if (field.type !== 'totp' || typeof field.value !== 'object'
     || field.value === null || Array.isArray(field.value)) return false
   const value = field.value as unknown as Record<string, unknown>
-  const optionalText = (candidate: unknown) => candidate === undefined || typeof candidate === 'string'
+  // Canonical Entries and Agent submissions write absent metadata as null.
+  const optionalText = (candidate: unknown) => candidate === undefined || candidate === null || typeof candidate === 'string'
   const allowedKeys = new Set(['secret', 'algorithm', 'digits', 'period', 'issuer', 'account'])
   return Object.keys(value).every((key) => allowedKeys.has(key))
     && typeof value.secret === 'string'
@@ -157,6 +158,11 @@ export function isTotpField(
     && value.period <= 120
     && optionalText(value.issuer)
     && optionalText(value.account)
+}
+
+// Unknown or empty TOTP payloads fall back to a concealed value instead of a fake code.
+export function isRenderableTotp(field: CustomField): field is CustomField & { value: TotpParams } {
+  return isTotpField(field) && field.value.secret.length > 0
 }
 
 /** Interpreters an agent may run a SCRIPT entry under (validated, never arbitrary). */
