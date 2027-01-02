@@ -10,6 +10,7 @@ export interface EntrySearchItem {
   label: string
   vaultId: string
   vaultName: string
+  username?: string
   type: ReadEntryType
   icon?: string
   color?: string
@@ -42,6 +43,7 @@ export function useLocalEntrySearch(
           vaultId,
           vaultName: vault.metadata.name,
           type: normalizeEntryType(record.payload.entryType),
+          ...(record.payload.username ? { username: record.payload.username } : {}),
           ...(icon ? { icon } : {}),
           ...(record.payload.color ? { color: record.payload.color } : {}),
           updatedAt: record.updatedAt,

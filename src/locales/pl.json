@@ -1408,7 +1408,6 @@
   "grants.regrant.success": "Dostęp przyznany",
   "grants.regrant.error": "Nie udało się przyznać dostępu",
   "grants.create.title": "Przyznaj dostęp",
-  "grants.create.subtitle": "Daj agentowi dostęp do poświadczenia.",
   "grants.create.fullVaultSubtitle_one": "Agent będzie miał dostęp do <b>{{count}}</b> obecnego wpisu w sejfie <b>„{{vaultName}}”</b> oraz do wpisów dodanych później.",
   "grants.create.fullVaultSubtitle_few": "Agent będzie miał dostęp do wszystkich <b>{{count}}</b> obecnych wpisów w sejfie <b>„{{vaultName}}”</b> oraz do wpisów dodanych później.",
   "grants.create.fullVaultSubtitle_many": "Agent będzie miał dostęp do wszystkich <b>{{count}}</b> obecnych wpisów w sejfie <b>„{{vaultName}}”</b> oraz do wpisów dodanych później.",
