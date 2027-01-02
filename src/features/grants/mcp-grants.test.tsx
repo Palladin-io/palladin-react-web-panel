@@ -329,7 +329,7 @@ describe('MCP access in the grants panel', () => {
     mocks.useOrgGrants.mockReturnValue({ data: { items: [grantRow()], nextCursor: null }, isPending: false, isError: false })
     show(<OrgGrantsPanel entryId={entryId} />)
     expect(await screen.findByText('2 selected')).toBeInTheDocument()
-    expect(screen.queryByText('Until revoked')).not.toBeInTheDocument()
+    expect(screen.getByText('Active')).toHaveAccessibleDescription('Until revoked')
     await user.hover(screen.getByText('Active'))
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Until revoked')
     await user.hover(screen.getByText('2 selected'))
@@ -421,7 +421,6 @@ describe('MCP access in the grants panel', () => {
     expect(await screen.findByText('All tools')).toBeInTheDocument()
     expect(screen.getByText('Exec, Call')).toBeInTheDocument()
     expect(screen.queryByText('Exec, Inject')).not.toBeInTheDocument()
-    expect(screen.queryByText('3/5 uses left')).not.toBeInTheDocument()
     const serverCard = screen.getByText('Deploy Agent').closest<HTMLElement>('.rounded-xl')!
     await user.hover(within(serverCard).getByText('Active'))
     expect(await screen.findByRole('tooltip')).toHaveTextContent('3/5 uses left')

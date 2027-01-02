@@ -173,9 +173,15 @@ describe('OrgGrantsPanel footer actions', () => {
       expect(screen.queryByText('Access', { exact: true })).not.toBeInTheDocument()
       expect(screen.queryByText('Expires in 23h')).not.toBeInTheDocument()
 
-      await user.hover(screen.getByText('Active'))
-      expect(await screen.findByRole('tooltip'))
-        .toHaveTextContent(`Expires in 23h · ${formatGrantDate(expiredGrant.expiresAt)}`)
+      const expiry = `Expires in 23h · ${formatGrantDate(expiredGrant.expiresAt)}`
+      const chip = screen.getByText('Active')
+      expect(chip).toHaveAccessibleDescription(expiry)
+      await user.hover(chip)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(expiry)
+      await user.unhover(chip)
+      expect(chip).toHaveAttribute('tabindex', '0')
+      chip.focus()
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(expiry)
     } finally {
       now.mockRestore()
     }
