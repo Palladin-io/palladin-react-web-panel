@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuditLogEntry } from './audit-log-entry'
 import { middleEllipsis } from '../../../shared/lib/middle-ellipsis'
 import type { AuditLogItem } from '../api/audit-api'
+import plMessages from '../../../locales/pl.json'
+
+// Closed lists of the backend contract (ReportMcpToolCalls.cs) and the runtime (mcp_audit.rs).
+const MCP_FAILED_CODES = ['upstream-unauthorized', 'upstream-error', 'upstream-timeout', 'upstream-unreachable', 'upstream-redirect-rejected',
+  'upstream-response-too-large', 'upstream-input-required', 'protected-literal-detected', 'tool-error', 'interrupted']
+const MCP_DENIED_CODES = ['outside-scope', 'catalog-approval-pending', 'secret-in-arguments']
 
 const navigate = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', async (importActual) => ({
@@ -76,7 +82,8 @@ describe('AuditLogEntry', () => {
 
     it.each([
       ['mcp.tool-called', { toolRef: REF }, 'Tool called · query-run'],
-      ['mcp.tool-failed', { toolRef: REF, code: 'upstream-error' }, 'Tool call failed · query-run'],
+      ['mcp.tool-failed', { toolRef: REF, code: 'upstream-error' }, 'Tool call failed · query-run · server error'],
+      ['mcp.tool-failed', { toolRef: REF, code: 'protected-literal-detected' }, 'Tool call failed · query-run · secret in the result'],
       ['mcp.tool-failed', { toolRef: REF, code: 'interrupted' }, 'Interrupted, result unknown · query-run'],
       ['mcp.tool-denied', { toolRef: REF, code: 'outside-scope' }, 'Tool call blocked · query-run · outside grant scope'],
       ['mcp.tool-denied', { toolRef: REF, code: 'secret-in-arguments' }, 'Tool call blocked · query-run · secret in the arguments'],
@@ -105,6 +112,70 @@ describe('AuditLogEntry', () => {
       const { container } = render(<AuditLogEntry item={item({ eventType: 'mcp.tool-called', metadata: { toolRef: REF } })} />)
       expect(container.textContent).not.toContain(REF)
       expect(screen.getByText(sentence(/^Tool called · q3Zr8mT0….+$/))).toBeInTheDocument()
+    })
+
+    it.each(MCP_FAILED_CODES)('names the failure reason %s in both languages', (code) => {
+      show('mcp.tool-failed', { toolRef: REF, code })
+      expect(screen.getByText(sentence(/^(Tool call failed · query-run · |Interrupted, result unknown · query-run$)/))).toBeInTheDocument()
+      expect(screen.queryByText(sentence(new RegExp(`${code}$`)))).toBeNull()
+      expect(plMessages).toHaveProperty([`audit.mcpReason.${code}`])
+    })
+
+    it.each(MCP_DENIED_CODES)('names the block reason %s in both languages', (code) => {
+      show('mcp.tool-denied', { toolRef: REF, code })
+      expect(screen.queryByText(sentence(new RegExp(`${code}$`)))).toBeNull()
+      expect(plMessages).toHaveProperty([`audit.mcpReason.${code}`])
+    })
+
+    describe('call details', () => {
+      const call = (mcpCallDetails: Parameters<typeof AuditLogEntry>[0]['mcpCallDetails'], eventType = 'mcp.tool-called', metadata: Record<string, string> = {}) => render(
+        <AuditLogEntry item={item({ eventType, metadata: { toolRef: REF, ...metadata } })} mcpCallDetails={mcpCallDetails} />)
+
+      it('names the tool a blocked call attempted, as text only', () => {
+        const { container } = call({ status: 'opened', details: { tool: '<b>drop_tables</b>', arguments: { table: 'users' }, truncated: false } },
+          'mcp.tool-denied', { code: 'outside-scope' })
+        expect(screen.getByText(sentence(/^Tool call blocked · <b>drop_tables<\/b> · outside grant scope$/))).toBeInTheDocument()
+        expect(container.querySelector('b')).toBeNull()
+        expect(container.textContent).not.toContain(REF.slice(0, 8))
+      })
+
+      it('names the tool and reason of a failed call', () => {
+        call({ status: 'opened', details: { tool: 'query-run', arguments: { sql: 'select 1' }, truncated: false } }, 'mcp.tool-failed', { code: 'tool-error' })
+        expect(screen.getByText(sentence(/^Tool call failed · query-run · tool error$/))).toBeInTheDocument()
+      })
+
+      it('hides the arguments of a call made without any', () => {
+        const { container } = call({ status: 'opened', details: { tool: 'list-projects', arguments: {}, truncated: false } })
+        expect(screen.getByText(sentence(/^Tool called · list-projects$/))).toBeInTheDocument()
+        fireEvent.click(detailsToggle())
+        expect(container.querySelector('pre')).toBeNull()
+        expect(within(details()).queryByText('Arguments')).toBeNull()
+      })
+
+      it('names the sealed tool and shows its arguments as plain text', () => {
+        call({ status: 'opened', details: { tool: 'exec', arguments: { command: '<img src=x onerror=alert(1)>' }, truncated: false } })
+        expect(screen.getByText(sentence(/^Tool called · exec$/))).toBeInTheDocument()
+        fireEvent.click(detailsToggle())
+        const pre = details().querySelector('pre')!
+        expect(pre.textContent).toBe('{\n  "command": "<img src=x onerror=alert(1)>"\n}')
+        expect(pre.querySelector('img')).toBeNull()
+        expect(within(details()).queryByText('Truncated')).toBeNull()
+      })
+
+      it('marks a truncated argument prefix', () => {
+        call({ status: 'opened', details: { tool: 'exec', arguments: '{"query":"xx', truncated: true } })
+        fireEvent.click(detailsToggle())
+        expect(details().querySelector('pre')!.textContent).toBe('{"query":"xx…')
+        expect(within(details()).getByText('Truncated')).toBeInTheDocument()
+      })
+
+      it('keeps the shortened reference and says the details are unavailable', () => {
+        const { container } = call({ status: 'unavailable' })
+        expect(screen.getByText(sentence(/^Tool called · q3Zr8mT0….+$/))).toBeInTheDocument()
+        fireEvent.click(detailsToggle())
+        expect(within(details()).getByText('Details unavailable')).toBeInTheDocument()
+        expect(container.querySelector('pre')).toBeNull()
+      })
     })
   })
 

@@ -91,6 +91,7 @@ export function AuditLogList({
             withDivider={i > 0}
             allowDenormalizedNames={allowDenormalizedNames}
             reason={presentation.resolveReason(item)}
+            mcpCallDetails={presentation.resolveMcpCallDetails(item)}
             icons={{
               agent: item.agentId ? presentation.resolveAgent(item.agentId) : undefined,
               entry: item.entryId ? presentation.resolveEntryIcon(item.entryId) : undefined,
