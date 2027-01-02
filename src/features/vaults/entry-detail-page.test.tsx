@@ -5,14 +5,14 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../auth'
 import { EntryDetailPage } from './entry-detail-page'
-import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, type Vault } from './types'
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT, type Vault } from './types'
 import type { CustomField } from './types'
 import { toMemberSecret } from '../../shared/crypto/entry-draft'
 import { encodeMemberSecret, listGrantableFields, projectCanonicalGrantPayloadV2, type PasskeyContentV1 } from '@palladin/crypto'
 import type { AgentFieldAccess } from '../../shared/crypto/entry-draft'
 import type { CanonicalEntryDetail } from './api/vault-api'
 import { sharingScope, sharingTestAccessToken } from './sharing/sharing-test-fixtures'
-import { PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
+import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -65,7 +65,7 @@ const {
     decryptShouldThrow: false,
     policyFields: {} as Record<string, AgentFieldAccess>,
     decryptedIconReference: undefined as string | undefined,
-    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'passkey' | 'bankAccount' | 'unsupported', icon: null },
+    memberIndex: { memberLabel: 'Stripe API Key', entryType: 'key' as 'key' | 'credential' | 'creditCard' | 'passkey' | 'bankAccount' | 'script' | 'unsupported', icon: null },
     memberEntryAvailable: true,
     repairIconCandidateCount: 0,
     wideScreen: false,
@@ -84,6 +84,12 @@ type EntryPlaintextLite =
       notes?: string
       fields?: CustomField[]
       totp?: string
+    }
+  | {
+      type: 2
+      script: string
+      interpreter: 'bash'
+      execution: { description: string; parameters: []; returnResultToAgent: boolean }
     }
   | {
       type: 3
@@ -222,6 +228,8 @@ vi.mock('sonner', () => ({
 }))
 
 // Heavy sub-components — focus the test on the form contract.
+vi.mock('./components/script-editor', () => ({ ScriptEditor: () => null }))
+vi.mock('./components/script-refs-editor', () => ({ ScriptRefsEditor: () => null }))
 vi.mock('./components/entry-icon-picker', () => ({
   EntryIconPicker: () => <div data-testid="entry-icon-picker" />,
 }))
@@ -1148,6 +1156,30 @@ describe('EntryDetailPage — DetailsTab', () => {
       iconReference: 'public-asset:11111111-1111-4111-8111-111111111111|1|https%3A%2F%2Fassets.palladin.io%2Fstripe.png',
       content: { type: ENTRY_TYPE_KEY, value: 'sk_test', url: 'https://stripe.com' },
     })
+  })
+
+  it('saves a changed Script directly, also for a Member who manages grants', async () => {
+    const user = userEvent.setup()
+    unlockedAuthStore()
+    useAuthStore.setState({ permissions: PERMISSION_GRANT_MANAGE })
+    state.decryptResult = {
+      type: ENTRY_TYPE_SCRIPT, script: 'echo one', interpreter: 'bash',
+      execution: { description: 'Deploys the app', parameters: [], returnResultToAgent: false },
+    }
+    state.memberIndex = { memberLabel: 'Deploy', entryType: 'script', icon: null }
+    useVaultMock.mockReturnValue({ isPending: false, isError: false, data: VAULT })
+    useEntryDetailMock.mockReturnValue({ isPending: false, isError: false, data: KEY_ENTRY })
+
+    await renderEditing(<EntryDetailPage vaultId="vault-1" entryId="entry-1" />, { wrapper })
+
+    const labelInput = await screen.findByLabelText(/^label$/i)
+    await user.clear(labelInput)
+    await user.type(labelInput, 'Deploy production')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => expect(updateMutateMock).toHaveBeenCalledTimes(1))
+    expect(updateMutateMock.mock.calls[0][0].draft.memberLabel).toBe('Deploy production')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('submits a trimmed label patch on Save and shows the success toast', async () => {
