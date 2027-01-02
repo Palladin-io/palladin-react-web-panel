@@ -19,6 +19,7 @@ export function mcpAccessItem(
 ): NotificationItem {
   return { ...item, type: MCP_ACCESS_PENDING, metadata: {
     ...item.metadata, ...serverMetadata(item, vaults), ...(opened?.mcpScope ? { mcpScope: mcpScopeLabel(opened.mcpScope, t) } : {}),
+    ...(opened?.reason ? { reason: opened.reason } : {}),
   } }
 }
 

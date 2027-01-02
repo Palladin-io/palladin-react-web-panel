@@ -28,13 +28,14 @@ export function showNotificationToast(
 ) {
   const { type } = payload
 
-  // agent_resolved is an invisible collapse marker; agent_approved and
-  // agent_deactivated are informational and the actor already sees an action
+  // agent_resolved is an invisible collapse marker; agent_approved,
+  // agent_deactivated and submission decisions are informational and the actor already sees an action
   // toast. None pop their own toast (the inbox + badge still update). Also
   // avoids an empty toast — none had a case, so they fell through to the empty
   // wire copy.
   if (type === 'agent_resolved' || type === 'agent_approved' || type === 'agent_deactivated'
-    || type === 'entry_share_received' || type === 'submission_resolved') return
+    || type === 'entry_share_received' || type === 'submission_resolved'
+    || type === 'submission_approved' || type === 'submission_denied') return
 
   // The "Open" action is a small icon button in the toast's top-right corner
   // (rendered as real toast content). Styling in index.css (`cv-toast-*`).

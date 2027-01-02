@@ -5,7 +5,7 @@ import {
   GRANT_DELIVERY_POLICY, listGrantableFields, grantPayloadPolicyFieldId,
   projectAgentDiscovery, type MemberSecretV1, wipeVaultSigningKey, KEY_WRAPPER_SUITE,
 } from '@palladin/crypto'
-import { normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
+import { isUngrantableEntryType, normalizeEntryType, updatedDeliveryPolicy } from '../../shared/types/entry-type'
 import { openMemberVaultKey, openVaultDiscoveryKey } from '../../shared/crypto/vault-protocol'
 import { buildGrantEnvelope, type CanonicalGrantEnvelope } from '../../shared/crypto/grant-envelope'
 import { memberKeyFor, useAuthStore } from '../auth'
@@ -156,7 +156,7 @@ export async function prepareCanonicalEntryUpdate(
     const nextRevision = (BigInt(detail.currentRevision) + 1n).toString()
     const granularGrants = grants.filter((grant) => grant.type === GRANT_TYPE_GRANULAR
       && grant.entryId === targetEntryId)
-    if (nextSecret.entryType === 'creditCard' && granularGrants.length > 0) {
+    if (isUngrantableEntryType(normalizeEntryType(nextSecret.entryType)) && granularGrants.length > 0) {
       throw new ActiveGrantRefreshRequiredError()
     }
     const scriptGrants = scriptGrantsReferencing(grants, targetEntryId)

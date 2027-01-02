@@ -67,7 +67,7 @@ async function openSubmission(item: SubmissionListItem, signal: AbortSignal): Pr
 }
 
 /**
- * Verifies and decrypts one pending submission for review. Plaintext lives
+ * Verifies and decrypts one pending or denied submission. Plaintext lives
  * only in this unlocked session's in-memory query, is dropped when the view
  * unmounts and is removed as soon as the Vault locks.
  */
@@ -77,26 +77,31 @@ export function useSubmissionReview(item: SubmissionListItem | undefined) {
   return useQuery(submissionReviewQuery(item, sessionKey, generation))
 }
 
-/**
- * Website host of each verified pending submission, for its Inbox card. Shares
- * the review query, so plaintext follows the same in-memory lifetime.
- */
+/** Website host of each verified submission, for its Inbox card. */
 export function useSubmissionSites(items: readonly SubmissionListItem[]): ReadonlyMap<string, string> {
+  return useOpenedSubmissionValues(items, ({ payload }) => asMcpSubmission(payload)?.content.server.host ?? hostOf(payload.content.url))
+}
+
+/** Entry name of each verified submission, for its Inbox card. */
+export function useSubmissionLabels(items: readonly SubmissionListItem[]): ReadonlyMap<string, string> {
+  return useOpenedSubmissionValues(items, ({ payload }) => payload.label)
+}
+
+/** Shares the review query, so plaintext follows the same in-memory lifetime. */
+function useOpenedSubmissionValues(
+  items: readonly SubmissionListItem[], select: (opened: OpenedSubmission) => string | null | undefined,
+): ReadonlyMap<string, string> {
   const sessionKey = useReviewSession()
   const generation = useAuthStore((state) => state.cryptoSessionGeneration)
   const results = useQueries({
     queries: items.map((item) => submissionReviewQuery(item, sessionKey, generation)),
   })
-  const pairs = results.flatMap((result, index) => {
-    const host = hostOf(result.data?.payload.content.url)
-    return host ? [`${items[index].submissionId} ${host}`] : []
-  })
-  const signature = pairs.join('\n')
-  // Stable identity while the hosts are unchanged, so callers can memoize on it.
-  return useMemo(
-    () => new Map(signature ? signature.split('\n').map((pair) => pair.split(' ') as [string, string]) : []),
-    [signature],
-  )
+  const signature = JSON.stringify(results.flatMap((result, index) => {
+    const value = result.data && select(result.data)
+    return value ? [[items[index].submissionId, value]] : []
+  }))
+  // Stable identity while the values are unchanged, so callers can memoize on it.
+  return useMemo(() => new Map(JSON.parse(signature) as [string, string][]), [signature])
 }
 
 export interface McpSubmissionSummary { submissionId: string; name: string; host: string; toolCount: number; suggestedVaultId?: string }
@@ -130,7 +135,7 @@ function submissionReviewQuery(item: SubmissionListItem | undefined, sessionKey:
   return {
     queryKey: [...SUBMISSION_REVIEW_QUERY_KEY, item?.submissionId, item?.approverKeyVersion, generation],
     queryFn: ({ signal }: { signal: AbortSignal }) => openSubmission(item!, signal),
-    enabled: Boolean(sessionKey && item && item.state === 'pending'),
+    enabled: Boolean(sessionKey && item && (item.state === 'pending' || item.state === 'trashed')),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,

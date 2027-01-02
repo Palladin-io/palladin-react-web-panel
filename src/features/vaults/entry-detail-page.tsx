@@ -27,7 +27,6 @@ import { useWideScreen } from '../../shared/hooks/use-wide-screen'
 import { analytics } from '../../shared/lib/analytics'
 import { PERMISSION_GRANT_MANAGE, PERMISSION_VAULT_MANAGE } from '../../shared/lib/permissions'
 import { useAuthStore } from '../auth'
-import { useAgentNames } from '../agents'
 import {
   GRANT_STATUS_ACTIVE,
   GrantAccessDialog,
@@ -42,23 +41,24 @@ import { EntrySharingTab } from './sharing/entry-sharing-tab'
 import { EntryShareAction } from './sharing/entry-share-action'
 import {
   ENTRY_ICON_COLORS,
-  extractDomain,
+  externalWebUrl,
   openExternalUrl,
 } from './components/entry-presentation'
 import { ModalShell } from '../../shared/components/modal-shell'
 import { DialogFooter } from '../../shared/components/dialog-footer'
-import { WarningZone } from '../../shared/components/warning-zone'
 import { VaultDetailHeader } from './components/vault-detail-header'
 import { VaultEntriesPanel } from './components/vault-entries-panel'
 import {
   BLOB_VERSION_V2,
   ENTRY_TYPE_CREDENTIAL,
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_MCP,
   ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
+  isUngrantableEntryType,
   SCRIPT_INTERPRETERS,
   isGenericEntryType,
   normalizeEntryType,
@@ -82,6 +82,8 @@ import {
   splitCredentialTotp,
   validateCustomFields,
 } from './entry-blob'
+import { bankAccountContent, bankAccountErrors, bankAccountForm, EMPTY_BANK_ACCOUNT, type BankAccountForm } from './bank-account'
+import { BankAccountFields } from './components/bank-account-fields'
 import { CustomFieldsEditor } from './components/custom-fields-editor'
 import { SignInMethodField } from './components/sign-in-method-field'
 import { hasRecognizedSignInMethod } from './sign-in-method'
@@ -103,9 +105,7 @@ import { EntryIdentityCard, EntryReadView } from './components/entry-read-view'
 import { PasskeyReadOnlyCard } from './components/passkey-details'
 import { discoveryAction } from './components/discovery-toggle'
 import {
-  getScriptAccessImpact,
   type CanonicalEntryDetail,
-  type ScriptAccessImpact,
 } from './api/vault-api'
 import { useCanonicalEntryDetail } from './use-entries'
 import { useUpdateCanonicalEntry } from './use-update-canonical-entry'
@@ -116,7 +116,6 @@ import {
   openCurrentMemberEntrySecret,
 } from './sync/current-member-entry-reader'
 import { useMemberSyncStore, type MemberIndexRecord } from './sync/member-sync-store'
-import { shortenKey } from '../../shared/lib/shorten-key'
 import { GlobalEntriesPanel } from './global-entries-page'
 import { McpEntryDetail } from './mcp/components/mcp-entry-detail'
 
@@ -146,8 +145,9 @@ export function EntryDetailPage({ vaultId, entryId, initialTab = 'details', from
   const navigate = useNavigate()
   const vault = useVault(vaultId)
   const memberEntry = useMemberSyncStore((store) => store.vaults.get(vaultId)?.entries.get(entryId))
-  const [activeTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
+  const [selectedTab, setActiveTab] = useState<EntryDetailTab>(initialTab)
   const entryType = normalizeEntryType(memberEntry?.payload?.entryType)
+  const activeTab = selectedTab === 'agents' && entryType === ENTRY_TYPE_BANK_ACCOUNT ? 'details' : selectedTab
   const canonicalNeeded = activeTab === 'agents' || activeTab === 'history'
   const canonical = useCanonicalEntryDetail(vaultId, entryId, canonicalNeeded)
   const [addAgentOpen, setAddAgentOpen] = useState(false)
@@ -360,14 +360,16 @@ function DetailBody({
               ? 'credit-card'
               : entry.type === ENTRY_TYPE_PASSKEY
                 ? 'passkey'
-                : 'credential',
+                : entry.type === ENTRY_TYPE_BANK_ACCOUNT
+                  ? 'bank-account'
+                  : 'credential',
         tab: next,
       })
     }
     onTabChange(next)
   }
 
-  const agentAction = entry.type === ENTRY_TYPE_CREDIT_CARD ? null : (
+  const agentAction = isUngrantableEntryType(entry.type) ? null : (
     <div className="flex items-center gap-2">
       <span className="text-meta text-[var(--cv-t3)]">
         {t('vault.entry.detail.agentsWithAccess', { count: agentCount })}
@@ -399,6 +401,7 @@ function DetailBody({
           onChange={handleTabChange}
           wide={hideHeader}
           actions={tabAction}
+          showAgents={entry.type !== ENTRY_TYPE_BANK_ACCOUNT}
         />
       </div>
       {activeTab === 'details' ? (
@@ -451,14 +454,15 @@ interface EntryDetailTabsProps {
   onChange: (next: EntryDetailTab) => void
   wide?: boolean
   actions?: ReactNode
+  showAgents: boolean
 }
 
-function EntryDetailTabs({ active, onChange, wide, actions }: EntryDetailTabsProps) {
+function EntryDetailTabs({ active, onChange, wide, actions, showAgents }: EntryDetailTabsProps) {
   const { t } = useTranslation()
   const tabs: { id: EntryDetailTab; label: string }[] = [
     { id: 'details', label: t('vault.entry.detail.detailsTab') },
     { id: 'sharing', label: t('sharing.tab') },
-    { id: 'agents', label: t('vault.entry.detail.agentsTab') },
+    ...(showAgents ? [{ id: 'agents' as const, label: t('vault.entry.detail.agentsTab') }] : []),
     { id: 'history', label: t('vault.entry.detail.historyTab') },
     { id: 'logs', label: t('vault.entry.detail.logsTab') },
   ]
@@ -554,6 +558,8 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const [expiryYear, setExpiryYear] = useState('')
   const [expiryYearError, setExpiryYearError] = useState(false)
   const [billingAddress, setBillingAddress] = useState('')
+  const [bankAccount, setBankAccount] = useState<BankAccountForm>(EMPTY_BANK_ACCOUNT)
+  const [bankAccountErrorsShown, setBankAccountErrorsShown] = useState(false)
   const [notes, setNotes] = useState('') // both types
 
   // Original plaintext for change detection / discard.
@@ -572,10 +578,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
   const [refs, setRefs] = useState<ScriptRef[]>([])
   const [scriptParameters, setScriptParameters] = useState<ScriptParameterDraft[]>([])
   const [returnResultToAgent, setReturnResultToAgent] = useState(false)
-  const [scriptImpact, setScriptImpact] = useState<ScriptAccessImpact | null>(null)
-  const [pendingScriptSave, setPendingScriptSave] = useState<EntryPlaintext | null>(null)
-  const [mutationDetail, setMutationDetail] = useState<CanonicalEntryDetail | null>(null)
-  const [scriptChangeKinds, setScriptChangeKinds] = useState<string[]>([])
 
   // Reveal toggles.
   const [showSecret, setShowSecret] = useState(false)
@@ -648,6 +650,9 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(pt.cardholderName); setCardNumber(pt.cardNumber); setCvv(pt.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(pt.expiryMonth); setExpiryYear(pt.expiryYear)
         setBillingAddress(pt.billingAddress ?? ''); setNotes(pt.notes ?? '')
+      } else if (pt.type === ENTRY_TYPE_BANK_ACCOUNT) {
+        setOriginalPlaintext(pt); setCustomFields(readCustomFields(pt))
+        setBankAccount(bankAccountForm(pt)); setNotes(pt.notes ?? '')
       } else {
         setOriginalPlaintext(pt); setNotes(pt.notes ?? '')
       }
@@ -701,7 +706,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
       returnResultToAgent,
       customFields,
       credentialTotp: totp,
-      cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress,
+      cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress, bankAccount,
     })
   }, [
     originalPlaintext,
@@ -719,7 +724,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     returnResultToAgent,
     customFields,
     credentialTotp,
-    cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress,
+    cardholderName, cardNumber, cvv, expiryMonth, expiryYear, billingAddress, bankAccount,
   ])
 
   // Merged field set for a credential (pinned 2FA + additional) — the shape
@@ -811,6 +816,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     setCvvError(false)
     setExpiryMonthError(false)
     setExpiryYearError(false)
+    setBankAccountErrorsShown(false)
     if (originalPlaintext) {
       if (originalPlaintext.type === ENTRY_TYPE_KEY) {
         setCustomFields(readCustomFields(originalPlaintext))
@@ -839,14 +845,17 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCardholderName(originalPlaintext.cardholderName); setCardNumber(originalPlaintext.cardNumber); setCvv(originalPlaintext.cvv ?? ''); setCvvShown(false)
         setExpiryMonth(originalPlaintext.expiryMonth); setExpiryYear(originalPlaintext.expiryYear)
         setBillingAddress(originalPlaintext.billingAddress ?? ''); setNotes(originalPlaintext.notes ?? '')
+      } else if (originalPlaintext.type === ENTRY_TYPE_BANK_ACCOUNT) {
+        setCustomFields(readCustomFields(originalPlaintext))
+        setBankAccount(bankAccountForm(originalPlaintext)); setNotes(originalPlaintext.notes ?? '')
       } else {
         setNotes(originalPlaintext.notes ?? '')
       }
     }
   }
 
-  const submitUpdate = (current: EntryPlaintext, detail = mutationDetail) => {
-    if (!originalSecret || !detail) return
+  const submitUpdate = (current: EntryPlaintext, detail: CanonicalEntryDetail) => {
+    if (!originalSecret) return
     const originalIcon = originalSecret.iconReference
     const iconReference = icon
       ? /^(?:website|public-asset|vault-asset):/.test(icon) ? icon : `builtin:${icon}`
@@ -897,8 +906,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
           agentVisibilityPolicy: nextPolicy,
         })
         setEditing(false)
-        setPendingScriptSave(null)
-        setScriptImpact(null)
       },
       onError: (error) => toast.error(recipientMessage(error) ?? t('vault.entry.detail.saveError')),
     })
@@ -967,6 +974,11 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         setCvvError(cvvInvalid)
         if (cardholderInvalid || cardNumberInvalid || cvvInvalid || expiryMonthInvalid || expiryYearInvalid) return
       }
+      if (entry.type === ENTRY_TYPE_BANK_ACCOUNT) {
+        const errors = bankAccountErrors(bankAccount)
+        setBankAccountErrorsShown(errors.iban || errors.bic)
+        if (errors.iban || errors.bic) return
+      }
     }
 
     const current = currentPlaintext(totp)
@@ -977,26 +989,9 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
     let detail: CanonicalEntryDetail
     try {
       detail = await loadCanonical()
-      setMutationDetail(detail)
     } catch {
       toast.error(t('vault.entry.detail.saveError'))
       return
-    }
-    if (originalPlaintext
-      && (originalPlaintext.type === ENTRY_TYPE_SCRIPT || current.type === ENTRY_TYPE_SCRIPT)
-      && (permissions & PERMISSION_GRANT_MANAGE) !== 0) {
-      try {
-        const impact = await getScriptAccessImpact(vault.id, entry.id)
-        if (impact.effectiveAgentCount > 0) {
-          setScriptChangeKinds(scriptChangeKindKeys(originalPlaintext, current))
-          setPendingScriptSave(current)
-          setScriptImpact(impact)
-          return
-        }
-      } catch {
-        toast.error(t('vault.entry.detail.saveError'))
-        return
-      }
     }
     submitUpdate(current, detail)
   }
@@ -1058,7 +1053,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                     id="entry-detail-label"
                     label={t('vault.entries.labelLabel')}
                     labelClassName="sr-only"
-                    trailingActions={policy ? [discoveryAction(
+                    trailingActions={policy && entry.type !== ENTRY_TYPE_BANK_ACCOUNT ? [discoveryAction(
                       entry.type === ENTRY_TYPE_SCRIPT || policy.discoverable,
                       isSaving || entry.type === ENTRY_TYPE_SCRIPT,
                       (active) => setPolicy({
@@ -1091,7 +1086,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 labelSuffix={entry.type === ENTRY_TYPE_SCRIPT
                   ? <>· {t('vault.entries.script.visibleInDiscovery')}</>
                   : undefined}
-                trailingActions={policy && entry.type !== ENTRY_TYPE_SCRIPT ? [discoveryAction(
+                trailingActions={policy && entry.type !== ENTRY_TYPE_SCRIPT && entry.type !== ENTRY_TYPE_BANK_ACCOUNT ? [discoveryAction(
                   policy.fields[ENTRY_FIELD.description] === 'discovery',
                   isSaving || !policy.discoverable,
                   (active) => setPolicy({
@@ -1105,7 +1100,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 onBlur={() => setDescriptionError(entry.type === ENTRY_TYPE_SCRIPT && !description.trim())}
                 placeholder={entry.type === ENTRY_TYPE_SCRIPT
                   ? t('vault.entries.script.descriptionPlaceholder')
-                  : t('vault.entries.descriptionPlaceholder')}
+                  : entry.type === ENTRY_TYPE_BANK_ACCOUNT ? undefined : t('vault.entries.descriptionPlaceholder')}
                 disabled={isSaving || !originalSecret}
                 maxLength={entry.type === ENTRY_TYPE_SCRIPT ? 4096 : 500}
                 error={descriptionError}
@@ -1154,7 +1149,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                     icon: 'open_in_new',
                     label: t('vault.entry.openInBrowser'),
                     onClick: () => openExternalUrl(url),
-                    show: !!extractDomain(url),
+                    show: externalWebUrl(url) !== null,
                   }}
                 />
                 <FeedbackSlot visible={urlError} color="red">
@@ -1298,6 +1293,9 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                 <div className="col-span-2"><FormInput id="entry-detail-billing-address" label={t('vault.entries.card.billingAddress')} value={billingAddress}
                   onChange={(e) => setBillingAddress(e.target.value)} disabled={isSaving || decrypting} /></div>
               </div>
+            ) : entry.type === ENTRY_TYPE_BANK_ACCOUNT ? (
+              <BankAccountFields idPrefix="entry-detail-bank" value={bankAccount} onChange={setBankAccount}
+                showErrors={bankAccountErrorsShown} disabled={isSaving || decrypting} />
             ) : entry.type === ENTRY_TYPE_PASSKEY ? (
               originalPlaintext?.type === ENTRY_TYPE_PASSKEY ? <PasskeyReadOnlyCard passkey={originalPlaintext.passkey} /> : null
             ) : (
@@ -1428,14 +1426,6 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
       </div>
 
       <div className="mt-3.5">{deletion}</div>
-      <ScriptAccessImpactDialog
-        open={scriptImpact !== null && pendingScriptSave !== null}
-        impact={scriptImpact}
-        changes={scriptChangeKinds}
-        isPending={isSaving}
-        onCancel={() => { setScriptImpact(null); setPendingScriptSave(null) }}
-        onConfirm={() => { if (pendingScriptSave) submitUpdate(pendingScriptSave) }}
-      />
       {discardDialog}
     </>
   )
@@ -1473,78 +1463,6 @@ function DiscardChangesDialog({ open, onKeepEditing, onDiscard }: {
 // Danger zone
 // ---------------------------------------------------------------------------
 
-function ScriptAccessImpactDialog({
-  open,
-  impact,
-  changes,
-  isPending,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean
-  impact: ScriptAccessImpact | null
-  changes: string[]
-  isPending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  const { t } = useTranslation()
-  const agents = useAgentNames(open)
-  const agentNameById = useMemo(() => new Map(
-    (agents.data ?? []).map((agent) => [agent.agentId, agent.name?.trim() || shortenKey(agent.agentId)]),
-  ), [agents.data])
-  if (!open || !impact) return null
-  return (
-    <ModalShell
-      onClose={isPending ? undefined : onCancel}
-      ariaLabel={t('vault.entries.script.impactTitle')}
-      title={t('vault.entries.script.impactTitle')}
-      width={480}
-      footer={<DialogFooter>
-        <Button variant="subtle" size="sm" onClick={onCancel} disabled={isPending} className="flex-1">
-          {t('vault.cancel')}
-        </Button>
-        <Button variant="accent" size="sm" onClick={onConfirm} disabled={isPending} className="flex-[2]">
-          {isPending ? t('vault.entry.detail.saving') : t('vault.entries.script.impactConfirm')}
-        </Button>
-      </DialogFooter>}
-    >
-      <div className="flex flex-col gap-3">
-        <WarningZone title={t('vault.entries.script.impactWarningTitle')}>
-          {t('vault.entries.script.impactWarningBody', { count: impact.effectiveAgentCount })}
-        </WarningZone>
-        <dl className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--cv-border)] p-3 text-meta">
-          <div><dt className="text-[var(--cv-t3)]">{t('vault.entries.script.impactDirect')}</dt>
-            <dd className="font-semibold text-[var(--cv-t1)]">{impact.directAgentCount}</dd></div>
-          <div><dt className="text-[var(--cv-t3)]">{t('vault.entries.script.impactFull')}</dt>
-            <dd className="font-semibold text-[var(--cv-t1)]">{impact.fullAgentCount}</dd></div>
-        </dl>
-        <div>
-          <p className="text-meta font-semibold text-[var(--cv-t1)]">
-            {t('vault.entries.script.impactAgents')}
-          </p>
-          <ul className="mt-1 space-y-1 text-meta text-[var(--cv-t2)]">
-            {impact.agentIds.map((agentId) => (
-              <li key={agentId}>{agentNameById.get(agentId) ?? shortenKey(agentId)}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <p className="text-meta font-semibold text-[var(--cv-t1)]">{t('vault.entries.script.impactChanges')}</p>
-          <ul className="mt-1 list-disc pl-5 text-meta text-[var(--cv-t2)]">
-            {changes.map((key) => <li key={key}>{t(key)}</li>)}
-          </ul>
-        </div>
-        {changes.includes('vault.entries.script.changeReferences') ? (
-          <p className="text-meta text-[var(--cv-pending)]">
-            {t('vault.entries.script.impactReferencesBody')}
-          </p>
-        ) : null}
-      </div>
-    </ModalShell>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -1570,6 +1488,7 @@ interface CurrentFormValues {
   expiryMonth: string
   expiryYear: string
   billingAddress: string
+  bankAccount: BankAccountForm
 }
 
 type CredentialPlaintext = Extract<EntryPlaintext, { type: typeof ENTRY_TYPE_CREDENTIAL }>
@@ -1631,6 +1550,9 @@ function buildCurrentPlaintext(
       ...foldFieldsPart(values.customFields),
     }
   }
+  if (entry.type === ENTRY_TYPE_BANK_ACCOUNT) {
+    return { v: BLOB_VERSION_V2, ...bankAccountContent(values.bankAccount), notes, ...foldFieldsPart(values.customFields) }
+  }
   const originalTotp = original.type === ENTRY_TYPE_CREDENTIAL ? original.totp : undefined
   const nativeTotp = !!originalTotp && parseOtpauthUri(originalTotp) !== null
   // Keep native TOTP under credential.totp so selected grants keep the same field identity.
@@ -1648,29 +1570,6 @@ function buildCurrentPlaintext(
     ...(legacyTotp ? { totp: legacyTotp } : {}),
     ...fieldsPart,
   }
-}
-
-function scriptChangeKindKeys(previous: EntryPlaintext, next: EntryPlaintext): string[] {
-  if (previous.type !== ENTRY_TYPE_SCRIPT || next.type !== ENTRY_TYPE_SCRIPT) {
-    return ['vault.entries.script.changeExecution']
-  }
-  const changes: string[] = []
-  if (previous.script !== next.script || previous.interpreter !== next.interpreter) {
-    changes.push('vault.entries.script.changeExecution')
-  }
-  if ((previous.execution?.description ?? '') !== (next.execution?.description ?? '')) {
-    changes.push('vault.entries.script.changeDescription')
-  }
-  if (JSON.stringify(previous.execution?.parameters ?? []) !== JSON.stringify(next.execution?.parameters ?? [])) {
-    changes.push('vault.entries.script.changeParameters')
-  }
-  if (JSON.stringify(previous.refs ?? []) !== JSON.stringify(next.refs ?? [])) {
-    changes.push('vault.entries.script.changeReferences')
-  }
-  if ((previous.execution?.returnResultToAgent === true) !== (next.execution?.returnResultToAgent === true)) {
-    changes.push('vault.entries.script.changeResultPolicy')
-  }
-  return changes.length > 0 ? changes : ['vault.entries.script.changeMetadata']
 }
 
 // Decrypted Member secrets carry `fields: []` and no `v`; the form omits empty fields and stamps `v`.

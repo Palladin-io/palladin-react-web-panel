@@ -17,7 +17,7 @@ describe('optional extension handoff presentation channel', () => {
     await expect(requestExtensionShareSave('status')).resolves.toBe('ready')
   })
 
-  it('asks about passkey support only for a passkey, so an older extension stays silent', async () => {
+  it('asks about support only for a passkey or bank account, so an older extension stays silent', async () => {
     const sent: unknown[] = []
     vi.spyOn(window, 'postMessage').mockImplementation((value) => {
       sent.push(value)
@@ -27,12 +27,14 @@ describe('optional extension handoff presentation channel', () => {
         data: { channel: 'palladin.entry-share.extension-save.v1', type: 'response', requestId: request.requestId, status: 'ready' },
       })))
     })
-    const snapshot = (entryType: 'passkey' | 'credential') => ({ schema: 'palladin.entry-share.v1' as const, title: 'T', entryType, fields: [] })
+    const snapshot = (entryType: 'passkey' | 'credential' | 'bankAccount') => ({ schema: 'palladin.entry-share.v1' as const, title: 'T', entryType, fields: [] })
     await requestExtensionShareSave('status', snapshot('passkey'))
     await requestExtensionShareSave('status', snapshot('credential'))
     expect(sent[0]).toMatchObject({ type: 'status', entryType: 'passkey' })
     expect(sent[1]).not.toHaveProperty('entryType')
     expect(sent[1]).not.toHaveProperty('snapshot')
+    await requestExtensionShareSave('status', snapshot('bankAccount'))
+    expect(sent[2]).toMatchObject({ type: 'status', entryType: 'bankAccount' })
   })
 
   it('waits for a waking extension worker instead of reporting it missing after 1.5 seconds', async () => {

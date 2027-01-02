@@ -41,14 +41,16 @@ export function ReadRow({ label, meta, hideLabel, actions, actionsAlign = 'start
   )
 }
 
-export function ReadValueRow({ label, value, copyLabel, multiline }: {
+export function ReadValueRow({ label, value, copyValue, copyLabel, multiline }: {
   label: string
   value: string
+  /** What the copy button puts on the clipboard when it differs from the shown value. */
+  copyValue?: string
   copyLabel?: string
   multiline?: boolean
 }) {
   return (
-    <ReadRow label={label} actions={<CopyButton value={value} label={copyLabel} />}>
+    <ReadRow label={label} actions={<CopyButton value={copyValue ?? value} label={copyLabel} />}>
       <span className={multiline ? 'whitespace-pre-wrap break-words' : 'block truncate'} title={multiline ? undefined : value}>
         {value}
       </span>

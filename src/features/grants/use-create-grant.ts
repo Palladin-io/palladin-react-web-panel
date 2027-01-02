@@ -35,7 +35,7 @@ import {
 import { MissingGrantMaterialError, VaultLockedError } from './use-approve-grant'
 import { GRANT_MUTATION_INVALIDATION_KEYS } from './query-keys'
 import { buildCompleteScriptExecutionPackage } from '../vaults/script-execution-package'
-import { ENTRY_TYPE_CREDIT_CARD, normalizeEntryType } from '../../shared/types/entry-type'
+import { isUngrantableEntryType, normalizeEntryType } from '../../shared/types/entry-type'
 import { releaseKey } from '../../shared/crypto/key-lifetime'
 
 export interface CreateGrantInput {
@@ -171,7 +171,7 @@ export function useCreateGrant() {
           organizationId: detail.organizationId, vaultId, entryId: granularEntryId,
           revision: detail.currentRevision,
         })
-        if (normalizeEntryType(memberSecret.entryType) === ENTRY_TYPE_CREDIT_CARD) {
+        if (isUngrantableEntryType(normalizeEntryType(memberSecret.entryType))) {
           throw new MissingGrantMaterialError()
         }
         const approvedMethods = requestedMethods

@@ -12,7 +12,8 @@ const getAgent = vi.hoisted(() => vi.fn())
 const createGrantMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Link: ({ children, to, params }: { children: React.ReactNode; to: string; params?: { agentId?: string } }) =>
+    <span data-to={to.replace('$agentId', params?.agentId ?? '')}>{children}</span>,
 }))
 vi.mock('../../auth', () => ({
   useAuthStore: (selector: (state: { permissions: number }) => unknown) => selector(authState),
@@ -101,6 +102,12 @@ describe('OrgGrantsPanel footer actions', () => {
     expect(mockOrgGrants).toHaveBeenCalledWith({ vaultId: 'vault-1' }, false)
   })
 
+  it('opens the Agent from its name and shows no grant ID', () => {
+    const { container } = render(<OrgGrantsPanel bare />)
+    expect(screen.getByText('Deploy Agent')).toHaveAttribute('data-to', '/agents/agent-1')
+    expect(container.innerHTML).not.toContain('grant-1')
+  })
+
   it('selects and scrolls to the grant opened from an Inbox deep link', () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
@@ -146,6 +153,35 @@ describe('OrgGrantsPanel footer actions', () => {
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
       time.focus()
       expect(await screen.findByRole('tooltip')).toHaveTextContent(formatGrantDate(expiredGrant.createdAt))
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('keeps an active MCP grant at four detail rows and shows its expiry on the status chip', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-06-30T00:30:00Z'))
+    try {
+      mockOrgGrants.mockReturnValue({
+        data: { items: [{
+          ...expiredGrant, type: 'mcpAccess', status: 'active', mcpScopeKind: 'readOnly', canRevoke: true, canGrantAgain: false,
+        }], nextCursor: null },
+        isPending: false, isError: false, refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useOrgGrants>)
+      const user = userEvent.setup()
+      render(<OrgGrantsPanel vaultId="vault-1" />)
+      expect(screen.getByText('Read only')).toBeInTheDocument()
+      expect(screen.queryByText('Access', { exact: true })).not.toBeInTheDocument()
+      expect(screen.queryByText('Expires in 23h')).not.toBeInTheDocument()
+
+      const expiry = `Expires in 23h · ${formatGrantDate(expiredGrant.expiresAt)}`
+      const chip = screen.getByText('Active')
+      expect(chip).toHaveAccessibleDescription(expiry)
+      await user.hover(chip)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(expiry)
+      await user.unhover(chip)
+      expect(chip).toHaveAttribute('tabindex', '0')
+      chip.focus()
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(expiry)
     } finally {
       now.mockRestore()
     }

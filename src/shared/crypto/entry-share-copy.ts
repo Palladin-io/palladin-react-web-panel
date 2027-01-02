@@ -10,7 +10,7 @@ import type { CustomField, EntryPlaintext } from '../../features/vaults/types'
 const requiredFields = {
   key: [], credential: [], passkey: [], script: ['script.interpreter'],
   creditCard: ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'],
-  bankAccount: [],
+  bankAccount: [], // the snapshot parser already requires a valid IBAN
 } as const
 
 export const entryShareCopyFormSchema = z.strictObject({
@@ -35,7 +35,6 @@ export function missingEntryShareCopyFields(snapshot: EntryShareSnapshot): strin
 export function entryShareCopySecret(snapshot: EntryShareSnapshot, form: EntryShareCopyForm): MemberSecretV1 {
   try {
     const source = parseEntryShareSnapshot(snapshot)
-    if (source.entryType === 'bankAccount') throw new Error()
     const choices = entryShareCopyFormSchema.parse(form)
     const missing = new Set(missingEntryShareCopyFields(source))
     if (Object.keys(choices.additions).some((id) => !missing.has(id))) throw new Error()
@@ -64,6 +63,9 @@ export function entryShareCopySecret(snapshot: EntryShareSnapshot, form: EntrySh
     // toMemberSecret writes notes and custom fields from `common`.
     else if (source.entryType === 'passkey') payload = { ...common, type: 4,
       passkey: { ...passkeyFromEntryShare(source), notes: null, customFields: [] } }
+    else if (source.entryType === 'bankAccount') payload = { ...common, type: 7,
+      iban: get('bankAccount.iban') ?? '', accountHolder: get('bankAccount.accountHolder'),
+      bankName: get('bankAccount.bankName'), bic: get('bankAccount.bic') }
     else payload = { ...common, type: 2, script: get('script.source') ?? '', refs: [],
       interpreter: z.enum(['bash', 'sh', 'node', 'python']).parse(get('script.interpreter')) }
     const secret = toMemberSecret({ label: choices.title, agentLabel: choices.title, description: get('description'),

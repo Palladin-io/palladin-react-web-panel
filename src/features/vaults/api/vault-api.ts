@@ -293,19 +293,6 @@ export async function updateCanonicalEntry(
     .json<{ currentRevision: string }>()
 }
 
-export interface ScriptAccessImpact {
-  effectiveAgentCount: number
-  directAgentCount: number
-  fullAgentCount: number
-  hasOverlappingCoverage: boolean
-  agentIds: string[]
-}
-
-export function getScriptAccessImpact(vaultId: string, scriptEntryId: string): Promise<ScriptAccessImpact> {
-  return api.get(`api/vaults/${vaultId}/scripts/${scriptEntryId}/access-impact`)
-    .json<ScriptAccessImpact>()
-}
-
 export async function restoreCanonicalEntry(
   vaultId: string,
   entryId: string,

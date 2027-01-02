@@ -8,7 +8,7 @@ import { openMemberVaultKey } from '../../../shared/crypto/vault-protocol'
 import {
   reencryptEntryHead, rotationTrialOpen, type RotationEntryHead, type RotationKeyring, type RotationPlan,
 } from '../../../shared/crypto/vault-rotation'
-import { memberVault, passkeySecret } from '../vault-test-fixtures'
+import { bankAccountSecret, memberVault, passkeySecret } from '../vault-test-fixtures'
 
 const scope = {
   organizationId: '11111111-1111-4111-8111-111111111111',
@@ -117,6 +117,7 @@ describe('reencryptEntryHead', () => {
     ['an ES256 passkey', () => passkeySecret(-7), 'passkey'],
     ['an ML-DSA-65 passkey', () => passkeySecret(-49), 'passkey'],
     ['an MCP server', () => mcpSecret, 'mcp'],
+    ['a bank account', bankAccountSecret, 'bankAccount'],
   ] as const)('keeps the keys and every field of %s', async (_name, makeSecret, entryType) => {
     const secret = makeSecret()
     const sealed = await sealCurrentCanonicalEntry({
@@ -124,7 +125,7 @@ describe('reencryptEntryHead', () => {
     }, secret, current.vaultKey, current.vdk, 5)
     const rotated = await reencryptEntryHead(keyring, plan, {
       entryId, currentRevision: '7', currentKeyVersion: 3, memberIndex: sealed.memberIndex, memberSecret: sealed.memberSecret,
-    }, sealed.entryKey, { sourceRevision: '7', envelope: sealed.agentDiscovery! })
+    }, sealed.entryKey, sealed.agentDiscovery ? { sourceRevision: '7', envelope: sealed.agentDiscovery } : null)
 
     expect(rotated.memberSecret.descriptor.binding.operation).toBe(5)
     await expect(openCurrentMemberSecret(rotated.entryKey, rotated.memberSecret, target.vaultKey, expected))

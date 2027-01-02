@@ -36,7 +36,7 @@ vi.mock('../grants', async (importOriginal) => ({
 }))
 
 import { act } from '@testing-library/react'
-import { useApproveSubmission, useDenySubmission, useExistingAgentAccess, useRestoreSubmission, useSubmissionReview, useSubmissions } from './use-submissions'
+import { useApproveSubmission, useDenySubmission, useExistingAgentAccess, useRestoreSubmission, useSubmissionLabels, useSubmissionReview, useSubmissions, useSubmissionSites } from './use-submissions'
 import { memberKeyPair, signingKeyHandle } from '../../test/test-keys'
 
 const AGENT = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b'
@@ -72,13 +72,41 @@ describe('useSubmissionReview', () => {
     expect(() => keys.signingSecret.kind).toThrow()
   })
 
-  it('does not open anything while locked or for a trashed submission', async () => {
+  it('does not open anything while locked or for an approved submission', async () => {
     mocks.auth.privateKey = null
     renderHook(() => useSubmissionReview(item), { wrapper })
     mocks.auth.privateKey = new Uint8Array(32)
-    renderHook(() => useSubmissionReview({ ...item, state: 'trashed' }), { wrapper })
+    renderHook(() => useSubmissionReview({ ...item, state: 'approved' }), { wrapper })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(mocks.getSubmission).not.toHaveBeenCalled()
+  })
+})
+
+describe('Inbox card values', () => {
+  const open = async (payload: object) => {
+    const keys = { keyVersion: 1, messagePrivateKey: (await memberKeyPair()).privateKey, signingSecret: await signingKeyHandle() }
+    mocks.loadOwnApproverKeys.mockResolvedValue({ keys, authority: { organizationId: 'org' } })
+    mocks.getSubmission.mockResolvedValue({ submission: {}, agentSigningKey: SIGNING_KEY })
+    mocks.openSubmissionAsApprover.mockResolvedValue(payload)
+    const items = [{ ...item, state: 'trashed' }]
+    return renderHook(() => ({ sites: useSubmissionSites(items), labels: useSubmissionLabels(items) }), { wrapper })
+  }
+
+  it.each([
+    ['https://GitHub.com/login', 'github.com'],
+    ['ssh://root@build.example.com:22', 'build.example.com'],
+    ['db.example.com:5432', 'db.example.com'],
+    ['10.0.0.5', '10.0.0.5'],
+  ])('reads the name and host of a denied v4 submission with the address %s', async (url, host) => {
+    const { result } = await open({ schema: 'palladin.agent-submission-payload.v4', identity: { entryType: 1 }, label: 'Build host', content: { url } })
+    await waitFor(() => expect(result.current.labels.get(item.submissionId)).toBe('Build host'))
+    expect(result.current.sites.get(item.submissionId)).toBe(host)
+  })
+
+  it('shows no value when the payload cannot be opened', async () => {
+    const { result } = await open(Promise.reject(new Error('unsupported-version')))
+    await waitFor(() => expect(mocks.openSubmissionAsApprover).toHaveBeenCalled())
+    expect(result.current.labels.size + result.current.sites.size).toBe(0)
   })
 })
 

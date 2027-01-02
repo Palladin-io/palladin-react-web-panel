@@ -34,7 +34,7 @@ function payload(type: string, data: Record<string, string> = {}): NotificationP
 
 describe('useNotificationInvalidation', () => {
   it('refreshes the submission lists and the Inbox counters for submission events', () => {
-    for (const type of ['submission_pending', 'submission_resolved']) {
+    for (const type of ['submission_pending', 'submission_resolved', 'submission_approved', 'submission_denied']) {
       const { invalidate, invalidateSpy } = setup()
       invalidate(payload(type, { submissionId: '0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d' }))
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['submissions'] })

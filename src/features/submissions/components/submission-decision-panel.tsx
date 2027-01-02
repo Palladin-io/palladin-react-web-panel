@@ -19,6 +19,7 @@ import { SkeletonBlock } from '../../../shared/components/skeleton-block'
 import { WarningZone } from '../../../shared/components/warning-zone'
 import {
   AgentSubmissionCryptoError,
+  isAdditiveSubmission,
   submissionEntryTypeName,
   submissionCanCreateEntry,
   type AgentSubmissionPayload,
@@ -435,7 +436,7 @@ function SubmissionReviewForm({ item, opened, onClose }: {
           <p className="text-meta text-[var(--cv-t3)]" role="status">{t('submissions.decision.vaultManageRequired')}</p>
         )}
 
-        {target.kind === 'update' && (payload.schema !== 'palladin.agent-submission-payload.v2' || content.password !== undefined) && (
+        {target.kind === 'update' && (!isAdditiveSubmission(payload) || content.password !== undefined) && (
           <InfoZone title={t('submissions.review.updateWarningTitle')}>
             {t('submissions.review.updateWarning')}
           </InfoZone>

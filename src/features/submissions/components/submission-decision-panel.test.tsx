@@ -420,10 +420,13 @@ describe('SubmissionReviewDialog — unavailable review', () => {
   })
 })
 
-it('reviews every v2 proposed field and waits for explicit approval', async () => {
+it.each([
+  ['v2', 'https://example.invalid/captured'],
+  ['v4', 'ssh://build.example.invalid:22'],
+])('reviews every %s proposed field and waits for explicit approval', async (version, url) => {
   const data = opened('update')
-  const proposed = { ...data, payload: { ...data.payload, schema: 'palladin.agent-submission-payload.v2', description: 'Captured purpose', content: {
-    username: 'second-user', password: SECRET, notes: 'review notes', url: 'https://example.invalid/captured',
+  const proposed = { ...data, payload: { ...data.payload, schema: `palladin.agent-submission-payload.${version}`, description: 'Captured purpose', content: {
+    username: 'second-user', password: SECRET, notes: 'review notes', url,
     customFields: [
       { id: `custom:${AGENT}`, label: 'Public detail', type: 'text', value: 'public fixture' },
       { id: `custom:${VAULT}`, label: 'Recovery lines', type: 'multiline', value: 'line one\nline two' },
@@ -432,9 +435,10 @@ it('reviews every v2 proposed field and waits for explicit approval', async () =
     ],
   } } }
   renderPanel('update', vi.fn(), proposed)
-  for (const value of ['Captured purpose', 'second-user', 'review notes', 'https://example.invalid/captured']) {
+  for (const value of ['Captured purpose', 'second-user', 'review notes', url]) {
     expect(screen.getByText(value)).toBeVisible()
   }
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
   for (const value of ['public fixture', 'fixture-token', 'JBSWY3DPEHPK3PXP', 'SHA256', '8', '60', 'Fixture issuer', 'Fixture account']) {
     expect(screen.getByDisplayValue(value)).toBeInTheDocument()
   }
@@ -444,9 +448,9 @@ it('reviews every v2 proposed field and waits for explicit approval', async () =
   await clickApproveWhenReady()
   expect(mocks.approveMutate).toHaveBeenCalledWith(expect.objectContaining({ payload: proposed.payload }), expect.any(Object))
 })
-it('does not describe a sparse metadata update as a changed password', async () => {
+it.each(['v2', 'v4'])('does not describe a sparse %s metadata update as a changed password', async (version) => {
   const data = opened('update')
-  renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, schema: 'palladin.agent-submission-payload.v2', description: '', content: { notes: '' } } })
+  renderPanel('update', vi.fn(), { ...data, payload: { ...data.payload, schema: `palladin.agent-submission-payload.${version}`, description: '', content: { notes: '' } } })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
   expect(screen.queryByText('Password probably already changed')).not.toBeInTheDocument()
   expect(screen.getByText('Description')).toBeInTheDocument()

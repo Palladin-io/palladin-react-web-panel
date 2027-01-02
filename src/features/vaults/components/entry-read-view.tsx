@@ -16,6 +16,7 @@ import { useMemberSyncStore } from '../sync/member-sync-store'
 import { readCustomFields } from '../entry-blob'
 import { readSignInMethods } from '../sign-in-method'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -28,10 +29,11 @@ import {
   type TotpParams,
 } from '../types'
 import { EntryIcon } from './entry-icon'
-import { ENTRY_TYPE_LABEL_KEYS, extractDomain, openExternalUrl } from './entry-presentation'
+import { ENTRY_TYPE_LABEL_KEYS, externalWebUrl, openExternalUrl } from './entry-presentation'
 import { PasskeyDetails } from './passkey-details'
 import { ScriptEditor } from './script-editor'
 import { SectionHeader } from './section-header'
+import { formatIban } from '../../../shared/lib/iban'
 import { useTotp } from '../../../shared/hooks/use-totp'
 import { parseOtpauthUri } from '@palladin/crypto'
 
@@ -101,7 +103,7 @@ export function EntryReadView({
   return (
     <div className="ph-no-capture flex flex-col gap-3.5">
       <EntryIdentityCard label={secret.memberLabel} vaultName={vaultName} entryType={entryType} icon={icon} color={color}>
-        {extractDomain(url) ? (
+        {externalWebUrl(url) ? (
           <Button variant="subtle" size="sm" icon="open_in_new" onClick={() => openExternalUrl(url)}>
             {t('vault.entry.detail.openWebsite')}
           </Button>
@@ -161,6 +163,15 @@ export function EntryReadView({
             {content.billingAddress ? (
               <ValueRow label={t('vault.entry.detail.billingAddress')} value={content.billingAddress} multiline />
             ) : null}
+          </>
+        ) : null}
+        {content.type === ENTRY_TYPE_BANK_ACCOUNT ? (
+          <>
+            <ValueRow label={t('vault.entries.bank.iban')} value={formatIban(content.iban)} copyValue={content.iban}
+              copyLabel={t('vault.entry.copyIban')} multiline />
+            {content.accountHolder ? <ValueRow label={t('vault.entries.bank.accountHolder')} value={content.accountHolder} /> : null}
+            {content.bankName ? <ValueRow label={t('vault.entries.bank.bankName')} value={content.bankName} /> : null}
+            {content.bic ? <ValueRow label={t('vault.entries.bank.bic')} value={content.bic} /> : null}
           </>
         ) : null}
         {content.type === ENTRY_TYPE_SCRIPT ? (

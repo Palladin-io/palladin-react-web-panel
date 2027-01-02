@@ -1,5 +1,5 @@
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -9,7 +9,7 @@ import { Icon } from '../../../shared/components/icon'
 import { SearchBar } from '../../../shared/components/search-bar'
 import { Tooltip } from '../../../shared/components/tooltip'
 import { TypeFilterDropdown } from '../../../shared/components/type-filter-dropdown'
-import { SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
+import { NAME_LINK_CLASSES, SELECTED_NAVIGATION_CARD_CLASSES } from '../../../shared/lib/styles'
 import { useAuthStore } from '../../auth'
 import { canUseAgents, PERMISSION_GRANT_MANAGE } from '../../../shared/lib/permissions'
 import { getAgent } from '../../agents'
@@ -451,6 +451,10 @@ function OrgGrantRow({
   const actor = grantActorName(grant) ?? t('grants.org.actorSystem')
   const reason = contextualReason(grant, t, accessReason)
   const activeCoveringGrantId = grant.activeCoveringGrantIds[0]
+  const accessTooltip = mcpScopeText && grant.status === GRANT_STATUS_ACTIVE
+    ? [accessLimitText(grant, t), grant.expiresAt ? formatGrantDate(grant.expiresAt) : null].filter(Boolean).join(' · ')
+    : ''
+  const accessTooltipId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -472,16 +476,20 @@ function OrgGrantRow({
         />
         <p
           className="min-w-0 flex-1 truncate text-heading-sm font-semibold text-[var(--cv-t1)]"
-          title={`${t('grants.pending.grantIdLabel')}: ${grant.id}`}
+          title={agentName}
         >
-          {agentName}
+          {agentId ? <Link to="/agents/$agentId" params={{ agentId }} className={NAME_LINK_CLASSES}>{agentName}</Link> : agentName}
         </p>
         {mcpScopeText ? (
           <Tooltip always content={mcpScope?.scope.kind === 'selected' ? mcpScope.scope.tools.join(', ') : ''} className="flex shrink-0">
             <MetadataBadge>{isReadWrite && entryId ? <ReadWriteLabel vaultId={grant.vaultId} entryId={entryId} /> : mcpScopeText}</MetadataBadge>
           </Tooltip>
         ) : null}
-        <MetadataBadge color={presentation.color}>{t(presentation.labelKey)}</MetadataBadge>
+        <Tooltip always content={accessTooltip} className="flex shrink-0">
+          <MetadataBadge color={presentation.color} tabIndex={accessTooltip ? 0 : undefined}
+            aria-describedby={accessTooltip ? accessTooltipId : undefined}>{t(presentation.labelKey)}</MetadataBadge>
+        </Tooltip>
+        {accessTooltip ? <span id={accessTooltipId} hidden>{accessTooltip}</span> : null}
       </div>
 
       {/* Detail rows — ALWAYS exactly 4 (Entry / By / Created / contextual
@@ -495,8 +503,7 @@ function OrgGrantRow({
             <Link
               to="/vaults/$vaultId"
               params={{ vaultId: grant.vaultId }}
-              className="font-medium text-[var(--cv-t1)] underline-offset-2
-                transition-colors hover:text-[var(--cv-primary)] hover:underline"
+              className={`font-medium ${NAME_LINK_CLASSES}`}
             >
               {vaultName}
             </Link>
@@ -510,8 +517,7 @@ function OrgGrantRow({
               <Link
                 to="/vaults/$vaultId/entries/$entryId"
                 params={{ vaultId: grant.vaultId, entryId: grant.entryId }}
-                className="font-medium text-[var(--cv-t1)] underline-offset-2
-                  transition-colors hover:text-[var(--cv-primary)] hover:underline"
+                className={`font-medium ${NAME_LINK_CLASSES}`}
               >
                 {entryLabel}
               </Link>
@@ -529,11 +535,6 @@ function OrgGrantRow({
         <Row label={t('grants.org.rowCreated')} tooltip={formatGrantDate(grant.createdAt)} alwaysShowTooltip>
           <time dateTime={grant.createdAt} tabIndex={0}>{formatRelativeTime(grant.createdAt, t)}</time>
         </Row>
-        {mcpScopeText && grant.status === GRANT_STATUS_ACTIVE ? (
-          <Row label={t('grants.org.rowAccess')} tooltip={grant.expiresAt ? formatGrantDate(grant.expiresAt) : undefined} alwaysShowTooltip>
-            {accessLimitText(grant, t)}
-          </Row>
-        ) : null}
         <Row label={reason.label} tooltip={reason.text}>
           {reason.text}
         </Row>
