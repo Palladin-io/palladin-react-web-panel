@@ -159,6 +159,11 @@ export function isTotpField(
     && optionalText(value.account)
 }
 
+// Unknown or empty TOTP payloads fall back to a concealed value instead of a fake code.
+export function isRenderableTotp(field: CustomField): field is CustomField & { value: TotpParams } {
+  return isTotpField(field) && field.value.secret.length > 0
+}
+
 /** Interpreters an agent may run a SCRIPT entry under (validated, never arbitrary). */
 export const SCRIPT_INTERPRETERS = ['bash', 'sh', 'node', 'python'] as const
 export type ScriptInterpreter = (typeof SCRIPT_INTERPRETERS)[number]

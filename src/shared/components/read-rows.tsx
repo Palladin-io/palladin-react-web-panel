@@ -85,7 +85,7 @@ export function ReadSecretRow({ label, value, copyValue, copyLabel, monospace, d
       </button>
       <CopyButton value={copyValue ?? value} label={copyLabel} secret />
     </>}>
-      <span className={`block break-all ${monospace || !shown ? 'font-mono tracking-wide' : ''}`}>{text}</span>
+      <span className={`block whitespace-pre-wrap break-all ${monospace || !shown ? 'font-mono tracking-wide' : ''}`}>{text}</span>
     </ReadRow>
   )
 }
