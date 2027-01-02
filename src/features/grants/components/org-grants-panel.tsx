@@ -1,3 +1,4 @@
+import { signingUpgradeErrorKey } from '../../vaults/signing-key-migration/vault-signing-key-migration'
 import { MetadataBadge } from '../../../shared/components/metadata-badge'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -255,9 +256,9 @@ export function OrgGrantsPanel({
           toast.success(t('grants.regrant.success'))
           setRegrantTarget(null)
         },
-        onError: () => {
+        onError: (error) => {
           setIsResolvingRegrantRecipient(false)
-          toast.error(t('grants.regrant.error'))
+          toast.error(t(signingUpgradeErrorKey(error) ?? 'grants.regrant.error'))
         },
       },
     )

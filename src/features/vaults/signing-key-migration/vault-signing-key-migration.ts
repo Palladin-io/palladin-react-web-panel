@@ -3,6 +3,7 @@ import {
   verifyAgentWrappedVaultKey, type AgentWrappedVaultKeyContract, resignAgentDiscoveryMaterial,
   generateHybridVaultSigningKey, isHybridVaultSigningKey, openVaultSigningKey, sealVaultDerivedKey, signVaultSigningKeyContinuity,
   vaultSigningPublication, vaultSigningPublicKeyContract, wipeVaultSigningKey, type VaultSigningKey,
+  fromBase64, recipientFingerprint, RECIPIENT_KEY_KIND, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, verifyProducerSignature,
 } from '@palladin/crypto'
 import { releaseKey } from '../../../shared/crypto/key-lifetime'
 import { unlockSessionSignal } from '../../auth'
@@ -30,6 +31,21 @@ export class ScriptAgentKeyUpgradeRequiredError extends Error {
     super('A Script grant Agent must publish an active-suite key before the Vault signing key can be upgraded')
     this.name = 'ScriptAgentKeyUpgradeRequiredError'
   }
+}
+
+/** A stored Script package is not signed for its grant and the Agent's current key, so nothing may be sealed from it. */
+export class UnverifiedScriptGrantError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Script package does not match its grant', options)
+    this.name = 'UnverifiedScriptGrantError'
+  }
+}
+
+/** The message for a Vault whose signing key cannot be upgraded yet, or null for any other error. */
+export function signingUpgradeErrorKey(error: unknown): string | null {
+  if (error instanceof ScriptAgentKeyUpgradeRequiredError) return 'grants.vaultSigningUpgrade.agentUpdateRequired'
+  if (error instanceof UnverifiedScriptGrantError) return 'grants.vaultSigningUpgrade.scriptGrantUnverified'
+  return null
 }
 
 function currentSigningPublication(vault: EncryptedVaultDetail) {
@@ -96,6 +112,33 @@ async function resignFullGrant(
   // Only a wrapper this Vault's current key signed is carried over to the new key.
   await verifyAgentWrappedVaultKey(current.publication, grant.agentWrappedVaultKey)
   return signAgentWrappedVaultKey(grant.agentWrappedVaultKey.wrappedVaultKey, next)
+}
+
+/**
+ * The Vault's current signing key is the authority for who may receive a Script: rebuilding seals decrypted Entries to
+ * `grant.publicKey`, so a grant or recipient key that only the server names must never reach it.
+ */
+async function assertSignedScriptGrant(
+  vault: EncryptedVaultDetail,
+  current: VaultSigningKey,
+  grant: VaultSigningKeyMigrationSource['scriptExecutionGrants'][number],
+): Promise<void> {
+  const stored = grant.scriptExecutionPackage
+  try {
+    await verifyProducerSignature(current.publication, SCRIPT_EXECUTION_PACKAGE_SIGNATURE_DOMAIN, stored)
+  } catch (error) {
+    throw new UnverifiedScriptGrantError({ cause: error })
+  }
+  if (stored.organizationId !== vault.organizationId
+    || stored.vaultId !== vault.id
+    || stored.grantId !== grant.grantId
+    || stored.agentId !== grant.agentId
+    || stored.recipientAgentKeyVersion !== grant.recipientKeyVersion
+    || stored.recipientAgentKeyFingerprint !== recipientFingerprint({
+      keySuiteId: grant.keySuiteId, keyKind: RECIPIENT_KEY_KIND.agentEncryption, publicKey: fromBase64(grant.publicKey),
+    })) {
+    throw new UnverifiedScriptGrantError()
+  }
 }
 
 function sameScopes(
@@ -170,6 +213,7 @@ export async function buildVaultSigningKeyMigration(
 
     const scriptExecutionPackages: VaultSigningKeyMigrationRequest['scriptExecutionPackages'] = []
     for (const grant of source.scriptExecutionGrants) {
+      await assertSignedScriptGrant(vault, current, grant)
       const previous = grant.scriptExecutionPackage
       const scriptExecutionPackage = await buildCompleteScriptExecutionPackage({
         organizationId: vault.organizationId,

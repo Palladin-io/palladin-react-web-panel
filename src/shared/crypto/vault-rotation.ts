@@ -12,6 +12,7 @@ import {
   type VaultPublicKeyContract, type VaultSigningKey, type VaultSigningPublicKeyContract,
 } from '@palladin/crypto'
 import { randomUuid } from './random-uuid'
+import { openMemberVaultKey } from './vault-protocol'
 
 /** Organization and Vault from the authenticated session and the user's selection, never from an envelope. */
 export interface RotationScope {
@@ -124,7 +125,7 @@ export async function openCurrentRotationKeys(
   let vdk: SecretKeyHandle | undefined
   let agentMessagePrivateKey: SecretKeyHandle | undefined
   try {
-    vaultKey = await openMemberVaultKeyHandle(material.memberVaultKey, memberKey)
+    vaultKey = await openMemberVaultKey(material.memberVaultKey, memberKey)
     vdk = openVaultDerivedKey(material.discoveryKey, vaultKey, { ...scope, keyVersion: baseEpoch.vdkVersion }, 'vault-discovery-key')
     agentMessagePrivateKey = openVaultAgentMessagePrivateKeyHandle(
       privateKeyEnvelope(material.vaultPrivateKeys, ENVELOPE_PURPOSE.agentMessagePrivateByVk, baseEpoch.agentMessageKeyVersion),
@@ -663,7 +664,7 @@ export async function checkCommittedRotation(
   // The prepared wrapper was opened and matched to the target key before commit.
   bound(vault.memberVaultKey.wrappedVaultKey.encodedSealedKeyPackage === preparedMemberVaultKey.wrappedVaultKey.encodedSealedKeyPackage,
     'Committed Member Vault key is not the one this client prepared')
-  const vaultKey = await openMemberVaultKeyHandle(vault.memberVaultKey, memberKey)
+  const vaultKey = await openMemberVaultKey(vault.memberVaultKey, memberKey)
   try {
     await openMemberVaultMetadata(vault, vaultKey)
     if (entry) {

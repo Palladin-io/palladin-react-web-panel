@@ -1,3 +1,4 @@
+import { signingUpgradeErrorKey } from './signing-key-migration/vault-signing-key-migration'
 import { DETAIL_SURFACE_CLASSES } from '../../shared/lib/styles'
 import { useMcpRecipientMessage } from './mcp/use-mcp-recipient-message'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -907,7 +908,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
         })
         setEditing(false)
       },
-      onError: (error) => toast.error(recipientMessage(error) ?? t('vault.entry.detail.saveError')),
+      onError: (error) => toast.error(recipientMessage(error) ?? t(signingUpgradeErrorKey(error) ?? 'vault.entry.detail.saveError')),
     })
   }
 

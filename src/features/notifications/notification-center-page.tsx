@@ -1,3 +1,4 @@
+import { signingUpgradeErrorKey } from "../vaults/signing-key-migration/vault-signing-key-migration";
 import { MetadataBadge } from '../../shared/components/metadata-badge'
 import { useOrganizationMemberDirectory } from "../../shared/hooks/use-organization-member-directory";
 import { organizationIdFromAccessToken } from "../../shared/lib/organization-scope";
@@ -502,7 +503,7 @@ export function NotificationCenterPage({
             t(
               error instanceof StaleGrantReviewError
                 ? "grants.approve.staleReview"
-                : "grants.approve.error",
+                : signingUpgradeErrorKey(error) ?? "grants.approve.error",
             ),
           ),
       },

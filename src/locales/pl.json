@@ -1402,6 +1402,7 @@
   "grants.create.success": "Dostęp przyznany",
   "grants.create.error": "Nie udało się przyznać dostępu",
   "grants.vaultSigningUpgrade.agentUpdateRequired": "Agent z dostępem do skryptu w tym sejfie musi zaktualizować Palladin i połączyć się ponownie, zanim sejf zostanie zaktualizowany",
+  "grants.vaultSigningUpgrade.scriptGrantUnverified": "Dostęp do skryptu w tym sejfie nadano dla wcześniejszego klucza agenta albo nie można go zweryfikować. Cofnij ten dostęp i spróbuj ponownie.",
   "grants.create.subjectRequired": "Wybierz komu lub czemu przyznać",
   "grants.create.waitForVaultSync": "Poczekaj na zakończenie synchronizacji sejfu przed przyznaniem dostępu.",
   "grants.create.fullTrustTitle": "Pełne zaufanie do sejfu",

@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import {
   createVaultProtocolPayload, defaultCredentialAgentFieldAccess, generateRecipientKeyPairHandle, openEntryKey,
   openCurrentMemberSecret, openHistoricalMemberSecret, openMemberVaultKeyHandle, resealCurrentCanonicalEntry, openVaultDerivedKey, sealCurrentCanonicalEntry, toBase64,
@@ -211,6 +213,8 @@ function preparedList<K extends keyof RotationBatch>(world: Fixture, key: K): No
 describe('rotateVault', () => {
   let world: Fixture
   beforeEach(async () => {
+    // Every test creates the same Vault ID anew at its first key epoch.
+    globalThis.indexedDB = new IDBFactory()
     vi.clearAllMocks()
     world = await backend()
   })

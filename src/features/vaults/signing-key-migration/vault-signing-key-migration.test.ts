@@ -7,7 +7,7 @@ import {
   ENVELOPE_PURPOSE, AGENT_WRAPPED_VAULT_KEY_SIGNATURE_DOMAIN, KEY_WRAPPER_PURPOSE,
   RECIPIENT_KEY_KIND, wrapKeyForRecipient, type AgentWrappedVaultKeyContract,
   vaultSigningPublication, verifyProducerSignature, type CanonicalJson, agentWrappedVdkDigest,
-  DiscoveryResignRefusedError,
+  DiscoveryResignRefusedError, buildCanonicalScriptExecutionManifest, sealCanonicalScriptExecutionPackage, type MemberSecretV1,
 } from '@palladin/crypto'
 import { HTTPError } from 'ky'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,10 +29,12 @@ vi.mock('./migration-api', async (original) => ({
   migrateVaultSigningKey: mocks.migrate,
 }))
 
+import i18n from '../../../shared/lib/i18n'
 import { useAuthStore } from '../../auth'
 import { testKey } from '../../../test/test-keys'
 import {
-  buildVaultSigningKeyMigration, loadOwnedVaultSigningKey, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError,
+  buildVaultSigningKeyMigration, loadOwnedVaultSigningKey, prepareVaultForSigning, ScriptAgentKeyUpgradeRequiredError, signingUpgradeErrorKey,
+  UnverifiedScriptGrantError,
 } from './vault-signing-key-migration'
 
 const { organizationId, vaultId } = fixture.scope
@@ -155,7 +157,33 @@ async function ed25519Vault() {
     fullGrants: [{ grantId, agentId, agentWrappedVaultKey: frozenWrapper }],
     scriptExecutionGrants: [],
   }
-  return { vault, vaultKey, source, frozenWrapper, agent, wrappedVdk }
+  return { vault, vaultKey, source, frozenWrapper, agent, wrappedVdk, signing: ed25519Signing }
+}
+
+const scriptEntryId = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a'
+const scriptSecret = {
+  schema: 'palladin.member-secret.v1', memberLabel: 'Script', agentLabel: 'Script', discoverable: true, description: null,
+  icon: null, color: null, entryType: 'script',
+  content: { source: 'echo fixture', interpreter: 'bash', refs: [], customFields: [],
+    execution: { contractVersion: 1, description: 'Fixture', parameters: [], returnResultToAgent: false } },
+  agentFieldAccess: { memberLabel: 'never', agentLabel: 'discovery', description: 'discovery', icon: 'never', color: 'never',
+    entryType: 'discovery', 'script.interpreter': 'discovery', notes: 'never' },
+} as unknown as MemberSecretV1
+
+/** A migration-source row whose stored package the Vault's frozen Ed25519 key signed for `agent`. */
+async function storedScriptGrant(
+  { agent, signing }: Pick<Awaited<ReturnType<typeof ed25519Vault>>, 'agent' | 'signing'>,
+  changed: { organizationId?: string; vaultId?: string } = {},
+): Promise<VaultSigningKeyMigrationSource['scriptExecutionGrants'][number]> {
+  const scriptExecutionPackage = await sealCanonicalScriptExecutionPackage({
+    manifest: buildCanonicalScriptExecutionManifest({
+      ...scope, ...changed, agentId, agentAccessEpoch: 3, scriptEntryId, scriptRevision: '7', memberSecret: scriptSecret, referenceRevisions: {},
+    }),
+    grantId, packageRevision: '8', recipientAgentKeyVersion: 2,
+    recipientAgentKey: { keySuiteId: agent.keySuiteId, publicKey: agent.publicKey },
+    vaultSigningKeyVersion: 1, vaultSigningPrivateKey: signing.privateKey, entries: [],
+  })
+  return { grantId, agentId, publicKey: toBase64(agent.publicKey), keySuiteId: agent.keySuiteId, recipientKeyVersion: 2, scriptExecutionPackage }
 }
 
 describe('buildVaultSigningKeyMigration', () => {
@@ -263,14 +291,14 @@ describe('buildVaultSigningKeyMigration', () => {
   })
 
   it('rebuilds Script packages in place with the new hybrid key', async () => {
-    const { vault, vaultKey, source } = await ed25519Vault()
-    const previous = { scriptEntryId: grantId, scriptRevision: '7', packageRevision: '8', agentAccessEpoch: 3,
-      scopes: [{ entryId: grantId, entryRevision: '7', isScript: true }] }
+    const world = await ed25519Vault()
+    const { vault, vaultKey, source } = world
+    const scriptGrant = await storedScriptGrant(world)
+    const previous = scriptGrant.scriptExecutionPackage
     mocks.buildScriptPackage.mockResolvedValue({ ...previous, packageRevision: '9', encodedPackageCiphertext: 'sealed' })
-    const scriptGrant = { grantId, agentId, publicKey: 'AAAA', keySuiteId: 'palladin-xwing-v1', recipientKeyVersion: 2, scriptExecutionPackage: previous }
     const request = await buildVaultSigningKeyMigration(vault, { ...source, scriptExecutionGrants: [scriptGrant] }, vaultKey)
     expect(mocks.buildScriptPackage).toHaveBeenCalledWith(expect.objectContaining({
-      grantId, packageRevision: '9', agentAccessEpoch: 3, recipientAgentKeyVersion: 2,
+      grantId, packageRevision: '9', agentAccessEpoch: 3, recipientAgentKeyVersion: 2, agentPublicKey: scriptGrant.publicKey,
       vaultSigning: expect.objectContaining({ publication: vaultSigningPublication(request.vaultManifestSigningPublicKey) }),
     }))
     expect(request.scriptExecutionPackages).toEqual([{ grantId, scriptExecutionPackage: expect.objectContaining({ packageRevision: '9' }) }])
@@ -280,15 +308,55 @@ describe('buildVaultSigningKeyMigration', () => {
       .rejects.toThrow('Script package changed while preparing the migration')
   })
 
+  it('never rebuilds or uploads a Script package the current Vault key did not sign for that grant and Agent key', async () => {
+    const world = await ed25519Vault()
+    const { vault, vaultKey, source } = world
+    const grant = await storedScriptGrant(world)
+    const stored = grant.scriptExecutionPackage
+    const otherKey = generateAgentKeyPair()
+    const otherId = '9f9f9f9f-9f9f-4f9f-8f9f-9f9f9f9f9f9f'
+    const foreignSigning = { privateKey: (await generateSigningKeyPairHandle(SIGNATURE_SUITE.ed25519)).privateKey, publication: ed25519Publication }
+    const rejected: [string, typeof grant][] = [
+      // The server names a recipient key of its own, alone or consistently in the package.
+      ['recipient key', { ...grant, publicKey: toBase64(otherKey.publicKey) }],
+      ['recipient key inside the package', await storedScriptGrant({ agent: otherKey, signing: foreignSigning })],
+      ['recipient key version', { ...grant, recipientKeyVersion: 3 }],
+      ['grant', { ...grant, grantId: otherId }],
+      ['Agent', { ...grant, agentId: otherId }],
+      ['grant in the package too', { ...grant, grantId: otherId, scriptExecutionPackage: { ...stored, grantId: otherId } }],
+      ['Script Entry', { ...grant, scriptExecutionPackage: { ...stored, scriptEntryId: otherId } }],
+      ['Script scopes', { ...grant, scriptExecutionPackage: { ...stored,
+        scopes: [...stored.scopes, { entryId: otherId, entryRevision: '1', isScript: false }] } }],
+      // Signed by this key, but for another Vault or organization.
+      ['Vault', await storedScriptGrant(world, { vaultId: otherId })],
+      ['organization', await storedScriptGrant(world, { organizationId: otherId })],
+    ]
+    for (const [name, scriptGrant] of rejected) {
+      vi.clearAllMocks()
+      mocks.getVault.mockResolvedValue(vault)
+      mocks.getSource.mockResolvedValue({ ...source, scriptExecutionGrants: [scriptGrant] })
+      mocks.buildScriptPackage.mockResolvedValue({ ...scriptGrant.scriptExecutionPackage, packageRevision: '9' })
+      await expect(prepareVaultForSigning(vaultId, vaultKey), name).rejects.toBeInstanceOf(UnverifiedScriptGrantError)
+      expect(mocks.buildScriptPackage, name).not.toHaveBeenCalled()
+      expect(mocks.migrate, name).not.toHaveBeenCalled()
+    }
+  })
+
+  it('tells the member how to recover, in both languages', () => {
+    const key = signingUpgradeErrorKey(new UnverifiedScriptGrantError())!
+    expect(i18n.t(key, { lng: 'en' })).toContain('Revoke that grant')
+    expect(i18n.t(key, { lng: 'pl' })).toContain('Cofnij ten dostęp')
+    expect(signingUpgradeErrorKey(new Error('other'))).toBeNull()
+  })
+
   it('refuses the migration before any request when a Script grant Agent still has a read-only key', async () => {
-    const { vault, vaultKey, source } = await ed25519Vault()
+    const world = await ed25519Vault()
+    const { vault, vaultKey, source } = world
+    const scriptGrant = await storedScriptGrant(world)
     mocks.buildScriptPackage.mockClear()
     await expect(buildVaultSigningKeyMigration(vault, {
       ...source,
-      scriptExecutionGrants: [{
-        grantId, agentId, publicKey: 'AAAA', keySuiteId: 'palladin-x25519-sealed-box-v1', recipientKeyVersion: 2,
-        scriptExecutionPackage: { scriptEntryId: grantId, scriptRevision: '7', packageRevision: '8', agentAccessEpoch: 3, scopes: [] },
-      }],
+      scriptExecutionGrants: [{ ...scriptGrant, keySuiteId: 'palladin-x25519-sealed-box-v1' }],
     }, vaultKey)).rejects.toBeInstanceOf(ScriptAgentKeyUpgradeRequiredError)
     expect(mocks.buildScriptPackage).not.toHaveBeenCalled()
   })

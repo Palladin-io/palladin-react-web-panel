@@ -5,6 +5,7 @@ const apiMock = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }))
 vi.mock('../../../shared/api/client', () => ({ api: apiMock }))
 
 import {
+  getEncryptedVault,
   parseEncryptedVaultDetail,
   listEncryptedVaults,
   getMemberDeltaPage,
@@ -112,6 +113,41 @@ function encryptedVaultDetail() {
     activeGrantCount: 0,
   }
 }
+
+describe('getEncryptedVault', () => {
+  const foreignId = '99999999-9999-4999-8999-999999999999'
+  const answer = (body: unknown) => apiMock.get.mockResolvedValue(new Response(JSON.stringify(body)))
+
+  beforeEach(() => {
+    apiMock.get.mockReset()
+    useAuthStore.setState({ userId: memberId, accessToken: `h.${btoa(JSON.stringify({ sub: memberId, org_id: organizationId }))}.s` })
+  })
+
+  it('returns the requested Vault of the session organization with the wrapper of the signed-in member', async () => {
+    answer(encryptedVaultDetail())
+    await expect(getEncryptedVault(vaultId)).resolves.toMatchObject({ id: vaultId, organizationId })
+  })
+
+  it('rejects the genuine response of another Vault', async () => {
+    answer(encryptedVaultDetail())
+    await expect(getEncryptedVault(foreignId)).rejects.toThrow('does not match the requested Vault')
+  })
+
+  it.each([
+    ['another session organization', { accessToken: `h.${btoa(JSON.stringify({ sub: memberId, org_id: foreignId }))}.s` }],
+    ['another signed-in member', { userId: foreignId }],
+  ])('rejects a self-consistent response for %s', async (_case, session) => {
+    useAuthStore.setState(session)
+    answer(encryptedVaultDetail())
+    await expect(getEncryptedVault(vaultId)).rejects.toThrow('does not match the requested Vault')
+  })
+
+  it('rejects an outer organization that its own wrapper does not carry', async () => {
+    useAuthStore.setState({ accessToken: `h.${btoa(JSON.stringify({ sub: memberId, org_id: foreignId }))}.s` })
+    answer({ ...encryptedVaultDetail(), organizationId: foreignId })
+    await expect(getEncryptedVault(vaultId)).rejects.toThrow('does not match the requested Vault')
+  })
+})
 
 describe('Member sync transport boundary', () => {
   beforeEach(() => {
