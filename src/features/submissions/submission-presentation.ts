@@ -19,7 +19,9 @@ export function submissionSummaryKeys(item: Pick<SubmissionListItem, 'submission
   }
 }
 
+/** Host of any submitted address, also without a scheme (`host`, `host:port`). */
 export function hostOf(url: string | undefined): string | null {
   if (!url) return null
-  try { return new URL(url).hostname.toLowerCase() } catch { return null }
+  const address = url.includes('://') ? url : `https://${url}`
+  return URL.canParse(address) ? new URL(address).hostname.toLowerCase() || null : null
 }

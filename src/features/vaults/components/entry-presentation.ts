@@ -229,16 +229,20 @@ export function extractDomain(rawUrl: string | undefined): string | undefined {
   }
 }
 
-/**
- * Open a user-entered website value in a new tab, prepending `https://` when it
- * has no scheme. No-ops for values that don't parse as a domain — callers gate
- * the affordance on {@link extractDomain} so the button only shows for real URLs.
- */
-export function openExternalUrl(raw: string | undefined): void {
+/** A scheme other than http(s); `host:port` is not a scheme. */
+const NON_WEB_SCHEME = /^(?!https?:\/\/)[a-z][a-z\d+.-]*:(?!\d+(?:[/?#]|$))/i
+
+/** The address a stored website value opens, or null when it is not a web address and is shown as text only. */
+export function externalWebUrl(raw: string | undefined): string | null {
   const trimmed = raw?.trim()
-  if (!trimmed || !extractDomain(trimmed)) return
-  const target = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-  window.open(target, '_blank', 'noopener,noreferrer')
+  if (!trimmed || NON_WEB_SCHEME.test(trimmed)) return null
+  if (/^https?:\/\//i.test(trimmed)) return URL.canParse(trimmed) ? trimmed : null
+  return extractDomain(trimmed) ? `https://${trimmed}` : null
+}
+
+export function openExternalUrl(raw: string | undefined): void {
+  const target = externalWebUrl(raw)
+  if (target) window.open(target, '_blank', 'noopener,noreferrer')
 }
 
 /** Default picker glyph for an entry type — single source for form initial state. */

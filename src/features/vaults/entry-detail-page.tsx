@@ -42,7 +42,7 @@ import { EntrySharingTab } from './sharing/entry-sharing-tab'
 import { EntryShareAction } from './sharing/entry-share-action'
 import {
   ENTRY_ICON_COLORS,
-  extractDomain,
+  externalWebUrl,
   openExternalUrl,
 } from './components/entry-presentation'
 import { ModalShell } from '../../shared/components/modal-shell'
@@ -1177,7 +1177,7 @@ function DetailsTab({ vault, entry, loadCanonical, onDeleted, onDirtyChange }: D
                     icon: 'open_in_new',
                     label: t('vault.entry.openInBrowser'),
                     onClick: () => openExternalUrl(url),
-                    show: !!extractDomain(url),
+                    show: externalWebUrl(url) !== null,
                   }}
                 />
                 <FeedbackSlot visible={urlError} color="red">

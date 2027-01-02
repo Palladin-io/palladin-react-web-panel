@@ -135,8 +135,7 @@ describe('approval plaintext builders', () => {
 })
 
 
-describe('additive browser capture payload v2', () => {
-  const schema = 'palladin.agent-submission-payload.v2'
+describe.each(['palladin.agent-submission-payload.v2', 'palladin.agent-submission-payload.v4'])('additive payload %s', (schema) => {
   const id = `custom:${PIN_ID}`
   const totp = { secret: 'JBSWY3DPEHPK3PXP', algorithm: 'SHA1', digits: 6, period: 30, issuer: null, account: 'fixture' }
   const customFields = [
@@ -164,5 +163,24 @@ describe('additive browser capture payload v2', () => {
     expect(next.agentFieldAccess[id]).toBe('never')
     expect(next.agentFieldAccess[customFields[1].id]).toBe('never')
     expect(parseMemberSecret(encodeMemberSecret(next))).toEqual(next)
+  })
+})
+
+describe('payload v4 addresses', () => {
+  const payload = (schema: string, url: string) => ({
+    schema, identity: { entryType: 1, submissionKind: 1 }, label: 'Host', content: { username: 'root', password: 'p', url },
+  }) as AgentSubmissionPayload
+
+  it.each(['ssh://build.example.com:22', 'db.example.com:5432', 'build-host'])('saves %s unchanged without a website domain', (url) => {
+    const saved = newEntrySecretFromSubmission(payload('palladin.agent-submission-payload.v4', url), 'Host')
+    expect(saved.content).toMatchObject({ url, urlDomain: null })
+    expect(parseMemberSecret(encodeMemberSecret(saved))).toEqual(saved)
+  })
+
+  it('refuses a schema it does not know', () => {
+    const unknown = payload('palladin.agent-submission-payload.v5', 'https://example.com')
+    expect(() => newEntrySecretFromSubmission(unknown, 'Host')).toThrow(expect.objectContaining({ code: 'unsupported-version' }))
+    const current = newEntrySecretFromSubmission(payload('palladin.agent-submission-payload.v4', 'build-host'), 'Host')
+    expect(() => mergeSubmissionUpdate(current, unknown)).toThrow(expect.objectContaining({ code: 'unsupported-version' }))
   })
 })

@@ -12,7 +12,8 @@ const getAgent = vi.hoisted(() => vi.fn())
 const createGrantMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Link: ({ children, to, params }: { children: React.ReactNode; to: string; params?: { agentId?: string } }) =>
+    <span data-to={to.replace('$agentId', params?.agentId ?? '')}>{children}</span>,
 }))
 vi.mock('../../auth', () => ({
   useAuthStore: (selector: (state: { permissions: number }) => unknown) => selector(authState),
@@ -99,6 +100,12 @@ describe('OrgGrantsPanel footer actions', () => {
 
     render(<OrgGrantsPanel vaultId="vault-1" />)
     expect(mockOrgGrants).toHaveBeenCalledWith({ vaultId: 'vault-1' }, false)
+  })
+
+  it('opens the Agent from its name and shows no grant ID', () => {
+    const { container } = render(<OrgGrantsPanel bare />)
+    expect(screen.getByText('Deploy Agent')).toHaveAttribute('data-to', '/agents/agent-1')
+    expect(container.innerHTML).not.toContain('grant-1')
   })
 
   it('selects and scrolls to the grant opened from an Inbox deep link', () => {

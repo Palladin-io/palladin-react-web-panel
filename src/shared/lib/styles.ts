@@ -10,6 +10,10 @@ export const HOVERABLE_CARD_CLASSES = [
   'focus-visible:outline-none focus-visible:border-[var(--cv-t1)]',
 ].join(' ')
 
+/** An Agent, Entry or Vault name that opens its page; the inset focus ring survives truncation. */
+export const NAME_LINK_CLASSES =
+  'rounded-sm text-[var(--cv-t1)] transition-colors hover:text-[var(--cv-primary)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--cv-primary)]'
+
 export const SELECTED_NAVIGATION_CARD_CLASSES =
   '!border-[var(--cv-t1)] text-[var(--cv-t1)]'
 

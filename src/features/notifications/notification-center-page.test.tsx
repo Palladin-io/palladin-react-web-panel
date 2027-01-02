@@ -128,12 +128,17 @@ const submissionsState = vi.hoisted(() => ({
   mcp: [] as unknown[],
   deny: vi.fn(),
   restore: vi.fn(),
+  opened: vi.fn(),
 }));
 vi.mock("../submissions", () => ({
   useCanReviewSubmissions: () => submissionsState.canReview,
   useSubmissions: (state: string) => ({
     data: state === "trashed" ? submissionsState.trashed : submissionsState.pending,
   }),
+  useSubmissionLabels: (opened: { submissionId: string }[]) => {
+    submissionsState.opened(opened.map((item) => item.submissionId));
+    return new Map();
+  },
   useSubmissionSites: () => new Map(),
   useMcpSubmissionSummaries: () => submissionsState.mcp,
   useDenySubmission: () => ({ mutate: submissionsState.deny, isPending: false }),
@@ -244,6 +249,14 @@ vi.mock("./notification-queries", async () => {
   };
 });
 
+const directoryState = vi.hoisted(() => ({ nameById: {} as Record<string, string>, required: vi.fn() }));
+vi.mock("../../shared/hooks/use-organization-member-directory", () => ({
+  useOrganizationMemberDirectory: (_organizationId: string | null, ids: string[], enabled: boolean) => {
+    directoryState.required(ids, enabled);
+    return { nameById: directoryState.nameById };
+  },
+}));
+
 const rotationCards = vi.hoisted(() => ({ items: [] as object[] }));
 vi.mock("../vaults/rotation/use-key-rotation", async (actual) => ({
   ...await actual<typeof import("../vaults/rotation/use-key-rotation")>(),
@@ -302,7 +315,7 @@ describe("NotificationCenterPage", () => {
         renderPage();
         const card = screen.getByRole("article", { name: "New MCP server" });
         expect(card).toHaveTextContent("Form Bot proposed an MCP server");
-        for (const text of ["Analytics · Ops", "mcp.example.com", "12 tools"]) expect(card).toHaveTextContent(text);
+        for (const text of ["ServerAnalytics", "VaultOps", "mcp.example.com", "12 tools"]) expect(card).toHaveTextContent(text);
         fireEvent.click(within(card).getByRole("button", { name: "Review" }));
         expect(navigateMock).toHaveBeenCalledWith({ to: "/inbox", search: { review: submissionId }, replace: true });
       } finally { submissionsState.mcp = []; useMemberSyncStore.getState().clear(); }
@@ -322,14 +335,40 @@ describe("NotificationCenterPage", () => {
       expect(submissionsState.deny).toHaveBeenCalledWith(submissionId, expect.anything());
     });
 
-    it("restores a trashed submission from its History card", () => {
-      items[0] = { ...original, id: "s2", type: "submission_resolved", category: "update", actionState: "resolved",
+    it.each(["submission_denied", "submission_resolved"])("restores a trashed submission from its %s History card", (type) => {
+      items[0] = { ...original, id: "s2", type, category: "update", actionState: "resolved",
         metadata: { submissionId } };
       submissionsState.pending = [];
       submissionsState.trashed = [{ ...submission, state: "trashed" }];
       renderPage();
       fireEvent.click(screen.getByRole("button", { name: "Restore" }));
       expect(submissionsState.restore).toHaveBeenCalledWith(submissionId, expect.anything());
+    });
+
+    it("opens only the trashed submissions that have a loaded card", () => {
+      items[0] = { ...original, id: "s2", type: "submission_denied", category: "update", actionState: null,
+        metadata: { submissionId } };
+      submissionsState.pending = [];
+      submissionsState.trashed = [
+        { ...submission, state: "trashed" },
+        { ...submission, submissionId: "44442233-4455-4677-8899-aabbccddeeff", state: "trashed" },
+      ];
+      renderPage();
+      expect(submissionsState.opened).toHaveBeenLastCalledWith([submissionId]);
+    });
+
+    it("names who decided through the member directory and opens the approved Entry", () => {
+      const decidedBy = "33332233-4455-4677-8899-aabbccddeeff";
+      directoryState.nameById = { [decidedBy]: "Anna Kowalska" };
+      items[0] = { ...original, id: "s3", type: "submission_approved", category: "update", actionState: null,
+        metadata: { submissionId, agentId: "a9", submissionKind: "1", decidedBy, vaultId: "v1", entryId: "e1" } };
+      submissionsState.pending = [];
+      renderPage();
+      const card = within(screen.getByRole("article", { name: "Submission approved" }));
+      expect(card.getByText("Anna Kowalska")).toBeInTheDocument();
+      expect(directoryState.required).toHaveBeenLastCalledWith([decidedBy], true);
+      fireEvent.click(card.getByRole("button", { name: "View Entry" }));
+      expect(navigateMock).toHaveBeenCalledWith({ to: "/vaults/$vaultId/entries/$entryId", params: { vaultId: "v1", entryId: "e1" } });
     });
 
     it("offers no decision actions to members who cannot manage access", () => {
@@ -356,7 +395,7 @@ describe("NotificationCenterPage", () => {
       pendingRefetch.mockResolvedValue({ isError: false, data: [{ id: "g1", type: "mcpAccess" }] });
       renderPage();
       const card = screen.getByRole("article", { name: "MCP access request" });
-      expect(card).toHaveTextContent("Analytics · Production");
+      expect(card).toHaveTextContent("ServerAnalytics");
       expect(card).toHaveTextContent("mcp.example.com");
       expect(card).toHaveTextContent("Read only");
       fireEvent.click(within(card).getByRole("button", { name: "Deny" }));
@@ -371,7 +410,8 @@ describe("NotificationCenterPage", () => {
       try {
         renderPage();
         const card = screen.getByRole("article", { name: "Catalog change" });
-        expect(card).toHaveTextContent("Analytics · Production");
+        expect(card).toHaveTextContent("ServerAnalytics");
+        expect(card).toHaveTextContent("VaultProduction");
         expect(card).toHaveTextContent("3 changes");
         expect(within(card).queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
         fireEvent.click(within(card).getByRole("button", { name: "Review" }));
@@ -389,7 +429,8 @@ describe("NotificationCenterPage", () => {
       try {
         renderPage();
         const card = screen.getByRole("article", { name: title });
-        expect(card).toHaveTextContent("Analytics · Production");
+        expect(card).toHaveTextContent("ServerAnalytics");
+        expect(card).toHaveTextContent("VaultProduction");
         expect(card).toHaveTextContent(subtitle);
         fireEvent.click(within(card).getByRole("button", { name: "View Entry" }));
         expect(navigateMock).toHaveBeenCalledWith({ to: "/vaults/$vaultId/entries/$entryId", params: { vaultId: "v1", entryId: "e1" } });
@@ -509,8 +550,8 @@ describe("NotificationCenterPage", () => {
     try {
       renderPage();
       const card = screen.getByRole("article", { name: "Key rotation recommended" });
-      expect(card).toHaveTextContent("No remaining member has access.");
-      expect(card).not.toHaveTextContent(/Rotation in progress|Waiting for|ago|Invalid/);
+      expect(card).toHaveTextContent("No remaining member has access");
+      expect(card).not.toHaveTextContent(/Rotation in progress|Waiting for other|ago|Invalid/);
     } finally {
       rotationCards.items = [];
     }
