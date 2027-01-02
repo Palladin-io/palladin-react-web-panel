@@ -69,6 +69,18 @@ describe('useAuditMcpCallDetails', () => {
     })
   })
 
+  it('looks grants up per Agent so a refused lookup affects only that Agent\'s rows', async () => {
+    const otherAgent = { ...row, id: 'log-3', agentId: 'a9', metadata: { ...row.metadata, grantId: 'g9' } }
+    mocks.grants.mockImplementation(async (_vaultId: string, _ids: ReadonlySet<string>, agentId: string) => {
+      if (agentId === 'a9') throw new Error('403')
+      return [{ id: 'g1', agentId: 'a1', agentSigningKey }]
+    })
+    const { result } = renderHook(() => useAuditMcpCallDetails([row, otherAgent]), { wrapper })
+    await waitFor(() => expect(result.current(row)).toEqual({ status: 'opened', details: opened }))
+    expect(result.current(otherAgent)).toEqual({ status: 'unavailable' })
+    expect(mocks.grants).toHaveBeenCalledWith('v1', new Set(['g1']), 'a1')
+  })
+
   it('marks details sealed for another event unavailable', async () => {
     const other = { ...row, id: 'log-2', metadata: { ...row.metadata, eventId: 'event-2' } }
     const { result } = renderHook(() => useAuditMcpCallDetails([other]), { wrapper })

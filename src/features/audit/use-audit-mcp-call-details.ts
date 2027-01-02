@@ -48,11 +48,14 @@ export function useAuditMcpCallDetails(items: readonly AuditLogItem[]): (item: A
       for (const row of rows) byVault.set(row.vaultId, [...byVault.get(row.vaultId) ?? [], row])
       await Promise.all([...byVault].map(async ([vaultId, vaultRows]) => {
         try {
-          const [vault, grants] = await Promise.all([
+          const grantIdsByAgent = new Map<string, Set<string>>()
+          for (const { expected } of vaultRows) grantIdsByAgent.set(expected.agentId, (grantIdsByAgent.get(expected.agentId) ?? new Set()).add(expected.grantId))
+          const [vault, ...grants] = await Promise.all([
             getEncryptedVault(vaultId),
-            collectWantedGrants(vaultId, new Set(vaultRows.map(({ expected }) => expected.grantId))),
+            // Filtering by the row's Agent lets its owner and guardians open details without GrantManage.
+            ...[...grantIdsByAgent].map(([agentId, grantIds]) => collectWantedGrants(vaultId, grantIds, agentId).catch(() => [])),
           ])
-          const grantsById = new Map(grants.map((grant) => [grant.id, grant]))
+          const grantsById = new Map(grants.flat().map((grant) => [grant.id, grant]))
           const sources = vaultRows.flatMap(({ item, expected }): McpCallDetailsSource[] => {
             const grant = grantsById.get(expected.grantId)
             // The signing key must belong to the Agent named by the row itself.

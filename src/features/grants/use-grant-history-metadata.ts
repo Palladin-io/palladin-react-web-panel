@@ -102,15 +102,19 @@ export function useGrantHistoryMetadata(
   }, [coordinates, grants, members.nameById, reasons]);
 }
 
-/** The grants of one Vault with the given IDs, paging only until all are found. */
+/**
+ * The grants of one Vault with the given IDs, paging only until all are found. An Agent filter
+ * also lets its owner, guardians and administrators list them without GrantManage.
+ */
 export async function collectWantedGrants(
   vaultId: string,
   wantedIds: ReadonlySet<string>,
+  agentId?: string,
 ) {
   const found: OrgGrant[] = [];
   let cursor: string | undefined;
   do {
-    const page = await getOrgGrants({ vaultId, cursor, pageSize: 100 });
+    const page = await getOrgGrants({ vaultId, agentId, cursor, pageSize: 100 });
     for (const grant of page.items)
       if (wantedIds.has(grant.id)) found.push(grant);
     if (found.length === wantedIds.size) break;
