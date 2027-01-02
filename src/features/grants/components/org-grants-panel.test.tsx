@@ -158,6 +158,29 @@ describe('OrgGrantsPanel footer actions', () => {
     }
   })
 
+  it('keeps an active MCP grant at four detail rows and shows its expiry on the status chip', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-06-30T00:30:00Z'))
+    try {
+      mockOrgGrants.mockReturnValue({
+        data: { items: [{
+          ...expiredGrant, type: 'mcpAccess', status: 'active', mcpScopeKind: 'readOnly', canRevoke: true, canGrantAgain: false,
+        }], nextCursor: null },
+        isPending: false, isError: false, refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useOrgGrants>)
+      const user = userEvent.setup()
+      render(<OrgGrantsPanel vaultId="vault-1" />)
+      expect(screen.getByText('Read only')).toBeInTheDocument()
+      expect(screen.queryByText('Access', { exact: true })).not.toBeInTheDocument()
+      expect(screen.queryByText('Expires in 23h')).not.toBeInTheDocument()
+
+      await user.hover(screen.getByText('Active'))
+      expect(await screen.findByRole('tooltip'))
+        .toHaveTextContent(`Expires in 23h · ${formatGrantDate(expiredGrant.expiresAt)}`)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('keeps a future grant type visible without offering an unsupported regrant flow', () => {
     mockOrgGrants.mockReturnValue({
       data: { items: [{ ...expiredGrant, type: 'future' }], nextCursor: null },
